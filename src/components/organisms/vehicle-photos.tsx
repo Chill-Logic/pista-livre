@@ -4,7 +4,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
-import { DocumentUploadForm } from "@/components/molecules/document-upload-form";
+import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { ALLOWED_IMAGE_TYPES, type Document } from "@/core/documents/document.entity";
 
@@ -23,12 +23,14 @@ export function VehiclePhotos({
     <Card>
       <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle>Fotos</CardTitle>
-        <DocumentUploadForm
+        <DocumentUploadDialog
           ownerType="VEHICLE"
           ownerId={vehicleId}
           categoryId={categoryId}
           accept={IMAGE_ACCEPT}
-          buttonLabel="Enviar foto"
+          buttonLabel="Enviar fotos"
+          title="Enviar fotos"
+          description="Solte as imagens ou clique para escolher e salve tudo de uma vez."
         />
       </CardHeader>
       <CardContent>

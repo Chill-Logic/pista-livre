@@ -26,35 +26,6 @@ function revalidateAfterChange(
   revalidatePath("/gestao/documentos");
 }
 
-/** Polymorphic: attaches a document to any owner via ownerType + ownerId. */
-export async function attachDocumentAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const ownerType = String(formData.get("ownerType") ?? "") as DocumentOwnerType;
-  const ownerId = String(formData.get("ownerId") ?? "");
-  const categoryId = (formData.get("categoryId") as string) || null;
-  const file = formData.get("file");
-
-  const result = await runAction(async () => {
-    if (!(file instanceof File) || file.size === 0) {
-      throw new ValidationError("Selecione um arquivo para enviar");
-    }
-    const body = Buffer.from(await file.arrayBuffer());
-    await container.documents.attach({
-      ownerType,
-      ownerId,
-      categoryId,
-      filename: file.name,
-      contentType: file.type,
-      body,
-    });
-  });
-
-  if (result.ok) revalidateAfterChange(ownerType, ownerId);
-  return result;
-}
-
 /**
  * Bulk attach: many files at once, each with its own category. The client sends
  * `files` and `categoryIds` as parallel lists (same order). All-or-report — a

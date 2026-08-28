@@ -48,23 +48,32 @@ function formatSize(bytes: number): string {
 }
 
 /**
- * Bulk document upload: a dropzone (click or drag), then a per-file type
- * picker. On save, every file is attached with its chosen category in one shot.
+ * Bulk document upload: a dropzone (click or drag). With `categories` it shows
+ * a per-file type picker; with a pinned `categoryId` it hides the picker and
+ * files all share that category (e.g. photos). On save, everything is attached
+ * in one shot.
  */
 export function DocumentUploadDialog({
   ownerType,
   ownerId,
   accept,
   categories,
+  categoryId,
   buttonLabel = "Anexar documentos",
+  title = "Anexar documentos",
+  description = "Solte os arquivos ou clique para escolher. Depois defina o tipo de cada um e salve tudo de uma vez.",
 }: {
   ownerType: DocumentOwnerType;
   ownerId: string;
   accept: string;
-  categories: { id: string; name: string }[];
+  categories?: { id: string; name: string }[];
+  categoryId?: string;
   buttonLabel?: string;
+  title?: string;
+  description?: string;
 }) {
-  const defaultCategory = categories[0]?.id ?? "";
+  const pinned = categoryId != null;
+  const defaultCategory = categoryId ?? categories?.[0]?.id ?? "";
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -148,11 +157,8 @@ export function DocumentUploadDialog({
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Anexar documentos</DialogTitle>
-          <DialogDescription>
-            Solte os arquivos ou clique para escolher. Depois defina o tipo de
-            cada um e salve tudo de uma vez.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         {/* Dropzone */}
@@ -213,23 +219,25 @@ export function DocumentUploadDialog({
                     {formatSize(entry.file.size)}
                   </p>
                 </div>
-                <div className="w-40 shrink-0">
-                  <Select
-                    value={entry.categoryId}
-                    onValueChange={(v) => setEntryCategory(entry.id, v)}
-                  >
-                    <SelectTrigger className="h-9">
-                      <SelectValue placeholder="Tipo" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                {!pinned && categories ? (
+                  <div className="w-40 shrink-0">
+                    <Select
+                      value={entry.categoryId}
+                      onValueChange={(v) => setEntryCategory(entry.id, v)}
+                    >
+                      <SelectTrigger className="h-9">
+                        <SelectValue placeholder="Tipo" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
