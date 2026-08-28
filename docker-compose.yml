@@ -1,0 +1,60 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pista_livre
+    # Published on 5433 (not 5432) so it rarely clashes with a Postgres you may
+    # already run. If 5433 is also taken, override without editing this file:
+    #   DB_HOST_PORT=5544 docker compose up -d   (then point DATABASE_URL at it)
+    ports:
+      - "${DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - pista_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pista_livre"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      APP_URL: http://localhost:3000
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/pista_livre?schema=public
+      # Dev-only secret. OVERRIDE in any real deploy (openssl rand -base64 32).
+      AUTH_SECRET: brainrot-dev-secret-change-in-production-000
+      AUTH_TRUST_HOST: "true"
+      # Storage: defaults to local disk; set STORAGE_DRIVER=s3 (+ S3_* vars) in
+      # .env or Railway to use the bucket. Secrets are NEVER hardcoded here —
+      # they come from the environment / .env interpolation.
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      STORAGE_LOCAL_DIR: uploads
+      STORAGE_PUBLIC_BASE_URL: /api/files
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+    ports:
+      - "${APP_HOST_PORT:-3000}:3000"
+    volumes:
+      # Only used by the local driver; harmless with s3.
+      - pista_uploads:/app/uploads
+    # Apply migrations, seed the admin user + sample vehicles, then boot.
+    command: sh -c "npm run db:deploy && npm run db:seed && npm run start"
+
+volumes:
+  pista_pgdata:
+  pista_uploads:

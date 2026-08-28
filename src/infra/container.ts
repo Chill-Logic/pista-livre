@@ -1,0 +1,150 @@
+import { VehicleService } from "@/core/vehicles/vehicle.service";
+import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
+import { CategoryService } from "@/core/categories/category.service";
+import { BrandService } from "@/core/brands/brand.service";
+import { ModelService } from "@/core/models/model.service";
+import { DocumentService } from "@/core/documents/document.service";
+import { DocumentCategoryService } from "@/core/document-categories/document-category.service";
+import { WebhookService } from "@/core/webhooks/webhook.service";
+import { PaymentService } from "@/core/payments/payment.service";
+import { UserService } from "@/core/users/user.service";
+import type { EventBus } from "@/core/ports/event-bus.port";
+import type { FileStorage } from "@/core/ports/storage.port";
+import type { PdfGenerator } from "@/core/ports/pdf-generator.port";
+import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
+import type { SignatureProvider } from "@/core/ports/signature-provider.port";
+import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
+import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
+import type { CategoryRepository } from "@/core/categories/category.repository";
+import type { BrandRepository } from "@/core/brands/brand.repository";
+import type { ModelRepository } from "@/core/models/model.repository";
+import type { DocumentRepository } from "@/core/documents/document.repository";
+import type { DocumentCategoryRepository } from "@/core/document-categories/document-category.repository";
+import type { WebhookRepository } from "@/core/webhooks/webhook.repository";
+import type { PaymentRepository } from "@/core/payments/payment.repository";
+import type { UserRepository } from "@/core/users/user.repository";
+import type { PasswordHasher } from "@/core/ports/password-hasher.port";
+
+import { env } from "./config/env";
+import { prisma } from "./db/prisma";
+import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
+import { PrismaVehicleTypeRepository } from "./repositories/prisma-vehicle-type.repository";
+import { PrismaCategoryRepository } from "./repositories/prisma-category.repository";
+import { PrismaBrandRepository } from "./repositories/prisma-brand.repository";
+import { PrismaModelRepository } from "./repositories/prisma-model.repository";
+import { PrismaDocumentRepository } from "./repositories/prisma-document.repository";
+import { PrismaDocumentCategoryRepository } from "./repositories/prisma-document-category.repository";
+import { PrismaWebhookRepository } from "./repositories/prisma-webhook.repository";
+import { PrismaPaymentRepository } from "./repositories/prisma-payment.repository";
+import { PrismaUserRepository } from "./repositories/prisma-user.repository";
+import { BcryptHasher } from "./security/bcrypt-hasher";
+import { LocalFileStorage } from "./storage/local-storage.adapter";
+import { S3FileStorage } from "./storage/s3-storage.adapter";
+import { PdfLibGenerator } from "./pdf/pdf-lib.adapter";
+import { SocketEventBus } from "./events/socket-event-bus.adapter";
+import { getSocketServer } from "./events/socket-registry";
+import { AsaasGateway } from "./payments/asaas.gateway";
+import { ClicksignProvider } from "./signatures/clicksign.provider";
+
+/**
+ * Composition root. This is the ONLY place that knows about concrete adapters;
+ * everything else depends on ports. Swapping storage, payment provider, etc. is
+ * a one-line change here. Built once and memoized across the process.
+ */
+export interface Container {
+  vehicles: VehicleService;
+  vehicleTypes: VehicleTypeService;
+  categories: CategoryService;
+  brands: BrandService;
+  models: ModelService;
+  documents: DocumentService;
+  documentCategories: DocumentCategoryService;
+  users: UserService;
+  webhooks: WebhookService;
+  payments: PaymentService;
+  paymentGateway: PaymentGateway;
+  signatureProvider: SignatureProvider;
+}
+
+function build(): Container {
+  // Ports -> concrete adapters (the wiring).
+  const eventBus: EventBus = new SocketEventBus(getSocketServer);
+  const storage: FileStorage =
+    env.STORAGE_DRIVER === "s3"
+      ? new S3FileStorage({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          bucket: env.S3_BUCKET,
+          accessKeyId: env.S3_ACCESS_KEY_ID,
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY,
+          forcePathStyle: env.S3_FORCE_PATH_STYLE,
+          publicBaseUrl: env.STORAGE_PUBLIC_BASE_URL,
+        })
+      : new LocalFileStorage(env.STORAGE_LOCAL_DIR, env.STORAGE_PUBLIC_BASE_URL);
+  const pdf: PdfGenerator = new PdfLibGenerator();
+
+  const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
+  const vehicleTypeRepo: VehicleTypeRepository =
+    new PrismaVehicleTypeRepository(prisma);
+  const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
+  const brandRepo: BrandRepository = new PrismaBrandRepository(prisma);
+  const modelRepo: ModelRepository = new PrismaModelRepository(prisma);
+  const documentRepo: DocumentRepository = new PrismaDocumentRepository(prisma);
+  const documentCategoryRepo: DocumentCategoryRepository =
+    new PrismaDocumentCategoryRepository(prisma);
+  const webhookRepo: WebhookRepository = new PrismaWebhookRepository(prisma);
+  const paymentRepo: PaymentRepository = new PrismaPaymentRepository(prisma);
+  const userRepo: UserRepository = new PrismaUserRepository(prisma);
+  const hasher: PasswordHasher = new BcryptHasher();
+
+  const paymentGateway: PaymentGateway = new AsaasGateway({
+    apiUrl: env.ASAAS_API_URL,
+    apiKey: env.ASAAS_API_KEY,
+    webhookToken: env.ASAAS_WEBHOOK_TOKEN,
+  });
+  const signatureProvider: SignatureProvider = new ClicksignProvider({
+    apiUrl: env.CLICKSIGN_API_URL,
+    apiToken: env.CLICKSIGN_API_TOKEN,
+    webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
+  });
+
+  // Ports -> use-case services.
+  return {
+    vehicles: new VehicleService(
+      vehicleRepo,
+      categoryRepo,
+      brandRepo,
+      modelRepo,
+      eventBus,
+    ),
+    vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
+    categories: new CategoryService(categoryRepo),
+    brands: new BrandService(brandRepo),
+    models: new ModelService(modelRepo),
+    documents: new DocumentService(
+      documentRepo,
+      documentCategoryRepo,
+      vehicleRepo,
+      storage,
+      pdf,
+      eventBus,
+    ),
+    documentCategories: new DocumentCategoryService(documentCategoryRepo),
+    users: new UserService(userRepo, hasher),
+    webhooks: new WebhookService(webhookRepo),
+    payments: new PaymentService(paymentRepo, eventBus),
+    paymentGateway,
+    signatureProvider,
+  };
+}
+
+const globalForContainer = globalThis as unknown as {
+  container: Container | undefined;
+};
+
+export const container: Container =
+  globalForContainer.container ?? build();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForContainer.container = container;
+}

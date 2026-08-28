@@ -1,0 +1,241 @@
+import { NotFoundError, ValidationError } from "../shared/errors";
+import type { EventBus } from "../ports/event-bus.port";
+import type { FileStorage } from "../ports/storage.port";
+import type { PdfGenerator } from "../ports/pdf-generator.port";
+import type { VehicleRepository } from "../vehicles/vehicle.repository";
+import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
+import {
+  MAX_DOCUMENT_BYTES,
+  isAllowedDocumentType,
+  type Document,
+  type DocumentOwnerType,
+} from "./document.entity";
+import type { DocumentRepository } from "./document.repository";
+
+export interface AttachDocumentInput {
+  ownerType: DocumentOwnerType;
+  ownerId: string;
+  categoryId?: string | null;
+  filename: string;
+  contentType: string;
+  body: Buffer;
+}
+
+export interface UpdateDocumentInput {
+  /** New category (undefined = keep current). */
+  categoryId?: string | null;
+  /** New file to replace the current one (undefined = keep current bytes). */
+  file?: { filename: string; contentType: string; body: Buffer };
+}
+
+/**
+ * Document use cases. Attaching is polymorphic: any owner (vehicle, customer,
+ * rental) uses the same flow. Storage, PDF rendering and persistence are ports.
+ */
+export class DocumentService {
+  constructor(
+    private readonly documents: DocumentRepository,
+    private readonly categories: DocumentCategoryRepository,
+    private readonly vehicles: VehicleRepository,
+    private readonly storage: FileStorage,
+    private readonly pdf: PdfGenerator,
+    private readonly events: EventBus,
+  ) {}
+
+  async attach(input: AttachDocumentInput): Promise<Document> {
+    if (!isAllowedDocumentType(input.contentType)) {
+      throw new ValidationError(
+        `Tipo de arquivo não suportado: ${input.contentType}`,
+      );
+    }
+    if (input.body.byteLength > MAX_DOCUMENT_BYTES) {
+      throw new ValidationError("O arquivo excede o limite de 15 MB");
+    }
+
+    // Validate the category exists and belongs to this owner type; its slug is
+    // used to bucket files by kind: <ownertype>/<ownerId>/<category>/<file>.
+    let categorySlug = "outros";
+    if (input.categoryId) {
+      categorySlug = await this.resolveCategorySlug(
+        input.ownerType,
+        input.categoryId,
+      );
+    }
+
+    const stored = await this.storage.put({
+      namespace: this.namespaceFor(
+        input.ownerType,
+        input.ownerId,
+        categorySlug,
+      ),
+      filename: input.filename,
+      contentType: input.contentType,
+      body: input.body,
+    });
+
+    return this.documents.create({
+      ownerType: input.ownerType,
+      ownerId: input.ownerId,
+      categoryId: input.categoryId ?? null,
+      filename: input.filename,
+      contentType: stored.contentType,
+      size: stored.size,
+      storageKey: stored.key,
+      url: stored.url,
+    });
+  }
+
+  /** Re-categorise and/or replace a document's file (re-homing it in storage). */
+  async update(id: string, input: UpdateDocumentInput): Promise<Document> {
+    const doc = await this.documents.findById(id);
+    if (!doc) throw new NotFoundError("Document", id);
+
+    const categoryChanged =
+      input.categoryId !== undefined &&
+      (input.categoryId ?? null) !== (doc.category?.id ?? null);
+
+    // Nothing to do.
+    if (!input.file && !categoryChanged) return doc;
+
+    // Target category + slug.
+    let targetCategoryId = doc.category?.id ?? null;
+    let targetSlug = doc.category?.slug ?? "outros";
+    if (input.categoryId !== undefined) {
+      targetCategoryId = input.categoryId ?? null;
+      targetSlug = input.categoryId
+        ? await this.resolveCategorySlug(doc.ownerType, input.categoryId)
+        : "outros";
+    }
+
+    // Bytes + metadata: from the new file, or re-read the existing object.
+    let filename = doc.filename;
+    let contentType = doc.contentType;
+    let body: Buffer;
+    if (input.file) {
+      if (!isAllowedDocumentType(input.file.contentType)) {
+        throw new ValidationError(
+          `Tipo de arquivo não suportado: ${input.file.contentType}`,
+        );
+      }
+      if (input.file.body.byteLength > MAX_DOCUMENT_BYTES) {
+        throw new ValidationError("O arquivo excede o limite de 15 MB");
+      }
+      filename = input.file.filename;
+      contentType = input.file.contentType;
+      body = input.file.body;
+    } else {
+      const existing = await this.storage.read(doc.storageKey);
+      if (!existing) {
+        throw new ValidationError("Arquivo original não encontrado");
+      }
+      body = existing;
+    }
+
+    const stored = await this.storage.put({
+      namespace: this.namespaceFor(doc.ownerType, doc.ownerId, targetSlug),
+      filename,
+      contentType,
+      body,
+    });
+    if (stored.key !== doc.storageKey) {
+      await this.storage.delete(doc.storageKey);
+    }
+
+    return this.documents.update(id, {
+      categoryId: targetCategoryId,
+      filename,
+      contentType: stored.contentType,
+      size: stored.size,
+      storageKey: stored.key,
+      url: stored.url,
+    });
+  }
+
+  async delete(id: string): Promise<void> {
+    const doc = await this.documents.findById(id);
+    if (!doc) throw new NotFoundError("Document", id);
+    await this.storage.delete(doc.storageKey);
+    await this.documents.delete(id);
+  }
+
+  listByOwner(
+    ownerType: DocumentOwnerType,
+    ownerId: string,
+  ): Promise<Document[]> {
+    return this.documents.listByOwner(ownerType, ownerId);
+  }
+
+  /** All documents across every owner — mirrors the storage bucket contents. */
+  listAll(): Promise<Document[]> {
+    return this.documents.listAll();
+  }
+
+  private async resolveCategorySlug(
+    ownerType: DocumentOwnerType,
+    categoryId: string,
+  ): Promise<string> {
+    const category = await this.categories.findById(categoryId);
+    if (!category || category.ownerType !== ownerType) {
+      throw new ValidationError("Categoria de documento inválida");
+    }
+    return category.slug;
+  }
+
+  private namespaceFor(
+    ownerType: DocumentOwnerType,
+    ownerId: string,
+    categorySlug: string,
+  ): string {
+    return `${ownerType.toLowerCase()}/${ownerId}/${categorySlug}`;
+  }
+
+  /** Read a stored file's bytes by storage key (for the file-serving route). */
+  readFile(storageKey: string): Promise<Buffer | null> {
+    return this.storage.read(storageKey);
+  }
+
+  /** Render an on-the-fly vehicle datasheet PDF. Not persisted. */
+  async generateVehicleDatasheet(vehicleId: string): Promise<Buffer> {
+    const vehicle = await this.vehicles.findById(vehicleId);
+    if (!vehicle) throw new NotFoundError("Vehicle", vehicleId);
+
+    return this.pdf.vehicleDatasheet({
+      plate: vehicle.plate,
+      type: vehicle.type.name,
+      brand: vehicle.brand.name,
+      model: vehicle.model.name,
+      year: vehicle.year,
+      category: vehicle.category.name,
+      color: vehicle.color,
+      chassis: vehicle.chassis,
+      renavam: vehicle.renavam,
+      rate: vehicle.rate.toFixed(2),
+      ratePeriod: vehicle.ratePeriod,
+      mileage: vehicle.mileage,
+      status: vehicle.status,
+    });
+  }
+
+  /**
+   * Mark a document signed from a signature-provider notification. No-ops when
+   * unknown or already signed.
+   */
+  async markSignedByProviderId(
+    provider: string,
+    externalId: string,
+    signedAt: Date,
+  ): Promise<void> {
+    const doc = await this.documents.findByExternalId(provider, externalId);
+    if (!doc || doc.signedAt) return;
+
+    const signed = await this.documents.markSigned(doc.id, signedAt);
+
+    this.events.publish({
+      type: "document.signed",
+      payload: {
+        documentId: signed.id,
+        rentalId: signed.ownerType === "RENTAL" ? signed.ownerId : null,
+      },
+    });
+  }
+}

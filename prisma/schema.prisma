@@ -1,0 +1,293 @@
+// Pista Livre — vehicle rental platform.
+// The schema is the single source of truth for the persistence layer only.
+// Domain code never imports these types directly; repositories map rows to
+// framework-agnostic entities in src/core.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  AGENT
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  RENTED
+  MAINTENANCE
+  INACTIVE
+}
+
+// Billing cycle the rate applies to.
+enum RatePeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum RentalStatus {
+  DRAFT
+  RESERVED
+  CONTRACT_PENDING // contract generated, awaiting signature
+  ACTIVE // signed + paid, vehicle handed over
+  RETURNED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  RECEIVED
+  OVERDUE
+  REFUNDED
+  FAILED
+}
+
+enum PaymentMethod {
+  PIX
+  BOLETO
+  CREDIT_CARD
+}
+
+// What a document is attached to. Kept small and stable; documents themselves
+// are polymorphic (ownerType + ownerId) so no per-entity document tables.
+enum DocumentOwnerType {
+  VEHICLE
+  CUSTOMER
+  RENTAL
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         UserRole @default(AGENT)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  phone         String
+  document      String   @unique // CPF/CNPJ
+  driverLicense String?
+  addressLine   String?
+  city          String?
+  state         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  rentals Rental[]
+
+  @@map("customers")
+}
+
+// The broad class of a vehicle (Carro, Moto, Van). A lookup table so the set
+// can grow without a schema change.
+model VehicleType {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  categories Category[]
+
+  @@map("vehicle_types")
+}
+
+// Vehicle categories, organised per vehicle type (e.g. Carro → Hatch/Sedan/SUV,
+// Moto → Street/Trail). A vehicle's type is derived from its category.
+model Category {
+  id            String   @id @default(cuid())
+  vehicleTypeId String
+  name          String
+  slug          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  vehicleType VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  vehicles    Vehicle[]
+
+  @@unique([vehicleTypeId, slug])
+  @@index([vehicleTypeId])
+  @@map("categories")
+}
+
+// Vehicle makes. Rows are created on demand from the vehicle form (find-or-create
+// by slug), so "Toyota"/"toyota" collapse to one brand.
+model Brand {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  models Model[]
+
+  @@map("brands")
+}
+
+// A model belongs to a brand (Corolla → Toyota). Created on demand.
+model Model {
+  id        String   @id @default(cuid())
+  brandId   String
+  name      String
+  slug      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand    Brand     @relation(fields: [brandId], references: [id])
+  vehicles Vehicle[]
+
+  @@unique([brandId, slug])
+  @@index([brandId])
+  @@map("models")
+}
+
+model Vehicle {
+  id         String        @id @default(cuid())
+  plate      String        @unique
+  modelId    String // brand is derived from model.brand
+  year       Int
+  categoryId String
+  color      String?
+  chassis    String        @unique // VIN
+  renavam    String        @unique
+  rate       Decimal       @db.Decimal(10, 2)
+  ratePeriod RatePeriod    @default(DAILY)
+  mileage    Int           @default(0)
+  status     VehicleStatus @default(AVAILABLE)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  model    Model    @relation(fields: [modelId], references: [id])
+  category Category @relation(fields: [categoryId], references: [id])
+  rentals  Rental[]
+
+  @@index([status])
+  @@index([categoryId])
+  @@index([modelId])
+  @@map("vehicles")
+}
+
+model Rental {
+  id          String       @id @default(cuid())
+  code        String       @unique // human-friendly reference
+  customerId  String
+  vehicleId   String
+  startDate   DateTime
+  endDate     DateTime
+  dailyRate   Decimal      @db.Decimal(10, 2)
+  totalAmount Decimal      @db.Decimal(10, 2)
+  status      RentalStatus @default(DRAFT)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  customer Customer  @relation(fields: [customerId], references: [id])
+  vehicle  Vehicle   @relation(fields: [vehicleId], references: [id])
+  payments Payment[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@map("rentals")
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  rentalId       String
+  provider       String        @default("asaas")
+  externalId     String?       @unique // Asaas payment id
+  method         PaymentMethod
+  status         PaymentStatus @default(PENDING)
+  amount         Decimal       @db.Decimal(10, 2)
+  dueDate        DateTime?
+  invoiceUrl     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  rental Rental @relation(fields: [rentalId], references: [id])
+
+  @@index([status])
+  @@index([rentalId])
+  @@map("payments")
+}
+
+// Document categories (Foto, Nota Fiscal, CRLV…), scoped per owner type so the
+// same table serves vehicles today and customers/rentals later — just add rows.
+model DocumentCategory {
+  id        String            @id @default(cuid())
+  ownerType DocumentOwnerType
+  name      String
+  slug      String
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  documents Document[]
+
+  @@unique([ownerType, slug])
+  @@index([ownerType])
+  @@map("document_categories")
+}
+
+// Polymorphic document/attachment. Belongs to any owner via (ownerType, ownerId)
+// — there is NO per-entity documents table.
+model Document {
+  id          String            @id @default(cuid())
+  ownerType   DocumentOwnerType
+  ownerId     String
+  categoryId  String?
+  filename    String
+  contentType String
+  size        Int
+  storageKey  String // key/path within the storage backend
+  url         String // public URL to fetch the file
+  provider    String? // e.g. "clicksign" for signature docs
+  externalId  String? // provider document id
+  signedAt    DateTime?
+  createdAt   DateTime          @default(now())
+
+  category DocumentCategory? @relation(fields: [categoryId], references: [id])
+
+  @@index([ownerType, ownerId])
+  @@index([categoryId])
+  @@map("documents")
+}
+
+// Append-only log of every inbound webhook. Guarantees idempotency: the unique
+// (provider, eventId) constraint lets us reject duplicate deliveries.
+model WebhookEvent {
+  id          String        @id @default(cuid())
+  provider    String // "asaas" | "clicksign"
+  eventId     String
+  eventType   String
+  status      WebhookStatus @default(RECEIVED)
+  payload     Json
+  error       String?
+  receivedAt  DateTime      @default(now())
+  processedAt DateTime?
+
+  @@unique([provider, eventId])
+  @@index([provider, status])
+  @@map("webhook_events")
+}

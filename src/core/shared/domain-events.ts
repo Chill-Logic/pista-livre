@@ -1,0 +1,25 @@
+/**
+ * The catalogue of domain events. Services publish these through the EventBus
+ * port; adapters (e.g. the Socket.io bridge) decide how to deliver them. The
+ * domain has no idea WebSockets exist.
+ */
+export type DomainEvent =
+  | { type: "vehicle.created"; payload: { id: string; plate: string } }
+  | {
+      type: "vehicle.status_changed";
+      payload: { id: string; plate: string; status: string };
+    }
+  | {
+      type: "rental.status_changed";
+      payload: { id: string; code: string; status: string };
+    }
+  | {
+      type: "payment.updated";
+      payload: { rentalId: string; paymentId: string; status: string };
+    }
+  | {
+      type: "document.signed";
+      payload: { documentId: string; rentalId: string | null };
+    };
+
+export type DomainEventType = DomainEvent["type"];

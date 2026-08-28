@@ -1,0 +1,56 @@
+/**
+ * Domain errors. The presentation layer maps these to HTTP status codes; the
+ * domain itself stays transport-agnostic.
+ */
+export abstract class DomainError extends Error {
+  abstract readonly code: string;
+  abstract readonly httpStatus: number;
+
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+export class NotFoundError extends DomainError {
+  readonly code = "NOT_FOUND";
+  readonly httpStatus = 404;
+
+  constructor(entity: string, id?: string) {
+    super(id ? `${entity} "${id}" was not found` : `${entity} was not found`);
+  }
+}
+
+export class ValidationError extends DomainError {
+  readonly code = "VALIDATION_ERROR";
+  readonly httpStatus = 422;
+  readonly details?: unknown;
+
+  constructor(message: string, details?: unknown) {
+    super(message);
+    this.details = details;
+  }
+}
+
+export class ConflictError extends DomainError {
+  readonly code = "CONFLICT";
+  readonly httpStatus = 409;
+}
+
+export class UnauthorizedError extends DomainError {
+  readonly code = "UNAUTHORIZED";
+  readonly httpStatus = 401;
+}
+
+export function isDomainError(error: unknown): error is DomainError {
+  if (error instanceof DomainError) return true;
+  // Fallback: duck-type on the discriminating fields. Next compiles server code
+  // into multiple bundle graphs, so a thrown error's class identity can differ
+  // from the one imported here and `instanceof` alone is unreliable.
+  if (!(error instanceof Error)) return false;
+  const candidate = error as unknown as Record<string, unknown>;
+  return (
+    typeof candidate.httpStatus === "number" &&
+    typeof candidate.code === "string"
+  );
+}

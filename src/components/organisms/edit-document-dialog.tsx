@@ -1,0 +1,111 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { Pencil } from "lucide-react";
+import { Button } from "@/components/atoms/button";
+import { Input } from "@/components/atoms/input";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/atoms/dialog";
+import { SelectField } from "@/components/molecules/select-field";
+import { updateDocumentAction } from "@/app/gestao/documents-actions";
+import {
+  ALLOWED_DOCUMENT_TYPES,
+  type DocumentOwnerType,
+} from "@/core/documents/document.entity";
+import type { ActionState } from "@/lib/action-result";
+
+const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+
+export function EditDocumentDialog({
+  documentId,
+  ownerType,
+  ownerId,
+  currentCategoryId,
+  categories,
+}: {
+  documentId: string;
+  ownerType: DocumentOwnerType;
+  ownerId: string;
+  currentCategoryId?: string;
+  categories: { id: string; name: string }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(
+    updateDocumentAction,
+    {},
+  );
+  const [categoryId, setCategoryId] = useState(
+    currentCategoryId ?? categories[0]?.id ?? "",
+  );
+
+  // Close the dialog once the update succeeds.
+  useEffect(() => {
+    if (state.ok) setOpen(false);
+  }, [state.ok]);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" title="Editar">
+          <Pencil className="h-4 w-4" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Editar documento</DialogTitle>
+          <DialogDescription>
+            Altere o tipo ou substitua o arquivo.
+          </DialogDescription>
+        </DialogHeader>
+        <form action={formAction} className="space-y-4">
+          <input type="hidden" name="documentId" value={documentId} />
+          <input type="hidden" name="ownerType" value={ownerType} />
+          <input type="hidden" name="ownerId" value={ownerId} />
+
+          <SelectField
+            label="Tipo"
+            name="categoryId"
+            value={categoryId}
+            onValueChange={setCategoryId}
+            options={categories.map((c) => ({ value: c.id, label: c.name }))}
+          />
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              Substituir arquivo (opcional)
+            </span>
+            <Input
+              type="file"
+              name="file"
+              accept={DOCUMENT_ACCEPT}
+              className="cursor-pointer pt-1.5"
+            />
+          </div>
+
+          {state.error ? (
+            <p className="text-sm text-destructive">{state.error}</p>
+          ) : null}
+
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                Cancelar
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Salvando…" : "Salvar"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
