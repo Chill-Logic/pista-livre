@@ -13,6 +13,9 @@ export const RATE_PERIODS = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
 export type RatePeriod = (typeof RATE_PERIODS)[number];
 
+/** Page size for the vehicles list (infinite scroll). */
+export const VEHICLES_PAGE_SIZE = 12;
+
 export interface VehicleCategoryRef {
   id: string;
   name: string;

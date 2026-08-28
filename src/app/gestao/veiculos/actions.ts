@@ -5,6 +5,27 @@ import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
 import type { CreateVehicleInput } from "@/core/vehicles/vehicle.dto";
+import {
+  VEHICLES_PAGE_SIZE,
+  type Vehicle,
+} from "@/core/vehicles/vehicle.entity";
+
+/** Fetches a page of vehicles for the infinite-scroll list. */
+export async function fetchVehiclesPage(input: {
+  page: number;
+  status?: string;
+  typeSlug?: string;
+  search?: string;
+}): Promise<{ items: Vehicle[]; hasMore: boolean }> {
+  const page = await container.vehicles.list({
+    status: (input.status || undefined) as never,
+    typeSlug: input.typeSlug || undefined,
+    search: input.search || undefined,
+    page: input.page,
+    pageSize: VEHICLES_PAGE_SIZE,
+  });
+  return { items: page.items, hasMore: page.page < page.totalPages };
+}
 
 function readVehicleInput(formData: FormData): CreateVehicleInput {
   return {

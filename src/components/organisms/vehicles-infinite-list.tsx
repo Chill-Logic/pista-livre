@@ -1,0 +1,160 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Loader2 } from "lucide-react";
+import { Card } from "@/components/atoms/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/atoms/table";
+import { StatusBadge } from "@/components/molecules/status-badge";
+import { ratePeriodSuffix } from "@/lib/labels";
+import type { Vehicle } from "@/core/vehicles/vehicle.entity";
+import { fetchVehiclesPage } from "@/app/gestao/veiculos/actions";
+
+interface Filters {
+  status?: string;
+  typeSlug?: string;
+  search?: string;
+}
+
+function priceLabel(v: Vehicle) {
+  return `R$ ${v.rate.toFixed(2)} /${ratePeriodSuffix(v.ratePeriod)}`;
+}
+
+export function VehiclesInfiniteList({
+  initialItems,
+  initialHasMore,
+  filters,
+}: {
+  initialItems: Vehicle[];
+  initialHasMore: boolean;
+  filters: Filters;
+}) {
+  const [items, setItems] = useState(initialItems);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loading, setLoading] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const loadMore = useCallback(async () => {
+    if (loading || !hasMore) return;
+    setLoading(true);
+    try {
+      const next = page + 1;
+      const res = await fetchVehiclesPage({ page: next, ...filters });
+      setItems((prev) => [...prev, ...res.items]);
+      setPage(next);
+      setHasMore(res.hasMore);
+    } finally {
+      setLoading(false);
+    }
+  }, [loading, hasMore, page, filters]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) loadMore();
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loadMore]);
+
+  if (items.length === 0) {
+    return (
+      <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+        Nenhum veículo encontrado.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* Mobile: cards */}
+      <div className="space-y-3 md:hidden">
+        {items.map((v) => (
+          <Link
+            key={v.id}
+            href={`/gestao/veiculos/${v.id}`}
+            className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/40"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono font-medium">{v.plate}</span>
+              <StatusBadge status={v.status} />
+            </div>
+            <p className="mt-2 text-sm font-medium">
+              {v.brand.name} {v.model.name}
+            </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {v.type.name} · {v.category.name} · {v.year}
+            </p>
+            <p className="mt-3 text-sm font-semibold text-primary">
+              {priceLabel(v)}
+            </p>
+          </Link>
+        ))}
+      </div>
+
+      {/* Desktop: table */}
+      <Card className="hidden overflow-hidden md:block">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Placa</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead>Veículo</TableHead>
+              <TableHead>Valor</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((v) => (
+              <TableRow key={v.id}>
+                <TableCell className="font-mono font-medium">
+                  <Link
+                    href={`/gestao/veiculos/${v.id}`}
+                    className="hover:text-primary"
+                  >
+                    {v.plate}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  {v.type.name}
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {v.category.name}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  {v.brand.name} {v.model.name} · {v.year}
+                </TableCell>
+                <TableCell>{priceLabel(v)}</TableCell>
+                <TableCell>
+                  <StatusBadge status={v.status} />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+
+      {hasMore ? (
+        <div
+          ref={sentinelRef}
+          className="flex items-center justify-center py-4 text-sm text-muted-foreground"
+        >
+          {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

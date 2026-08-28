@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { VehicleFilters } from "@/components/organisms/vehicle-filters";
-import { VehiclesTable } from "@/components/organisms/vehicles-table";
+import { VehiclesInfiniteList } from "@/components/organisms/vehicles-infinite-list";
 import { container } from "@/infra/container";
-import { VEHICLE_STATUSES } from "@/core/vehicles/vehicle.entity";
+import {
+  VEHICLE_STATUSES,
+  VEHICLES_PAGE_SIZE,
+} from "@/core/vehicles/vehicle.entity";
 
 interface SearchParams {
   status?: string;
   typeSlug?: string;
   search?: string;
-  page?: string;
 }
 
 export default async function VehiclesPage({
@@ -18,16 +20,20 @@ export default async function VehiclesPage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await searchParams;
+  const status = VEHICLE_STATUSES.includes(params.status as never)
+    ? (params.status as never)
+    : undefined;
+  const typeSlug = params.typeSlug || undefined;
+  const search = params.search || undefined;
+
   const [types, page] = await Promise.all([
     container.vehicleTypes.list(),
     container.vehicles.list({
-      status: VEHICLE_STATUSES.includes(params.status as never)
-        ? (params.status as never)
-        : undefined,
-      typeSlug: params.typeSlug || undefined,
-      search: params.search,
-      page: Number(params.page) || 1,
-      pageSize: 20,
+      status,
+      typeSlug,
+      search,
+      page: 1,
+      pageSize: VEHICLES_PAGE_SIZE,
     }),
   ]);
 
@@ -49,11 +55,13 @@ export default async function VehiclesPage({
         }}
       />
 
-      <VehiclesTable vehicles={page.items} />
-
-      <p className="text-xs text-muted-foreground">
-        {page.total} veículo(s) · página {page.page} de {page.totalPages}
-      </p>
+      <VehiclesInfiniteList
+        // Remount (reset scroll state) whenever the filters change.
+        key={`${status ?? ""}|${typeSlug ?? ""}|${search ?? ""}`}
+        initialItems={page.items}
+        initialHasMore={page.page < page.totalPages}
+        filters={{ status, typeSlug, search }}
+      />
     </div>
   );
 }

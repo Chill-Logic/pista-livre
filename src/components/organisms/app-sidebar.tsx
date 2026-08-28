@@ -3,59 +3,37 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Car,
-  FileText,
-  LayoutDashboard,
-  LogOut,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { NAV_LINKS, isActiveLink } from "@/lib/nav";
 import { Button } from "@/components/atoms/button";
 import { ThemeToggle } from "@/components/molecules/theme-toggle";
 import { logout } from "@/app/gestao/actions";
 
-const LINKS: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/gestao", label: "Painel", icon: LayoutDashboard },
-  { href: "/gestao/veiculos", label: "Veículos", icon: Car },
-  { href: "/gestao/documentos", label: "Documentos", icon: FileText },
-  { href: "/gestao/usuarios", label: "Usuários", icon: Users },
-];
-
 const STORAGE_KEY = "pl-sidebar-collapsed";
 const EASE = "transition-all duration-300 ease-in-out";
 
+/** Desktop sidebar (graphite). Mobile uses MobileNav instead. */
 export function AppSidebar({
   userName,
   className,
-  mobile = false,
-  onNavigate,
 }: {
   userName: string;
   className?: string;
-  /** Mobile drawer: always expanded, no collapse toggle. */
-  mobile?: boolean;
-  /** Called when a link is followed (to close the mobile drawer). */
-  onNavigate?: () => void;
 }) {
   const pathname = usePathname();
-  const [collapsedPref, setCollapsedPref] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     try {
-      setCollapsedPref(localStorage.getItem(STORAGE_KEY) === "1");
+      setCollapsed(localStorage.getItem(STORAGE_KEY) === "1");
     } catch {
       // ignore unavailable storage
     }
   }, []);
 
-  const collapsed = !mobile && collapsedPref;
-
   function toggle() {
-    setCollapsedPref((c) => {
+    setCollapsed((c) => {
       const next = !c;
       try {
         localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
@@ -75,33 +53,29 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        "flex flex-col overflow-hidden border-r border-white/10 bg-inverse text-inverse-foreground",
-        mobile
-          ? "h-full w-64"
-          : cn("sticky top-0 h-screen shrink-0", EASE, collapsed ? "w-16" : "w-56"),
+        "sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-white/10 bg-inverse text-inverse-foreground",
+        EASE,
+        collapsed ? "w-16" : "w-56",
         className,
       )}
     >
       <div className="flex h-14 items-center gap-2 px-3">
-        {!mobile ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={toggle}
-            title={collapsed ? "Expandir menu" : "Recolher menu"}
-            className="shrink-0 text-inverse-foreground/70 hover:bg-white/10 hover:text-white"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" />
-            )}
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={toggle}
+          title={collapsed ? "Expandir menu" : "Recolher menu"}
+          className="shrink-0 text-inverse-foreground/70 hover:bg-white/10 hover:text-white"
+        >
+          {collapsed ? (
+            <PanelLeftOpen className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" />
+          )}
+        </Button>
         <Link
           href="/gestao"
-          onClick={onNavigate}
           className={cn("text-lg font-bold text-primary", labelCls)}
         >
           Pista Livre
@@ -109,17 +83,13 @@ export function AppSidebar({
       </div>
 
       <nav className="flex-1 space-y-1 px-3">
-        {LINKS.map((link) => {
-          const active =
-            link.href === "/gestao"
-              ? pathname === "/gestao"
-              : pathname === link.href || pathname.startsWith(`${link.href}/`);
+        {NAV_LINKS.map((link) => {
+          const active = isActiveLink(link.href, pathname);
           const Icon = link.icon;
           return (
             <Link
               key={link.href}
               href={link.href}
-              onClick={onNavigate}
               title={collapsed ? link.label : undefined}
               className={cn(
                 "flex h-9 items-center gap-3 rounded-md px-3 text-sm font-medium",

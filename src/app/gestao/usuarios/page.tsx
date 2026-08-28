@@ -1,15 +1,6 @@
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Badge } from "@/components/atoms/badge";
-import { Card } from "@/components/atoms/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/atoms/table";
 import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
 import { userRoleLabel } from "@/lib/labels";
@@ -29,41 +20,26 @@ export default async function UsersPage() {
         ) : null}
       </div>
 
-      <Card className="overflow-hidden">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nome</TableHead>
-              <TableHead>E-mail</TableHead>
-              <TableHead>Perfil</TableHead>
-              <TableHead>Criado em</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((user) => (
-              <TableRow key={user.id}>
-                <TableCell className="font-medium">
-                  <Link
-                    href={`/gestao/usuarios/${user.id}`}
-                    className="hover:text-primary"
-                  >
-                    {user.name}
-                  </Link>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {user.email}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="neutral">{userRoleLabel(user.role)}</Badge>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {user.createdAt.toLocaleDateString("pt-BR")}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Card>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {users.map((user) => (
+          <Link
+            key={user.id}
+            href={`/gestao/usuarios/${user.id}`}
+            className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/40"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate font-medium">{user.name}</span>
+              <Badge variant="neutral">{userRoleLabel(user.role)}</Badge>
+            </div>
+            <p className="mt-1 truncate text-sm text-muted-foreground">
+              {user.email}
+            </p>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Criado em {user.createdAt.toLocaleDateString("pt-BR")}
+            </p>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
