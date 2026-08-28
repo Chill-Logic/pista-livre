@@ -31,7 +31,6 @@ export function LoginCard() {
             type="email"
             autoComplete="email"
             required
-            defaultValue="admin@pistalivre.dev"
           />
           <InputField
             label="Senha"

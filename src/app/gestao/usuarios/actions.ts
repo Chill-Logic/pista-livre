@@ -69,15 +69,23 @@ export async function updatePasswordAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const id = String(formData.get("userId") ?? "");
+  const targetId = String(formData.get("userId") ?? "");
 
   return runAction(async () => {
     const me = await currentUser();
-    // Changing a password requires knowing the current one — always self-service.
-    if (me?.id !== id) {
+    if (!me) throw new UnauthorizedError("Sessão expirada");
+
+    const isSelf = me.id === targetId;
+    const isAdmin = me.role === "ADMIN";
+    // Anyone may change their own password; only admins may reset a third
+    // party's — and they authenticate with their OWN current password.
+    if (!isSelf && !isAdmin) {
       throw new UnauthorizedError("Você só pode alterar a própria senha");
     }
-    await container.users.updatePassword(id, {
+
+    await container.users.updatePassword({
+      actorId: me.id,
+      targetId,
       currentPassword: String(formData.get("currentPassword") ?? ""),
       newPassword: String(formData.get("newPassword") ?? ""),
     });

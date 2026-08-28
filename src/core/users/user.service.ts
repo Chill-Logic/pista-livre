@@ -45,17 +45,26 @@ export class UserService {
     return this.repo.update(id, data);
   }
 
-  async updatePassword(id: string, input: UpdatePasswordInput): Promise<void> {
-    const { currentPassword, newPassword } = updatePasswordSchema.parse(input);
+  async updatePassword(input: UpdatePasswordInput): Promise<void> {
+    const { currentPassword, newPassword } = updatePasswordSchema.parse({
+      currentPassword: input.currentPassword,
+      newPassword: input.newPassword,
+    });
 
-    const currentHash = await this.repo.getPasswordHash(id);
-    if (!currentHash) throw new NotFoundError("User", id);
+    // The "current password" always authenticates the ACTOR performing the
+    // change — never the target account. When an admin resets a third party's
+    // password, they confirm their own; for a self-change the actor is the
+    // target, so it collapses to the classic "confirm your own password" flow.
+    const actorHash = await this.repo.getPasswordHash(input.actorId);
+    if (!actorHash) throw new NotFoundError("User", input.actorId);
 
-    const valid = await this.hasher.compare(currentPassword, currentHash);
+    const valid = await this.hasher.compare(currentPassword, actorHash);
     if (!valid) throw new ValidationError("Senha atual incorreta");
 
+    await this.getById(input.targetId); // 404 if the target is missing
+
     const newHash = await this.hasher.hash(newPassword);
-    await this.repo.updatePasswordHash(id, newHash);
+    await this.repo.updatePasswordHash(input.targetId, newHash);
   }
 
   async delete(id: string): Promise<void> {

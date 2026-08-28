@@ -52,7 +52,9 @@ Cores de feedback (padrão de mercado — mantêm-se fixas):
 | `surface-page` | `gray-50` `#FAFAF9` | Fundo geral da página |
 | `surface-card` | `white` `#FFFFFF` | Cards, campos, modais |
 | `surface-muted` | `gray-100` `#F4F4F5` | Zebra de tabela, seção sutil |
-| `surface-inverse` | `gray-900` `#1C1C1F` | Header, footer, sidebar, rodapé — é aqui que o "preto" mora |
+| `surface-inverse` | `gray-900` `#1C1C1F` | Header, footer, rodapé — é aqui que o "preto" mora |
+
+> **Sidebar/menu de navegação:** acompanham o tema (`surface-card` + `border-default`) — claros no light, escuros no dark; **não** usam `surface-inverse`. Item ativo = `color-primary` sobre `color-primary`/10; hover = `accent`/`surface-muted`. Desktop (`app-sidebar`) e mobile (`mobile-nav`) seguem a mesma paleta.
 
 ### Texto
 | Token | Valor | Onde usar |
@@ -161,6 +163,7 @@ Mesmos papéis, valores trocados. O vermelho da marca sobe um tom pra manter con
 - Fundo da tela → `surface-page`
 - Bloco de conteúdo → `surface-card` com `border-default`
 - Barra de topo / rodapé → `surface-inverse` + `text-on-inverse`
+- Sidebar / menu → `surface-card` + `border-default` (acompanha o tema; item ativo em `color-primary`)
 - Botão principal ("Reservar") → `color-primary` + `text-on-primary`
 - Botão secundário → `surface-card` + `border-default` + `text-primary`
 - Título → `text-primary` · apoio → `text-secondary` · placeholder → `text-muted`

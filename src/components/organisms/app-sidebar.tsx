@@ -13,7 +13,7 @@ import { logout } from "@/app/gestao/actions";
 const STORAGE_KEY = "pl-sidebar-collapsed";
 const EASE = "transition-all duration-300 ease-in-out";
 
-/** Desktop sidebar (graphite). Mobile uses MobileNav instead. */
+/** Desktop sidebar (theme-aware surface). Mobile uses MobileNav instead. */
 export function AppSidebar({
   userName,
   className,
@@ -53,7 +53,7 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        "sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r border-white/10 bg-inverse text-inverse-foreground",
+        "sticky top-0 flex h-screen shrink-0 flex-col overflow-hidden border-r bg-card text-card-foreground",
         EASE,
         collapsed ? "w-16" : "w-56",
         className,
@@ -66,7 +66,7 @@ export function AppSidebar({
           size="icon"
           onClick={toggle}
           title={collapsed ? "Expandir menu" : "Recolher menu"}
-          className="shrink-0 text-inverse-foreground/70 hover:bg-white/10 hover:text-white"
+          className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -95,8 +95,8 @@ export function AppSidebar({
                 "flex h-9 items-center gap-3 rounded-md px-3 text-sm font-medium",
                 EASE,
                 active
-                  ? "bg-white/10 text-white"
-                  : "text-inverse-foreground/70 hover:bg-white/5 hover:text-white",
+                  ? "bg-primary/10 text-primary"
+                  : "text-foreground hover:bg-accent",
               )}
             >
               <Icon className="h-4 w-4 shrink-0" />
@@ -106,21 +106,21 @@ export function AppSidebar({
         })}
       </nav>
 
-      <div className="flex h-14 items-center gap-1 border-t border-white/10 px-3">
+      <div className="flex h-14 items-center gap-1 border-t px-3">
         <form action={logout} className="shrink-0">
           <Button
             type="submit"
             variant="ghost"
             size="icon"
             title="Sair"
-            className="text-inverse-foreground/70 hover:bg-white/10 hover:text-white"
+            className="text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <LogOut className="h-4 w-4" />
           </Button>
         </form>
-        <ThemeToggle className="shrink-0 text-inverse-foreground/70 hover:bg-white/10 hover:text-white" />
+        <ThemeToggle className="shrink-0 text-muted-foreground hover:bg-accent hover:text-foreground" />
         <span
-          className={cn("pl-1 text-sm text-inverse-foreground/80", labelCls)}
+          className={cn("pl-1 text-sm text-muted-foreground", labelCls)}
         >
           {userName}
         </span>

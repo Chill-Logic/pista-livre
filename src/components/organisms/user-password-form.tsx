@@ -6,7 +6,13 @@ import { InputField } from "@/components/molecules/input-field";
 import type { ActionState } from "@/lib/action-result";
 import { updatePasswordAction } from "@/app/gestao/usuarios/actions";
 
-export function UserPasswordForm({ userId }: { userId: string }) {
+export function UserPasswordForm({
+  userId,
+  isSelf = true,
+}: {
+  userId: string;
+  isSelf?: boolean;
+}) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     updatePasswordAction,
     {},
@@ -22,7 +28,7 @@ export function UserPasswordForm({ userId }: { userId: string }) {
     <form ref={formRef} action={formAction} className="space-y-4">
       <input type="hidden" name="userId" value={userId} />
       <InputField
-        label="Senha atual"
+        label={isSelf ? "Senha atual" : "Sua senha atual"}
         name="currentPassword"
         type="password"
         autoComplete="current-password"

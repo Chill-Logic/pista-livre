@@ -72,16 +72,18 @@ export default async function UserDetailPage({
         </Card>
 
         <div className="space-y-6">
-          {isSelf ? (
+          {isSelf || isAdmin ? (
             <Card>
               <CardHeader>
                 <CardTitle>Senha</CardTitle>
                 <CardDescription>
-                  Informe a senha atual e a nova para alterar.
+                  {isSelf
+                    ? "Informe a senha atual e a nova para alterar."
+                    : "Informe a SUA senha atual e a nova senha deste usuário."}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <UserPasswordForm userId={user.id} />
+                <UserPasswordForm userId={user.id} isSelf={isSelf} />
               </CardContent>
             </Card>
           ) : null}

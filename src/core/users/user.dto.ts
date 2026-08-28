@@ -27,6 +27,11 @@ export const updatePasswordSchema = z.object({
   newPassword: z.string().min(8, "A nova senha deve ter ao menos 8 caracteres"),
 });
 
+/** Who is changing (`actorId`) whose password (`targetId`). */
+export interface UpdatePasswordInput extends z.infer<typeof updatePasswordSchema> {
+  actorId: string;
+  targetId: string;
+}
+
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
-export type UpdatePasswordInput = z.infer<typeof updatePasswordSchema>;
