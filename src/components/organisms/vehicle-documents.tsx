@@ -5,7 +5,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
-import { DocumentUploadForm } from "@/components/molecules/document-upload-form";
+import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { EditDocumentDialog } from "@/components/organisms/edit-document-dialog";
@@ -29,12 +29,12 @@ export function VehicleDocuments({
     <Card>
       <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle>Documentos</CardTitle>
-        <DocumentUploadForm
+        <DocumentUploadDialog
           ownerType="VEHICLE"
           ownerId={vehicleId}
           categories={categories}
           accept={DOCUMENT_ACCEPT}
-          buttonLabel="Anexar documento"
+          buttonLabel="Anexar documentos"
         />
       </CardHeader>
       <CardContent>

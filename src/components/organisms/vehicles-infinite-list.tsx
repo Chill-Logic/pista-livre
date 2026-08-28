@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Eye, Loader2 } from "lucide-react";
 import { Card } from "@/components/atoms/card";
 import {
   Table,
@@ -14,6 +15,7 @@ import {
 } from "@/components/atoms/table";
 import { StatusBadge } from "@/components/molecules/status-badge";
 import { ratePeriodSuffix } from "@/lib/labels";
+import { formatCurrency } from "@/lib/format";
 import type { Vehicle } from "@/core/vehicles/vehicle.entity";
 import { fetchVehiclesPage } from "@/app/gestao/veiculos/actions";
 
@@ -24,7 +26,7 @@ interface Filters {
 }
 
 function priceLabel(v: Vehicle) {
-  return `R$ ${v.rate.toFixed(2)} /${ratePeriodSuffix(v.ratePeriod)}`;
+  return `${formatCurrency(v.rate)} /${ratePeriodSuffix(v.ratePeriod)}`;
 }
 
 export function VehiclesInfiniteList({
@@ -36,6 +38,7 @@ export function VehiclesInfiniteList({
   initialHasMore: boolean;
   filters: Filters;
 }) {
+  const router = useRouter();
   const [items, setItems] = useState(initialItems);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -114,18 +117,22 @@ export function VehiclesInfiniteList({
               <TableHead>Veículo</TableHead>
               <TableHead>Valor</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead className="w-12 text-right">
+                <span className="sr-only">Detalhes</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.map((v) => (
-              <TableRow key={v.id}>
+            {items.map((v) => {
+              const href = `/gestao/veiculos/${v.id}`;
+              return (
+              <TableRow
+                key={v.id}
+                onClick={() => router.push(href)}
+                className="cursor-pointer"
+              >
                 <TableCell className="font-mono font-medium">
-                  <Link
-                    href={`/gestao/veiculos/${v.id}`}
-                    className="hover:text-primary"
-                  >
-                    {v.plate}
-                  </Link>
+                  {v.plate}
                 </TableCell>
                 <TableCell>
                   {v.type.name}
@@ -141,8 +148,20 @@ export function VehiclesInfiniteList({
                 <TableCell>
                   <StatusBadge status={v.status} />
                 </TableCell>
+                <TableCell className="text-right">
+                  <Link
+                    href={href}
+                    onClick={(e) => e.stopPropagation()}
+                    title="Ver detalhes"
+                    aria-label={`Ver detalhes de ${v.plate}`}
+                    className="inline-flex text-muted-foreground hover:text-primary"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Link>
+                </TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </Card>

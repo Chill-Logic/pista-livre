@@ -209,7 +209,7 @@ export class DocumentService {
       color: vehicle.color,
       chassis: vehicle.chassis,
       renavam: vehicle.renavam,
-      rate: vehicle.rate.toFixed(2),
+      rate: vehicle.rate,
       ratePeriod: vehicle.ratePeriod,
       mileage: vehicle.mileage,
       status: vehicle.status,

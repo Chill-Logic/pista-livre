@@ -1,3 +1,13 @@
+const BRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+/** Currency in Brazilian reais (e.g. "R$ 450,00"). */
+export function formatCurrency(value: number): string {
+  return BRL.format(value);
+}
+
 /** Human-readable file size, pt-BR (e.g. "1,4 MB"). */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

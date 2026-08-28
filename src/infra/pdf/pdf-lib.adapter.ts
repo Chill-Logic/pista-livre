@@ -5,6 +5,7 @@ import type {
   VehicleDatasheetData,
 } from "@/core/ports/pdf-generator.port";
 import { ratePeriodLabel } from "@/lib/labels";
+import { formatCurrency } from "@/lib/format";
 
 const BRAND = rgb(0.086, 0.639, 0.29);
 const INK = rgb(0.1, 0.1, 0.1);
@@ -26,7 +27,7 @@ export class PdfLibGenerator implements PdfGenerator {
       ["Chassi", data.chassis],
       ["Renavam", data.renavam],
       ["Quilometragem", `${data.mileage.toLocaleString("pt-BR")} km`],
-      ["Valor", `R$ ${data.rate} · ${ratePeriodLabel(data.ratePeriod)}`],
+      ["Valor", `${formatCurrency(data.rate)} · ${ratePeriodLabel(data.ratePeriod)}`],
       ["Status", data.status],
     ];
     this.table(page, font, bold, rows, startY);

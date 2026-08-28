@@ -55,6 +55,46 @@ export async function attachDocumentAction(
   return result;
 }
 
+/**
+ * Bulk attach: many files at once, each with its own category. The client sends
+ * `files` and `categoryIds` as parallel lists (same order). All-or-report — a
+ * failure surfaces its message; files processed before it stay attached.
+ */
+export async function attachDocumentsAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const ownerType = String(formData.get("ownerType") ?? "") as DocumentOwnerType;
+  const ownerId = String(formData.get("ownerId") ?? "");
+  const files = formData.getAll("files");
+  const categoryIds = formData.getAll("categoryIds");
+
+  const result = await runAction(async () => {
+    const hasAny = files.some((f) => f instanceof File && f.size > 0);
+    if (!hasAny) {
+      throw new ValidationError("Selecione ao menos um arquivo para enviar");
+    }
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!(file instanceof File) || file.size === 0) continue;
+      const categoryId = String(categoryIds[i] ?? "") || null;
+      const body = Buffer.from(await file.arrayBuffer());
+      await container.documents.attach({
+        ownerType,
+        ownerId,
+        categoryId,
+        filename: file.name,
+        contentType: file.type,
+        body,
+      });
+    }
+  });
+
+  if (result.ok) revalidateAfterChange(ownerType, ownerId);
+  return result;
+}
+
 /** Re-categorise and/or replace a document's file. */
 export async function updateDocumentAction(
   _prev: ActionState,
