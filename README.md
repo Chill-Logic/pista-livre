@@ -1,97 +1,109 @@
 # Pista Livre
 
-Vehicle rental management platform. Next.js (App Router) on a custom Node
-server, PostgreSQL via Prisma, real-time updates over WebSockets, inbound
-webhooks from Asaas (payments) and Clicksign (e-signature), and PDF/image
-document handling.
+Plataforma de **gestão de locadora de veículos**. Backend + frontend num único
+app **Next.js** (App Router) rodando num **servidor Node customizado** (para
+hospedar WebSocket no mesmo processo), **PostgreSQL** via Prisma, **tempo real**
+com Socket.io, **webhooks** de Asaas e Clicksign, e **armazenamento S3** para
+documentos/imagens. Deploy em **Railway**.
 
-## Architecture
+> Guia técnico completo (arquitetura, modelo de dados, convenções, gotchas):
+> [`CLAUDE.md`](./CLAUDE.md).
 
-The code follows a **ports & adapters (hexagonal)** layout so the domain never
-depends on frameworks or vendors:
+## Como rodar
 
-```
-src/
-  core/        Domain — entities, use-case services, and PORT interfaces.
-               Knows nothing about Next, Prisma, Socket.io, Asaas or Clicksign.
-    vehicles/  documents/  payments/  webhooks/
-    ports/     Outbound interfaces (EventBus, FileStorage, PdfGenerator,
-               PaymentGateway, SignatureProvider).
-    shared/    Errors, pagination, domain-event catalogue.
-  infra/       Adapters that IMPLEMENT the ports (Prisma repositories, local
-               storage, pdf-lib, Socket.io event bus, Asaas, Clicksign) plus the
-               composition root (container.ts) — the only file that wires
-               concretes to ports.
-  app/         Presentation only — React Server Components, server actions and
-               route handlers. Thin: they delegate to services from the container.
-  components/  UI + client-side realtime hooks.
-  lib/         Auth, HTTP/action error mapping, socket client.
-server.ts      Custom server: Next request handler + Socket.io in one process.
-```
-
-Swapping an implementation (e.g. local storage → S3, Asaas → another gateway)
-is a one-line change in `src/infra/container.ts`; no domain code changes. This
-is where SOLID pays off — services depend on abstractions (DIP), ports are small
-and focused (ISP), and adapters are interchangeable (LSP/OCP).
-
-## Quick start (just run it)
-
-Only Docker required. This builds the app, starts Postgres, applies migrations,
-seeds an admin + sample vehicles, and boots the server:
+Só Docker — builda o app, sobe o Postgres, aplica as migrations, roda o seed e
+inicia:
 
 ```bash
-docker compose up -d          # http://localhost:3000
+cp .env.example .env      # defina AUTH_SECRET; para usar o bucket: STORAGE_DRIVER=s3 + S3_*
+docker compose up -d      # http://localhost:3000
 ```
 
-Log in with `admin@pistalivre.dev` / `admin123`. Tear down with
-`docker compose down` (add `-v` to also wipe the database and uploads).
+Login inicial (seed): **`admin@pistalivre.dev`** / **`admin123`**.
 
-## Local development (hot reload)
+Derrubar: `docker compose down` (`-v` também apaga banco e uploads locais).
 
-Prefer running the app on the host while Postgres stays in Docker:
+### Desenvolvimento com hot reload
+
+Postgres no Docker (porta 5433), app no host:
 
 ```bash
-cp .env.example .env          # then set AUTH_SECRET (openssl rand -base64 32)
-docker compose up -d db       # just Postgres
+docker compose up -d db
 npm install
-npm run db:migrate            # create schema
-npm run db:seed               # admin user + sample vehicles
-npm run dev                   # http://localhost:3000 with hot reload
+npm run db:migrate && npm run db:seed
+npm run dev
 ```
 
-Requirements for this mode: Node 22+. The compose Postgres is published on host
-port **5433** (not 5432, to avoid clashing with a Postgres you may already run),
-which is what `.env.example`'s `DATABASE_URL` points to.
+Requer Node 22+. As migrations são geradas com `prisma migrate diff ... --script`
+(ver CLAUDE.md — `migrate dev` é interativo) e aplicadas com `npm run db:deploy`.
 
-## What's implemented (foundation)
+## Rotas
 
-- **Auth** — Auth.js (credentials + JWT), protected dashboard.
-- **Vehicles** — full vertical slice: list/filter, create, detail, status
-  transitions with domain rules.
-- **Realtime** — every domain event is pushed over Socket.io; the dashboard has
-  a live activity feed and vehicle status updates in real time across clients.
-- **Documents** — attach images to a vehicle (local storage adapter) and
-  generate a datasheet PDF (`/api/vehicles/:id/datasheet`).
-- **Webhooks** — `POST /api/webhooks/asaas` and `POST /api/webhooks/clicksign`
-  with signature verification, idempotency (unique `provider+eventId`) and an
-  append-only audit log.
+Interface e URLs em **português**, área administrativa sob **`/gestao`** (um dia
+existirá `/area-cliente`):
 
-## Integration docs
+- `/entrar` — login
+- `/gestao` — painel
+- `/gestao/veiculos` — veículos (listar, `/novo`, `/:id`, `/:id/editar`)
+- `/gestao/documentos` — navegador de documentos (pastas + breadcrumbs)
+- `/gestao/usuarios` — usuários
+- `/api/*` — endpoints técnicos (auth, health, `files/[...key]`, `webhooks/*`,
+  ficha técnica do veículo) — mantidos em inglês.
 
-Reference documentation for the external providers we integrate with:
+## Arquitetura
 
-- **Asaas** (payments — PIX/boleto/card): https://docs.asaas.com/reference/comece-por-aqui
-- **Clicksign** (e-signature): https://developers.clicksign.com/reference/comece-agora
+**Ports & adapters (hexagonal)**: o domínio (`src/core`) não conhece Next,
+Prisma, Socket.io, Asaas, Clicksign nem S3. Os adapters (`src/infra`) são
+plugados no composition root `src/infra/container.ts` — trocar storage, gateway
+de pagamento etc. é uma linha. O front usa **Atomic Design + shadcn/ui**
+(`atoms`/`molecules`/`organisms`); páginas compõem organisms, sem primitivos.
 
-## Next steps
+## Funcionalidades
 
-Customers & rentals CRUD, Asaas charge creation wired to the rental flow, and
-the Clicksign send-for-signature flow (the ports and adapters already exist).
-Vehicle categories as a lookup table per vehicle type (currently free text).
+- **Autenticação** (Auth.js v5, credenciais + JWT), rotas protegidas.
+- **Veículos**: listar/filtrar (tipo, status, busca), **criar, editar e
+  excluir** (excluir apaga os documentos do veículo — banco e bucket). Tipos,
+  categorias, marcas e modelos são **tabelas** (marca/modelo com _find-or-create_
+  por slug; combobox criável no formulário). Regras de transição de status.
+  **Ficha técnica em PDF**.
+- **Documentos polimórficos**: uma tabela para qualquer dono (`ownerType` +
+  `ownerId`). Anexar (imagem/PDF, 15 MB), **editar** (troca o tipo → re-homeia no
+  bucket; ou substitui o arquivo), **excluir**, **visualizar** e **baixar**.
+  Página **Documentos** = navegador de pastas estilo Explorer
+  (`Veículos › veículo › tipo › arquivos`) com **breadcrumbs**.
+- **Armazenamento**: port trocável — disco local ou **S3** (S3-compatível). Os
+  arquivos **nunca** são estáticos públicos; são servidos por uma rota
+  autenticada `/api/files/[...key]` (`?dl=1` força download). Bucket privado.
+- **Usuários**: criar, editar e excluir + **troca de senha exigindo a senha
+  atual**. Regra de acesso: **Admin** gerencia todos; **Agente** só a própria
+  conta (não cria/edita/exclui outros nem muda o próprio perfil).
+- **Tempo real**: eventos de domínio via Socket.io; feed de atividade no painel.
+- **Webhooks**: `POST /api/webhooks/asaas` e `/api/webhooks/clicksign` com
+  verificação de assinatura/HMAC e idempotência (`provider+eventId` único).
+- **UI**: tema claro/escuro/sistema, sidebar colapsável (drawer no mobile),
+  responsivo, dentro do brand Pista Livre (`docs/brand-tokens.md`).
+
+## Próximos passos
+
+- **Clientes e Locações** (CRUD) — os documentos polimórficos já servem
+  cliente/locação, é só criar categorias com o `ownerType`.
+- **Cobrança Asaas** ligada ao fluxo de locação (o gateway já existe).
+- **Clicksign _send-for-signature_** (gerar contrato → assinar → o webhook já
+  recebe e emite o evento).
+- **Perfis de permissão** generalizados (hoje só a regra de usuários acima).
+- **`/area-cliente`** (portal do cliente).
+- Categorias de documento gerenciáveis pela UI; reset de senha por admin (sem
+  exigir a senha atual).
 
 ## Deploy (Railway)
 
-Railway runs the container from the `Dockerfile`. Because we host Socket.io in a
-custom server, the app runs as a persistent service (not serverless). Set the
-env vars from `.env.example`; `DATABASE_URL` is provided by the Railway Postgres
-plugin. The start command applies migrations then boots the server.
+Roda o container do `Dockerfile` como serviço persistente (Socket.io no
+processo). `DATABASE_URL` vem do plugin Postgres do Railway. Defina
+`STORAGE_DRIVER=s3` + `S3_*`, `AUTH_SECRET` e os tokens de Asaas/Clicksign nas
+variáveis do projeto — segredos **nunca** são commitados (o `docker-compose` lê
+via `${...}` do `.env`/ambiente).
+
+## Documentação das integrações
+
+- **Asaas** (pagamentos): https://docs.asaas.com/reference/comece-por-aqui
+- **Clicksign** (assinatura): https://developers.clicksign.com/reference/comece-agora
