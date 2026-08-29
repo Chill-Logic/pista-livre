@@ -76,6 +76,12 @@ function decode(s: string): Record<string, unknown> | null {
   }
 }
 
+/** Percentage of `part` over `total` ("—" when total is 0). */
+function pct(part: number, total: number): string {
+  if (!total) return "—";
+  return `${Math.round((part / total) * 100)}%`;
+}
+
 export function OperationSimulator({
   vehicles,
   defaultWeeklyRent = 450,
@@ -194,6 +200,7 @@ export function OperationSimulator({
         maintenance,
         suppliersCost: suppliers,
         financing,
+        cost,
         result: revenue - cost,
         revenue,
       };
@@ -205,7 +212,7 @@ export function OperationSimulator({
       const suppliers = r.suppliers * periodMonths * r.qty;
       const financing = r.finance * periodMonths * r.qty;
       const cost = maintenance + suppliers + financing;
-      return { ...r, maintenance, suppliersCost: suppliers, financing, revenue, result: revenue - cost };
+      return { ...r, maintenance, suppliersCost: suppliers, financing, cost, revenue, result: revenue - cost };
     });
 
     const all = [...real, ...extra];
@@ -351,6 +358,9 @@ export function OperationSimulator({
             <p className={`mt-1 text-2xl font-bold ${result.lucro >= 0 ? "text-success-foreground" : "text-destructive"}`}>
               {formatCurrency(result.lucro)}
             </p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {pct(result.lucro, result.faturamento)} do faturamento
+            </p>
           </div>
         </div>
 
@@ -374,7 +384,9 @@ export function OperationSimulator({
                 <TableHead className="text-right">Manut./mês</TableHead>
                 <TableHead className="text-right">Fornec./mês</TableHead>
                 <TableHead className="text-right">Financ./mês</TableHead>
-                <TableHead className="text-right">Resultado</TableHead>
+                <TableHead className="text-right">Faturamento</TableHead>
+                <TableHead className="text-right">Lucro (margem)</TableHead>
+                <TableHead>Participação</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -399,8 +411,20 @@ export function OperationSimulator({
                   <TableCell className="text-right">
                     <MoneyInput value={r.finance} onChange={(v) => patchRow(r.key, { finance: v })} className="ml-auto h-8 w-28 text-right" />
                   </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(r.revenue)}
+                  </TableCell>
                   <TableCell className={`text-right font-semibold tabular-nums ${r.result >= 0 ? "text-success-foreground" : "text-destructive"}`}>
                     {formatCurrency(r.result)}
+                    <span className="block text-xs font-normal text-muted-foreground">
+                      {r.revenue > 0 ? pct(r.result, r.revenue) : "—"}
+                    </span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                    Fat {pct(r.revenue, result.faturamento)} · Desp{" "}
+                    {pct(r.cost, result.custos)} · Man{" "}
+                    {pct(r.maintenance, result.manutencao)} · Luc{" "}
+                    {pct(r.result, result.lucro)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -430,7 +454,9 @@ export function OperationSimulator({
                     <TableHead className="text-right">Fornec./mês</TableHead>
                     <TableHead className="text-right">Financ./mês</TableHead>
                     <TableHead className="text-center">Qtd.</TableHead>
-                    <TableHead className="text-right">Resultado</TableHead>
+                    <TableHead className="text-right">Faturamento</TableHead>
+                    <TableHead className="text-right">Lucro (margem)</TableHead>
+                    <TableHead>Participação</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -466,8 +492,20 @@ export function OperationSimulator({
                           </Button>
                         </div>
                       </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCurrency(r.revenue)}
+                      </TableCell>
                       <TableCell className={`text-right font-semibold tabular-nums ${r.result >= 0 ? "text-success-foreground" : "text-destructive"}`}>
                         {formatCurrency(r.result)}
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {r.revenue > 0 ? pct(r.result, r.revenue) : "—"}
+                        </span>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                        Fat {pct(r.revenue, result.faturamento)} · Desp{" "}
+                        {pct(r.cost, result.custos)} · Man{" "}
+                        {pct(r.maintenance, result.manutencao)} · Luc{" "}
+                        {pct(r.result, result.lucro)}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" aria-label="Remover" onClick={() => removeExtra(r.key)}>
