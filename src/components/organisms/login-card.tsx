@@ -11,7 +11,7 @@ import {
 import { InputField } from "@/components/molecules/input-field";
 import { login, type LoginState } from "@/app/entrar/actions";
 
-export function LoginCard() {
+export function LoginCard({ callbackUrl }: { callbackUrl?: string }) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
     login,
     {},
@@ -25,6 +25,9 @@ export function LoginCard() {
       </CardHeader>
       <CardContent>
         <form action={formAction} className="space-y-4">
+          {callbackUrl ? (
+            <input type="hidden" name="callbackUrl" value={callbackUrl} />
+          ) : null}
           <InputField
             label="E-mail"
             name="email"
