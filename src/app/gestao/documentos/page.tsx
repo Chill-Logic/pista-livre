@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { Folder } from "lucide-react";
+import { FileText, Folder } from "lucide-react";
+import { Button } from "@/components/atoms/button";
+import { Input } from "@/components/atoms/input";
 import { Card } from "@/components/atoms/card";
 import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
 import { DocumentsList } from "@/components/organisms/documents-list";
+import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
 import type {
   Document,
@@ -32,9 +35,10 @@ interface FolderItem {
 export default async function DocumentsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ p?: string }>;
+  searchParams: Promise<{ p?: string; q?: string }>;
 }) {
-  const { p } = await searchParams;
+  const { p, q } = await searchParams;
+  const query = (q ?? "").trim();
   const segments = (p ?? "").split("/").filter(Boolean);
 
   const docs = await container.documents.listAll();
@@ -78,6 +82,26 @@ export default async function DocumentsPage({
 
   const catSlug = (d: Document) => d.category?.slug ?? UNCATEGORISED.slug;
   const catName = (d: Document) => d.category?.name ?? UNCATEGORISED.name;
+
+  // Where a document lives (label + link to its folder) — for search results.
+  const locate = (d: Document) => {
+    const o = OWNERS.find((x) => x.ownerType === d.ownerType);
+    return {
+      location: `${o?.label ?? d.ownerType} › ${ownerName(d.ownerType, d.ownerId)} › ${catName(d)}`,
+      href: hrefFor([o?.seg ?? d.ownerType.toLowerCase(), d.ownerId, catSlug(d)]),
+    };
+  };
+
+  // Cross-type filename/owner/category search — the quick way to find a file.
+  const matches = query
+    ? docs
+        .filter((d) =>
+          `${d.filename} ${ownerName(d.ownerType, d.ownerId)} ${d.category?.name ?? ""}`
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+        )
+        .slice(0, 100)
+    : [];
 
   const crumbs: Crumb[] = [{ label: "Documentos" }];
   let folders: FolderItem[] = [];
@@ -161,10 +185,53 @@ export default async function DocumentsPage({
     <div className="space-y-6">
       <div className="space-y-3">
         <h1 className="text-2xl font-bold">Documentos</h1>
-        <Breadcrumbs items={crumbs} />
+        {query ? null : <Breadcrumbs items={crumbs} />}
+        <form className="flex gap-2">
+          <Input
+            name="q"
+            defaultValue={query}
+            placeholder="Buscar documento por nome, cliente, veículo…"
+            className="max-w-md"
+          />
+          <Button type="submit" variant="outline">
+            Buscar
+          </Button>
+          {query ? (
+            <Button asChild variant="ghost">
+              <Link href="/gestao/documentos">Limpar</Link>
+            </Button>
+          ) : null}
+        </form>
       </div>
 
-      {files.length > 0 && owner ? (
+      {query ? (
+        matches.length === 0 ? (
+          <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+            Nenhum documento encontrado para “{query}”.
+          </p>
+        ) : (
+          <Card className="divide-y divide-border overflow-hidden">
+            {matches.map((d) => {
+              const loc = locate(d);
+              return (
+                <div key={d.id} className="flex items-center gap-3 px-4 py-3">
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{d.filename}</p>
+                    <Link
+                      href={loc.href}
+                      className="block truncate text-xs text-muted-foreground hover:text-primary"
+                    >
+                      {loc.location}
+                    </Link>
+                  </div>
+                  <FileViewDownload url={d.url} filename={d.filename} />
+                </div>
+              );
+            })}
+          </Card>
+        )
+      ) : files.length > 0 && owner ? (
         <DocumentsList
           documents={files}
           ownerType={owner.ownerType}
