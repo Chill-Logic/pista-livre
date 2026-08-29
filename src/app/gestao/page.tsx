@@ -17,7 +17,10 @@ import { StatCard } from "@/components/molecules/stat-card";
 import { DonutChart } from "@/components/molecules/donut-chart";
 import { HBarList, type HBarItem } from "@/components/molecules/hbar-list";
 import { TimeBars } from "@/components/molecules/time-bars";
-import { ProjectionPanel } from "@/components/organisms/projection-panel";
+import {
+  OperationSimulator,
+  type SimVehicle,
+} from "@/components/organisms/operation-simulator";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { colorAt } from "@/lib/chart";
@@ -28,9 +31,6 @@ const STATUS_COLORS: Record<string, string> = {
   MAINTENANCE: "#F59E0B",
   INACTIVE: "#64748B",
 };
-
-const POSITIVE = "#10B981";
-const NEGATIVE = "#E4141B";
 
 function money(n: number): string {
   return formatCurrency(n);
@@ -52,17 +52,12 @@ export default async function DashboardPage() {
     color: colorAt(i),
   }));
 
-  // Lucro/prejuízo por veículo — o destaque operacional.
-  const resultItems: HBarItem[] = d.vehicleRanking
-    .filter((v) => v.revenue > 0 || v.maintenanceCost > 0)
-    .map((v) => ({
-      label: `${v.label} · ${v.plate}`,
-      value: v.result,
-      magnitude: Math.abs(v.result),
-      display: money(v.result),
-      color: v.result >= 0 ? POSITIVE : NEGATIVE,
-      sublabel: `Receita ${money(v.revenue)} · Manutenção ${money(v.maintenanceCost)} (${v.maintenanceCount})`,
-    }));
+  const simVehicles: SimVehicle[] = d.vehicleRanking.map((v) => ({
+    id: v.vehicleId,
+    label: v.label,
+    plate: v.plate,
+    rented: v.status === "RENTED",
+  }));
 
   const costByVehicle: HBarItem[] = d.maintenance.costByVehicle
     .slice(0, 10)
@@ -101,39 +96,23 @@ export default async function DashboardPage() {
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Painel</h1>
 
-      {/* KPIs */}
+      {/* KPIs (dados reais) */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Frota" value={d.fleet.total} />
         <StatCard label="Locações ativas" value={d.activeRentals} />
-        <StatCard label="Receita recorrente/mês" value={money(d.monthlyRevenue)} />
+        <StatCard label="Manutenções" value={d.maintenance.count} />
         <StatCard
-          label="Resultado acumulado"
-          value={money(d.resultTotal)}
+          label="Gasto em manutenção"
+          value={money(d.maintenance.totalCost)}
         />
       </div>
 
-      {/* Projeção */}
-      <ProjectionPanel
-        monthlyRevenue={d.monthlyRevenue}
-        monthlyMaintenance={d.monthlyMaintenance}
+      {/* Simulador (frontend) */}
+      <OperationSimulator
+        vehicles={simVehicles}
+        defaultMonthlyMaintenance={d.conservative.monthlyPerVehicle}
+        worst={d.conservative.worstVehicle}
       />
-
-      {/* Lucro/prejuízo por veículo */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Resultado por veículo</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Receita acumulada menos custo de manutenção. Vermelho = prejuízo —
-            comece por aqui.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <HBarList
-            items={resultItems}
-            emptyText="Sem locações/manutenções registradas ainda."
-          />
-        </CardContent>
-      </Card>
 
       {/* Donuts */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -222,12 +201,12 @@ export default async function DashboardPage() {
         </Card>
       ) : null}
 
-      {/* Ranking / lucratividade */}
+      {/* Manutenção por veículo (dados reais) */}
       <Card>
         <CardHeader>
-          <CardTitle>Veículos — lucratividade</CardTitle>
+          <CardTitle>Veículos — manutenção</CardTitle>
           <p className="text-xs text-muted-foreground">
-            Ordenado do pior resultado para o melhor.
+            Ordenado por gasto de manutenção (maior primeiro).
           </p>
         </CardHeader>
         <CardContent className="p-0">
@@ -236,9 +215,7 @@ export default async function DashboardPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>Veículo</TableHead>
-                  <TableHead className="text-right">Receita</TableHead>
-                  <TableHead className="text-right">Manutenção</TableHead>
-                  <TableHead className="text-right">Resultado</TableHead>
+                  <TableHead className="text-right">Gasto manut.</TableHead>
                   <TableHead className="text-center">Manut.</TableHead>
                   <TableHead className="text-center">Vistorias</TableHead>
                   <TableHead className="text-right">Km atual</TableHead>
@@ -260,20 +237,7 @@ export default async function DashboardPage() {
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      {money(v.revenue)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
                       {money(v.maintenanceCost)}
-                      {v.maintenanceRatio != null ? (
-                        <span className="block text-xs text-muted-foreground">
-                          {Math.round(v.maintenanceRatio * 100)}% da receita
-                        </span>
-                      ) : null}
-                    </TableCell>
-                    <TableCell
-                      className={`text-right font-semibold tabular-nums ${v.result >= 0 ? "text-success-foreground" : "text-destructive"}`}
-                    >
-                      {money(v.result)}
                     </TableCell>
                     <TableCell className="text-center">
                       {v.maintenanceCount}
