@@ -36,7 +36,12 @@ function money(n: number): string {
   return formatCurrency(n);
 }
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sim?: string }>;
+}) {
+  const { sim } = await searchParams;
   const d = await container.analytics.getDashboard();
 
   const fleetSlices = [
@@ -118,6 +123,7 @@ export default async function DashboardPage() {
         defaultMonthlyMaintenance={d.conservative.monthlyPerVehicle}
         defaultCompanyMonthly={d.companyMonthlySuppliers}
         worst={d.conservative.worstVehicle}
+        initialSim={sim}
       />
 
       {/* Donuts */}
