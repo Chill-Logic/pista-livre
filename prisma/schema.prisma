@@ -84,17 +84,27 @@ model User {
 }
 
 model Customer {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   name          String
-  email         String   @unique
+  email         String    @unique
   phone         String
-  document      String   @unique // CPF/CNPJ
-  driverLicense String?
-  addressLine   String?
+  document      String    @unique // CPF/CNPJ
+  nationality   String?
+  maritalStatus String?
+  profession    String?
+  rg                      String?
+  driverLicense           String? // CNH number
+  driverLicenseIssuedAt   DateTime?
+  driverLicenseValidUntil DateTime?
+  addressLine             String?
+  addressNumber           String?
+  neighborhood  String?
+  complement    String?
   city          String?
   state         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  zip           String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   rentals Rental[]
 

@@ -14,8 +14,6 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { StatusBadge } from "@/components/molecules/status-badge";
-import { ratePeriodSuffix } from "@/lib/labels";
-import { formatCurrency } from "@/lib/format";
 import type { Vehicle } from "@/core/vehicles/vehicle.entity";
 import { fetchVehiclesPage } from "@/app/gestao/veiculos/actions";
 
@@ -23,10 +21,6 @@ interface Filters {
   status?: string;
   typeSlug?: string;
   search?: string;
-}
-
-function priceLabel(v: Vehicle) {
-  return `${formatCurrency(v.rate)} /${ratePeriodSuffix(v.ratePeriod)}`;
 }
 
 export function VehiclesInfiniteList({
@@ -100,9 +94,6 @@ export function VehiclesInfiniteList({
             <p className="mt-0.5 text-xs text-muted-foreground">
               {v.type.name} · {v.category.name} · {v.year}
             </p>
-            <p className="mt-3 text-sm font-semibold text-primary">
-              {priceLabel(v)}
-            </p>
           </Link>
         ))}
       </div>
@@ -115,7 +106,6 @@ export function VehiclesInfiniteList({
               <TableHead>Placa</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Veículo</TableHead>
-              <TableHead>Valor</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="w-12 text-right">
                 <span className="sr-only">Detalhes</span>
@@ -144,7 +134,6 @@ export function VehiclesInfiniteList({
                 <TableCell>
                   {v.brand.name} {v.model.name} · {v.year}
                 </TableCell>
-                <TableCell>{priceLabel(v)}</TableCell>
                 <TableCell>
                   <StatusBadge status={v.status} />
                 </TableCell>

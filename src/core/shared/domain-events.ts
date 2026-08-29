@@ -5,6 +5,7 @@
  */
 export type DomainEvent =
   | { type: "vehicle.created"; payload: { id: string; plate: string } }
+  | { type: "customer.created"; payload: { id: string; name: string } }
   | {
       type: "vehicle.status_changed";
       payload: { id: string; plate: string; status: string };

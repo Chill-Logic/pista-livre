@@ -1,0 +1,184 @@
+<!--
+  Contrato base de locação de veículo. Rich text (HTML) + variáveis Handlebars.
+  O slot {{{caucaoClause}}} recebe uma das variantes em caucao.variantes.html.
+  Texto legal transcrito de "01 TEMPLATE LOCACAO VEICULO.docx".
+-->
+<article class="contract">
+  <h1>CONTRATO DE LOCAÇÃO DE VEÍCULO AUTOMOTOR</h1>
+
+  <p><strong>LOCADORA:</strong> {{company.legalName}}, pessoa jurídica de direito
+  privado, inscrita no CNPJ sob o nº {{company.cnpj}}, sem unidade física fixa,
+  com sede para fins de referência, notificações e correspondências à
+  {{company.address}}, CEP: {{company.zip}}, neste ato representada por seus
+  procuradores ou representantes legais devidamente constituídos.</p>
+
+  <p><strong>LOCATÁRIO(A):</strong> {{customer.name}}, {{customer.nationality}},
+  {{customer.maritalStatus}}, {{customer.profession}}, portador(a) do RG nº
+  {{customer.rg}}, inscrito(a) no CPF sob o nº {{customer.cpf}}, portador(a) da
+  CNH nº {{customer.cnh}}, emitida em {{customer.cnhIssuedAt}}, válida até
+  {{customer.cnhValidUntil}}, residente e domiciliado(a) à {{customer.address}},
+  {{customer.city}}, {{customer.state}}, {{customer.zip}}, telefone
+  {{customer.phone}}, e-mail {{customer.email}}, doravante denominado
+  simplesmente LOCATÁRIO.</p>
+
+  <p>As partes acima identificadas têm, entre si, justo e acertado o presente
+  CONTRATO DE LOCAÇÃO DE VEÍCULO AUTOMOTOR, que se regerá pelas cláusulas e
+  condições seguintes:</p>
+
+  <h2>CLÁUSULA PRIMEIRA – DO OBJETO</h2>
+  <p>1.1. O presente contrato tem como objeto a locação do veículo do qual a
+  LOCADORA é titular dos direitos de propriedade ou detentora da posse legítima
+  com autorização para sublocação comercial, apresentando as seguintes
+  características básicas:</p>
+  <ul>
+    <li>Marca/Modelo: {{vehicle.brandModel}}</li>
+    <li>Ano: {{vehicle.year}}</li>
+    <li>Cor: {{vehicle.color}}</li>
+    <li>Placa: {{vehicle.plate}}</li>
+    <li>Renavam: {{vehicle.renavam}}</li>
+    <li>Chassi: {{vehicle.chassis}}</li>
+  </ul>
+  <p>1.2. O veículo é entregue ao LOCATÁRIO em perfeitas condições de
+  funcionamento, segurança e conservação, com a documentação em dia (CRLV),
+  devendo ser devolvido nas mesmas condições estruturais e mecânicas em que foi
+  recebido, ressalvado o desgaste natural pelo uso regular.</p>
+  <p>1.3. A LOCADORA opera sem unidade de atendimento física fixa para a retirada
+  e devolução de frotas. A entrega e a devolução do veículo objeto deste contrato
+  serão realizadas por um representante autorizado da LOCADORA, em local, data e
+  horário previamente combinados entre as partes, por meio dos canais oficiais de
+  comunicação.</p>
+  <p><em>§1º:</em> A LOCADORA obriga-se a manter canais de atendimento digital
+  (como WhatsApp, E-mail e/ou outros meios de comunicação) sempre ativos para
+  suporte. Se o LOCATÁRIO sofrer algum prejuízo material comprovado (perda de
+  dinheiro ou dano ao bolso) porque a equipe de suporte demorou para responder ou
+  sumiu na hora de uma emergência ou acidente, a LOCADORA será responsável por
+  esse prejuízo.</p>
+
+  <h2>CLÁUSULA SEGUNDA – DO PRAZO e RESCISÃO</h2>
+  <p>2.1. O prazo de locação é de no mínimo 30 (trinta) dias, com início em
+  {{rental.startDate}}.</p>
+  <p>2.2. Após o período mínimo, o contrato será renovado automaticamente por
+  períodos iguais, desde que não haja manifestação em contrário por nenhuma das
+  partes.</p>
+  <p>2.3. A rescisão imotivada por iniciativa do LOCATÁRIO antes do prazo mínimo
+  de 30 dias implicará na perda integral do valor depositado a título de
+  caução.</p>
+  <p>2.4. Caso a LOCADORA necessite rescindir o presente contrato de forma
+  imotivada antes do prazo mínimo de 30 (trinta) dias, deverá notificar o
+  LOCATÁRIO por escrito com antecedência mínima de 7 (sete) dias, comprometendo-se
+  a realizar a devolução integral do valor depositado a título de caução no ato da
+  devolução do veículo, sem a aplicação de qualquer penalidade financeira ao
+  LOCATÁRIO.</p>
+
+  <h2>CLÁUSULA TERCEIRA – DOS VALORES, CAUÇÃO E REGRAS DE COBRANÇA</h2>
+
+  <!-- SLOT: variante de caução (fixo | parcelado semanal | parcelado em N) -->
+  {{{caucaoClause}}}
+
+  <p>3.2. VALOR DA LOCAÇÃO: O LOCATÁRIO pagará o valor recorrente de
+  {{rental.weeklyRate}} por semana.</p>
+  <p><em>§1º:</em> Os pagamentos subsequentes deverão ser efetuados semanalmente,
+  impreterivelmente {{rental.paymentDayName}}, por meio de
+  {{rental.paymentMethod}}.</p>
+  <p><em>§2º:</em> O atraso no pagamento ensejará a aplicação de multa moratória
+  de 10% (dez por cento) sobre o valor da semana vencida e juros de 1% (um por
+  cento) ao mês, calculados pro rata die a partir do primeiro dia de atraso.</p>
+  <p><em>§3º: PROCEDIMENTO DE COBRANÇA E BLOQUEIO:</em> Constatado o atraso, a
+  LOCADORA enviará 03 (três) notificações formais de cobrança (via WhatsApp,
+  E-mail e/ou outros meios de comunicação) cobrando o adimplemento dentro de um
+  prazo estipulado de, no máximo, 72h. O bloqueio eletrônico e o recolhimento do
+  veículo só serão executados caso a inadimplência persista após o envio do
+  terceiro aviso, hipótese em que a LOCADORA fica autorizada a realizar a retomada
+  imediata do bem, configurando descumprimento contratual irremediável.</p>
+
+  <h2>CLÁUSULA QUARTA – DAS OBRIGAÇÕES DO LOCATÁRIO</h2>
+  <p>4.1. O LOCATÁRIO compromete-se a utilizar o veículo estritamente de acordo
+  com as normas do Código de Trânsito Brasileiro (CTB), zelando pela guarda,
+  conservação e segurança do bem.</p>
+  <p>4.2. O veículo locado destina-se exclusivamente ao uso pessoal ou
+  profissional do LOCATÁRIO, sendo expressamente vedado ceder, emprestar,
+  sublocar, sub-rogar ou permitir que terceiros não autorizados conduzam o
+  veículo, sob pena de rescisão contratual imediata e perda da caução.</p>
+  <p>4.3. Toda e qualquer despesa com combustível, lavagem e estacionamento
+  correrá por conta exclusiva do LOCATÁRIO.</p>
+  <p>4.4. DAS MANUTENÇÕES ORDINÁRIAS (LOCADORA): Correrão por conta exclusiva da
+  LOCADORA as despesas com manutenções preventivas programadas por quilometragem
+  ou tempo, bem como os desgastes naturais das peças do veículo, o que inclui:
+  troca de óleo do motor, substituição de pastilhas e fluidos de freio, e
+  manutenções periódicas recomendadas pelo fabricante.</p>
+  <p>4.5. DAS MANUTENÇÕES EXTRAORDINÁRIAS E DANOS EXTERNOS (LOCATÁRIO): O
+  LOCATÁRIO obriga-se a realizar a checagem diária de itens básicos (como
+  calibragem de pneus e nível de óleo) e responderá integralmente por qualquer
+  dano material causado ao veículo decorrente de fatores externos, acidentes,
+  quedas ou mau uso.</p>
+  <p><em>§1º:</em> Correrão por conta exclusiva do LOCATÁRIO as despesas com o
+  conserto ou substituição de componentes danificados por eventos externos que
+  não configurem desgaste natural, incluindo, mas não se limitando a: pneus
+  furados ou rasgados, retrovisores quebrados ou arrancados, manoplas, manetes,
+  carenagens, pedais ou qualquer outra peça avariada por quedas, raspadas ou mau
+  uso, desde que o custo do reparo seja inferior ao valor da franquia do seguro ou
+  este não seja acionado.</p>
+  <p><em>§2º:</em> Caso o dano decorra de sinistro de maior gravidade (como
+  colisão, roubo, furto ou danos a terceiros) e seja necessário o acionamento do
+  seguro do veículo, a regra do parágrafo anterior será substituída pelo
+  acionamento da apólice, hipótese em que o LOCATÁRIO arcará parcial ou
+  integralmente com as custas para o pagamento da franquia estipulada, conforme
+  análise do caso e critério exclusivo da LOCADORA.</p>
+
+  <h2>CLÁUSULA QUINTA – DAS INFRAÇÕES DE TRÂNSITO (MULTAS)</h2>
+  <p>5.1. O LOCATÁRIO é o único e exclusivo responsável por todas as infrações de
+  trânsito e penalidades administrativas cometidas durante o período em que o
+  veículo estiver sob sua posse e uso econômico.</p>
+  <p>5.2. DOS PROCEDIMENTOS DE INDICAÇÃO DE CONDUTOR: Para fins de preservação do
+  prontuário de pontuação da CNH dos proprietários ou da LOCADORA, o processo de
+  indicação de condutor será realizado por qualquer uma das seguintes modalidades,
+  a critério da LOCADORA:</p>
+  <p>I - Indicação Digital Prévia: A indicação do LOCATÁRIO como real condutor
+  principal diretamente pelo aplicativo oficial da CNH Digital / Carteira Digital
+  de Trânsito (CDT) antes ou no ato da entrega do veículo; ou</p>
+  <p>II - Termo de Indicação: A assinatura física ou digital do formulário padrão
+  de Termo de Indicação de Condutor Infrator em conjunto com este instrumento,
+  autorizando desde já a LOCADORA ou o proprietário do bem a transferir a
+  pontuação de qualquer multa aplicada no período de vigência da locação.</p>
+  <p>5.3. O reembolso do valor financeiro das multas pela via administrativa ou
+  desconto direto na caução, conforme estipulado no caput, somente será aplicável
+  caso a Indicação Digital Prévia de Real Condutor (via aplicativo CNH Digital /
+  CDT) não tenha sido efetivada ou validada no ato da entrega do veículo,
+  resultando no direcionamento da cobrança financeira do boleto da infração à
+  LOCADORA ou ao proprietário do veículo.</p>
+  <p><em>§1º:</em> Ocorrendo o cenário previsto no caput, o LOCATÁRIO deverá
+  realizar o reembolso integral à LOCADORA em até 15 dias após a devida
+  notificação (seja por mensagem, e-mail ou aplicativo), sob pena de desconto
+  imediato do saldo de sua caução.</p>
+
+  <h2>CLÁUSULA SEXTA – DOS SINISTROS, FURTO E ROUBO</h2>
+  <p>6.1. Em caso de acidente, colisão, furto, roubo ou apropriação indébita
+  envolvendo o veículo, o LOCATÁRIO deverá comunicar o fato imediatamente à
+  LOCADORA e registrar o Boletim de Ocorrência (B.O.) perante a autoridade
+  policial competente em até 24 (vinte e quatro) horas, enviando uma cópia
+  digitalizada à LOCADORA.</p>
+  <p>6.2. O LOCATÁRIO responderá civil e criminalmente pelo valor integral do dano
+  ou pela perda total do bem caso seja comprovada negligência, imprudência,
+  imperícia, condução sob efeito de álcool/substâncias entorpecentes ou violação
+  de qualquer cláusula deste contrato.</p>
+  <p><em>§1º:</em> A responsabilidade pelo pagamento (parcial ou integral) da
+  franquia do seguro em casos de sinistros regulares sem dolo segue o rito e os
+  critérios estabelecidos no §2º da Cláusula 4.5 deste instrumento.</p>
+
+  <h2>CLÁUSULA SÉTIMA – DO FORO</h2>
+  <p>7.1. Para dirimir quaisquer dúvidas ou controvérsias oriundas deste contrato,
+  as partes elegem o Foro da Comarca do Rio de Janeiro (RJ), com renúncia expressa
+  a qualquer outro, por mais privilegiado que seja.</p>
+  <p>Por estarem assim justos e contratados, assinam o presente instrumento em 2
+  (duas) vias de igual teor e forma.</p>
+
+  <p class="place-date">{{rental.signaturePlaceDate}}</p>
+
+  <div class="signatures">
+    <p>_______________________________<br />
+      LOCADORA: {{company.legalName}}<br />
+      Rep. por: {{company.representative}}</p>
+    <p>_______________________________<br />
+      LOCATÁRIO: {{customer.name}}</p>
+  </div>
+</article>

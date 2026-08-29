@@ -142,27 +142,41 @@ async function main() {
     `Seeded ${brandIdBySlug.size} brands, ${modelIdByKey.size} models, ${vehicles.length} vehicles`,
   );
 
-  // Document categories, scoped per owner type. Vehicle-only for now.
-  const vehicleDocCategories = [
-    "Foto",
-    "Nota Fiscal",
-    "CRLV",
-    "IPVA",
-    "Seguro",
-    "Vistoria",
-    "Outro",
-  ];
-  for (const name of vehicleDocCategories) {
-    const slug = slugify(name);
-    await prisma.documentCategory.upsert({
-      where: { ownerType_slug: { ownerType: "VEHICLE", slug } },
-      update: { name },
-      create: { ownerType: "VEHICLE", name, slug },
-    });
+  // Document categories, scoped per owner type.
+  const docCategoriesByOwner = {
+    VEHICLE: ["Foto", "Nota Fiscal", "CRLV", "IPVA", "Seguro", "Vistoria", "Outro"],
+    CUSTOMER: [
+      "RG",
+      "CNH",
+      "CPF/CNPJ",
+      "Comprovante de Residência",
+      "Selfie",
+      "Outro",
+    ],
+  } as const;
+
+  let categoryCount = 0;
+  for (const [ownerType, names] of Object.entries(docCategoriesByOwner)) {
+    for (const name of names) {
+      const slug = slugify(name);
+      await prisma.documentCategory.upsert({
+        where: {
+          ownerType_slug: {
+            ownerType: ownerType as "VEHICLE" | "CUSTOMER",
+            slug,
+          },
+        },
+        update: { name },
+        create: {
+          ownerType: ownerType as "VEHICLE" | "CUSTOMER",
+          name,
+          slug,
+        },
+      });
+      categoryCount++;
+    }
   }
-  console.log(
-    `Seeded ${vehicleDocCategories.length} vehicle document categories`,
-  );
+  console.log(`Seeded ${categoryCount} document categories`);
 }
 
 main()

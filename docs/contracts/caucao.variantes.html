@@ -1,0 +1,55 @@
+<!--
+  Variantes da Cláusula 3.1 (Caução). Uma delas preenche {{{caucaoClause}}} no
+  contrato base. Transcritas dos 3 .docx (fixo, parcelado semanal, parcelado N).
+-->
+
+<!-- ============ VARIANTE: FIXO ============ -->
+<template data-variant="caucao-fixo" data-label="Caução fixo (depósito único)">
+  <p>3.1. CAUÇÃO: A título de garantia contra danos, multas ou inadimplência, o
+  LOCATÁRIO depositará o valor de {{caution.total}} antes da retirada do
+  veículo.</p>
+  <p><em>§1º:</em> O valor da caução ficará retido pela LOCADORA e será devolvido
+  ao LOCATÁRIO em até 15 dias após a devolução do veículo, deduzindo-se eventuais
+  valores de multas pendentes, avarias ou débitos de aluguel.</p>
+</template>
+
+<!-- ============ VARIANTE: PARCELADO SEMANAL ============ -->
+<template data-variant="caucao-parcelado-semanal" data-label="Caução parcelada semanal">
+  <p>3.1. CAUÇÃO: A título de garantia contra danos, multas ou inadimplência, o
+  LOCATÁRIO pagará uma caução no valor total de {{caution.total}}, que
+  excepcionalmente será dividida em parcelas semanais no valor de
+  {{caution.weeklyInstallment}}, impreterivelmente às terças-feiras até que se
+  seja quitado o saldo total da caução contido neste contrato:</p>
+  <p><em>§1º:</em> O valor total da caução ficará retido pela LOCADORA e será
+  devolvido ao LOCATÁRIO em até 15 dias após a devolução definitiva do veículo,
+  deduzindo-se eventuais valores de multas pendentes, avarias ou débitos de
+  aluguel.</p>
+  <p><em>§2º: DO BLOQUEIO POR FALTA DE PAGAMENTO DO SALDO:</em> O não pagamento da
+  parcela da caução no dia estipulado (terças-feiras) configurará quebra
+  contratual grave por falta de garantia. A LOCADORA fica desde já autorizada a
+  efetuar o bloqueio eletrônico imediato do veículo e o seu recolhimento na rua,
+  sem necessidade de aviso prévio, retendo todas as parcelas pagas como multa
+  penal pelo descumprimento do acordo.</p>
+</template>
+
+<!-- ============ VARIANTE: PARCELADO EM N (entrada + saldos com datas) ============ -->
+<template data-variant="caucao-parcelado-n" data-label="Caução parcelada (entrada + saldos)">
+  <p>3.1. CAUÇÃO: A título de garantia contra danos, multas ou inadimplência, o
+  LOCATÁRIO pagará uma caução no valor total de {{caution.total}}, que
+  excepcionalmente será dividida em {{caution.installmentCount}} parcelas, nas
+  seguintes condições:</p>
+  {{#each caution.installments}}
+  <p>{{this.label}}: O valor de {{this.amount}}, a ser pago {{this.description}}
+  {{this.dueDate}}.</p>
+  {{/each}}
+  <p><em>§1º:</em> O valor total da caução ficará retido pela LOCADORA e será
+  devolvido ao LOCATÁRIO em até 15 dias após a devolução definitiva do veículo,
+  deduzindo-se eventuais valores de multas pendentes, avarias ou débitos de
+  aluguel.</p>
+  <p><em>§2º: DO BLOQUEIO POR FALTA DE PAGAMENTO DO SALDO:</em> O não pagamento da
+  última parcela da caução até a data limite estipulada ({{caution.lastDueDate}})
+  configurará quebra contratual grave por falta de garantia. A LOCADORA fica desde
+  já autorizada a efetuar o bloqueio eletrônico imediato do veículo e o seu
+  recolhimento na rua, sem necessidade de aviso prévio, retendo a primeira parcela
+  paga como multa penal pelo descumprimento do acordo.</p>
+</template>

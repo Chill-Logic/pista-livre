@@ -4,8 +4,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
-import { ratePeriodLabel } from "@/lib/labels";
-import { formatCurrency } from "@/lib/format";
 import type { Vehicle } from "@/core/vehicles/vehicle.entity";
 
 export function VehicleDetailsCard({ vehicle }: { vehicle: Vehicle }) {
@@ -18,10 +16,6 @@ export function VehicleDetailsCard({ vehicle }: { vehicle: Vehicle }) {
     ["Chassi", vehicle.chassis],
     ["Renavam", vehicle.renavam],
     ["Quilometragem", `${vehicle.mileage.toLocaleString("pt-BR")} km`],
-    [
-      "Valor",
-      `${formatCurrency(vehicle.rate)} · ${ratePeriodLabel(vehicle.ratePeriod)}`,
-    ],
   ];
 
   return (

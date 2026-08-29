@@ -8,8 +8,6 @@ export interface VehicleDatasheetData {
   color?: string | null;
   chassis: string;
   renavam: string;
-  rate: number;
-  ratePeriod: string;
   mileage: number;
   status: string;
 }

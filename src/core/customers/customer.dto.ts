@@ -1,0 +1,48 @@
+import { z } from "zod";
+import { isValidCpf } from "../shared/cpf";
+
+/** Optional free text: trims, caps length, turns blank into null. */
+const optText = (max = 120) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v && v.length ? v : null));
+
+// CNH fields are captured later, during the contract flow — not here.
+export const createCustomerSchema = z.object({
+  name: z.string().trim().min(1, "Nome é obrigatório").max(120),
+  email: z.string().trim().toLowerCase().email("E-mail inválido"),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (v) => [10, 11].includes(v.replace(/\D/g, "").length),
+      "Telefone inválido",
+    ),
+  document: z
+    .string({ required_error: "CPF é obrigatório" })
+    .trim()
+    .refine(isValidCpf, "CPF inválido"),
+  nationality: optText(60),
+  maritalStatus: optText(40),
+  profession: optText(80),
+  rg: optText(40),
+  addressLine: optText(200),
+  addressNumber: optText(20),
+  neighborhood: optText(120),
+  complement: optText(120),
+  city: optText(80),
+  state: optText(40),
+  zip: optText(12),
+});
+
+export const listCustomersSchema = z.object({
+  search: z.string().trim().max(80).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
+export type ListCustomersInput = z.infer<typeof listCustomersSchema>;

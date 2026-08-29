@@ -1,4 +1,11 @@
-import { Car, FileText, LayoutDashboard, Users, type LucideIcon } from "lucide-react";
+import {
+  Car,
+  FileText,
+  LayoutDashboard,
+  UserRound,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 
 export interface NavLink {
   href: string;
@@ -9,6 +16,7 @@ export interface NavLink {
 export const NAV_LINKS: NavLink[] = [
   { href: "/gestao", label: "Painel", icon: LayoutDashboard },
   { href: "/gestao/veiculos", label: "Veículos", icon: Car },
+  { href: "/gestao/clientes", label: "Clientes", icon: UserRound },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];
