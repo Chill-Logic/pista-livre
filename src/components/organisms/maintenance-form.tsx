@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/atoms/checkbox";
 import { Textarea } from "@/components/atoms/textarea";
 import { Input } from "@/components/atoms/input";
 import { InputField } from "@/components/molecules/input-field";
+import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { FormField } from "@/components/molecules/form-field";
 import {
@@ -64,15 +65,7 @@ export function MaintenanceForm({
           inputMode="numeric"
           placeholder="Opcional"
         />
-        <InputField
-          label="Valor (R$)"
-          name="cost"
-          type="number"
-          min="0"
-          step="0.01"
-          inputMode="decimal"
-          placeholder="Opcional"
-        />
+        <MoneyField label="Valor (R$)" name="cost" />
         <InputField
           label="Oficina / prestador"
           name="provider"
