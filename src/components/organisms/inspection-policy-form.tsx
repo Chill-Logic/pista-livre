@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { InputField } from "@/components/molecules/input-field";
@@ -15,7 +16,7 @@ export function InspectionPolicyForm({ policy }: { policy: InspectionPolicy }) {
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <InputField
           label="Vistoria completa a cada (dias)"
@@ -56,6 +57,6 @@ export function InspectionPolicyForm({ policy }: { policy: InspectionPolicy }) {
           {pending ? "Salvando…" : "Salvar política"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

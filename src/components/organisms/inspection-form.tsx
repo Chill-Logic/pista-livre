@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { PhotoSlot } from "@/components/molecules/photo-slot";
 import { Checkbox } from "@/components/atoms/checkbox";
@@ -49,7 +50,7 @@ export function InspectionForm({
   const checks = requirements.filter((r) => r.kind === "CHECK");
 
   return (
-    <form action={formAction} className="space-y-8">
+    <ActionForm action={formAction} className="space-y-8">
       <input type="hidden" name="vehicleId" value={vehicleId} />
       {rentalId ? (
         <input type="hidden" name="rentalId" value={rentalId} />
@@ -140,6 +141,6 @@ export function InspectionForm({
           {pending ? "Salvando…" : "Salvar vistoria"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

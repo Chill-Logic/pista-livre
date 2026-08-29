@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Card, CardContent } from "@/components/atoms/card";
@@ -85,7 +86,7 @@ export function VehicleForm({
   return (
     <Card>
       <CardContent className="pt-6">
-        <form action={formAction} className="space-y-4">
+        <ActionForm action={formAction} className="space-y-4">
           {vehicle ? (
             <input type="hidden" name="vehicleId" value={vehicle.id} />
           ) : null}
@@ -194,7 +195,7 @@ export function VehicleForm({
               {pending ? "Salvando…" : submitLabel}
             </Button>
           </div>
-        </form>
+        </ActionForm>
       </CardContent>
     </Card>
   );

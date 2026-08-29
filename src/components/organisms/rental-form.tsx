@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import { Checkbox } from "@/components/atoms/checkbox";
@@ -122,7 +123,7 @@ export function RentalForm({
   }));
 
   return (
-    <form action={formAction} className="space-y-8">
+    <ActionForm action={formAction} className="space-y-8">
       {rental ? (
         <input type="hidden" name="rentalId" value={rental.id} />
       ) : null}
@@ -357,6 +358,6 @@ export function RentalForm({
           {pending ? "Salvando…" : submitLabel}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

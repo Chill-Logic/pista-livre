@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { saveCustomerCnhAction } from "@/app/gestao/clientes/actions";
@@ -24,7 +25,7 @@ export function CustomerCnhForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <input type="hidden" name="customerId" value={customerId} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <InputField
@@ -61,6 +62,6 @@ export function CustomerCnhForm({
           {pending ? "Salvando…" : "Salvar CNH"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

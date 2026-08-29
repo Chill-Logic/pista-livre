@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { InputField } from "@/components/molecules/input-field";
@@ -40,7 +41,7 @@ export function ContractTemplateForm({
   );
 
   return (
-    <form action={formAction} className="space-y-6">
+    <ActionForm action={formAction} className="space-y-6">
       {template ? (
         <input type="hidden" name="templateId" value={template.id} />
       ) : null}
@@ -108,6 +109,6 @@ export function ContractTemplateForm({
           {pending ? "Salvando…" : submitLabel}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import type { ActionState } from "@/lib/action-result";
@@ -13,7 +14,7 @@ export function CustomerPasswordForm() {
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <InputField
         label="Senha atual"
         name="currentPassword"
@@ -40,6 +41,6 @@ export function CustomerPasswordForm() {
       <Button type="submit" className="w-full" disabled={pending}>
         {pending ? "Salvando…" : "Alterar senha"}
       </Button>
-    </form>
+    </ActionForm>
   );
 }

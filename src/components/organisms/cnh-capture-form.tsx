@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { saveCnhAction } from "@/app/gestao/contracts-actions";
@@ -31,7 +32,7 @@ export function CnhCaptureForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <input type="hidden" name="customerId" value={customerId} />
       <input type="hidden" name="rentalId" value={rentalId} />
       <input type="hidden" name="templateId" value={templateId} />
@@ -73,6 +74,6 @@ export function CnhCaptureForm({
           {pending ? "Salvando…" : "Salvar CNH e continuar"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

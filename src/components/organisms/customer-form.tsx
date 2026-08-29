@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
@@ -81,7 +82,7 @@ export function CustomerForm({
   }
 
   return (
-    <form action={formAction} className="space-y-8">
+    <ActionForm action={formAction} className="space-y-8">
       {customer ? (
         <input type="hidden" name="customerId" value={customer.id} />
       ) : null}
@@ -202,6 +203,6 @@ export function CustomerForm({
           {pending ? "Salvando…" : submitLabel}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

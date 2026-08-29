@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import { Input } from "@/components/atoms/input";
@@ -65,7 +66,7 @@ export function EditDocumentDialog({
             Altere o tipo ou substitua o arquivo.
           </DialogDescription>
         </DialogHeader>
-        <form action={formAction} className="space-y-4">
+        <ActionForm action={formAction} className="space-y-4">
           <input type="hidden" name="documentId" value={documentId} />
           <input type="hidden" name="ownerType" value={ownerType} />
           <input type="hidden" name="ownerId" value={ownerId} />
@@ -104,7 +105,7 @@ export function EditDocumentDialog({
               {pending ? "Salvando…" : "Salvar"}
             </Button>
           </DialogFooter>
-        </form>
+        </ActionForm>
       </DialogContent>
     </Dialog>
   );

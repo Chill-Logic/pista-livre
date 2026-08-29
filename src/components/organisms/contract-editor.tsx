@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { RichTextEditor } from "@/components/molecules/rich-text-editor";
@@ -27,7 +28,7 @@ export function ContractEditor({
   );
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <input type="hidden" name="rentalId" value={rentalId} />
       <input type="hidden" name="templateId" value={templateId} />
       <input type="hidden" name="html" value={html} />
@@ -51,6 +52,6 @@ export function ContractEditor({
           {pending ? "Gerando PDF…" : "Gerar PDF e salvar"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }

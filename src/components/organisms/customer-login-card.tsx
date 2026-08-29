@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import {
   Card,
@@ -27,7 +28,7 @@ export function CustomerLoginCard({ callbackUrl }: { callbackUrl?: string }) {
         <p className="text-sm text-muted-foreground">Área do cliente</p>
       </CardHeader>
       <CardContent>
-        <form action={formAction} className="space-y-4">
+        <ActionForm action={formAction} className="space-y-4">
           {callbackUrl ? (
             <input type="hidden" name="callbackUrl" value={callbackUrl} />
           ) : null}
@@ -55,7 +56,7 @@ export function CustomerLoginCard({ callbackUrl }: { callbackUrl?: string }) {
           <p className="text-center text-xs text-muted-foreground">
             No primeiro acesso, use seu CPF como senha.
           </p>
-        </form>
+        </ActionForm>
       </CardContent>
     </Card>
   );

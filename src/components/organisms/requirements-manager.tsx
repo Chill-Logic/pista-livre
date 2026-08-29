@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { InputField } from "@/components/molecules/input-field";
@@ -57,7 +58,7 @@ export function RequirementsManager({
         </ul>
       )}
 
-      <form
+      <ActionForm
         action={formAction}
         className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed p-4"
       >
@@ -91,7 +92,7 @@ export function RequirementsManager({
         {state.error ? (
           <p className="w-full text-sm text-destructive">{state.error}</p>
         ) : null}
-      </form>
+      </ActionForm>
     </div>
   );
 }

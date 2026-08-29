@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Card, CardContent } from "@/components/atoms/card";
@@ -22,7 +23,7 @@ export function UserForm() {
   return (
     <Card>
       <CardContent className="pt-6">
-        <form action={formAction} className="space-y-4">
+        <ActionForm action={formAction} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <InputField
               label="Nome"
@@ -76,7 +77,7 @@ export function UserForm() {
               {pending ? "Salvando…" : "Criar usuário"}
             </Button>
           </div>
-        </form>
+        </ActionForm>
       </CardContent>
     </Card>
   );

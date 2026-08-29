@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
@@ -24,7 +25,7 @@ export function UserEditForm({
   const [cpf, setCpf] = useState(maskCpf(user.cpf ?? ""));
 
   return (
-    <form action={formAction} className="space-y-4">
+    <ActionForm action={formAction} className="space-y-4">
       <input type="hidden" name="userId" value={user.id} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <InputField label="Nome" name="name" required defaultValue={user.name} />
@@ -68,6 +69,6 @@ export function UserEditForm({
           {pending ? "Salvando…" : "Salvar dados"}
         </Button>
       </div>
-    </form>
+    </ActionForm>
   );
 }
