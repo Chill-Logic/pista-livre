@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Button } from "@/components/atoms/button";
-import { Input } from "@/components/atoms/input";
+import { PhotoSlot } from "@/components/molecules/photo-slot";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { Textarea } from "@/components/atoms/textarea";
 import { InputField } from "@/components/molecules/input-field";
@@ -13,7 +13,6 @@ import {
   INSPECTION_TYPES,
   type InspectionRequirement,
 } from "@/core/inspections/inspection.entity";
-import { IMAGE_ACCEPT } from "@/core/documents/document.entity";
 import { inspectionActorLabel, inspectionTypeLabel } from "@/lib/labels";
 import { createInspectionAction } from "@/app/gestao/inspections-actions";
 import type { ActionState } from "@/lib/action-result";
@@ -76,19 +75,12 @@ export function InspectionForm({
           </h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {photos.map((req) => (
-              <FormField
+              <PhotoSlot
                 key={req.id}
-                label={`${req.label}${req.required ? " *" : ""}`}
-              >
-                <Input
-                  type="file"
-                  name={`photo_${req.key}`}
-                  accept={IMAGE_ACCEPT}
-                  capture="environment"
-                  required={req.required}
-                  className="cursor-pointer pt-1.5"
-                />
-              </FormField>
+                name={`photo_${req.key}`}
+                label={req.label}
+                required={req.required}
+              />
             ))}
           </div>
         </section>

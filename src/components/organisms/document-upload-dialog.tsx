@@ -32,6 +32,7 @@ interface Entry {
   id: string;
   file: File;
   categoryId: string;
+  previewUrl: string | null;
 }
 
 const MAX_MB = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
@@ -99,12 +100,26 @@ export function DocumentUploadDialog({
         id: crypto.randomUUID(),
         file,
         categoryId: defaultCategory,
+        previewUrl: file.type.startsWith("image/")
+          ? URL.createObjectURL(file)
+          : null,
       })),
     ]);
   }
 
   function removeEntry(id: string) {
-    setEntries((prev) => prev.filter((e) => e.id !== id));
+    setEntries((prev) => {
+      const entry = prev.find((e) => e.id === id);
+      if (entry?.previewUrl) URL.revokeObjectURL(entry.previewUrl);
+      return prev.filter((e) => e.id !== id);
+    });
+  }
+
+  function clearEntries() {
+    setEntries((prev) => {
+      prev.forEach((e) => e.previewUrl && URL.revokeObjectURL(e.previewUrl));
+      return [];
+    });
   }
 
   function setEntryCategory(id: string, categoryId: string) {
@@ -145,7 +160,7 @@ export function DocumentUploadDialog({
     }
 
     setPending(false);
-    setEntries([]);
+    clearEntries();
     setOpen(false);
     router.refresh();
   }
@@ -157,7 +172,7 @@ export function DocumentUploadDialog({
         if (pending) return; // don't close mid-upload
         setOpen(next);
         if (!next) {
-          setEntries([]);
+          clearEntries();
           setLocalError(null);
           setUploadError(null);
         }
@@ -221,7 +236,16 @@ export function DocumentUploadDialog({
                 key={entry.id}
                 className="flex items-center gap-3 rounded-lg border p-2.5"
               >
-                <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                {entry.previewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={entry.previewUrl}
+                    alt={entry.file.name}
+                    className="h-10 w-10 shrink-0 rounded object-cover"
+                  />
+                ) : (
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">
                     {entry.file.name}
