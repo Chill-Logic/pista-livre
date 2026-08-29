@@ -1,0 +1,86 @@
+import type { RatePeriod } from "../vehicles/vehicle.entity";
+
+/** Page size for the rentals list (infinite scroll). */
+export const RENTALS_PAGE_SIZE = 12;
+
+export const RENTAL_STATUSES = [
+  "DRAFT",
+  "RESERVED",
+  "CONTRACT_PENDING",
+  "ACTIVE",
+  "RETURNED",
+  "CANCELLED",
+] as const;
+export type RentalStatus = (typeof RENTAL_STATUSES)[number];
+
+export const CAUTION_TYPES = ["FIXED", "WEEKLY", "INSTALLMENTS"] as const;
+export type CautionType = (typeof CAUTION_TYPES)[number];
+
+export const RENTAL_SOURCES = ["SYSTEM", "MANUAL"] as const;
+export type RentalSource = (typeof RENTAL_SOURCES)[number];
+
+export const PAYMENT_METHODS = ["PIX", "BOLETO", "CREDIT_CARD"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+export interface RentalCustomerRef {
+  id: string;
+  name: string;
+  document: string;
+}
+
+export interface RentalVehicleRef {
+  id: string;
+  plate: string;
+  brand: string;
+  model: string;
+}
+
+/** One line of an installment-based caução (kept for the contract). */
+export interface CautionInstallment {
+  label: string;
+  amount: number;
+  dueDate: string;
+  description?: string;
+}
+
+/** Framework-agnostic rental. Money is a plain number in the domain. */
+export interface Rental {
+  id: string;
+  code: string;
+  customer: RentalCustomerRef;
+  vehicle: RentalVehicleRef;
+  startDate: Date;
+  endDate: Date | null;
+  rate: number;
+  ratePeriod: RatePeriod;
+  paymentMethod: PaymentMethod | null;
+  /** 0=Sun .. 6=Sat, for weekly billing. */
+  paymentWeekday: number | null;
+  cautionType: CautionType | null;
+  cautionTotal: number | null;
+  /** Weekly caução: installment value + weekday. */
+  cautionInstallmentValue: number | null;
+  cautionWeekday: number | null;
+  /** Installment caução (entrada + saldos). */
+  cautionInstallments: CautionInstallment[] | null;
+  status: RentalStatus;
+  source: RentalSource;
+  notes: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Legal status transitions. Retroactive (MANUAL) records set status at creation. */
+const ALLOWED_TRANSITIONS: Record<RentalStatus, RentalStatus[]> = {
+  DRAFT: ["RESERVED", "CONTRACT_PENDING", "ACTIVE", "CANCELLED"],
+  RESERVED: ["CONTRACT_PENDING", "ACTIVE", "CANCELLED"],
+  CONTRACT_PENDING: ["ACTIVE", "CANCELLED"],
+  ACTIVE: ["RETURNED", "CANCELLED"],
+  RETURNED: [],
+  CANCELLED: [],
+};
+
+export function canTransition(from: RentalStatus, to: RentalStatus): boolean {
+  if (from === to) return true;
+  return ALLOWED_TRANSITIONS[from].includes(to);
+}

@@ -1,0 +1,128 @@
+import { NotFoundError, ValidationError } from "../shared/errors";
+import type { EventBus } from "../ports/event-bus.port";
+import type { Page } from "../shared/pagination";
+import {
+  changeRentalStatusSchema,
+  createRentalSchema,
+  listRentalsSchema,
+  updateRentalSchema,
+  type ChangeRentalStatusInput,
+  type CreateRentalInput,
+  type ListRentalsInput,
+  type UpdateRentalInput,
+} from "./rental.dto";
+import { canTransition, type Rental } from "./rental.entity";
+import type { RentalRepository } from "./rental.repository";
+import type { VehicleRepository } from "../vehicles/vehicle.repository";
+import type { VehicleStatus } from "../vehicles/vehicle.entity";
+
+/** Human-friendly rental code, e.g. LOC-K3F8QX2A. */
+function genRentalCode(): string {
+  const stamp = Date.now().toString(36).toUpperCase().slice(-4);
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `LOC-${stamp}${rand}`;
+}
+
+/** Rental use cases. Depends only on ports. */
+export class RentalService {
+  constructor(
+    private readonly repo: RentalRepository,
+    private readonly vehicles: VehicleRepository,
+    private readonly events: EventBus,
+  ) {}
+
+  async create(input: CreateRentalInput): Promise<Rental> {
+    const data = createRentalSchema.parse(input);
+
+    const rental = await this.repo.create({
+      ...data,
+      code: genRentalCode(),
+    });
+
+    this.events.publish({
+      type: "rental.created",
+      payload: { id: rental.id, code: rental.code },
+    });
+
+    // A system (non-retroactive) rental that starts active takes the vehicle.
+    if (rental.source === "SYSTEM" && rental.status === "ACTIVE") {
+      await this.setVehicleStatus(rental.vehicle.id, "RENTED");
+    }
+
+    return rental;
+  }
+
+  async update(id: string, input: UpdateRentalInput): Promise<Rental> {
+    const data = updateRentalSchema.parse(input);
+    await this.getById(id); // 404 if missing
+    return this.repo.update(id, data);
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.getById(id); // 404 if missing
+    await this.repo.delete(id);
+  }
+
+  async getById(id: string): Promise<Rental> {
+    const rental = await this.repo.findById(id);
+    if (!rental) throw new NotFoundError("Rental", id);
+    return rental;
+  }
+
+  byIds(ids: string[]): Promise<Rental[]> {
+    return this.repo.findByIds(ids);
+  }
+
+  async list(input: ListRentalsInput): Promise<Page<Rental>> {
+    const filter = listRentalsSchema.parse(input);
+    return this.repo.list(filter);
+  }
+
+  async changeStatus(
+    id: string,
+    input: ChangeRentalStatusInput,
+  ): Promise<Rental> {
+    const { status } = changeRentalStatusSchema.parse(input);
+    const rental = await this.getById(id);
+
+    if (!canTransition(rental.status, status)) {
+      throw new ValidationError(
+        `Não é possível mudar o status de ${rental.status} para ${status}`,
+      );
+    }
+
+    const updated = await this.repo.updateStatus(id, status);
+
+    this.events.publish({
+      type: "rental.status_changed",
+      payload: { id: updated.id, code: updated.code, status: updated.status },
+    });
+
+    // Keep the vehicle in sync for system (non-retroactive) rentals only.
+    if (updated.source === "SYSTEM") {
+      if (status === "ACTIVE") {
+        await this.setVehicleStatus(updated.vehicle.id, "RENTED");
+      } else if (status === "RETURNED" || status === "CANCELLED") {
+        await this.setVehicleStatus(updated.vehicle.id, "AVAILABLE");
+      }
+    }
+
+    return updated;
+  }
+
+  /** Side-effect: move a vehicle's status and broadcast it in real time. */
+  private async setVehicleStatus(
+    vehicleId: string,
+    status: VehicleStatus,
+  ): Promise<void> {
+    const vehicle = await this.vehicles.updateStatus(vehicleId, status);
+    this.events.publish({
+      type: "vehicle.status_changed",
+      payload: {
+        id: vehicle.id,
+        plate: vehicle.plate,
+        status: vehicle.status,
+      },
+    });
+  }
+}

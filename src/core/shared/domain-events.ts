@@ -10,6 +10,7 @@ export type DomainEvent =
       type: "vehicle.status_changed";
       payload: { id: string; plate: string; status: string };
     }
+  | { type: "rental.created"; payload: { id: string; code: string } }
   | {
       type: "rental.status_changed";
       payload: { id: string; code: string; status: string };

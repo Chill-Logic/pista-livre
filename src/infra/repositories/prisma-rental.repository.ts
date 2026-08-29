@@ -1,0 +1,195 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { ConflictError, ValidationError } from "@/core/shared/errors";
+import { paginate, type Page } from "@/core/shared/pagination";
+import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
+import type {
+  CautionInstallment,
+  CautionType,
+  PaymentMethod,
+  Rental,
+  RentalSource,
+  RentalStatus,
+} from "@/core/rentals/rental.entity";
+import type {
+  CreateRentalData,
+  ListRentalsFilter,
+  RentalRepository,
+  UpdateRentalData,
+} from "@/core/rentals/rental.repository";
+
+const rentalInclude = {
+  customer: true,
+  vehicle: { include: { model: { include: { brand: true } } } },
+} satisfies Prisma.RentalInclude;
+
+type RentalRow = Prisma.RentalGetPayload<{ include: typeof rentalInclude }>;
+
+function toEntity(row: RentalRow): Rental {
+  return {
+    id: row.id,
+    code: row.code,
+    customer: {
+      id: row.customer.id,
+      name: row.customer.name,
+      document: row.customer.document,
+    },
+    vehicle: {
+      id: row.vehicle.id,
+      plate: row.vehicle.plate,
+      brand: row.vehicle.model.brand.name,
+      model: row.vehicle.model.name,
+    },
+    startDate: row.startDate,
+    endDate: row.endDate,
+    rate: row.rate.toNumber(),
+    ratePeriod: row.ratePeriod as RatePeriod,
+    paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? null,
+    paymentWeekday: row.paymentWeekday,
+    cautionType: (row.cautionType as CautionType | null) ?? null,
+    cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
+    cautionInstallmentValue: row.cautionInstallmentValue
+      ? row.cautionInstallmentValue.toNumber()
+      : null,
+    cautionWeekday: row.cautionWeekday,
+    cautionInstallments:
+      (row.cautionInstallments as CautionInstallment[] | null) ?? null,
+    status: row.status as RentalStatus,
+    source: row.source as RentalSource,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// Maps the domain's caução installment list to a Prisma Json write value.
+function writeData<T extends { cautionInstallments: CautionInstallment[] | null }>(
+  data: T,
+) {
+  return {
+    ...data,
+    cautionInstallments:
+      data.cautionInstallments == null
+        ? Prisma.DbNull
+        : (data.cautionInstallments as unknown as Prisma.InputJsonValue),
+  };
+}
+
+// A bad customerId/vehicleId surfaces as a foreign-key violation.
+function mapFkError(error: unknown): unknown {
+  if (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2003"
+  ) {
+    return new ValidationError("Cliente ou veículo inválido");
+  }
+  return error;
+}
+
+export class PrismaRentalRepository implements RentalRepository {
+  constructor(private readonly db: PrismaClient) {}
+
+  async create(data: CreateRentalData): Promise<Rental> {
+    try {
+      const row = await this.db.rental.create({
+        data: writeData(data),
+        include: rentalInclude,
+      });
+      return toEntity(row);
+    } catch (error) {
+      throw mapFkError(error);
+    }
+  }
+
+  async findById(id: string): Promise<Rental | null> {
+    const row = await this.db.rental.findUnique({
+      where: { id },
+      include: rentalInclude,
+    });
+    return row ? toEntity(row) : null;
+  }
+
+  async findByIds(ids: string[]): Promise<Rental[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.rental.findMany({
+      where: { id: { in: ids } },
+      include: rentalInclude,
+    });
+    return rows.map(toEntity);
+  }
+
+  async list(filter: ListRentalsFilter): Promise<Page<Rental>> {
+    const where: Prisma.RentalWhereInput = {
+      status: filter.status,
+      customerId: filter.customerId,
+      vehicleId: filter.vehicleId,
+      ...(filter.search
+        ? {
+            OR: [
+              { code: { contains: filter.search, mode: "insensitive" } },
+              {
+                customer: {
+                  name: { contains: filter.search, mode: "insensitive" },
+                },
+              },
+              {
+                vehicle: {
+                  plate: { contains: filter.search, mode: "insensitive" },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.db.rental.findMany({
+        where,
+        include: rentalInclude,
+        orderBy: { createdAt: "desc" },
+        skip: (filter.page - 1) * filter.pageSize,
+        take: filter.pageSize,
+      }),
+      this.db.rental.count({ where }),
+    ]);
+
+    return paginate(rows.map(toEntity), total, filter);
+  }
+
+  async update(id: string, data: UpdateRentalData): Promise<Rental> {
+    try {
+      const row = await this.db.rental.update({
+        where: { id },
+        data: writeData(data),
+        include: rentalInclude,
+      });
+      return toEntity(row);
+    } catch (error) {
+      throw mapFkError(error);
+    }
+  }
+
+  async updateStatus(id: string, status: RentalStatus): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { status },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async delete(id: string): Promise<void> {
+    try {
+      await this.db.rental.delete({ where: { id } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw new ConflictError(
+          "Não é possível excluir: a locação possui pagamentos vinculados",
+        );
+      }
+      throw error;
+    }
+  }
+}

@@ -41,6 +41,20 @@ enum RentalStatus {
   CANCELLED
 }
 
+// How the security deposit (caução) is paid.
+enum CautionType {
+  FIXED // single deposit before pickup
+  WEEKLY // fixed weekly installments until paid
+  INSTALLMENTS // entrada + saldos, dates/values per contract
+}
+
+// Whether the rental was created through the system flow or entered manually
+// (retroactive/historical records made before the platform existed).
+enum RentalSource {
+  SYSTEM
+  MANUAL
+}
+
 enum PaymentStatus {
   PENDING
   CONFIRMED
@@ -201,17 +215,26 @@ model Vehicle {
 }
 
 model Rental {
-  id          String       @id @default(cuid())
-  code        String       @unique // human-friendly reference
-  customerId  String
-  vehicleId   String
-  startDate   DateTime
-  endDate     DateTime
-  dailyRate   Decimal      @db.Decimal(10, 2)
-  totalAmount Decimal      @db.Decimal(10, 2)
-  status      RentalStatus @default(DRAFT)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id                  String         @id @default(cuid())
+  code                String         @unique // human-friendly reference
+  customerId          String
+  vehicleId           String
+  startDate           DateTime
+  endDate             DateTime? // null = em aberto / renovação automática
+  rate                Decimal        @db.Decimal(10, 2) // valor recorrente
+  ratePeriod          RatePeriod     @default(WEEKLY)
+  paymentMethod       PaymentMethod?
+  paymentWeekday      Int? // 0=Dom .. 6=Sáb (cobrança semanal)
+  cautionType             CautionType?
+  cautionTotal            Decimal?       @db.Decimal(10, 2)
+  cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal
+  cautionWeekday          Int? // dia da semana da caução semanal (0=Dom..6=Sáb)
+  cautionInstallments     Json? // entrada + saldos: [{label, amount, dueDate}]
+  status              RentalStatus   @default(DRAFT)
+  source              RentalSource   @default(SYSTEM)
+  notes               String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   customer Customer  @relation(fields: [customerId], references: [id])
   vehicle  Vehicle   @relation(fields: [vehicleId], references: [id])

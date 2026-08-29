@@ -45,3 +45,50 @@ export const USER_ROLE_LABELS: Record<string, string> = {
 export function userRoleLabel(role: string): string {
   return USER_ROLE_LABELS[role] ?? role;
 }
+
+export const RENTAL_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Rascunho",
+  RESERVED: "Reservada",
+  CONTRACT_PENDING: "Aguardando assinatura",
+  ACTIVE: "Ativa",
+  RETURNED: "Encerrada",
+  CANCELLED: "Cancelada",
+};
+
+export function rentalStatusLabel(status: string): string {
+  return RENTAL_STATUS_LABELS[status] ?? status;
+}
+
+export const CAUTION_TYPE_LABELS: Record<string, string> = {
+  FIXED: "Fixo (depósito único)",
+  WEEKLY: "Parcelada semanal",
+  INSTALLMENTS: "Parcelada (entrada + saldos)",
+};
+
+export function cautionTypeLabel(type: string): string {
+  return CAUTION_TYPE_LABELS[type] ?? type;
+}
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  PIX: "PIX",
+  BOLETO: "Boleto",
+  CREDIT_CARD: "Cartão de crédito",
+};
+
+export function paymentMethodLabel(method: string): string {
+  return PAYMENT_METHOD_LABELS[method] ?? method;
+}
+
+export const WEEKDAY_LABELS = [
+  "Domingo",
+  "Segunda-feira",
+  "Terça-feira",
+  "Quarta-feira",
+  "Quinta-feira",
+  "Sexta-feira",
+  "Sábado",
+];
+
+export function weekdayLabel(day: number | null): string {
+  return day == null ? "—" : (WEEKDAY_LABELS[day] ?? String(day));
+}

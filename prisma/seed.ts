@@ -148,30 +148,33 @@ async function main() {
     CUSTOMER: [
       "RG",
       "CNH",
-      "CPF/CNPJ",
+      "CPF",
       "Comprovante de Residência",
       "Selfie",
       "Outro",
     ],
+    RENTAL: [
+      "Contrato",
+      "Contrato assinado",
+      "Nota Fiscal",
+      "Reembolso",
+      "Comprovante de pagamento",
+      "Vistoria",
+      "Outro",
+    ],
   } as const;
 
+  type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;
   for (const [ownerType, names] of Object.entries(docCategoriesByOwner)) {
     for (const name of names) {
       const slug = slugify(name);
       await prisma.documentCategory.upsert({
         where: {
-          ownerType_slug: {
-            ownerType: ownerType as "VEHICLE" | "CUSTOMER",
-            slug,
-          },
+          ownerType_slug: { ownerType: ownerType as OwnerType, slug },
         },
         update: { name },
-        create: {
-          ownerType: ownerType as "VEHICLE" | "CUSTOMER",
-          name,
-          slug,
-        },
+        create: { ownerType: ownerType as OwnerType, name, slug },
       });
       categoryCount++;
     }

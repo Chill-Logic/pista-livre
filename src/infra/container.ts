@@ -1,5 +1,6 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { CustomerService } from "@/core/customers/customer.service";
+import { RentalService } from "@/core/rentals/rental.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -16,6 +17,7 @@ import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
 import type { SignatureProvider } from "@/core/ports/signature-provider.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
 import type { CustomerRepository } from "@/core/customers/customer.repository";
+import type { RentalRepository } from "@/core/rentals/rental.repository";
 import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
 import type { CategoryRepository } from "@/core/categories/category.repository";
 import type { BrandRepository } from "@/core/brands/brand.repository";
@@ -31,6 +33,7 @@ import { env } from "./config/env";
 import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
+import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaVehicleTypeRepository } from "./repositories/prisma-vehicle-type.repository";
 import { PrismaCategoryRepository } from "./repositories/prisma-category.repository";
 import { PrismaBrandRepository } from "./repositories/prisma-brand.repository";
@@ -57,6 +60,7 @@ import { ClicksignProvider } from "./signatures/clicksign.provider";
 export interface Container {
   vehicles: VehicleService;
   customers: CustomerService;
+  rentals: RentalService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -89,6 +93,7 @@ function build(): Container {
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const customerRepo: CustomerRepository = new PrismaCustomerRepository(prisma);
+  const rentalRepo: RentalRepository = new PrismaRentalRepository(prisma);
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -123,6 +128,7 @@ function build(): Container {
       eventBus,
     ),
     customers: new CustomerService(customerRepo, eventBus),
+    rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),

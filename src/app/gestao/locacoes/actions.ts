@@ -1,0 +1,168 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { container } from "@/infra/container";
+import { runAction, type ActionState } from "@/lib/action-result";
+import type {
+  CreateRentalInput,
+  UpdateRentalInput,
+} from "@/core/rentals/rental.dto";
+import {
+  RENTALS_PAGE_SIZE,
+  type CautionInstallment,
+  type CautionType,
+  type PaymentMethod,
+  type Rental,
+  type RentalSource,
+  type RentalStatus,
+} from "@/core/rentals/rental.entity";
+import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
+
+/** Fetches a page of rentals for the infinite-scroll list. */
+export async function fetchRentalsPage(input: {
+  page: number;
+  status?: string;
+  search?: string;
+}): Promise<{ items: Rental[]; hasMore: boolean }> {
+  const page = await container.rentals.list({
+    status: (input.status || undefined) as never,
+    search: input.search || undefined,
+    page: input.page,
+    pageSize: RENTALS_PAGE_SIZE,
+  });
+  return { items: page.items, hasMore: page.page < page.totalPages };
+}
+
+// Optional selects submit the sentinel "none" for "not set".
+function isBlank(s: string): boolean {
+  return s === "" || s === "none";
+}
+function dateOrNull(v: FormDataEntryValue | null): Date | null {
+  const s = String(v ?? "").trim();
+  return s ? new Date(s) : null;
+}
+function numOrNull(v: FormDataEntryValue | null): number | null {
+  const s = String(v ?? "").trim();
+  return isBlank(s) ? null : Number(s);
+}
+function strOrNull(v: FormDataEntryValue | null): string | null {
+  const s = String(v ?? "").trim();
+  return isBlank(s) ? null : s;
+}
+function installmentsOrNull(
+  v: FormDataEntryValue | null,
+): CautionInstallment[] | null {
+  const s = String(v ?? "").trim();
+  if (!s || s === "[]") return null;
+  try {
+    const arr = JSON.parse(s);
+    return Array.isArray(arr) && arr.length
+      ? (arr as CautionInstallment[])
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function readBase(formData: FormData): UpdateRentalInput {
+  return {
+    customerId: String(formData.get("customerId") ?? ""),
+    vehicleId: String(formData.get("vehicleId") ?? ""),
+    startDate: new Date(String(formData.get("startDate") ?? "")),
+    endDate: dateOrNull(formData.get("endDate")),
+    rate: Number(formData.get("rate")),
+    ratePeriod: (String(formData.get("ratePeriod") || "WEEKLY") as RatePeriod),
+    paymentMethod: strOrNull(formData.get("paymentMethod")) as
+      | PaymentMethod
+      | null,
+    paymentWeekday: numOrNull(formData.get("paymentWeekday")),
+    cautionType: strOrNull(formData.get("cautionType")) as CautionType | null,
+    cautionTotal: numOrNull(formData.get("cautionTotal")),
+    cautionInstallmentValue: numOrNull(formData.get("cautionInstallmentValue")),
+    cautionWeekday: numOrNull(formData.get("cautionWeekday")),
+    cautionInstallments: installmentsOrNull(
+      formData.get("cautionInstallments"),
+    ),
+    notes: strOrNull(formData.get("notes")),
+  };
+}
+
+export async function createRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  let rentalId: string | null = null;
+
+  const input: CreateRentalInput = {
+    ...readBase(formData),
+    status: (String(formData.get("status") || "DRAFT") as RentalStatus),
+    source: (formData.get("retroactive")
+      ? "MANUAL"
+      : "SYSTEM") as RentalSource,
+  };
+
+  const result = await runAction(async () => {
+    const rental = await container.rentals.create(input);
+    rentalId = rental.id;
+  });
+
+  if (!result.ok) return result;
+
+  revalidatePath("/gestao/locacoes");
+  redirect(`/gestao/locacoes/${rentalId}`);
+}
+
+export async function updateRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.rentals.update(id, readBase(formData));
+  });
+
+  if (!result.ok) return result;
+
+  revalidatePath("/gestao/locacoes");
+  revalidatePath(`/gestao/locacoes/${id}`);
+  redirect(`/gestao/locacoes/${id}`);
+}
+
+export async function changeRentalStatusAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.rentals.changeStatus(id, {
+      status: formData.get("status") as never,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${id}`);
+  return result;
+}
+
+export async function deleteRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    const docs = await container.documents.listByOwner("RENTAL", id);
+    for (const doc of docs) {
+      await container.documents.delete(doc.id);
+    }
+    await container.rentals.delete(id);
+  });
+
+  if (!result.ok) return result;
+
+  revalidatePath("/gestao/locacoes");
+  revalidatePath("/gestao/documentos");
+  redirect("/gestao/locacoes");
+}

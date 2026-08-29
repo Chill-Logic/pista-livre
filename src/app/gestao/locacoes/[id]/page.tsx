@@ -1,0 +1,201 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Button } from "@/components/atoms/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/atoms/card";
+import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
+import { DocumentsList } from "@/components/organisms/documents-list";
+import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
+import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
+import { container } from "@/infra/container";
+import { NotFoundError } from "@/core/shared/errors";
+import {
+  ALLOWED_DOCUMENT_TYPES,
+  type Document,
+} from "@/core/documents/document.entity";
+import type { Rental } from "@/core/rentals/rental.entity";
+import { formatCurrency } from "@/lib/format";
+import {
+  cautionTypeLabel,
+  paymentMethodLabel,
+  ratePeriodLabel,
+  ratePeriodSuffix,
+  weekdayLabel,
+} from "@/lib/labels";
+
+const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+
+function fmtDate(date: Date | null): string {
+  return date ? new Date(date).toLocaleDateString("pt-BR") : "—";
+}
+
+export default async function RentalDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  let rental: Rental;
+  try {
+    rental = await container.rentals.getById(id);
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  }
+
+  const [documents, categories]: [Document[], { id: string; name: string }[]] =
+    await Promise.all([
+      container.documents.listByOwner("RENTAL", id),
+      container.documentCategories.listForOwner("RENTAL"),
+    ]);
+
+  const cautionSummary =
+    rental.cautionType != null
+      ? `${cautionTypeLabel(rental.cautionType)}${
+          rental.cautionTotal != null
+            ? ` · ${formatCurrency(rental.cautionTotal)}`
+            : ""
+        }`
+      : "—";
+
+  const caution: React.ReactNode =
+    rental.cautionType === "WEEKLY" ? (
+      <span>
+        {cautionSummary}
+        {rental.cautionInstallmentValue != null ? (
+          <span className="block text-xs font-normal text-muted-foreground">
+            Parcelas de {formatCurrency(rental.cautionInstallmentValue)}
+            {rental.cautionWeekday != null
+              ? ` às ${weekdayLabel(rental.cautionWeekday).toLowerCase()}`
+              : ""}
+          </span>
+        ) : null}
+      </span>
+    ) : rental.cautionType === "INSTALLMENTS" &&
+      rental.cautionInstallments?.length ? (
+      <span>
+        {cautionSummary}
+        <span className="mt-1 block space-y-0.5 text-xs font-normal text-muted-foreground">
+          {rental.cautionInstallments.map((it, i) => (
+            <span key={i} className="block">
+              {it.label}: {formatCurrency(it.amount)}
+              {it.dueDate
+                ? ` · ${new Date(it.dueDate).toLocaleDateString("pt-BR")}`
+                : ""}
+            </span>
+          ))}
+        </span>
+      </span>
+    ) : (
+      cautionSummary
+    );
+
+  const info: [string, React.ReactNode][] = [
+    [
+      "Cliente",
+      <Link
+        key="c"
+        href={`/gestao/clientes/${rental.customer.id}`}
+        className="hover:text-primary"
+      >
+        {rental.customer.name} · {rental.customer.document}
+      </Link>,
+    ],
+    [
+      "Veículo",
+      <Link
+        key="v"
+        href={`/gestao/veiculos/${rental.vehicle.id}`}
+        className="hover:text-primary"
+      >
+        {rental.vehicle.brand} {rental.vehicle.model} · {rental.vehicle.plate}
+      </Link>,
+    ],
+    ["Início", fmtDate(rental.startDate)],
+    ["Fim", rental.endDate ? fmtDate(rental.endDate) : "Em aberto"],
+    [
+      "Valor",
+      `${formatCurrency(rental.rate)} · ${ratePeriodLabel(rental.ratePeriod)} (/${ratePeriodSuffix(rental.ratePeriod)})`,
+    ],
+    [
+      "Forma de pagamento",
+      rental.paymentMethod ? paymentMethodLabel(rental.paymentMethod) : "—",
+    ],
+    ["Dia de cobrança", weekdayLabel(rental.paymentWeekday)],
+    ["Caução", caution],
+    ["Origem", rental.source === "MANUAL" ? "Retroativo (histórico)" : "Sistema"],
+    ["Observações", rental.notes ?? "—"],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button asChild variant="link" className="px-0 text-muted-foreground">
+            <Link href="/gestao/locacoes">← Locações</Link>
+          </Button>
+          <h1 className="font-mono text-2xl font-bold">{rental.code}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/gestao/locacoes/${id}/editar`}>Editar</Link>
+          </Button>
+          <DeleteRentalButton rentalId={id} rentalCode={rental.code} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Detalhes</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {info.map(([label, value], i) => (
+                <div key={i}>
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-sm font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Status</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <RentalStatusPanel rentalId={id} initialStatus={rental.status} />
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Documentos</CardTitle>
+          <DocumentUploadDialog
+            ownerType="RENTAL"
+            ownerId={id}
+            categories={categories}
+            accept={DOCUMENT_ACCEPT}
+            buttonLabel="Anexar documentos"
+          />
+        </CardHeader>
+        <CardContent>
+          <DocumentsList
+            documents={documents}
+            ownerType="RENTAL"
+            ownerId={id}
+            categories={categories}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
