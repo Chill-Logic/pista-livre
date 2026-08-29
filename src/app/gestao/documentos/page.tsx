@@ -101,13 +101,16 @@ export default async function DocumentsPage({
   const VEHICLE_SCOPED = new Set<DocumentOwnerType>(["INSPECTION", "MAINTENANCE"]);
   const eventVehicle = new Map<string, string>();
   const eventLabel = new Map<string, string>();
+  const eventDate = new Map<string, Date>(); // for chronological ordering
   for (const i of inspections) {
     eventVehicle.set(i.id, i.vehicleId);
     eventLabel.set(i.id, `Vistoria ${formatDate(i.createdAt)}`);
+    eventDate.set(i.id, i.createdAt);
   }
   for (const m of maintenances) {
     eventVehicle.set(m.id, m.vehicleId);
     eventLabel.set(m.id, `Manutenção ${formatDate(m.performedAt)}`);
+    eventDate.set(m.id, m.performedAt);
   }
   const vehLabel = (vid: string) => refVehName.get(vid) ?? "Veículo";
 
@@ -250,12 +253,17 @@ export default async function DocumentsPage({
         byEvent.set(d.ownerId, (byEvent.get(d.ownerId) ?? 0) + 1);
       }
       folders = [...byEvent.entries()]
+        // Newest first by the event's real date (not the formatted label).
+        .sort(
+          ([a], [b]) =>
+            (eventDate.get(b)?.getTime() ?? 0) -
+            (eventDate.get(a)?.getTime() ?? 0),
+        )
         .map(([eid, count]) => ({
           label: eventLabel.get(eid) ?? eid,
           count,
           href: hrefFor([owner.seg, vehicleId, eid]),
-        }))
-        .sort((a, b) => b.label.localeCompare(a.label)); // newest first
+        }));
     } else if (segments.length === 3) {
       const [, vehicleId, eventId] = segments;
       crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
