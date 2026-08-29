@@ -24,6 +24,7 @@ export async function createUserAction(
     await container.users.create({
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
+      cpf: String(formData.get("cpf") ?? ""),
       password: String(formData.get("password") ?? ""),
       role: formData.get("role") as never,
     });
@@ -57,6 +58,7 @@ export async function updateUserAction(
     await container.users.update(id, {
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
+      cpf: String(formData.get("cpf") ?? ""),
       role,
     });
   });

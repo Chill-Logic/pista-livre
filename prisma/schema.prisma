@@ -115,6 +115,7 @@ model User {
   email        String   @unique
   passwordHash String
   role         UserRole @default(AGENT)
+  cpf          String?  // nullable p/ registros antigos; obrigatório nas validações novas
   lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

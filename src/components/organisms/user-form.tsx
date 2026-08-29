@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Card, CardContent } from "@/components/atoms/card";
@@ -8,6 +8,7 @@ import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { USER_ROLES } from "@/core/users/user.entity";
 import { userRoleLabel } from "@/lib/labels";
+import { maskCpf } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 import { createUserAction } from "@/app/gestao/usuarios/actions";
 
@@ -16,6 +17,7 @@ export function UserForm() {
     createUserAction,
     {},
   );
+  const [cpf, setCpf] = useState("");
 
   return (
     <Card>
@@ -34,6 +36,15 @@ export function UserForm() {
               type="email"
               required
               placeholder="joao@empresa.com"
+            />
+            <InputField
+              label="CPF"
+              name="cpf"
+              required
+              inputMode="numeric"
+              placeholder="000.000.000-00"
+              value={cpf}
+              onChange={(e) => setCpf(maskCpf(e.target.value))}
             />
             <InputField
               label="Senha"

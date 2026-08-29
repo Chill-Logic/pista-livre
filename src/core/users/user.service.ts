@@ -34,6 +34,7 @@ export class UserService {
     return this.repo.create({
       name: data.name,
       email: data.email,
+      cpf: data.cpf,
       role: data.role,
       passwordHash,
     });

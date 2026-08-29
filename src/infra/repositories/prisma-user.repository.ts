@@ -13,6 +13,7 @@ function toEntity(row: UserRow): User {
     name: row.name,
     email: row.email,
     role: row.role as UserRole,
+    cpf: row.cpf,
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

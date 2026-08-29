@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { USER_ROLES, type User } from "@/core/users/user.entity";
 import { userRoleLabel } from "@/lib/labels";
+import { maskCpf } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 import { updateUserAction } from "@/app/gestao/usuarios/actions";
 
@@ -20,6 +21,7 @@ export function UserEditForm({
     updateUserAction,
     {},
   );
+  const [cpf, setCpf] = useState(maskCpf(user.cpf ?? ""));
 
   return (
     <form action={formAction} className="space-y-4">
@@ -32,6 +34,15 @@ export function UserEditForm({
           type="email"
           required
           defaultValue={user.email}
+        />
+        <InputField
+          label="CPF"
+          name="cpf"
+          required
+          inputMode="numeric"
+          placeholder="000.000.000-00"
+          value={cpf}
+          onChange={(e) => setCpf(maskCpf(e.target.value))}
         />
         <SelectField
           label="Perfil"

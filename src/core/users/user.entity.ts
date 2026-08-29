@@ -8,6 +8,7 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
+  cpf: string | null;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

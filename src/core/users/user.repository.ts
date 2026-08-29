@@ -3,6 +3,7 @@ import type { User, UserRole } from "./user.entity";
 export interface CreateUserData {
   name: string;
   email: string;
+  cpf: string;
   passwordHash: string;
   role: UserRole;
 }
@@ -10,6 +11,7 @@ export interface CreateUserData {
 export interface UpdateUserData {
   name: string;
   email: string;
+  cpf: string;
   role: UserRole;
 }
 

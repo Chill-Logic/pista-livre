@@ -15,6 +15,7 @@ import { DeleteUserButton } from "@/components/molecules/delete-user-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import { userRoleLabel } from "@/lib/labels";
+import { maskCpf } from "@/lib/masks";
 import type { User } from "@/core/users/user.entity";
 
 export default async function UserDetailPage({
@@ -59,6 +60,12 @@ export default async function UserDetailPage({
                 <div>
                   <dt className="text-xs text-muted-foreground">E-mail</dt>
                   <dd className="text-sm font-medium">{user.email}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">CPF</dt>
+                  <dd className="text-sm font-medium">
+                    {user.cpf ? maskCpf(user.cpf) : "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Perfil</dt>
