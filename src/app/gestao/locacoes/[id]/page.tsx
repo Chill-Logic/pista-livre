@@ -13,6 +13,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
+import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
@@ -63,6 +64,22 @@ export default async function RentalDetailPage({
     SIGNED: "Assinado",
     VOID: "Cancelado",
   };
+
+  // Contract-related documents (e.g. the signed PDF attached on retroactive
+  // rentals) belong in the "Contratos" section, not the generic list. A doc is
+  // contract-related when it's a generated contract's PDF or sits under a
+  // "Contrato…" category.
+  const isContractCategory = (slug: string | undefined) =>
+    slug === "contrato" || (slug?.startsWith("contrato-") ?? false);
+  const contractPdfIds = new Set(
+    contracts.map((c) => c.documentId).filter((v): v is string => Boolean(v)),
+  );
+  const contractDocs = documents.filter(
+    (d) => !contractPdfIds.has(d.id) && isContractCategory(d.category?.slug),
+  );
+  const otherDocuments = documents.filter(
+    (d) => !contractPdfIds.has(d.id) && !isContractCategory(d.category?.slug),
+  );
 
   const cautionSummary =
     rental.cautionType != null
@@ -198,7 +215,7 @@ export default async function RentalDetailPage({
           )}
         </CardHeader>
         <CardContent>
-          {contracts.length === 0 ? (
+          {contracts.length === 0 && contractDocs.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {rental.source === "MANUAL"
                 ? "Locação retroativa — anexe o contrato assinado em Documentos."
@@ -232,6 +249,28 @@ export default async function RentalDetailPage({
                   </li>
                 );
               })}
+              {contractDocs.map((doc) => (
+                <li key={doc.id} className="flex items-center gap-3 p-3">
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {doc.filename}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {doc.category?.name ?? "Contrato"} ·{" "}
+                      {formatDate(doc.createdAt)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <FileViewDownload url={doc.url} filename={doc.filename} />
+                    <DeleteDocumentButton
+                      documentId={doc.id}
+                      ownerType="RENTAL"
+                      ownerId={id}
+                    />
+                  </div>
+                </li>
+              ))}
             </ul>
           )}
         </CardContent>
@@ -250,7 +289,7 @@ export default async function RentalDetailPage({
         </CardHeader>
         <CardContent>
           <DocumentsList
-            documents={documents}
+            documents={otherDocuments}
             ownerType="RENTAL"
             ownerId={id}
             categories={categories}
