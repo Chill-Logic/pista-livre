@@ -11,7 +11,8 @@ Login inicial (seed): `admin@pistalivre.dev` / `admin123`.
 ## Convenções (IMPORTANTES)
 
 - **Código em inglês** (identificadores, comentários, nomes de arquivo). **Interface em português** (labels, botões, mensagens de validação, PDFs, 404). Rótulos de enum PT ficam em `src/lib/labels.ts` — o domínio guarda os códigos em inglês.
-- **URLs em português**, prefixadas por **`/gestao`** (área administrativa; um dia haverá `/area-cliente`). Login em **`/entrar`**. Endpoints técnicos em `/api/*` ficam em inglês.
+- **URLs em português**, prefixadas por **`/gestao`** (área administrativa) e **`/area-cliente`** (portal do locatário). Dois logins separados: **`/gestao/entrar`** (staff) e **`/area-cliente/entrar`** (cliente). Endpoints técnicos em `/api/*` ficam em inglês.
+- **Datas/horas**: servidor roda em UTC. **Timestamps** (createdAt, lastLoginAt, vistoria) formatam em **America/Sao_Paulo**; **datas de calendário** (startDate/endDate, dueDate, validade CNH, `performedAt` de manutenção) formatam em **UTC** (evita deslizar de dia). Helpers em `src/lib/format.ts`: `formatDate`/`formatDateTime` (Brasília) e `formatCalendarDate` (UTC).
 - **Arquitetura hexagonal (ports & adapters)** + **Atomic Design** no front. Ver abaixo.
 - **Slugs são gerados programaticamente** (`slugify` em `src/core/shared/slug.ts`), nunca digitados pelo usuário.
 - Confirmações de ação usam **Dialog (shadcn)**, nunca `confirm()` nativo.
@@ -24,8 +25,8 @@ src/
   core/        DOMÍNIO — entities, use-case services e PORTS (interfaces).
                Não conhece Next, Prisma, Socket.io, Asaas, Clicksign, S3.
     vehicles/ vehicle-types/ categories/ brands/ models/
-    customers/ rentals/ contracts/ inspections/
-    documents/ document-categories/ users/ payments/ webhooks/
+    customers/ rentals/ contracts/ inspections/ maintenances/
+    documents/ document-categories/ users/ payments/ webhooks/ analytics/
     ports/     EventBus, FileStorage, PdfGenerator, HtmlPdfRenderer,
                TemplateRenderer, PaymentGateway, SignatureProvider, PasswordHasher.
     shared/    errors, pagination, slug, cpf, domain-events.
@@ -35,14 +36,21 @@ src/
                + composition root `container.ts` (ÚNICO lugar que conhece concretos).
     config/    env.ts (validação zod), company.ts (dados da LOCADORA p/ contratos).
   app/         APRESENTAÇÃO (thin) — RSC, server actions, route handlers.
-    entrar/            /entrar (login)
     gestao/            layout com sidebar + páginas da área de gestão
+      entrar/          login do staff (fora do shell — layout renderiza nu)
+      (painel = dashboard de analytics + simulador)
       veiculos/ (+ [id]/vistorias/) clientes/ locacoes/ (+ [id]/contrato/)
-      modelos-contrato/ modelos-vistoria/ documentos/ usuarios/
+      modelos/ (contrato+vistoria) modelos-contrato/ modelos-vistoria/
+      manutencoes/ (+ [id] · [id]/editar · nova) vistorias/ documentos/ usuarios/
+    area-cliente/      portal do locatário (mobile-first, sem sidebar)
+      entrar/  senha/  locacoes/[id]/ (+ vistorias/nova)
     api/               auth, health, files/[...key], vehicles/[id]/datasheet, webhooks/*
+  middleware.ts  Gate de rota (edge): protege /gestao e /area-cliente por `kind`,
+                 com bounce cruzado idempotente (staff↔cliente) e callbackUrl.
   components/  atoms/ (shadcn ui) · molecules/ · organisms/
-  lib/         auth (Auth.js v5), utils (cn), http/action error mapping,
-               socket-client, labels, format, masks.
+  lib/         auth (Auth.js v5) + auth.config (edge-safe) + customer-auth,
+               safe-redirect, utils (cn), http/action error mapping,
+               socket-client, labels, format, masks, chart, maintenance-view.
 server.ts      Servidor customizado: handler do Next + Socket.io no mesmo processo.
 ```
 
@@ -57,41 +65,50 @@ Trocar um adapter (ex.: storage local → S3, Asaas → outro gateway) é **uma 
 - **PDF de contrato usa Chromium (Puppeteer)**: o `Dockerfile` instala `chromium` + `fonts-liberation` (fonte Arial) e seta `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium` (+ `PUPPETEER_SKIP_DOWNLOAD=1`). Imagem ~+300MB. `HtmlPdfRenderer` é um port — dá pra trocar por microserviço (ex.: Gotenberg) sem tocar no domínio.
 - **`serverActions.bodySizeLimit` = 64mb** (`next.config.ts`) — uploads de documentos/fotos de vistoria passam por Server Actions. O upload em lote de documentos manda **um arquivo por request**; a vistoria manda várias fotos num submit só.
 - **Dev restart invalida Server Actions abertas no browser**: ao reiniciar o dev, os IDs de Server Action mudam e abas antigas dão `UnrecognizedActionError`. É só dar refresh (não ocorre em produção).
+- **React 19 reseta `<form action>` após submit** (apaga uncontrolled inputs, inclusive no erro). Use o wrapper **`ActionForm`** (`components/molecules/action-form.tsx`) — submete via `onSubmit` + `startTransition`, preservando os valores. Todos os forms de entrada já usam; exceção: `user-password-form` (nativo, usa `ref` p/ limpar no sucesso).
+- **Dois logins convivem com os layouts guardados sem route group**: o `middleware.ts` é o guarda; os layouts (`gestao/`, `area-cliente/`) só decidem shell-vs-página-nua pela presença/`kind` da sessão. Assim `/gestao/entrar` e `/area-cliente/entrar` renderizam nus (o layout só monta o shell quando há sessão do realm certo). Redireciono cruzado (admin→/area-cliente cai em /gestao e vice-versa) vive no middleware.
+- **Adicionar valor a enum Postgres** (ex.: `DocumentOwnerType += MAINTENANCE`): `ALTER TYPE "X" ADD VALUE 'Y';` numa migration própria; não use o valor novo na mesma migration (PG não deixa dentro da mesma transação).
 
 ## Modelo de dados (Prisma)
 
 - **VehicleType** (Carro/Moto/Van) → **Category** (Hatch, Sedan, Street…) — tabelas, escopadas.
 - **Brand** → **Model** (find-or-create por slug) — "Toyota"/"toyota" viram uma marca só; modelo escopado à marca.
 - **Vehicle**: `plate`, `modelId`, `categoryId`, `year`, `chassis` (VIN único), `renavam` (único), `color`, `status`. `rate`/`ratePeriod`/`mileage` ainda existem na tabela mas **não são mais usados** — preço mora na **Rental** e km vem das **vistorias** (não coletados no form/detalhe/ficha).
-- **Customer**: `name`, `email` (único), `phone`, `document` (CPF, único), `nationality` (assumido "Brasileiro(a)"), `maritalStatus`, `profession`, `rg`, `driverLicense` (CNH) + `driverLicenseIssuedAt`/`driverLicenseValidUntil` (**capturados no fluxo de contrato**, reusados; `isCnhValid` bloqueia geração sem CNH válida), endereço (`addressLine`, `addressNumber`, `neighborhood`, `complement`, `city`, `state`, `zip`).
+- **Customer**: `name`, `email` (único), `phone`, `document` (CPF, único), `nationality` (assumido "Brasileiro(a)"), `maritalStatus`, `profession`, `rg`, `driverLicense` (CNH) + `driverLicenseIssuedAt`/`driverLicenseValidUntil` (**capturados no fluxo de contrato**, reusados; `isCnhValid` bloqueia geração sem CNH válida), endereço (`addressLine`, `addressNumber`, `neighborhood`, `complement`, `city`, `state`, `zip`). **Portal**: `passwordHash?` (null = senha é o CPF) e `lastLoginAt?`. NÃO é unificado com User.
 - **Rental**: `code` (único, `LOC-…`), `customerId`, `vehicleId`, `startDate`, `endDate?`, `rate` + `ratePeriod`, `paymentMethod?`, `paymentWeekday?`, caução (`cautionType` FIXED/WEEKLY/INSTALLMENTS + `cautionTotal`/`cautionInstallmentValue`/`cautionWeekday`/`cautionInstallments` Json), `status` (RentalStatus), `source` (SYSTEM/MANUAL=retroativo), `notes`. Ativar (SYSTEM) coloca o veículo em RENTED; encerrar volta a AVAILABLE.
 - **ContractTemplate**: `bodyHtml` (base com `{{vars}}` + slot `{{{caucaoClause}}}`), `caucaoClauses` (Json: HTML por CautionType), `version`, `active`. **Contract**: snapshot (`renderedHtml` + `variables` Json), `documentId` (PDF como Document RENTAL), `status`/`provider`/`externalId`/`signUrl`/`signedAt` (assinatura = Fase de integração).
-- **InspectionRequirement** (por VehicleType: fotos rotuladas + checks; km é built-in), **Inspection** (por veículo, `rentalId?`, `performedBy` LESSOR/LESSEE, `mileage`), **InspectionItem** (fotos via Document `ownerType=INSPECTION`; checks inline), **InspectionPolicy** (cadência singleton: full/km em dias, km, por manutenção).
-- **Document** — **POLIMÓRFICO**: `ownerType` (VEHICLE/CUSTOMER/RENTAL/INSPECTION) + `ownerId`. "Espécies" em **DocumentCategory** escopadas por ownerType.
-- **User**: `name`, `email` (único), `passwordHash`, `role` (ADMIN/AGENT).
+- **InspectionRequirement** (por VehicleType: fotos rotuladas + checks; km é built-in), **Inspection** (por veículo, `rentalId?`, `performedBy` LESSOR/LESSEE, `performedByUserId?`/`performedByCustomerId?`, `mileage`), **InspectionItem** (fotos via Document `ownerType=INSPECTION`; checks inline), **InspectionPolicy** (cadência singleton: full/km em dias, km, por manutenção).
+- **Maintenance** — por veículo (`vehicleId`), `rentalId?`, `type` (MaintenanceType PREVENTIVE/CORRECTIVE/REVISION/OTHER), **`performedAt`** (dia da manutenção → permite retroativo), `services` (String[] de códigos) + `serviceDetails` (Json: especificação por serviço, ex.: `{ FLUIDS: "Óleo 20w50" }`), `mileage?`, `cost?`, `provider?` (oficina), `description?`, `performedByUserId?`. Anexos (recibo/NF/comprovante…) via Document `ownerType=MAINTENANCE`.
+- **Document** — **POLIMÓRFICO**: `ownerType` (VEHICLE/CUSTOMER/RENTAL/INSPECTION/**MAINTENANCE**) + `ownerId`. `uploadedByCustomerId?` marca upload feito pelo cliente no portal (habilita ele gerenciar só o que enviou). "Espécies" em **DocumentCategory** escopadas por ownerType.
+- **User**: `name`, `email` (único), `passwordHash`, `role` (ADMIN/AGENT), `cpf?` (obrigatório nas validações; coluna nullable p/ legado), `lastLoginAt?`.
 - **Payment, WebhookEvent** — schema existe; cobrança (Asaas) é Fase de integração.
 
-Migrations em `prisma/migrations`. Seed (`prisma/seed.ts`): admin, tipos/categorias/marcas/modelos/veículos, categorias de documento (VEHICLE/CUSTOMER/RENTAL), **template de contrato base** (de `docs/contracts/*.html`), **requisitos de vistoria por tipo** e **política de vistoria**. ⚠️ O **seed não roda em produção** — esses dados de config precisam ser cadastrados pela UI (ou seed manual) no Railway.
+Migrations em `prisma/migrations` (escritas à mão como SQL aditivo — ver gotchas). Dois seeds: **`prisma/seed-config.ts`** (`db:seed:config`, **idempotente**, RODA em prod no boot) — tipos/categorias/marcas/modelos, **categorias de documento** (VEHICLE/CUSTOMER/RENTAL/MAINTENANCE), template de contrato base, requisitos de vistoria e política; e **`prisma/seed.ts`** (`db:seed`, dev-only) que faz o config + admin + **veículos de exemplo**. ⚠️ Só os **veículos de exemplo/admin** não vão pra prod; a config de documento/vistoria/contrato **é seedada em prod**.
 
 ## Feito
 
-- **Auth** (Auth.js v5, credentials + JWT), rotas protegidas, login em `/entrar`.
+- **Auth** (Auth.js v5, JWT). **Dois realms** sobre o mesmo cookie via `kind` na sessão (`user`/`customer`) — **sem unificar entidades**. Dois providers: staff (`credentials`, e-mail) e cliente (`customer`, e-mail **ou** CPF; senha inicial = CPF). `middleware.ts` protege as duas áreas e faz **bounce cruzado idempotente** + `callbackUrl` (deep link volta ao destino após login). **Último acesso** (usuário e cliente) atualiza no login e por atividade (throttle 5 min no layout).
 - **Veículos**: listar/filtrar (tipo+status+busca), **criar/editar/excluir** (excluir apaga os documentos do veículo — banco + bucket, sem órfão). Form com **combobox criável** (marca/modelo/ano). Transições de status com regras. Ficha técnica em **PDF**. Km vem das vistorias.
 - **Clientes**: CRUD com **máscaras** (CPF com validação de dígito, RG, telefone, CEP), **busca de CEP (ViaCEP)** autopreenchendo endereço, estado civil por select, nacionalidade fixa. CNH capturada no fluxo de contrato (ver Contratos). Documentos do cliente (`ownerType=CUSTOMER`).
 - **Locações**: CRUD (normal e **retroativo/histórico** via `source=MANUAL`), preço/periodicidade/forma+dia de cobrança na locação, **caução dinâmica** (fixa/semanal/entrada+saldos, com editor de parcelas). Painel de status em tempo real; acoplamento com status do veículo. Documentos da locação (`ownerType=RENTAL`).
-- **Contratos**: **modelos gerenciáveis** (`/gestao/modelos-contrato`, editor TipTap). Gerar da locação → escolher modelo → **preview editável (TipTap)** → **PDF (Puppeteer/Chromium, Arial)** congelado como snapshot + anexado à locação. **Bloqueio**: só gera com CNH válida (capturada no fluxo, persistida no cliente, reusada, re-pedida só se vencida). Cláusula de vistoria puxa a política.
-- **Vistorias**: por veículo, **requisitos por tipo** (`/gestao/modelos-vistoria`), fluxo guiado (bloco/input por requisito + km obrigatório + checks, obrigatórias exigidas), histórico antigo→novo, km atual derivado, detalhe com fotos. Cadência (política) editável. Fotos via Document `ownerType=INSPECTION`.
-- **Documentos (polimórficos)**: **upload em lote** (dropzone: arrastar/escolher/câmera; tipo por arquivo), **editar**, **excluir** (com **seleção múltipla**), **visualizar (olho)** e **baixar**. No mobile: imagem-only usa `accept=image/*` (câmera na hora); geral `image/*,application/pdf` (câmera e/ou arquivos). Página **Documentos** = navegador de pastas com **breadcrumbs**.
-- **Tempo real**: eventos de domínio publicados via Socket.io; feed de atividade no painel.
+- **Modelos** (`/gestao/modelos`): tela unificada com **modelos de locação/contrato** + **modelos de vistoria** (requisitos por tipo) + cadência. Detalhe/edição ainda sob `modelos-contrato/*` e `modelos-vistoria/*`.
+- **Contratos**: modelos gerenciáveis (editor TipTap). Gerar da locação → escolher modelo → **preview editável (TipTap)** → **PDF (Puppeteer/Chromium, Arial)** congelado como snapshot + anexado à locação. **Bloqueio**: só gera com CNH válida (capturada no fluxo, persistida no cliente, reusada, re-pedida só se vencida). Na locação, documentos de categoria "Contrato"/"Contrato assinado" aparecem na seção **Contratos** (não na lista genérica). O **CRLV do veículo aparece SEMPRE na locação** (staff e portal do cliente, readonly).
+- **Vistorias**: por veículo, requisitos por tipo, fluxo guiado (bloco/input por requisito + km obrigatório + checks), histórico antigo→novo, km atual derivado, detalhe com fotos. **Lista global** em `/gestao/vistorias` e seção na locação, **diferenciando** vistoria de locação vs avulsa e agente vs locatário. Fotos via Document `ownerType=INSPECTION`.
+- **Manutenções** (`/gestao/manutencoes`): por veículo e/ou locação, tipo, **data (retroativo)**, serviços marcáveis **com especificação por serviço**, km, valor (`MoneyField`), oficina (**combobox criável**), descrição; **anexa N documentos** (recibo/NF/comprovante…, `ownerType=MAINTENANCE`). Lista global, detalhe, **editar** e **excluir** (limpa anexos). Seções + botão no veículo e na locação. O **km do veículo** unifica a leitura mais recente entre vistorias e manutenções.
+- **Painel** (`/gestao`): **dashboard de analytics** — KPIs, donuts (frota/tipo), séries mensais (manutenções×vistorias, gasto), custo por veículo/serviço/oficina, tabela de manutenção por veículo. **Simulador de resultado (frontend-only)**: base de métricas (aluguel semanal, manutenção mensal/moto conservadora), qtd por moto (planejamento de estoque), período por meses ou range, resultado por veículo editável. Não usa receita real (sem controle de adimplência); manutenção = pior moto ÷ meses aplicado a todas (cenário conservador). Charts SVG/CSS próprios (`components/molecules/{donut-chart,hbar-list,time-bars}`), sem dependência.
+- **Documentos (polimórficos)**: **upload em lote** (dropzone: arrastar/escolher/câmera; tipo por arquivo), **editar**, **excluir** (com **seleção múltipla**), **visualizar (olho)** e **baixar**. Página **Documentos** = navegador de pastas com **breadcrumbs**, cobrindo **todos** os ownerTypes; Vistorias/Manutenções aninham por **veículo → evento (data) → categoria**.
+- **Tempo real**: eventos de domínio publicados via Socket.io (infra pronta). O feed de atividade foi removido do painel (virou dashboard); o componente segue no código para uso futuro.
 - **Webhooks**: `POST /api/webhooks/asaas` e `/api/webhooks/clicksign` com verificação de assinatura/HMAC + idempotência (`provider+eventId` único).
 - **Storage**: port trocável — `LocalFileStorage` ou `S3FileStorage` (S3-compatível, ex.: Railway/T3). Arquivos **nunca** são estáticos públicos; são servidos pela rota autenticada **`/api/files/[...key]`** (`?dl=1&name=` força download). Bucket privado.
-- **Usuários**: criar/editar/excluir + **troca de senha exigindo a senha atual**.
+- **Usuários**: criar/editar/excluir + **troca de senha exigindo a senha atual**. **CPF** no cadastro (obrigatório nas validações) e **último acesso** (lista + detalhe).
+- **Portal do cliente** (`/area-cliente`, mobile-first, sem sidebar): login por e-mail/CPF (senha inicial = CPF, trocável). Vê locações (atual + histórico readonly); na locação vê detalhes (sem origem/observações), status (sem transicionar), **contrato + CRLV** (readonly), **vistorias** (realizar + lista) e **documentos**. Só anexa categorias triviais (comprovante/outro) e só apaga/edita **o que ele mesmo** enviou (`uploadedByCustomerId`); só apaga vistoria que **ele** fez (`performedByCustomerId`). Tudo bloqueado se a locação encerrou.
 - **UI**: shadcn + Atomic Design, tema **claro/escuro/sistema** (toggle na sidebar), sidebar colapsável, responsivo, dentro do brand.
 
 ### Permissões (mínimo, sem perfis elaborados ainda)
 - **Admin**: gerencia usuários (a si e a todos): criar, editar dados/perfil, trocar senha (própria), excluir.
 - **Agente**: faz tudo o mais que o admin faz, **exceto** criar/editar/excluir OUTROS usuários. Pode editar/excluir a **própria** conta e trocar a **própria** senha, mas **não pode mudar o próprio perfil** (evita auto-promoção).
 - Enforcement nas server actions (`src/app/gestao/usuarios/actions.ts`); a UI só espelha. **Ainda não há perfis de permissão além disso** — próximo passo é generalizar.
+- **Cliente (portal)**: só enxerga as **próprias** locações (checagem `rental.customer.id`); readonly nas encerradas; só apaga/edita documentos que ele mesmo anexou e vistorias que ele mesmo fez. Enforcement em `src/app/area-cliente/actions.ts`.
 
 ## Por vir (roadmap)
 
@@ -101,10 +118,9 @@ Migrations em `prisma/migrations`. Seed (`prisma/seed.ts`): admin, tipos/categor
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
 
 Fora integrações:
-- **`/area-cliente`** (portal do cliente — locatário faz vistorias/km) — por isso o prefixo `/gestao`.
-- **Perfis de permissão** generalizados (hoje só a regra de usuários acima).
-- Registro de **manutenções** (dispara leitura de km) ligado à vistoria.
+- **Perfis de permissão** generalizados (hoje só a regra de usuários + portal acima).
 - Categorias de documento gerenciáveis via UI; reset de senha por admin (sem exigir a atual).
+- Evoluções do painel/simulador (cenários otimista/realista/pessimista, ponto de equilíbrio por moto, salvar cenários) e do portal (edição de documento pelo cliente; hoje é excluir+reenviar).
 
 ## Como rodar
 
@@ -121,7 +137,7 @@ docker compose down                # derruba tudo (simétrico)
 
 ## Deploy (Railway)
 
-Roda o container do `Dockerfile` como serviço persistente (Socket.io no processo). `DATABASE_URL` vem do plugin Postgres. Setar `STORAGE_DRIVER=s3` + `S3_*`, `AUTH_SECRET`, e (quando integrar) tokens de Asaas/Clicksign nas env vars. Segredos **nunca** commitados. A imagem instala **Chromium + fontes** (PDF de contrato) → ~+300MB. `db:deploy` roda no boot; **seed NÃO roda em prod** — modelos de contrato, requisitos e política de vistoria precisam ser cadastrados pela UI (ou seed manual).
+Roda o container do `Dockerfile` como serviço persistente (Socket.io no processo). `DATABASE_URL` vem do plugin Postgres. Setar `STORAGE_DRIVER=s3` + `S3_*`, `AUTH_SECRET`, e (quando integrar) tokens de Asaas/Clicksign nas env vars. Segredos **nunca** commitados. A imagem instala **Chromium + fontes** (PDF de contrato) → ~+300MB. O boot roda `db:deploy && db:seed:config && start` — ou seja, **a config (categorias de documento, template de contrato, requisitos e política de vistoria) É seedada em prod** (idempotente). Só os **veículos de exemplo/admin** (`db:seed`) ficam de fora.
 
 ## Docs de integração
 
