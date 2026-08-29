@@ -96,6 +96,10 @@ export class VehicleService {
     return this.repo.list(filter);
   }
 
+  listAll(): Promise<Vehicle[]> {
+    return this.repo.listAll();
+  }
+
   listYears(): Promise<number[]> {
     return this.repo.distinctYears();
   }

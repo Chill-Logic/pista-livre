@@ -81,6 +81,14 @@ export class RentalService {
     return this.repo.listByCustomer(customerId);
   }
 
+  listActive(): Promise<Rental[]> {
+    return this.repo.listActive();
+  }
+
+  listAllRentals(): Promise<Rental[]> {
+    return this.repo.listAll();
+  }
+
   async list(input: ListRentalsInput): Promise<Page<Rental>> {
     const filter = listRentalsSchema.parse(input);
     return this.repo.list(filter);

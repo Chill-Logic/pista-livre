@@ -105,6 +105,14 @@ export class PrismaVehicleRepository implements VehicleRepository {
     return row ? toEntity(row) : null;
   }
 
+  async listAll(): Promise<Vehicle[]> {
+    const rows = await this.db.vehicle.findMany({
+      include: vehicleInclude,
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toEntity);
+  }
+
   async list(filter: ListVehiclesFilter): Promise<Page<Vehicle>> {
     const where: Prisma.VehicleWhereInput = {
       status: filter.status,

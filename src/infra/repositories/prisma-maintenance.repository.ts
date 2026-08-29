@@ -123,6 +123,8 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
       serviceDetails:
         (r.serviceDetails as Record<string, string> | null) ?? null,
       cost: r.cost ? r.cost.toNumber() : null,
+      mileage: r.mileage,
+      provider: r.provider,
       performedAt: r.performedAt,
     }));
   }

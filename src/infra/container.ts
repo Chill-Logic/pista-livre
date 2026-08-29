@@ -9,6 +9,7 @@ import {
   InspectionPolicyService,
 } from "@/core/inspections/inspection.service";
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
+import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -96,6 +97,7 @@ export interface Container {
   inspections: InspectionService;
   inspectionPolicy: InspectionPolicyService;
   maintenances: MaintenanceService;
+  analytics: AnalyticsService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -207,6 +209,12 @@ function build(): Container {
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo),
+    analytics: new AnalyticsService(
+      vehicleRepo,
+      rentalRepo,
+      maintenanceRepo,
+      inspectionRepo,
+    ),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),

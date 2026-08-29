@@ -32,6 +32,8 @@ export interface MaintenanceListItem {
   services: string[];
   serviceDetails: Record<string, string> | null;
   cost: number | null;
+  mileage: number | null;
+  provider: string | null;
   performedAt: Date;
 }
 

@@ -30,6 +30,8 @@ export interface VehicleRepository {
   findByIds(ids: string[]): Promise<Vehicle[]>;
   findByPlate(plate: string): Promise<Vehicle | null>;
   list(filter: ListVehiclesFilter): Promise<Page<Vehicle>>;
+  /** Every vehicle (for dashboards/stats). */
+  listAll(): Promise<Vehicle[]>;
   update(id: string, data: CreateVehicleData): Promise<Vehicle>;
   updateStatus(id: string, status: VehicleStatus): Promise<Vehicle>;
   delete(id: string): Promise<void>;

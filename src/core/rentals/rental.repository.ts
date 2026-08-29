@@ -50,6 +50,10 @@ export interface RentalRepository {
   listByCustomer(customerId: string): Promise<Rental[]>;
   /** Active rentals for the given vehicles (to show who is renting each). */
   findActiveByVehicleIds(vehicleIds: string[]): Promise<Rental[]>;
+  /** All ACTIVE rentals (for revenue/dashboard). */
+  listActive(): Promise<Rental[]>;
+  /** Every rental (for per-vehicle revenue/profitability). */
+  listAll(): Promise<Rental[]>;
   list(filter: ListRentalsFilter): Promise<Page<Rental>>;
   update(id: string, data: UpdateRentalData): Promise<Rental>;
   updateStatus(id: string, status: RentalStatus): Promise<Rental>;
