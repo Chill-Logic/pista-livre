@@ -38,6 +38,23 @@ export const createCustomerSchema = z.object({
   zip: optText(12),
 });
 
+// CNH is captured during the contract flow and persisted on the customer.
+export const updateCnhSchema = z.object({
+  driverLicense: z
+    .string()
+    .trim()
+    .min(1, "Número da CNH é obrigatório")
+    .max(40),
+  driverLicenseIssuedAt: z.coerce.date({
+    invalid_type_error: "Data de emissão inválida",
+  }),
+  driverLicenseValidUntil: z.coerce.date({
+    invalid_type_error: "Data de validade inválida",
+  }),
+});
+
+export type UpdateCnhInput = z.infer<typeof updateCnhSchema>;
+
 export const listCustomersSchema = z.object({
   search: z.string().trim().max(80).optional(),
   page: z.coerce.number().int().min(1).default(1),

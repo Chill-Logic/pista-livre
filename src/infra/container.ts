@@ -1,6 +1,8 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
+import { ContractTemplateService } from "@/core/contracts/contract-template.service";
+import { ContractService } from "@/core/contracts/contract.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -18,6 +20,10 @@ import type { SignatureProvider } from "@/core/ports/signature-provider.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
 import type { CustomerRepository } from "@/core/customers/customer.repository";
 import type { RentalRepository } from "@/core/rentals/rental.repository";
+import type { ContractTemplateRepository } from "@/core/contracts/contract-template.repository";
+import type { ContractRepository } from "@/core/contracts/contract.repository";
+import type { TemplateRenderer } from "@/core/ports/template-renderer.port";
+import type { HtmlPdfRenderer } from "@/core/ports/html-pdf.port";
 import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
 import type { CategoryRepository } from "@/core/categories/category.repository";
 import type { BrandRepository } from "@/core/brands/brand.repository";
@@ -34,6 +40,11 @@ import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
+import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
+import { PrismaContractRepository } from "./repositories/prisma-contract.repository";
+import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
+import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
+import { COMPANY } from "./config/company";
 import { PrismaVehicleTypeRepository } from "./repositories/prisma-vehicle-type.repository";
 import { PrismaCategoryRepository } from "./repositories/prisma-category.repository";
 import { PrismaBrandRepository } from "./repositories/prisma-brand.repository";
@@ -61,6 +72,8 @@ export interface Container {
   vehicles: VehicleService;
   customers: CustomerService;
   rentals: RentalService;
+  contractTemplates: ContractTemplateService;
+  contracts: ContractService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -90,10 +103,15 @@ function build(): Container {
         })
       : new LocalFileStorage(env.STORAGE_LOCAL_DIR, env.STORAGE_PUBLIC_BASE_URL);
   const pdf: PdfGenerator = new PdfLibGenerator();
+  const templateRenderer: TemplateRenderer = new HandlebarsRenderer();
+  const htmlPdf: HtmlPdfRenderer = new PuppeteerHtmlPdf();
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const customerRepo: CustomerRepository = new PrismaCustomerRepository(prisma);
   const rentalRepo: RentalRepository = new PrismaRentalRepository(prisma);
+  const contractTemplateRepo: ContractTemplateRepository =
+    new PrismaContractTemplateRepository(prisma);
+  const contractRepo: ContractRepository = new PrismaContractRepository(prisma);
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -118,6 +136,15 @@ function build(): Container {
     webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
   });
 
+  const documentService = new DocumentService(
+    documentRepo,
+    documentCategoryRepo,
+    vehicleRepo,
+    storage,
+    pdf,
+    eventBus,
+  );
+
   // Ports -> use-case services.
   return {
     vehicles: new VehicleService(
@@ -129,18 +156,24 @@ function build(): Container {
     ),
     customers: new CustomerService(customerRepo, eventBus),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
+    contractTemplates: new ContractTemplateService(contractTemplateRepo),
+    contracts: new ContractService(
+      contractRepo,
+      contractTemplateRepo,
+      rentalRepo,
+      customerRepo,
+      vehicleRepo,
+      documentService,
+      documentCategoryRepo,
+      templateRenderer,
+      htmlPdf,
+      COMPANY,
+    ),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),
     models: new ModelService(modelRepo),
-    documents: new DocumentService(
-      documentRepo,
-      documentCategoryRepo,
-      vehicleRepo,
-      storage,
-      pdf,
-      eventBus,
-    ),
+    documents: documentService,
     documentCategories: new DocumentCategoryService(documentCategoryRepo),
     users: new UserService(userRepo, hasher),
     webhooks: new WebhookService(webhookRepo),

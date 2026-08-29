@@ -33,5 +33,13 @@ export interface CustomerRepository {
   findByDocument(document: string): Promise<Customer | null>;
   list(filter: ListCustomersFilter): Promise<Page<Customer>>;
   update(id: string, data: CreateCustomerData): Promise<Customer>;
+  updateCnh(
+    id: string,
+    data: {
+      driverLicense: string;
+      driverLicenseIssuedAt: Date;
+      driverLicenseValidUntil: Date;
+    },
+  ): Promise<Customer>;
   delete(id: string): Promise<void>;
 }

@@ -1,9 +1,16 @@
 # --- Base ---
 FROM node:22-slim AS base
-# OpenSSL is required by Prisma's query engine.
-RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+# OpenSSL for Prisma's query engine; Chromium + fonts for contract PDF
+# generation (Puppeteer). fonts-liberation provides Arial-metric fonts.
+RUN apt-get update -y \
+    && apt-get install -y --no-install-recommends \
+       openssl chromium fonts-liberation fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
+# Use the system Chromium instead of Puppeteer downloading its own.
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    PUPPETEER_SKIP_DOWNLOAD=1 \
+    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # --- Dependencies ---
 FROM base AS deps

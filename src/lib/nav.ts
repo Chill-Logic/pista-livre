@@ -3,6 +3,7 @@ import {
   FileSignature,
   FileText,
   LayoutDashboard,
+  ScrollText,
   UserRound,
   Users,
   type LucideIcon,
@@ -19,6 +20,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/veiculos", label: "Veículos", icon: Car },
   { href: "/gestao/clientes", label: "Clientes", icon: UserRound },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
+  { href: "/gestao/modelos-contrato", label: "Modelos", icon: ScrollText },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];

@@ -111,6 +111,18 @@ export class PrismaCustomerRepository implements CustomerRepository {
     }
   }
 
+  async updateCnh(
+    id: string,
+    data: {
+      driverLicense: string;
+      driverLicenseIssuedAt: Date;
+      driverLicenseValidUntil: Date;
+    },
+  ): Promise<Customer> {
+    const row = await this.db.customer.update({ where: { id }, data });
+    return toEntity(row);
+  }
+
   async delete(id: string): Promise<void> {
     try {
       await this.db.customer.delete({ where: { id } });

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { FileText } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import {
   Card,
@@ -11,6 +12,8 @@ import { DocumentUploadDialog } from "@/components/organisms/document-upload-dia
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
+import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
+import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
@@ -48,11 +51,18 @@ export default async function RentalDetailPage({
     throw error;
   }
 
-  const [documents, categories]: [Document[], { id: string; name: string }[]] =
-    await Promise.all([
-      container.documents.listByOwner("RENTAL", id),
-      container.documentCategories.listForOwner("RENTAL"),
-    ]);
+  const [documents, categories, contracts] = await Promise.all([
+    container.documents.listByOwner("RENTAL", id),
+    container.documentCategories.listForOwner("RENTAL"),
+    container.contracts.listByRental(id),
+  ]);
+  const docById = new Map<string, Document>(documents.map((d) => [d.id, d]));
+  const contractStatusPt: Record<string, string> = {
+    DRAFT: "Rascunho",
+    SENT: "Enviado para assinatura",
+    SIGNED: "Assinado",
+    VOID: "Cancelado",
+  };
 
   const cautionSummary =
     rental.cautionType != null
@@ -175,6 +185,53 @@ export default async function RentalDetailPage({
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Contratos</CardTitle>
+          <Button asChild>
+            <Link href={`/gestao/locacoes/${id}/contrato/novo`}>
+              Gerar contrato
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {contracts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum contrato gerado ainda.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {contracts.map((c) => {
+                const doc = c.documentId ? docById.get(c.documentId) : null;
+                return (
+                  <li key={c.id} className="flex items-center gap-3 p-3">
+                    <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {doc?.filename ?? "Contrato"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {contractStatusPt[c.status] ?? c.status} ·{" "}
+                        {c.createdAt.toLocaleDateString("pt-BR")}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {doc ? (
+                        <FileViewDownload
+                          url={doc.url}
+                          filename={doc.filename}
+                        />
+                      ) : null}
+                      <DeleteContractButton contractId={c.id} rentalId={id} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">

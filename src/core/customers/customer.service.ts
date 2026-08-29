@@ -4,8 +4,10 @@ import type { Page } from "../shared/pagination";
 import {
   createCustomerSchema,
   listCustomersSchema,
+  updateCnhSchema,
   type CreateCustomerInput,
   type ListCustomersInput,
+  type UpdateCnhInput,
 } from "./customer.dto";
 import type { Customer } from "./customer.entity";
 import type { CustomerRepository } from "./customer.repository";
@@ -36,6 +38,13 @@ export class CustomerService {
     const data = createCustomerSchema.parse(input);
     await this.getById(id); // 404 if missing
     return this.repo.update(id, data);
+  }
+
+  /** Captures/updates CNH data (contract flow). */
+  async updateCnh(id: string, input: UpdateCnhInput): Promise<Customer> {
+    const data = updateCnhSchema.parse(input);
+    await this.getById(id); // 404 if missing
+    return this.repo.updateCnh(id, data);
   }
 
   async delete(id: string): Promise<void> {

@@ -55,6 +55,13 @@ enum RentalSource {
   MANUAL
 }
 
+enum ContractStatus {
+  DRAFT // generated, not sent
+  SENT // sent for signature
+  SIGNED
+  VOID
+}
+
 enum PaymentStatus {
   PENDING
   CONFIRMED
@@ -236,14 +243,60 @@ model Rental {
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
-  customer Customer  @relation(fields: [customerId], references: [id])
-  vehicle  Vehicle   @relation(fields: [vehicleId], references: [id])
-  payments Payment[]
+  customer  Customer   @relation(fields: [customerId], references: [id])
+  vehicle   Vehicle    @relation(fields: [vehicleId], references: [id])
+  payments  Payment[]
+  contracts Contract[]
 
   @@index([status])
   @@index([customerId])
   @@index([vehicleId])
   @@map("rentals")
+}
+
+// A reusable contract model. `bodyHtml` carries the base clauses with
+// {{variables}} and a {{{caucaoClause}}} slot; `caucaoClauses` holds one HTML
+// snippet per CautionType to fill that slot.
+model ContractTemplate {
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique
+  bodyHtml      String
+  caucaoClauses Json // { FIXED: html, WEEKLY: html, INSTALLMENTS: html }
+  version       Int      @default(1)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  contracts Contract[]
+
+  @@map("contract_templates")
+}
+
+// A generated contract for a rental. Snapshots the rendered HTML and variables
+// so later template edits never change an issued/signed document.
+model Contract {
+  id              String         @id @default(cuid())
+  rentalId        String
+  templateId      String?
+  templateVersion Int
+  renderedHtml    String
+  variables       Json
+  documentId      String? // the PDF stored as a Document(RENTAL)
+  status          ContractStatus @default(DRAFT)
+  provider        String?
+  externalId      String? // signature-provider document id
+  signUrl         String?
+  signedAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  rental   Rental            @relation(fields: [rentalId], references: [id])
+  template ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  @@index([rentalId])
+  @@index([externalId])
+  @@map("contracts")
 }
 
 model Payment {

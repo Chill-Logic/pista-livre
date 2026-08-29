@@ -1,0 +1,36 @@
+export const CONTRACT_STATUSES = ["DRAFT", "SENT", "SIGNED", "VOID"] as const;
+export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
+
+/** Caução clause HTML per CautionType (fills the {{{caucaoClause}}} slot). */
+export type CaucaoClauses = Record<string, string>;
+
+/** A reusable contract model, managed from within the platform. */
+export interface ContractTemplate {
+  id: string;
+  name: string;
+  slug: string;
+  bodyHtml: string;
+  caucaoClauses: CaucaoClauses;
+  version: number;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** A generated contract, snapshotting the rendered HTML + variables. */
+export interface Contract {
+  id: string;
+  rentalId: string;
+  templateId: string | null;
+  templateVersion: number;
+  renderedHtml: string;
+  variables: Record<string, unknown>;
+  documentId: string | null;
+  status: ContractStatus;
+  provider: string | null;
+  externalId: string | null;
+  signUrl: string | null;
+  signedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}

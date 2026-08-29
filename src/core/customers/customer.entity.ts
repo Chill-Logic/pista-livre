@@ -14,6 +14,23 @@ export const MARITAL_STATUSES = [
 /** Nationality is assumed for now; the column stays for later flexibility. */
 export const DEFAULT_NATIONALITY = "Brasileiro(a)";
 
+/**
+ * Whether the customer has a usable CNH on file (number + dates, not expired).
+ * A contract can only be generated when this is true — reused across contracts,
+ * re-captured only when expired.
+ */
+export function isCnhValid(c: {
+  driverLicense: string | null;
+  driverLicenseIssuedAt: Date | null;
+  driverLicenseValidUntil: Date | null;
+}): boolean {
+  if (!c.driverLicense || !c.driverLicenseIssuedAt || !c.driverLicenseValidUntil)
+    return false;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return new Date(c.driverLicenseValidUntil) >= today;
+}
+
 /** Framework-agnostic customer. Dates are `Date`, optional fields are nullable. */
 export interface Customer {
   id: string;

@@ -1,0 +1,24 @@
+import type { Contract, ContractStatus } from "./contract.entity";
+
+export interface CreateContractData {
+  rentalId: string;
+  templateId: string | null;
+  templateVersion: number;
+  renderedHtml: string;
+  variables: Record<string, unknown>;
+  documentId: string | null;
+  status: ContractStatus;
+}
+
+export interface ContractRepository {
+  create(data: CreateContractData): Promise<Contract>;
+  findById(id: string): Promise<Contract | null>;
+  findByRentalId(rentalId: string): Promise<Contract[]>;
+  findByExternalId(externalId: string): Promise<Contract | null>;
+  setSignature(
+    id: string,
+    data: { provider: string; externalId: string; signUrl: string | null },
+  ): Promise<Contract>;
+  markSigned(id: string, signedAt: Date): Promise<Contract>;
+  delete(id: string): Promise<void>;
+}

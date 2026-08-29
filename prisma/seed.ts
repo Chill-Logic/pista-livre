@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { slugify } from "../src/core/shared/slug";
@@ -180,6 +182,50 @@ async function main() {
     }
   }
   console.log(`Seeded ${categoryCount} document categories`);
+
+  // Base contract template, from docs/contracts/*.html.
+  const contractsDir = join(process.cwd(), "docs", "contracts");
+  const baseRaw = readFileSync(
+    join(contractsDir, "locacao-veiculo.base.html"),
+    "utf8",
+  );
+  const bodyHtml = baseRaw.replace(/^<!--[\s\S]*?-->\s*/, "").trim();
+  const variantsRaw = readFileSync(
+    join(contractsDir, "caucao.variantes.html"),
+    "utf8",
+  );
+  const variantClause = (slug: string): string => {
+    const re = new RegExp(
+      `<template data-variant="${slug}"[^>]*>([\\s\\S]*?)</template>`,
+    );
+    return variantsRaw.match(re)?.[1].trim() ?? "";
+  };
+  const templateName = "Locação de veículo (padrão)";
+  await prisma.contractTemplate.upsert({
+    where: { slug: slugify(templateName) },
+    update: {
+      name: templateName,
+      bodyHtml,
+      caucaoClauses: {
+        FIXED: variantClause("caucao-fixo"),
+        WEEKLY: variantClause("caucao-parcelado-semanal"),
+        INSTALLMENTS: variantClause("caucao-parcelado-n"),
+      },
+    },
+    create: {
+      name: templateName,
+      slug: slugify(templateName),
+      bodyHtml,
+      caucaoClauses: {
+        FIXED: variantClause("caucao-fixo"),
+        WEEKLY: variantClause("caucao-parcelado-semanal"),
+        INSTALLMENTS: variantClause("caucao-parcelado-n"),
+      },
+      version: 1,
+      active: true,
+    },
+  });
+  console.log("Seeded base contract template");
 }
 
 main()
