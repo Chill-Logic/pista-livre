@@ -102,6 +102,10 @@ export class InspectionService {
     return inspection;
   }
 
+  byIds(ids: string[]): Promise<Inspection[]> {
+    return this.repo.findByIds(ids);
+  }
+
   async create(input: CreateInspectionInput): Promise<Inspection> {
     if (!input.vehicleId) throw new ValidationError("Veículo é obrigatório");
     if (input.mileage != null && input.mileage < 0) {

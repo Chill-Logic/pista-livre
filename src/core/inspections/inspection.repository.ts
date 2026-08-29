@@ -53,6 +53,7 @@ export interface InspectionRepository {
   create(data: CreateInspectionData): Promise<Inspection>;
   addItems(items: CreateInspectionItemData[]): Promise<void>;
   findById(id: string): Promise<Inspection | null>;
+  findByIds(ids: string[]): Promise<Inspection[]>;
   listByVehicle(vehicleId: string): Promise<Inspection[]>;
   /** Latest odometer reading for a vehicle (from inspections). */
   latestMileage(vehicleId: string): Promise<number | null>;

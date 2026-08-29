@@ -4,13 +4,23 @@ import { Card } from "@/components/atoms/card";
 import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { container } from "@/infra/container";
-import type { Document } from "@/core/documents/document.entity";
+import type {
+  Document,
+  DocumentOwnerType,
+} from "@/core/documents/document.entity";
 
-const VEHICLES_SEGMENT = "veiculos";
+const OWNERS = [
+  { seg: "veiculos", ownerType: "VEHICLE" as const, label: "Veículos" },
+  { seg: "clientes", ownerType: "CUSTOMER" as const, label: "Clientes" },
+  { seg: "locacoes", ownerType: "RENTAL" as const, label: "Locações" },
+  { seg: "vistorias", ownerType: "INSPECTION" as const, label: "Vistorias" },
+];
 const UNCATEGORISED = { slug: "sem-categoria", name: "Sem categoria" };
 
 function hrefFor(segments: string[]): string {
-  return segments.length ? `/gestao/documentos?p=${segments.join("/")}` : "/gestao/documentos";
+  return segments.length
+    ? `/gestao/documentos?p=${segments.join("/")}`
+    : "/gestao/documentos";
 }
 
 interface FolderItem {
@@ -29,58 +39,88 @@ export default async function DocumentsPage({
 
   const docs = await container.documents.listAll();
 
-  // Resolve vehicle names (folders show the vehicle, not its id).
-  const vehicleIds = [
-    ...new Set(
-      docs.filter((d) => d.ownerType === "VEHICLE").map((d) => d.ownerId),
-    ),
+  // Resolve owner names per type (folders show names, not ids).
+  const idsOf = (t: DocumentOwnerType) => [
+    ...new Set(docs.filter((d) => d.ownerType === t).map((d) => d.ownerId)),
   ];
-  const vehicles = await container.vehicles.byIds(vehicleIds);
-  const vehicleName = new Map(
-    vehicles.map((v) => [v.id, `${v.brand.name} ${v.model.name} · ${v.plate}`]),
+  const [vehicles, customers, rentals, inspections] = await Promise.all([
+    container.vehicles.byIds(idsOf("VEHICLE")),
+    container.customers.byIds(idsOf("CUSTOMER")),
+    container.rentals.byIds(idsOf("RENTAL")),
+    container.inspections.byIds(idsOf("INSPECTION")),
+  ]);
+  // Vehicles referenced by those inspections (for nicer labels).
+  const inspVehicles = await container.vehicles.byIds([
+    ...new Set(inspections.map((i) => i.vehicleId)),
+  ]);
+  const inspVehName = new Map(
+    inspVehicles.map((v) => [
+      v.id,
+      `${v.brand.name} ${v.model.name} · ${v.plate}`,
+    ]),
   );
+  const nameByType: Record<string, Map<string, string>> = {
+    VEHICLE: new Map(
+      vehicles.map((v) => [v.id, `${v.brand.name} ${v.model.name} · ${v.plate}`]),
+    ),
+    CUSTOMER: new Map(customers.map((c) => [c.id, c.name])),
+    RENTAL: new Map(rentals.map((r) => [r.id, `${r.code} · ${r.customer.name}`])),
+    INSPECTION: new Map(
+      inspections.map((i) => [
+        i.id,
+        `${inspVehName.get(i.vehicleId) ?? "Veículo"} · vistoria ${new Date(
+          i.createdAt,
+        ).toLocaleDateString("pt-BR")}`,
+      ]),
+    ),
+  };
+  const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
 
   const catSlug = (d: Document) => d.category?.slug ?? UNCATEGORISED.slug;
   const catName = (d: Document) => d.category?.name ?? UNCATEGORISED.name;
 
-  const crumbs: Crumb[] = [{ label: "Documentos", href: "/gestao/documentos" }];
+  const crumbs: Crumb[] = [{ label: "Documentos" }];
   let folders: FolderItem[] = [];
   let files: Document[] = [];
 
-  const vehicleDocs = docs.filter((d) => d.ownerType === "VEHICLE");
+  const owner = OWNERS.find((o) => o.seg === segments[0]);
+  const ownerDocs = owner
+    ? docs.filter((d) => d.ownerType === owner.ownerType)
+    : [];
 
   if (segments.length === 0) {
     // Root — one folder per owner type that has documents.
     crumbs[0] = { label: "Documentos" };
-    if (vehicleDocs.length > 0) {
-      folders = [
-        {
-          label: "Veículos",
-          count: vehicleDocs.length,
-          href: hrefFor([VEHICLES_SEGMENT]),
-        },
-      ];
-    }
-  } else if (segments[0] === VEHICLES_SEGMENT && segments.length === 1) {
-    // Vehicles level — one folder per vehicle.
-    crumbs.push({ label: "Veículos" });
-    const byVehicle = new Map<string, number>();
-    for (const d of vehicleDocs) {
-      byVehicle.set(d.ownerId, (byVehicle.get(d.ownerId) ?? 0) + 1);
-    }
-    folders = [...byVehicle.entries()]
-      .map(([id, count]) => ({
-        label: vehicleName.get(id) ?? id,
+    folders = OWNERS.map((o) => ({
+      o,
+      count: docs.filter((d) => d.ownerType === o.ownerType).length,
+    }))
+      .filter((x) => x.count > 0)
+      .map(({ o, count }) => ({
+        label: o.label,
         count,
-        href: hrefFor([VEHICLES_SEGMENT, id]),
+        href: hrefFor([o.seg]),
+      }));
+  } else if (owner && segments.length === 1) {
+    // Owner-type level — one folder per owner (vehicle/customer/rental).
+    crumbs.push({ label: owner.label });
+    const byOwner = new Map<string, number>();
+    for (const d of ownerDocs) {
+      byOwner.set(d.ownerId, (byOwner.get(d.ownerId) ?? 0) + 1);
+    }
+    folders = [...byOwner.entries()]
+      .map(([id, count]) => ({
+        label: ownerName(owner.ownerType, id),
+        count,
+        href: hrefFor([owner.seg, id]),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  } else if (segments[0] === VEHICLES_SEGMENT && segments.length === 2) {
-    // A vehicle — one folder per document type.
-    const vehicleId = segments[1];
-    crumbs.push({ label: "Veículos", href: hrefFor([VEHICLES_SEGMENT]) });
-    crumbs.push({ label: vehicleName.get(vehicleId) ?? vehicleId });
-    const owned = vehicleDocs.filter((d) => d.ownerId === vehicleId);
+  } else if (owner && segments.length === 2) {
+    // An owner — one folder per document type.
+    const ownerId = segments[1];
+    crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+    crumbs.push({ label: ownerName(owner.ownerType, ownerId) });
+    const owned = ownerDocs.filter((d) => d.ownerId === ownerId);
     const byCat = new Map<string, { name: string; count: number }>();
     for (const d of owned) {
       const slug = catSlug(d);
@@ -92,30 +132,28 @@ export default async function DocumentsPage({
       .map(([slug, { name, count }]) => ({
         label: name,
         count,
-        href: hrefFor([VEHICLES_SEGMENT, vehicleId, slug]),
+        href: hrefFor([owner.seg, ownerId, slug]),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  } else if (segments[0] === VEHICLES_SEGMENT && segments.length === 3) {
-    // A document type inside a vehicle — the files.
-    const [, vehicleId, slug] = segments;
-    files = vehicleDocs.filter(
-      (d) => d.ownerId === vehicleId && catSlug(d) === slug,
+  } else if (owner && segments.length === 3) {
+    // A document type inside an owner — the files.
+    const [, ownerId, slug] = segments;
+    files = ownerDocs.filter(
+      (d) => d.ownerId === ownerId && catSlug(d) === slug,
     );
     const name = files[0] ? catName(files[0]) : slug;
-    crumbs.push({ label: "Veículos", href: hrefFor([VEHICLES_SEGMENT]) });
+    crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
     crumbs.push({
-      label: vehicleName.get(vehicleId) ?? vehicleId,
-      href: hrefFor([VEHICLES_SEGMENT, vehicleId]),
+      label: ownerName(owner.ownerType, ownerId),
+      href: hrefFor([owner.seg, ownerId]),
     });
     crumbs.push({ label: name });
   }
 
-  // Categories offered when editing a document's type (vehicle scope).
   const editCategories =
-    files.length > 0
-      ? await container.documentCategories.listForOwner("VEHICLE")
+    files.length > 0 && owner
+      ? await container.documentCategories.listForOwner(owner.ownerType)
       : [];
-  const ownerIdForFiles = segments[1];
 
   const empty = folders.length === 0 && files.length === 0;
 
@@ -126,11 +164,11 @@ export default async function DocumentsPage({
         <Breadcrumbs items={crumbs} />
       </div>
 
-      {files.length > 0 ? (
+      {files.length > 0 && owner ? (
         <DocumentsList
           documents={files}
-          ownerType="VEHICLE"
-          ownerId={ownerIdForFiles}
+          ownerType={owner.ownerType}
+          ownerId={segments[1]}
           categories={editCategories}
         />
       ) : (

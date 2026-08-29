@@ -147,6 +147,15 @@ export class PrismaInspectionRepository implements InspectionRepository {
     return row ? toInspection(row) : null;
   }
 
+  async findByIds(ids: string[]): Promise<Inspection[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.inspection.findMany({
+      where: { id: { in: ids } },
+      include: inspectionInclude,
+    });
+    return rows.map(toInspection);
+  }
+
   async listByVehicle(vehicleId: string): Promise<Inspection[]> {
     const rows = await this.db.inspection.findMany({
       where: { vehicleId },
