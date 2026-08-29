@@ -110,3 +110,25 @@ export async function deleteDocumentAction(
   if (result.ok) revalidateAfterChange(ownerType, ownerId);
   return result;
 }
+
+/** Delete several documents at once (bank + storage). */
+export async function deleteDocumentsAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const ownerType = String(formData.get("ownerType") ?? "") as DocumentOwnerType;
+  const ownerId = String(formData.get("ownerId") ?? "");
+  const ids = formData.getAll("documentIds").map(String).filter(Boolean);
+
+  const result = await runAction(async () => {
+    if (ids.length === 0) {
+      throw new ValidationError("Selecione ao menos um documento");
+    }
+    for (const id of ids) {
+      await container.documents.delete(id);
+    }
+  });
+
+  if (result.ok) revalidateAfterChange(ownerType, ownerId);
+  return result;
+}

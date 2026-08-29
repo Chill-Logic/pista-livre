@@ -1,12 +1,9 @@
 import Link from "next/link";
-import { FileText, Folder } from "lucide-react";
+import { Folder } from "lucide-react";
 import { Card } from "@/components/atoms/card";
 import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
-import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
-import { FileViewDownload } from "@/components/molecules/file-view-download";
-import { EditDocumentDialog } from "@/components/organisms/edit-document-dialog";
+import { DocumentsList } from "@/components/organisms/documents-list";
 import { container } from "@/infra/container";
-import { formatBytes } from "@/lib/format";
 import type { Document } from "@/core/documents/document.entity";
 
 const VEHICLES_SEGMENT = "veiculos";
@@ -129,12 +126,19 @@ export default async function DocumentsPage({
         <Breadcrumbs items={crumbs} />
       </div>
 
-      <Card className="divide-y divide-border overflow-hidden">
-        {empty ? (
-          <p className="p-6 text-sm text-muted-foreground">Pasta vazia.</p>
-        ) : (
-          <>
-            {folders.map((folder) => (
+      {files.length > 0 ? (
+        <DocumentsList
+          documents={files}
+          ownerType="VEHICLE"
+          ownerId={ownerIdForFiles}
+          categories={editCategories}
+        />
+      ) : (
+        <Card className="divide-y divide-border overflow-hidden">
+          {empty ? (
+            <p className="p-6 text-sm text-muted-foreground">Pasta vazia.</p>
+          ) : (
+            folders.map((folder) => (
               <Link
                 key={folder.href}
                 href={folder.href}
@@ -146,43 +150,10 @@ export default async function DocumentsPage({
                   {folder.count} {folder.count === 1 ? "item" : "itens"}
                 </span>
               </Link>
-            ))}
-
-            {files.map((doc) => (
-              <div
-                key={doc.id}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-muted/50"
-              >
-                <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
-                <span className="flex-1 truncate font-medium">
-                  {doc.filename}
-                </span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">
-                  {formatBytes(doc.size)}
-                </span>
-                <span className="hidden text-xs text-muted-foreground sm:inline">
-                  {doc.createdAt.toLocaleDateString("pt-BR")}
-                </span>
-                <div className="flex items-center gap-1">
-                  <FileViewDownload url={doc.url} filename={doc.filename} />
-                  <EditDocumentDialog
-                    documentId={doc.id}
-                    ownerType="VEHICLE"
-                    ownerId={ownerIdForFiles}
-                    currentCategoryId={doc.category?.id}
-                    categories={editCategories}
-                  />
-                  <DeleteDocumentButton
-                    documentId={doc.id}
-                    ownerType="VEHICLE"
-                    ownerId={ownerIdForFiles}
-                  />
-                </div>
-              </div>
-            ))}
-          </>
-        )}
-      </Card>
+            ))
+          )}
+        </Card>
+      )}
     </div>
   );
 }
