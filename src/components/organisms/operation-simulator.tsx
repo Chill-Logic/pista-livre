@@ -423,8 +423,7 @@ export function OperationSimulator({
                   <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                     Fat {pct(r.revenue, result.faturamento)} · Desp{" "}
                     {pct(r.cost, result.custos)} · Man{" "}
-                    {pct(r.maintenance, result.manutencao)} · Luc{" "}
-                    {pct(r.result, result.lucro)}
+                    {pct(r.maintenance, result.manutencao)}
                   </TableCell>
                 </TableRow>
               ))}
@@ -504,8 +503,7 @@ export function OperationSimulator({
                       <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                         Fat {pct(r.revenue, result.faturamento)} · Desp{" "}
                         {pct(r.cost, result.custos)} · Man{" "}
-                        {pct(r.maintenance, result.manutencao)} · Luc{" "}
-                        {pct(r.result, result.lucro)}
+                        {pct(r.maintenance, result.manutencao)}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" aria-label="Remover" onClick={() => removeExtra(r.key)}>
