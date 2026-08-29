@@ -20,5 +20,6 @@ export interface UserRepository {
   update(id: string, data: UpdateUserData): Promise<User>;
   getPasswordHash(id: string): Promise<string | null>;
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
+  recordLogin(id: string): Promise<void>;
   delete(id: string): Promise<void>;
 }

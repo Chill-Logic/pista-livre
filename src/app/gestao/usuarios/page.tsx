@@ -4,6 +4,7 @@ import { Badge } from "@/components/atoms/badge";
 import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
 import { userRoleLabel } from "@/lib/labels";
+import { formatDateTime } from "@/lib/format";
 
 export default async function UsersPage() {
   const [users, session] = await Promise.all([container.users.list(), auth()]);
@@ -37,6 +38,14 @@ export default async function UsersPage() {
             <p className="mt-2 text-xs text-muted-foreground">
               Criado em {user.createdAt.toLocaleDateString("pt-BR")}
             </p>
+            {isAdmin ? (
+              <p className="mt-1 text-xs text-muted-foreground">
+                Último acesso:{" "}
+                {user.lastLoginAt
+                  ? formatDateTime(user.lastLoginAt)
+                  : "nunca acessou"}
+              </p>
+            ) : null}
           </Link>
         ))}
       </div>

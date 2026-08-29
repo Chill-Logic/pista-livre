@@ -8,6 +8,17 @@ export function formatCurrency(value: number): string {
   return BRL.format(value);
 }
 
+/** Date + time, pt-BR (e.g. "29/08/2026 14:03"). */
+export function formatDateTime(value: Date): string {
+  return value.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /** Human-readable file size, pt-BR (e.g. "1,4 MB"). */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

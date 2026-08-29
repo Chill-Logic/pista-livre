@@ -115,6 +115,7 @@ model User {
   email        String   @unique
   passwordHash String
   role         UserRole @default(AGENT)
+  lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

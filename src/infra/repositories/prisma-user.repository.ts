@@ -13,6 +13,7 @@ function toEntity(row: UserRow): User {
     name: row.name,
     email: row.email,
     role: row.role as UserRole,
+    lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -72,6 +73,13 @@ export class PrismaUserRepository implements UserRepository {
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
     await this.db.user.update({ where: { id }, data: { passwordHash } });
+  }
+
+  async recordLogin(id: string): Promise<void> {
+    await this.db.user.update({
+      where: { id },
+      data: { lastLoginAt: new Date() },
+    });
   }
 
   async delete(id: string): Promise<void> {
