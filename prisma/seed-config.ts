@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { PrismaClient } from "@prisma/client";
+import { slugify } from "../src/core/shared/slug";
+
+/**
+ * Reference/config seed — **idempotent** (upserts), sem dados de demo (admin,
+ * marcas/modelos, veículos de exemplo). Seguro para rodar em produção; roda no
+ * boot do container prod (`db:seed:config`). O seed de dev (`seed.ts`) chama
+ * isto e adiciona os dados de demo por cima.
+ */
+
+export const vehicleTypes = [
+  { id: 1, name: "Carro" },
+  { id: 2, name: "Moto" },
+  { id: 3, name: "Van" },
+];
+
+export const categories = [
+  { id: 1, typeId: 1, name: "Hatch" },
+  { id: 2, typeId: 1, name: "Sedan" },
+  { id: 3, typeId: 1, name: "SUV" },
+  { id: 4, typeId: 1, name: "Picape" },
+  { id: 5, typeId: 2, name: "Street" },
+  { id: 6, typeId: 2, name: "Scooter" },
+  { id: 7, typeId: 2, name: "Trail" },
+  { id: 8, typeId: 2, name: "Naked" },
+  { id: 9, typeId: 2, name: "Custom" },
+  { id: 10, typeId: 3, name: "Passageiro / Minivan" },
+  { id: 11, typeId: 3, name: "Furgão / Carga" },
+  { id: 12, typeId: 3, name: "Executiva" },
+];
+
+export interface ConfigSeedResult {
+  typeIdBySeedId: Map<number, string>;
+  categoryIdBySeedId: Map<number, string>;
+}
+
+export async function seedConfig(
+  prisma: PrismaClient,
+): Promise<ConfigSeedResult> {
+  const typeIdBySeedId = new Map<number, string>();
+  for (const t of vehicleTypes) {
+    const slug = slugify(t.name);
+    const row = await prisma.vehicleType.upsert({
+      where: { slug },
+      update: { name: t.name },
+      create: { name: t.name, slug },
+    });
+    typeIdBySeedId.set(t.id, row.id);
+  }
+  console.log(`Config: ${vehicleTypes.length} vehicle types`);
+
+  const categoryIdBySeedId = new Map<number, string>();
+  for (const c of categories) {
+    const slug = slugify(c.name);
+    const vehicleTypeId = typeIdBySeedId.get(c.typeId)!;
+    const row = await prisma.category.upsert({
+      where: { vehicleTypeId_slug: { vehicleTypeId, slug } },
+      update: { name: c.name },
+      create: { name: c.name, slug, vehicleTypeId },
+    });
+    categoryIdBySeedId.set(c.id, row.id);
+  }
+  console.log(`Config: ${categories.length} categories`);
+
+  // Document categories, per owner type.
+  const docCategoriesByOwner = {
+    VEHICLE: ["Foto", "Nota Fiscal", "CRLV", "IPVA", "Seguro", "Vistoria", "Outro"],
+    CUSTOMER: ["RG", "CNH", "CPF", "Comprovante de Residência", "Selfie", "Outro"],
+    RENTAL: [
+      "Contrato",
+      "Contrato assinado",
+      "Nota Fiscal",
+      "Reembolso",
+      "Comprovante de pagamento",
+      "Vistoria",
+      "Outro",
+    ],
+  } as const;
+  type OwnerType = keyof typeof docCategoriesByOwner;
+  let categoryCount = 0;
+  for (const [ownerType, names] of Object.entries(docCategoriesByOwner)) {
+    for (const name of names) {
+      const slug = slugify(name);
+      await prisma.documentCategory.upsert({
+        where: { ownerType_slug: { ownerType: ownerType as OwnerType, slug } },
+        update: { name },
+        create: { ownerType: ownerType as OwnerType, name, slug },
+      });
+      categoryCount++;
+    }
+  }
+  console.log(`Config: ${categoryCount} document categories`);
+
+  // Base contract template, from docs/contracts/*.html.
+  const contractsDir = join(process.cwd(), "docs", "contracts");
+  const bodyHtml = readFileSync(
+    join(contractsDir, "locacao-veiculo.base.html"),
+    "utf8",
+  )
+    .replace(/^<!--[\s\S]*?-->\s*/, "")
+    .trim();
+  const variantsRaw = readFileSync(
+    join(contractsDir, "caucao.variantes.html"),
+    "utf8",
+  );
+  const variantClause = (slug: string): string =>
+    variantsRaw
+      .match(
+        new RegExp(`<template data-variant="${slug}"[^>]*>([\\s\\S]*?)</template>`),
+      )?.[1]
+      .trim() ?? "";
+  const caucaoClauses = {
+    FIXED: variantClause("caucao-fixo"),
+    WEEKLY: variantClause("caucao-parcelado-semanal"),
+    INSTALLMENTS: variantClause("caucao-parcelado-n"),
+  };
+  const templateName = "Locação de veículo (padrão)";
+  await prisma.contractTemplate.upsert({
+    where: { slug: slugify(templateName) },
+    update: { name: templateName, bodyHtml, caucaoClauses },
+    create: {
+      name: templateName,
+      slug: slugify(templateName),
+      bodyHtml,
+      caucaoClauses,
+      version: 1,
+      active: true,
+    },
+  });
+  console.log("Config: base contract template");
+
+  // Inspection requirements per vehicle type (photo slots; km is built-in).
+  const inspectionPhotosBySeedId: Record<number, string[]> = {
+    1: ["Frente", "Traseira", "Lateral direita", "Lateral esquerda", "Painel / hodômetro", "Interior"],
+    2: ["Frente", "Traseira", "Lateral direita", "Lateral esquerda", "Painel / hodômetro"],
+    3: ["Frente", "Traseira", "Lateral direita", "Lateral esquerda", "Painel / hodômetro", "Interior"],
+  };
+  let reqCount = 0;
+  for (const [seedId, labels] of Object.entries(inspectionPhotosBySeedId)) {
+    const vehicleTypeId = typeIdBySeedId.get(Number(seedId));
+    if (!vehicleTypeId) continue;
+    for (let i = 0; i < labels.length; i++) {
+      const label = labels[i];
+      await prisma.inspectionRequirement.upsert({
+        where: { vehicleTypeId_key: { vehicleTypeId, key: slugify(label) } },
+        update: { label, kind: "PHOTO", position: i },
+        create: {
+          vehicleTypeId,
+          kind: "PHOTO",
+          key: slugify(label),
+          label,
+          required: true,
+          position: i,
+        },
+      });
+      reqCount++;
+    }
+  }
+  console.log(`Config: ${reqCount} inspection requirements`);
+
+  const existingPolicy = await prisma.inspectionPolicy.findFirst();
+  if (!existingPolicy) {
+    await prisma.inspectionPolicy.create({ data: {} });
+    console.log("Config: default inspection policy");
+  }
+
+  return { typeIdBySeedId, categoryIdBySeedId };
+}
+
+// Standalone runner (prod: `npm run db:seed:config`).
+async function main() {
+  const prisma = new PrismaClient();
+  try {
+    await seedConfig(prisma);
+    console.log("Config seed done.");
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

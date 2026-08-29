@@ -189,16 +189,20 @@ export default async function RentalDetailPage({
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Contratos</CardTitle>
-          <Button asChild>
-            <Link href={`/gestao/locacoes/${id}/contrato/novo`}>
-              Gerar contrato
-            </Link>
-          </Button>
+          {rental.source === "MANUAL" ? null : (
+            <Button asChild>
+              <Link href={`/gestao/locacoes/${id}/contrato/novo`}>
+                Gerar contrato
+              </Link>
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {contracts.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Nenhum contrato gerado ainda.
+              {rental.source === "MANUAL"
+                ? "Locação retroativa — anexe o contrato assinado em Documentos."
+                : "Nenhum contrato gerado ainda."}
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">

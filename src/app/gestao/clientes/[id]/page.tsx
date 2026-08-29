@@ -4,24 +4,29 @@ import { Button } from "@/components/atoms/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
+import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
   FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
-import type { Customer } from "@/core/customers/customer.entity";
+import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
   return date ? new Date(date).toLocaleDateString("pt-BR") : "—";
+}
+function dateInput(date: Date | null): string {
+  return date ? new Date(date).toISOString().slice(0, 10) : "";
 }
 
 export default async function CustomerDetailPage({
@@ -53,9 +58,6 @@ export default async function CustomerDetailPage({
     ["Estado civil", customer.maritalStatus ?? "—"],
     ["Profissão", customer.profession ?? "—"],
     ["RG", customer.rg ?? "—"],
-    ["CNH", customer.driverLicense ?? "—"],
-    ["CNH emitida em", fmtDate(customer.driverLicenseIssuedAt)],
-    ["CNH válida até", fmtDate(customer.driverLicenseValidUntil)],
     [
       "Endereço",
       [
@@ -103,6 +105,25 @@ export default async function CustomerDetailPage({
               </div>
             ))}
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>CNH</CardTitle>
+          <CardDescription>
+            {isCnhValid(customer)
+              ? `Válida até ${fmtDate(customer.driverLicenseValidUntil)}.`
+              : "Sem CNH válida — obrigatória para gerar contrato."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <CustomerCnhForm
+            customerId={id}
+            defaultNumber={customer.driverLicense ?? ""}
+            defaultIssued={dateInput(customer.driverLicenseIssuedAt)}
+            defaultValid={dateInput(customer.driverLicenseValidUntil)}
+          />
         </CardContent>
       </Card>
 

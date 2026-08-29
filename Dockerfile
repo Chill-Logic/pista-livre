@@ -40,7 +40,9 @@ COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/next.config.ts ./next.config.ts
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY --from=build /app/src ./src
+# docs/contracts alimenta o seed do template de contrato (db:seed:config).
+COPY --from=build /app/docs ./docs
 
 EXPOSE 3000
-# Apply pending migrations, then boot Next + Socket.io.
-CMD ["sh", "-c", "npm run db:deploy && npm run start"]
+# Migrations + config seed (idempotente, sem dados de demo) + boot Next/Socket.io.
+CMD ["sh", "-c", "npm run db:deploy && npm run db:seed:config && npm run start"]

@@ -81,6 +81,29 @@ export async function updateCustomerAction(
   redirect(`/gestao/clientes/${id}`);
 }
 
+/** Save/update the customer's CNH from the customer detail (inline, no redirect). */
+export async function saveCustomerCnhAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("customerId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.customers.updateCnh(id, {
+      driverLicense: String(formData.get("driverLicense") ?? ""),
+      driverLicenseIssuedAt: new Date(
+        String(formData.get("driverLicenseIssuedAt") ?? ""),
+      ),
+      driverLicenseValidUntil: new Date(
+        String(formData.get("driverLicenseValidUntil") ?? ""),
+      ),
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
+  return result;
+}
+
 export async function deleteCustomerAction(
   _prev: ActionState,
   formData: FormData,
