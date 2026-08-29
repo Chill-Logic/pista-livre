@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FileText, UploadCloud, X } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import {
@@ -32,7 +27,6 @@ import {
   MAX_DOCUMENT_BYTES,
   type DocumentOwnerType,
 } from "@/core/documents/document.entity";
-import type { ActionState } from "@/lib/action-result";
 
 interface Entry {
   id: string;
@@ -50,8 +44,9 @@ function formatSize(bytes: number): string {
 /**
  * Bulk document upload: a dropzone (click or drag). With `categories` it shows
  * a per-file type picker; with a pinned `categoryId` it hides the picker and
- * files all share that category (e.g. photos). On save, everything is attached
- * in one shot.
+ * files all share that category (e.g. photos). On save, files are uploaded one
+ * request at a time (each stays under the Server Actions body limit) with
+ * progress, so big batches never trip the size cap.
  */
 export function DocumentUploadDialog({
   ownerType,
@@ -72,28 +67,17 @@ export function DocumentUploadDialog({
   title?: string;
   description?: string;
 }) {
+  const router = useRouter();
   const pinned = categoryId != null;
   const defaultCategory = categoryId ?? categories?.[0]?.id ?? "";
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [dragging, setDragging] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
   const inputRef = useRef<HTMLInputElement>(null);
-  const [isPending, startTransition] = useTransition();
-
-  const [state, formAction] = useActionState<ActionState, FormData>(
-    attachDocumentsAction,
-    {},
-  );
-
-  // Close and reset once the batch succeeds.
-  useEffect(() => {
-    if (state.ok) {
-      setOpen(false);
-      setEntries([]);
-      setLocalError(null);
-    }
-  }, [state.ok]);
 
   function addFiles(fileList: FileList | File[]) {
     const incoming = Array.from(fileList);
@@ -129,26 +113,53 @@ export function DocumentUploadDialog({
     );
   }
 
-  function submit() {
-    if (entries.length === 0) return;
-    const fd = new FormData();
-    fd.set("ownerType", ownerType);
-    fd.set("ownerId", ownerId);
-    for (const entry of entries) {
+  // Upload one file per request so a big batch never exceeds the Server
+  // Actions body limit. Files that succeed are dropped from the list, so a
+  // failure mid-way leaves only the pending ones for a retry.
+  async function submit() {
+    if (entries.length === 0 || pending) return;
+    const queue = [...entries];
+    setPending(true);
+    setUploadError(null);
+    setProgress({ done: 0, total: queue.length });
+
+    for (let i = 0; i < queue.length; i++) {
+      const entry = queue[i];
+      const fd = new FormData();
+      fd.set("ownerType", ownerType);
+      fd.set("ownerId", ownerId);
       fd.append("files", entry.file);
       fd.append("categoryIds", entry.categoryId);
+
+      const res = await attachDocumentsAction({}, fd);
+      if (!res.ok) {
+        setUploadError(
+          `Falha em "${entry.file.name}": ${res.error ?? "erro ao enviar"}`,
+        );
+        setEntries((prev) => prev.filter((e) => !queue.slice(0, i).includes(e)));
+        setPending(false);
+        router.refresh();
+        return;
+      }
+      setProgress({ done: i + 1, total: queue.length });
     }
-    startTransition(() => formAction(fd));
+
+    setPending(false);
+    setEntries([]);
+    setOpen(false);
+    router.refresh();
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (pending) return; // don't close mid-upload
         setOpen(next);
         if (!next) {
           setEntries([]);
           setLocalError(null);
+          setUploadError(null);
         }
       }}
     >
@@ -256,23 +267,23 @@ export function DocumentUploadDialog({
         {localError ? (
           <p className="text-sm text-destructive">{localError}</p>
         ) : null}
-        {state.error ? (
-          <p className="text-sm text-destructive">{state.error}</p>
+        {uploadError ? (
+          <p className="text-sm text-destructive">{uploadError}</p>
         ) : null}
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button type="button" variant="outline">
+            <Button type="button" variant="outline" disabled={pending}>
               Cancelar
             </Button>
           </DialogClose>
           <Button
             type="button"
             onClick={submit}
-            disabled={entries.length === 0 || isPending}
+            disabled={entries.length === 0 || pending}
           >
-            {isPending
-              ? "Enviando…"
+            {pending
+              ? `Enviando… (${progress.done}/${progress.total})`
               : `Salvar${entries.length ? ` (${entries.length})` : ""}`}
           </Button>
         </DialogFooter>
