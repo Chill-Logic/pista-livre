@@ -124,6 +124,18 @@ export class PrismaCustomerRepository implements CustomerRepository {
     });
   }
 
+  async touchLastSeen(id: string): Promise<void> {
+    // Throttled: writes at most once per 5 minutes of activity.
+    const threshold = new Date(Date.now() - 5 * 60 * 1000);
+    await this.db.customer.updateMany({
+      where: {
+        id,
+        OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: threshold } }],
+      },
+      data: { lastLoginAt: new Date() },
+    });
+  }
+
   async list(filter: ListCustomersFilter): Promise<Page<Customer>> {
     const where: Prisma.CustomerWhereInput = filter.search
       ? {

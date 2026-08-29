@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LogOut, KeyRound } from "lucide-react";
 import { Button } from "@/components/atoms/button";
+import { container } from "@/infra/container";
 import { getCustomer } from "@/lib/customer-auth";
 import { customerLogoutAction } from "@/app/area-cliente/actions";
 
@@ -15,6 +16,9 @@ export default async function CustomerAreaLayout({
   // unauthenticated request only reaches here for the public /area-cliente/entrar
   // page — render it bare (no header).
   if (!customer) return <>{children}</>;
+
+  // Keep "último acesso" fresh while the session stays open (throttled).
+  await container.customers.touchLastSeen(customer.id);
 
   return (
     <div className="min-h-screen bg-background">

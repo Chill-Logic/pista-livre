@@ -1,4 +1,5 @@
 import { auth } from "@/lib/auth";
+import { container } from "@/infra/container";
 import { AppShell } from "@/components/organisms/app-shell";
 
 export default async function DashboardLayout({
@@ -14,6 +15,9 @@ export default async function DashboardLayout({
   if (session?.user?.kind !== "user") {
     return <>{children}</>;
   }
+
+  // Keep "último acesso" fresh while the session stays open (throttled).
+  await container.users.touchLastSeen(session.user.id);
 
   return (
     <AppShell userName={session.user.name ?? session.user.email ?? "User"}>

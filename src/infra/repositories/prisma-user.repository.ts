@@ -83,6 +83,19 @@ export class PrismaUserRepository implements UserRepository {
     });
   }
 
+  async touchLastSeen(id: string): Promise<void> {
+    // Throttled: only writes if the last-seen is older than 5 minutes, so a
+    // burst of requests costs one no-op UPDATE instead of a write each time.
+    const threshold = new Date(Date.now() - 5 * 60 * 1000);
+    await this.db.user.updateMany({
+      where: {
+        id,
+        OR: [{ lastLoginAt: null }, { lastLoginAt: { lt: threshold } }],
+      },
+      data: { lastLoginAt: new Date() },
+    });
+  }
+
   async delete(id: string): Promise<void> {
     await this.db.user.delete({ where: { id } });
   }

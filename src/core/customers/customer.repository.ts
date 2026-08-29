@@ -47,6 +47,8 @@ export interface CustomerRepository {
   getPasswordHash(id: string): Promise<string | null>;
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;
   recordLogin(id: string): Promise<void>;
+  /** Refresh "last seen" on activity, throttled (no-op if updated recently). */
+  touchLastSeen(id: string): Promise<void>;
   list(filter: ListCustomersFilter): Promise<Page<Customer>>;
   update(id: string, data: CreateCustomerData): Promise<Customer>;
   updateCnh(

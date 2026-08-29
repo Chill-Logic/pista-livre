@@ -113,6 +113,10 @@ export class CustomerService {
     return this.repo.findByIds(ids);
   }
 
+  touchLastSeen(id: string): Promise<void> {
+    return this.repo.touchLastSeen(id);
+  }
+
   async list(input: ListCustomersInput): Promise<Page<Customer>> {
     const filter = listCustomersSchema.parse(input);
     return this.repo.list(filter);

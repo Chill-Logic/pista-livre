@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import type { Customer } from "@/core/customers/customer.entity";
+import { formatDateTime } from "@/lib/format";
 import { fetchCustomersPage } from "@/app/gestao/clientes/actions";
 
 interface Filters {
@@ -86,6 +87,10 @@ export function CustomersInfiniteList({
             <p className="mt-2 text-sm text-muted-foreground">
               {c.email} · {c.phone}
             </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Último acesso:{" "}
+              {c.lastLoginAt ? formatDateTime(c.lastLoginAt) : "nunca acessou"}
+            </p>
           </Link>
         ))}
       </div>
@@ -98,6 +103,7 @@ export function CustomersInfiniteList({
               <TableHead>Nome</TableHead>
               <TableHead>CPF</TableHead>
               <TableHead>Contato</TableHead>
+              <TableHead>Último acesso</TableHead>
               <TableHead className="w-12 text-right">
                 <span className="sr-only">Detalhes</span>
               </TableHead>
@@ -117,6 +123,9 @@ export function CustomersInfiniteList({
                   <TableCell>
                     {c.email}
                     <span className="text-muted-foreground"> · {c.phone}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                    {c.lastLoginAt ? formatDateTime(c.lastLoginAt) : "nunca"}
                   </TableCell>
                   <TableCell className="text-right">
                     <Link

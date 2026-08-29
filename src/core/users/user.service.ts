@@ -22,6 +22,10 @@ export class UserService {
     return this.repo.list();
   }
 
+  touchLastSeen(id: string): Promise<void> {
+    return this.repo.touchLastSeen(id);
+  }
+
   async getById(id: string): Promise<User> {
     const user = await this.repo.findById(id);
     if (!user) throw new NotFoundError("User", id);
