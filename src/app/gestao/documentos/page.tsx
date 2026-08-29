@@ -7,6 +7,7 @@ import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
+import { formatDate } from "@/lib/format";
 import type {
   Document,
   DocumentOwnerType,
@@ -72,9 +73,9 @@ export default async function DocumentsPage({
     INSPECTION: new Map(
       inspections.map((i) => [
         i.id,
-        `${inspVehName.get(i.vehicleId) ?? "Veículo"} · vistoria ${new Date(
+        `${inspVehName.get(i.vehicleId) ?? "Veículo"} · vistoria ${formatDate(
           i.createdAt,
-        ).toLocaleDateString("pt-BR")}`,
+        )}`,
       ]),
     ),
   };

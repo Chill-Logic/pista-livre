@@ -13,6 +13,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { container } from "@/infra/container";
+import { formatCalendarDate } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import {
   FILE_ACCEPT,
@@ -23,7 +24,7 @@ import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
-  return date ? new Date(date).toLocaleDateString("pt-BR") : "—";
+  return date ? formatCalendarDate(date) : "—";
 }
 function dateInput(date: Date | null): string {
   return date ? new Date(date).toISOString().slice(0, 10) : "";

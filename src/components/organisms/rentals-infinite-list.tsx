@@ -14,7 +14,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { ratePeriodSuffix } from "@/lib/labels";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { fetchRentalsPage } from "@/app/gestao/locacoes/actions";
@@ -25,7 +25,7 @@ interface Filters {
 }
 
 function fmt(date: Date): string {
-  return new Date(date).toLocaleDateString("pt-BR");
+  return formatCalendarDate(date);
 }
 
 function periodLabel(r: Rental): string {

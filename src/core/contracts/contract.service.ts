@@ -27,11 +27,15 @@ const brl = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
-const dShort = new Intl.DateTimeFormat("pt-BR");
+// Calendar dates (startDate, due dates, CNH validity) are stored at midnight
+// UTC and carry no time-of-day → format in UTC so the day never shifts.
+const dShort = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
+// dLong renders only "now" (signature place/date) → use Brasília wall clock.
 const dLong = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
   month: "long",
   year: "numeric",
+  timeZone: "America/Sao_Paulo",
 });
 
 const WEEKDAYS = [

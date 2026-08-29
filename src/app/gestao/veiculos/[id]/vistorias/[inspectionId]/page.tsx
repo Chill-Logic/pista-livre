@@ -9,6 +9,7 @@ import {
 } from "@/components/atoms/card";
 import { DeleteInspectionButton } from "@/components/molecules/delete-inspection-button";
 import { container } from "@/infra/container";
+import { formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import type { Document } from "@/core/documents/document.entity";
 import type { Inspection } from "@/core/inspections/inspection.entity";
@@ -58,7 +59,7 @@ export default async function InspectionDetailPage({
             <div>
               <dt className="text-xs text-muted-foreground">Data</dt>
               <dd className="text-sm font-medium">
-                {new Date(inspection.createdAt).toLocaleString("pt-BR")}
+                {formatDateTime(inspection.createdAt)}
               </dd>
             </div>
             <div>

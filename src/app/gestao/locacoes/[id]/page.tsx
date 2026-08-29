@@ -21,7 +21,7 @@ import {
   type Document,
 } from "@/core/documents/document.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDate, formatCalendarDate } from "@/lib/format";
 import {
   cautionTypeLabel,
   paymentMethodLabel,
@@ -33,7 +33,7 @@ import {
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
-  return date ? new Date(date).toLocaleDateString("pt-BR") : "—";
+  return date ? formatCalendarDate(date) : "—";
 }
 
 export default async function RentalDetailPage({
@@ -95,7 +95,7 @@ export default async function RentalDetailPage({
             <span key={i} className="block">
               {it.label}: {formatCurrency(it.amount)}
               {it.dueDate
-                ? ` · ${new Date(it.dueDate).toLocaleDateString("pt-BR")}`
+                ? ` · ${formatCalendarDate(it.dueDate)}`
                 : ""}
             </span>
           ))}
@@ -217,7 +217,7 @@ export default async function RentalDetailPage({
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {contractStatusPt[c.status] ?? c.status} ·{" "}
-                        {c.createdAt.toLocaleDateString("pt-BR")}
+                        {formatDate(c.createdAt)}
                       </p>
                     </div>
                     <div className="flex items-center gap-1">

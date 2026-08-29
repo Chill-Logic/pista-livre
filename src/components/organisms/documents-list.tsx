@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { EditDocumentDialog } from "@/components/organisms/edit-document-dialog";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
 import { deleteDocumentsAction } from "@/app/gestao/documents-actions";
 import type { Document, DocumentOwnerType } from "@/core/documents/document.entity";
 
@@ -138,7 +138,7 @@ export function DocumentsList({
                 <p className="text-xs text-muted-foreground">
                   {doc.category?.name ? `${doc.category.name} · ` : ""}
                   {formatBytes(doc.size)} ·{" "}
-                  {doc.createdAt.toLocaleDateString("pt-BR")}
+                  {formatDate(doc.createdAt)}
                 </p>
               </div>
               <div className="flex items-center gap-1">

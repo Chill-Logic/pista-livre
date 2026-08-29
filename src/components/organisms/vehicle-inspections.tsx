@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from "@/components/atoms/card";
 import { inspectionActorLabel, inspectionTypeLabel } from "@/lib/labels";
+import { formatDate } from "@/lib/format";
 import type { Inspection } from "@/core/inspections/inspection.entity";
 
 /** Vistorias card for a vehicle: history (oldest → newest) + current km. */
@@ -62,7 +63,7 @@ export function VehicleInspections({
                           : ""}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {new Date(insp.createdAt).toLocaleDateString("pt-BR")} ·{" "}
+                        {formatDate(insp.createdAt)} ·{" "}
                         {inspectionActorLabel(insp.performedBy)}
                         {photos ? ` · ${photos} foto(s)` : ""}
                       </p>
