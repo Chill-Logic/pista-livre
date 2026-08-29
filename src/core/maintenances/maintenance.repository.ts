@@ -1,0 +1,41 @@
+import type { Maintenance, MaintenanceType } from "./maintenance.entity";
+
+export interface CreateMaintenanceData {
+  vehicleId: string;
+  rentalId: string | null;
+  type: MaintenanceType;
+  performedAt: Date;
+  services: string[];
+  serviceDetails: Record<string, string> | null;
+  mileage: number | null;
+  cost: number | null;
+  provider: string | null;
+  description: string | null;
+  performedByUserId: string | null;
+}
+
+/** Read model for the global maintenance list. */
+export interface MaintenanceListItem {
+  id: string;
+  vehicleId: string;
+  plate: string;
+  vehicleLabel: string;
+  rentalId: string | null;
+  rentalCode: string | null;
+  type: MaintenanceType;
+  services: string[];
+  serviceDetails: Record<string, string> | null;
+  cost: number | null;
+  performedAt: Date;
+}
+
+export interface MaintenanceRepository {
+  create(data: CreateMaintenanceData): Promise<Maintenance>;
+  findById(id: string): Promise<Maintenance | null>;
+  findByIds(ids: string[]): Promise<Maintenance[]>;
+  listByVehicle(vehicleId: string): Promise<Maintenance[]>;
+  listByRental(rentalId: string): Promise<Maintenance[]>;
+  /** All maintenances, newest performed first, enriched with vehicle + rental. */
+  listAll(): Promise<MaintenanceListItem[]>;
+  delete(id: string): Promise<void>;
+}

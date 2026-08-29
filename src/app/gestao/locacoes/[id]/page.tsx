@@ -11,6 +11,8 @@ import {
 } from "@/components/atoms/card";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
+import { MaintenanceList } from "@/components/organisms/maintenance-list";
+import { maintenanceRow } from "@/lib/maintenance-view";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
@@ -59,15 +61,19 @@ export default async function RentalDetailPage({
     throw error;
   }
 
-  const [documents, categories, contracts, inspections, users] =
+  const [documents, categories, contracts, inspections, users, maintenances, vehicleDocs] =
     await Promise.all([
       container.documents.listByOwner("RENTAL", id),
       container.documentCategories.listForOwner("RENTAL"),
       container.contracts.listByRental(id),
       container.inspections.listByRental(id),
       container.users.list(),
+      container.maintenances.listByRental(id),
+      container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     ]);
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
+  // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
+  const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
   const docById = new Map<string, Document>(documents.map((d) => [d.id, d]));
   const contractStatusPt: Record<string, string> = {
     DRAFT: "Rascunho",
@@ -334,6 +340,54 @@ export default async function RentalDetailPage({
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Manutenções</CardTitle>
+          <Button asChild variant="outline">
+            <Link href={`/gestao/manutencoes/nova?rentalId=${id}`}>
+              Registrar manutenção
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {maintenances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma manutenção nesta locação.
+            </p>
+          ) : (
+            <MaintenanceList items={maintenances.map((m) => maintenanceRow(m))} />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>CRLV do veículo</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {crlvDocs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              CRLV não cadastrado no veículo.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {crlvDocs.map((doc) => (
+                <li key={doc.id} className="flex items-center gap-3 p-3">
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {doc.filename}
+                    </p>
+                    <p className="text-xs text-muted-foreground">CRLV</p>
+                  </div>
+                  <FileViewDownload url={doc.url} filename={doc.filename} />
+                </li>
+              ))}
             </ul>
           )}
         </CardContent>

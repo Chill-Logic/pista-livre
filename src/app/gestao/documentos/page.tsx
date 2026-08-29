@@ -18,6 +18,7 @@ const OWNERS = [
   { seg: "clientes", ownerType: "CUSTOMER" as const, label: "Clientes" },
   { seg: "locacoes", ownerType: "RENTAL" as const, label: "Locações" },
   { seg: "vistorias", ownerType: "INSPECTION" as const, label: "Vistorias" },
+  { seg: "manutencoes", ownerType: "MAINTENANCE" as const, label: "Manutenções" },
 ];
 const UNCATEGORISED = { slug: "sem-categoria", name: "Sem categoria" };
 
@@ -48,22 +49,28 @@ export default async function DocumentsPage({
   const idsOf = (t: DocumentOwnerType) => [
     ...new Set(docs.filter((d) => d.ownerType === t).map((d) => d.ownerId)),
   ];
-  const [vehicles, customers, rentals, inspections] = await Promise.all([
-    container.vehicles.byIds(idsOf("VEHICLE")),
-    container.customers.byIds(idsOf("CUSTOMER")),
-    container.rentals.byIds(idsOf("RENTAL")),
-    container.inspections.byIds(idsOf("INSPECTION")),
+  const [vehicles, customers, rentals, inspections, maintenances] =
+    await Promise.all([
+      container.vehicles.byIds(idsOf("VEHICLE")),
+      container.customers.byIds(idsOf("CUSTOMER")),
+      container.rentals.byIds(idsOf("RENTAL")),
+      container.inspections.byIds(idsOf("INSPECTION")),
+      container.maintenances.byIds(idsOf("MAINTENANCE")),
+    ]);
+  // Vehicles referenced by those inspections/maintenances (for nicer labels).
+  const refVehicles = await container.vehicles.byIds([
+    ...new Set([
+      ...inspections.map((i) => i.vehicleId),
+      ...maintenances.map((m) => m.vehicleId),
+    ]),
   ]);
-  // Vehicles referenced by those inspections (for nicer labels).
-  const inspVehicles = await container.vehicles.byIds([
-    ...new Set(inspections.map((i) => i.vehicleId)),
-  ]);
-  const inspVehName = new Map(
-    inspVehicles.map((v) => [
+  const refVehName = new Map(
+    refVehicles.map((v) => [
       v.id,
       `${v.brand.name} ${v.model.name} · ${v.plate}`,
     ]),
   );
+  const inspVehName = refVehName;
   const nameByType: Record<string, Map<string, string>> = {
     VEHICLE: new Map(
       vehicles.map((v) => [v.id, `${v.brand.name} ${v.model.name} · ${v.plate}`]),
@@ -75,6 +82,14 @@ export default async function DocumentsPage({
         i.id,
         `${inspVehName.get(i.vehicleId) ?? "Veículo"} · vistoria ${formatDate(
           i.createdAt,
+        )}`,
+      ]),
+    ),
+    MAINTENANCE: new Map(
+      maintenances.map((m) => [
+        m.id,
+        `${refVehName.get(m.vehicleId) ?? "Veículo"} · manutenção ${formatDate(
+          m.performedAt,
         )}`,
       ]),
     ),

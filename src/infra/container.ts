@@ -8,6 +8,7 @@ import {
   InspectionService,
   InspectionPolicyService,
 } from "@/core/inspections/inspection.service";
+import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -34,6 +35,7 @@ import type {
   InspectionRequirementRepository,
   InspectionPolicyRepository,
 } from "@/core/inspections/inspection.repository";
+import type { MaintenanceRepository } from "@/core/maintenances/maintenance.repository";
 import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
 import type { CategoryRepository } from "@/core/categories/category.repository";
 import type { BrandRepository } from "@/core/brands/brand.repository";
@@ -57,6 +59,7 @@ import {
   PrismaInspectionRepository,
   PrismaInspectionPolicyRepository,
 } from "./repositories/prisma-inspection.repository";
+import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { COMPANY } from "./config/company";
@@ -92,6 +95,7 @@ export interface Container {
   inspectionRequirements: InspectionRequirementService;
   inspections: InspectionService;
   inspectionPolicy: InspectionPolicyService;
+  maintenances: MaintenanceService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -137,6 +141,8 @@ function build(): Container {
   );
   const inspectionPolicyRepo: InspectionPolicyRepository =
     new PrismaInspectionPolicyRepository(prisma);
+  const maintenanceRepo: MaintenanceRepository =
+    new PrismaMaintenanceRepository(prisma);
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -200,6 +206,7 @@ function build(): Container {
     ),
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
+    maintenances: new MaintenanceService(maintenanceRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),

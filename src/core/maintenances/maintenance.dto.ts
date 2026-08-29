@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { MAINTENANCE_SERVICES, MAINTENANCE_TYPES } from "./maintenance.entity";
+
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v && v.length ? v : null));
+
+export const createMaintenanceSchema = z.object({
+  vehicleId: z.string().min(1, "Veículo é obrigatório"),
+  rentalId: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length ? v : null)),
+  type: z.enum(MAINTENANCE_TYPES, {
+    errorMap: () => ({ message: "Tipo inválido" }),
+  }),
+  performedAt: z.coerce.date({ invalid_type_error: "Data inválida" }),
+  services: z.array(z.enum(MAINTENANCE_SERVICES)).default([]),
+  serviceDetails: z
+    .record(z.string())
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  mileage: z
+    .number()
+    .int()
+    .min(0, "Quilometragem inválida")
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  cost: z
+    .number()
+    .min(0, "Valor inválido")
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+  provider: optText(160),
+  description: optText(2000),
+  performedByUserId: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
+});
+
+export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;

@@ -84,11 +84,19 @@ enum DocumentOwnerType {
   CUSTOMER
   RENTAL
   INSPECTION
+  MAINTENANCE
 }
 
 enum InspectionType {
   FULL // vistoria completa (fotos + km)
   KM // leitura rápida de quilometragem
+}
+
+enum MaintenanceType {
+  PREVENTIVE // preventiva
+  CORRECTIVE // corretiva
+  REVISION // revisão
+  OTHER // outra
 }
 
 enum InspectionActor {
@@ -235,10 +243,11 @@ model Vehicle {
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
-  model       Model        @relation(fields: [modelId], references: [id])
-  category    Category     @relation(fields: [categoryId], references: [id])
-  rentals     Rental[]
-  inspections Inspection[]
+  model        Model         @relation(fields: [modelId], references: [id])
+  category     Category      @relation(fields: [categoryId], references: [id])
+  rentals      Rental[]
+  inspections  Inspection[]
+  maintenances Maintenance[]
 
   @@index([status])
   @@index([categoryId])
@@ -268,11 +277,12 @@ model Rental {
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
-  customer    Customer     @relation(fields: [customerId], references: [id])
-  vehicle     Vehicle      @relation(fields: [vehicleId], references: [id])
-  payments    Payment[]
-  contracts   Contract[]
-  inspections Inspection[]
+  customer     Customer      @relation(fields: [customerId], references: [id])
+  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
+  payments     Payment[]
+  contracts    Contract[]
+  inspections  Inspection[]
+  maintenances Maintenance[]
 
   @@index([status])
   @@index([customerId])
@@ -468,6 +478,34 @@ model InspectionItem {
 
   @@index([inspectionId])
   @@map("inspection_items")
+}
+
+// A performed maintenance. Like an inspection, it belongs to the VEHICLE
+// (continuous history) and may be linked to a rental. `performedAt` is the day
+// it happened (may differ from createdAt → supports retroactive records).
+// `services` holds the work done (fluid change, parts…). Receipts/invoices are
+// polymorphic Documents (ownerType=MAINTENANCE).
+model Maintenance {
+  id                String          @id @default(cuid())
+  vehicleId         String
+  rentalId          String?
+  type              MaintenanceType @default(CORRECTIVE)
+  performedAt       DateTime // dia da manutenção (permite retroativo)
+  services          String[] // códigos de serviço (troca de fluidos, peças…)
+  serviceDetails    Json? // especificação por serviço: { code: "Óleo 20w50" }
+  mileage           Int? // odômetro no momento
+  cost              Decimal?        @db.Decimal(10, 2)
+  provider          String? // oficina/prestador
+  description       String?
+  performedByUserId String?
+  createdAt         DateTime        @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rental  Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([rentalId])
+  @@map("maintenances")
 }
 
 // Singleton inspection cadence policy (global default). Values also feed the

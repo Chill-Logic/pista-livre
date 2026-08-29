@@ -10,6 +10,8 @@ import {
 import { VehicleDetailsCard } from "@/components/organisms/vehicle-details-card";
 import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
+import { MaintenanceList } from "@/components/organisms/maintenance-list";
+import { maintenanceRow } from "@/lib/maintenance-view";
 import { VehicleStatusPanel } from "@/components/organisms/vehicle-status-panel";
 import { DeleteVehicleButton } from "@/components/molecules/delete-vehicle-button";
 import { container } from "@/infra/container";
@@ -31,12 +33,14 @@ export default async function VehicleDetailPage({
     throw error;
   }
 
-  const [docs, docCategories, inspections, currentMileage] = await Promise.all([
-    container.documents.listByOwner("VEHICLE", id),
-    container.documentCategories.listForOwner("VEHICLE"),
-    container.inspections.listByVehicle(id),
-    container.inspections.latestMileage(id),
-  ]);
+  const [docs, docCategories, inspections, currentMileage, maintenances] =
+    await Promise.all([
+      container.documents.listByOwner("VEHICLE", id),
+      container.documentCategories.listForOwner("VEHICLE"),
+      container.inspections.listByVehicle(id),
+      container.inspections.latestMileage(id),
+      container.maintenances.listByVehicle(id),
+    ]);
 
   return (
     <div className="space-y-6">
@@ -87,6 +91,26 @@ export default async function VehicleDetailPage({
         inspections={inspections}
         currentMileage={currentMileage}
       />
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Manutenções</CardTitle>
+          <Button asChild variant="outline">
+            <Link href={`/gestao/manutencoes/nova?vehicleId=${vehicle.id}`}>
+              Registrar manutenção
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {maintenances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma manutenção registrada.
+            </p>
+          ) : (
+            <MaintenanceList items={maintenances.map((m) => maintenanceRow(m))} />
+          )}
+        </CardContent>
+      </Card>
 
       <VehicleDocuments
         vehicleId={vehicle.id}

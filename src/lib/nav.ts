@@ -7,6 +7,7 @@ import {
   ScrollText,
   UserRound,
   Users,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ export const NAV_LINKS: NavLink[] = [
     match: ["/gestao/modelos-contrato", "/gestao/modelos-vistoria"],
   },
   { href: "/gestao/vistorias", label: "Vistorias", icon: ClipboardCheck },
+  { href: "/gestao/manutencoes", label: "Manutenções", icon: Wrench },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];

@@ -110,3 +110,30 @@ export const INSPECTION_ACTOR_LABELS: Record<string, string> = {
 export function inspectionActorLabel(actor: string): string {
   return INSPECTION_ACTOR_LABELS[actor] ?? actor;
 }
+
+export const MAINTENANCE_TYPE_LABELS: Record<string, string> = {
+  PREVENTIVE: "Preventiva",
+  CORRECTIVE: "Corretiva",
+  REVISION: "Revisão",
+  OTHER: "Outra",
+};
+
+export function maintenanceTypeLabel(type: string): string {
+  return MAINTENANCE_TYPE_LABELS[type] ?? type;
+}
+
+export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
+  FLUIDS: "Troca de fluidos",
+  PARTS: "Substituição de peças",
+  TIRES: "Pneus",
+  BRAKES: "Freios",
+  SUSPENSION: "Suspensão",
+  ELECTRICAL: "Parte elétrica",
+  REVISION: "Revisão geral",
+  BODYWORK: "Funilaria/pintura",
+  OTHER: "Outros",
+};
+
+export function maintenanceServiceLabel(service: string): string {
+  return MAINTENANCE_SERVICE_LABELS[service] ?? service;
+}

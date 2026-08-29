@@ -78,6 +78,14 @@ export async function seedConfig(
       "Vistoria",
       "Outro",
     ],
+    MAINTENANCE: [
+      "Recibo",
+      "Nota Fiscal",
+      "Comprovante de transferência",
+      "Orçamento",
+      "Foto",
+      "Outro",
+    ],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;
