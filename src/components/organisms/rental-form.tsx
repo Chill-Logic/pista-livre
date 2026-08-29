@@ -7,8 +7,11 @@ import { Checkbox } from "@/components/atoms/checkbox";
 import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
 import { InputField } from "@/components/molecules/input-field";
+import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField, type SelectOption } from "@/components/molecules/select-field";
 import { FormField } from "@/components/molecules/form-field";
+import { formatCurrency } from "@/lib/format";
+import { onlyDigits } from "@/lib/masks";
 import {
   cautionTypeLabel,
   paymentMethodLabel,
@@ -165,15 +168,11 @@ export function RentalForm({
             defaultValue={dateValue(rental?.endDate)}
           />
           <div className="hidden lg:block" />
-          <InputField
+          <MoneyField
             label="Valor"
             name="rate"
-            type="number"
-            step="0.01"
-            min="0"
             required
-            inputMode="decimal"
-            defaultValue={rental ? String(rental.rate) : ""}
+            defaultValue={rental?.rate}
           />
           <SelectField
             label="Periodicidade"
@@ -212,34 +211,20 @@ export function RentalForm({
             options={cautionOptions}
           />
           {cautionType !== NONE ? (
-            <InputField
+            <MoneyField
               label="Valor total da caução"
               name="cautionTotal"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              defaultValue={
-                rental?.cautionTotal != null ? String(rental.cautionTotal) : ""
-              }
+              defaultValue={rental?.cautionTotal}
             />
           ) : null}
         </div>
 
         {cautionType === "WEEKLY" ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <InputField
+            <MoneyField
               label="Valor da parcela semanal"
               name="cautionInstallmentValue"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              defaultValue={
-                rental?.cautionInstallmentValue != null
-                  ? String(rental.cautionInstallmentValue)
-                  : ""
-              }
+              defaultValue={rental?.cautionInstallmentValue}
             />
             <SelectField
               label="Dia da semana"
@@ -283,14 +268,15 @@ export function RentalForm({
                     Valor
                   </span>
                   <Input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    inputMode="decimal"
-                    value={row.amount}
-                    onChange={(e) =>
-                      updateInstallment(row.id, { amount: e.target.value })
-                    }
+                    inputMode="numeric"
+                    placeholder="R$ 0,00"
+                    value={row.amount ? formatCurrency(Number(row.amount)) : ""}
+                    onChange={(e) => {
+                      const cents = Number(onlyDigits(e.target.value) || "0");
+                      updateInstallment(row.id, {
+                        amount: cents > 0 ? (cents / 100).toFixed(2) : "",
+                      });
+                    }}
                   />
                 </div>
                 <div className="w-40">

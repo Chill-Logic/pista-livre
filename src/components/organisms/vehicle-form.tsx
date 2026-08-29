@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Card, CardContent } from "@/components/atoms/card";
 import { InputField } from "@/components/molecules/input-field";
+import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { CreatableCombobox } from "@/components/molecules/creatable-combobox";
 import { RATE_PERIODS, type Vehicle } from "@/core/vehicles/vehicle.entity";
@@ -162,15 +163,11 @@ export function VehicleForm({
               defaultValue={vehicle?.renavam}
               placeholder="12345678901"
             />
-            <InputField
-              label="Valor da tarifa (R$)"
+            <MoneyField
+              label="Valor da tarifa"
               name="rate"
-              type="number"
-              step="0.01"
-              min={0}
               required
               defaultValue={vehicle?.rate}
-              placeholder="150.00"
             />
             <SelectField
               label="Período da tarifa"
