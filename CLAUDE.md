@@ -24,22 +24,25 @@ src/
   core/        DOMÍNIO — entities, use-case services e PORTS (interfaces).
                Não conhece Next, Prisma, Socket.io, Asaas, Clicksign, S3.
     vehicles/ vehicle-types/ categories/ brands/ models/
+    customers/ rentals/ contracts/ inspections/
     documents/ document-categories/ users/ payments/ webhooks/
-    ports/     EventBus, FileStorage, PdfGenerator, PaymentGateway,
-               SignatureProvider, PasswordHasher.
-    shared/    errors, pagination, slug, domain-events.
+    ports/     EventBus, FileStorage, PdfGenerator, HtmlPdfRenderer,
+               TemplateRenderer, PaymentGateway, SignatureProvider, PasswordHasher.
+    shared/    errors, pagination, slug, cpf, domain-events.
   infra/       ADAPTERS que implementam os ports (Prisma repos, LocalFileStorage +
-               S3FileStorage, pdf-lib, Socket.io bus, Asaas, Clicksign, BcryptHasher)
+               S3FileStorage, pdf-lib, Puppeteer (HTML→PDF), Handlebars,
+               Socket.io bus, Asaas, Clicksign, BcryptHasher)
                + composition root `container.ts` (ÚNICO lugar que conhece concretos).
-    config/    env.ts (validação zod das variáveis).
+    config/    env.ts (validação zod), company.ts (dados da LOCADORA p/ contratos).
   app/         APRESENTAÇÃO (thin) — RSC, server actions, route handlers.
     entrar/            /entrar (login)
     gestao/            layout com sidebar + páginas da área de gestão
-      veiculos/  documentos/  usuarios/
+      veiculos/ (+ [id]/vistorias/) clientes/ locacoes/ (+ [id]/contrato/)
+      modelos-contrato/ modelos-vistoria/ documentos/ usuarios/
     api/               auth, health, files/[...key], vehicles/[id]/datasheet, webhooks/*
   components/  atoms/ (shadcn ui) · molecules/ · organisms/
   lib/         auth (Auth.js v5), utils (cn), http/action error mapping,
-               socket-client, labels, format.
+               socket-client, labels, format, masks.
 server.ts      Servidor customizado: handler do Next + Socket.io no mesmo processo.
 ```
 
@@ -51,23 +54,34 @@ Trocar um adapter (ex.: storage local → S3, Asaas → outro gateway) é **uma 
 - **instanceof quebra entre bundles**: o mapeamento de erro faz duck-typing em `code`/`httpStatus` (`core/shared/errors.ts`), não em `instanceof`.
 - **Singleton module-scoped é invisível entre grafos de módulo**: a instância do Socket.io vive no `globalThis` (`infra/events/socket-registry.ts`). Faça o mesmo para qualquer novo singleton cross-graph.
 - **`prisma migrate dev`/`reset` são bloqueados para agentes** (interativos). Gere migrations com `prisma migrate diff --from-schema-datasource ... --to-schema-datamodel ... --script` num `prisma/migrations/<ts>_nome/migration.sql` e aplique com `migrate deploy`.
+- **PDF de contrato usa Chromium (Puppeteer)**: o `Dockerfile` instala `chromium` + `fonts-liberation` (fonte Arial) e seta `PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium` (+ `PUPPETEER_SKIP_DOWNLOAD=1`). Imagem ~+300MB. `HtmlPdfRenderer` é um port — dá pra trocar por microserviço (ex.: Gotenberg) sem tocar no domínio.
+- **`serverActions.bodySizeLimit` = 64mb** (`next.config.ts`) — uploads de documentos/fotos de vistoria passam por Server Actions. O upload em lote de documentos manda **um arquivo por request**; a vistoria manda várias fotos num submit só.
+- **Dev restart invalida Server Actions abertas no browser**: ao reiniciar o dev, os IDs de Server Action mudam e abas antigas dão `UnrecognizedActionError`. É só dar refresh (não ocorre em produção).
 
 ## Modelo de dados (Prisma)
 
 - **VehicleType** (Carro/Moto/Van) → **Category** (Hatch, Sedan, Street…) — tabelas, escopadas.
 - **Brand** → **Model** (find-or-create por slug) — "Toyota"/"toyota" viram uma marca só; modelo escopado à marca.
-- **Vehicle**: `plate`, `modelId` (marca derivada de model.brand), `categoryId` (tipo derivado de category.type), `year`, `chassis` (VIN único), `renavam` (único), `rate` + `ratePeriod` (DAILY/WEEKLY/MONTHLY/YEARLY), `mileage`, `color`, `status`.
-- **Document** — **POLIMÓRFICO**: uma única tabela com `ownerType` (VEHICLE/CUSTOMER/RENTAL) + `ownerId`. Sem tabela de documentos por entidade. "Espécies" em **DocumentCategory** (Foto, Nota Fiscal, CRLV, IPVA, Seguro, Vistoria, Outro), escopadas por ownerType.
+- **Vehicle**: `plate`, `modelId`, `categoryId`, `year`, `chassis` (VIN único), `renavam` (único), `color`, `status`. `rate`/`ratePeriod`/`mileage` ainda existem na tabela mas **não são mais usados** — preço mora na **Rental** e km vem das **vistorias** (não coletados no form/detalhe/ficha).
+- **Customer**: `name`, `email` (único), `phone`, `document` (CPF, único), `nationality` (assumido "Brasileiro(a)"), `maritalStatus`, `profession`, `rg`, `driverLicense` (CNH) + `driverLicenseIssuedAt`/`driverLicenseValidUntil` (**capturados no fluxo de contrato**, reusados; `isCnhValid` bloqueia geração sem CNH válida), endereço (`addressLine`, `addressNumber`, `neighborhood`, `complement`, `city`, `state`, `zip`).
+- **Rental**: `code` (único, `LOC-…`), `customerId`, `vehicleId`, `startDate`, `endDate?`, `rate` + `ratePeriod`, `paymentMethod?`, `paymentWeekday?`, caução (`cautionType` FIXED/WEEKLY/INSTALLMENTS + `cautionTotal`/`cautionInstallmentValue`/`cautionWeekday`/`cautionInstallments` Json), `status` (RentalStatus), `source` (SYSTEM/MANUAL=retroativo), `notes`. Ativar (SYSTEM) coloca o veículo em RENTED; encerrar volta a AVAILABLE.
+- **ContractTemplate**: `bodyHtml` (base com `{{vars}}` + slot `{{{caucaoClause}}}`), `caucaoClauses` (Json: HTML por CautionType), `version`, `active`. **Contract**: snapshot (`renderedHtml` + `variables` Json), `documentId` (PDF como Document RENTAL), `status`/`provider`/`externalId`/`signUrl`/`signedAt` (assinatura = Fase de integração).
+- **InspectionRequirement** (por VehicleType: fotos rotuladas + checks; km é built-in), **Inspection** (por veículo, `rentalId?`, `performedBy` LESSOR/LESSEE, `mileage`), **InspectionItem** (fotos via Document `ownerType=INSPECTION`; checks inline), **InspectionPolicy** (cadência singleton: full/km em dias, km, por manutenção).
+- **Document** — **POLIMÓRFICO**: `ownerType` (VEHICLE/CUSTOMER/RENTAL/INSPECTION) + `ownerId`. "Espécies" em **DocumentCategory** escopadas por ownerType.
 - **User**: `name`, `email` (único), `passwordHash`, `role` (ADMIN/AGENT).
-- **Customer, Rental, Payment, WebhookEvent** — schema existe; CRUD de Customer/Rental ainda não implementado.
+- **Payment, WebhookEvent** — schema existe; cobrança (Asaas) é Fase de integração.
 
-Migrations em `prisma/migrations`. Seed (`prisma/seed.ts`): admin + 3 tipos, 12 categorias, 9 marcas, 12 modelos, 12 veículos, 7 categorias de documento.
+Migrations em `prisma/migrations`. Seed (`prisma/seed.ts`): admin, tipos/categorias/marcas/modelos/veículos, categorias de documento (VEHICLE/CUSTOMER/RENTAL), **template de contrato base** (de `docs/contracts/*.html`), **requisitos de vistoria por tipo** e **política de vistoria**. ⚠️ O **seed não roda em produção** — esses dados de config precisam ser cadastrados pela UI (ou seed manual) no Railway.
 
 ## Feito
 
 - **Auth** (Auth.js v5, credentials + JWT), rotas protegidas, login em `/entrar`.
-- **Veículos**: listar/filtrar (tipo+status+busca), **criar/editar/excluir** (excluir apaga os documentos do veículo — banco + bucket, sem órfão). Form com **combobox criável** (marca/modelo/ano: escolhe existente ou "Criar"; ano sugere anos existentes). Transições de status com regras. Ficha técnica em **PDF**.
-- **Documentos (polimórficos)**: anexar (imagem/PDF, 15MB), **editar** (troca o tipo → re-homeia no bucket; ou substitui o arquivo) e **excluir** (banco + storage). Botões de **visualizar (olho)** e **baixar**. Página **Documentos** = navegador de pastas estilo Explorer (`Veículos › <veículo pelo nome> › <tipo> › arquivos`) com **breadcrumbs**.
+- **Veículos**: listar/filtrar (tipo+status+busca), **criar/editar/excluir** (excluir apaga os documentos do veículo — banco + bucket, sem órfão). Form com **combobox criável** (marca/modelo/ano). Transições de status com regras. Ficha técnica em **PDF**. Km vem das vistorias.
+- **Clientes**: CRUD com **máscaras** (CPF com validação de dígito, RG, telefone, CEP), **busca de CEP (ViaCEP)** autopreenchendo endereço, estado civil por select, nacionalidade fixa. CNH capturada no fluxo de contrato (ver Contratos). Documentos do cliente (`ownerType=CUSTOMER`).
+- **Locações**: CRUD (normal e **retroativo/histórico** via `source=MANUAL`), preço/periodicidade/forma+dia de cobrança na locação, **caução dinâmica** (fixa/semanal/entrada+saldos, com editor de parcelas). Painel de status em tempo real; acoplamento com status do veículo. Documentos da locação (`ownerType=RENTAL`).
+- **Contratos**: **modelos gerenciáveis** (`/gestao/modelos-contrato`, editor TipTap). Gerar da locação → escolher modelo → **preview editável (TipTap)** → **PDF (Puppeteer/Chromium, Arial)** congelado como snapshot + anexado à locação. **Bloqueio**: só gera com CNH válida (capturada no fluxo, persistida no cliente, reusada, re-pedida só se vencida). Cláusula de vistoria puxa a política.
+- **Vistorias**: por veículo, **requisitos por tipo** (`/gestao/modelos-vistoria`), fluxo guiado (bloco/input por requisito + km obrigatório + checks, obrigatórias exigidas), histórico antigo→novo, km atual derivado, detalhe com fotos. Cadência (política) editável. Fotos via Document `ownerType=INSPECTION`.
+- **Documentos (polimórficos)**: **upload em lote** (dropzone: arrastar/escolher/câmera; tipo por arquivo), **editar**, **excluir** (com **seleção múltipla**), **visualizar (olho)** e **baixar**. No mobile: imagem-only usa `accept=image/*` (câmera na hora); geral `image/*,application/pdf` (câmera e/ou arquivos). Página **Documentos** = navegador de pastas com **breadcrumbs**.
 - **Tempo real**: eventos de domínio publicados via Socket.io; feed de atividade no painel.
 - **Webhooks**: `POST /api/webhooks/asaas` e `/api/webhooks/clicksign` com verificação de assinatura/HMAC + idempotência (`provider+eventId` único).
 - **Storage**: port trocável — `LocalFileStorage` ou `S3FileStorage` (S3-compatível, ex.: Railway/T3). Arquivos **nunca** são estáticos públicos; são servidos pela rota autenticada **`/api/files/[...key]`** (`?dl=1&name=` força download). Bucket privado.
@@ -81,38 +95,41 @@ Migrations em `prisma/migrations`. Seed (`prisma/seed.ts`): admin + 3 tipos, 12 
 
 ## Por vir (roadmap)
 
-- **Customers + Rentals** (CRUD) — os documentos polimórficos já servem cliente/locação (só criar categorias com `ownerType`).
-- **Cobrança Asaas** ligada ao fluxo de locação (o gateway/adapter já existe).
-- **Clicksign send-for-signature** (gerar contrato → assinar → webhook já recebe e emite evento).
+**Integrações ficaram por último** (o app roda sozinho hoje):
+- **Cobrança Asaas** ligada ao fluxo de locação (gateway/adapter e webhook já existem).
+- **Clicksign send-for-signature** (contrato já é gerado; falta enviar → o webhook já recebe e o `Contract` tem os campos de assinatura).
+- **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
+
+Fora integrações:
+- **`/area-cliente`** (portal do cliente — locatário faz vistorias/km) — por isso o prefixo `/gestao`.
 - **Perfis de permissão** generalizados (hoje só a regra de usuários acima).
-- **`/area-cliente`** (portal do cliente) — por isso o prefixo `/gestao`.
+- Registro de **manutenções** (dispara leitura de km) ligado à vistoria.
 - Categorias de documento gerenciáveis via UI; reset de senha por admin (sem exigir a atual).
 
 ## Como rodar
 
-Só Docker (brainrot): builda, sobe Postgres, migra, seeda e inicia.
+Um `docker-compose.yml`, dois modos (o serviço `db` sobe junto):
 ```bash
-cp .env.example .env         # setar AUTH_SECRET; STORAGE_DRIVER=s3 + S3_* para bucket
-docker compose up -d         # http://localhost:3000  (login: admin@pistalivre.dev / admin123)
+cp .env.example .env               # AUTH_SECRET; STORAGE_DRIVER=s3 + S3_* p/ bucket
+docker compose up dev              # DEV: hot reload (bind-mount + next dev, migra/gera/seeda)
+docker compose up production       # PROD: build cheia (paridade com Railway)
+docker compose down                # derruba tudo (simétrico)
 ```
-Desenvolvimento com hot reload (Postgres no Docker em :5433):
-```bash
-docker compose up -d db
-npm install
-npm run db:migrate && npm run db:seed
-npm run dev
-```
-Migrations (gerar sem `migrate dev`, que é interativo): use `prisma migrate diff ... --script` (ver gotcha acima) e `npm run db:deploy`.
+- `-d` p/ background; `--build` na 1ª vez de cada modo (ou ao mudar deps / rodar prod após editar). **Sempre nomeie o modo** — `up` sem argumento tentaria subir os dois apps (conflito na :3000). DB local em `:5433`. Login: `admin@pistalivre.dev` / `admin123`.
+- Migrations (sem `migrate dev`, interativo): `prisma migrate diff ... --script` (ver gotcha) + `npm run db:deploy`.
+- Dentro do container: `docker compose exec dev sh -c "npx tsc --noEmit"`, `... npx next lint --dir src`, `... npm run db:seed`.
 
 ## Deploy (Railway)
 
-Roda o container do `Dockerfile` como serviço persistente (Socket.io no processo). `DATABASE_URL` vem do plugin Postgres do Railway. Setar `STORAGE_DRIVER=s3` + `S3_*` (bucket), `AUTH_SECRET`, e os tokens de Asaas/Clicksign nas env vars do projeto. Segredos **nunca** commitados — o `docker-compose` os lê via `${...}` do `.env`/ambiente.
+Roda o container do `Dockerfile` como serviço persistente (Socket.io no processo). `DATABASE_URL` vem do plugin Postgres. Setar `STORAGE_DRIVER=s3` + `S3_*`, `AUTH_SECRET`, e (quando integrar) tokens de Asaas/Clicksign nas env vars. Segredos **nunca** commitados. A imagem instala **Chromium + fontes** (PDF de contrato) → ~+300MB. `db:deploy` roda no boot; **seed NÃO roda em prod** — modelos de contrato, requisitos e política de vistoria precisam ser cadastrados pela UI (ou seed manual).
 
 ## Docs de integração
 
 - Asaas (pagamentos): https://docs.asaas.com/reference/comece-por-aqui
 - Clicksign (assinatura): https://developers.clicksign.com/reference/comece-agora
+- Brevo (e-mail): https://developers.brevo.com/
 - Brand: `docs/brand-tokens.md`
+- Contratos: `docs/contracts/` (README + template base + variantes de caução)
 
 ## Ambiente local (nota)
 
