@@ -103,7 +103,9 @@ export default async function DocumentsPage({
         .slice(0, 100)
     : [];
 
-  const crumbs: Crumb[] = [{ label: "Documentos" }];
+  const crumbs: Crumb[] = [
+    { label: "Documentos", href: "/gestao/documentos" },
+  ];
   let folders: FolderItem[] = [];
   let files: Document[] = [];
 
