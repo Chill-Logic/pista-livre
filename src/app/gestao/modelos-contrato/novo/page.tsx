@@ -9,7 +9,7 @@ export default function NewContractTemplatePage() {
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Button asChild variant="link" className="px-0 text-muted-foreground">
-          <Link href="/gestao/modelos-contrato">← Modelos de contrato</Link>
+          <Link href="/gestao/modelos">← Modelos</Link>
         </Button>
         <h1 className="text-2xl font-bold">Novo modelo</h1>
       </div>

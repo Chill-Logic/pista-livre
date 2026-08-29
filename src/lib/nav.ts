@@ -14,6 +14,8 @@ export interface NavLink {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Extra path prefixes that should also mark this link active. */
+  match?: string[];
 }
 
 export const NAV_LINKS: NavLink[] = [
@@ -21,15 +23,24 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/veiculos", label: "Veículos", icon: Car },
   { href: "/gestao/clientes", label: "Clientes", icon: UserRound },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
-  { href: "/gestao/modelos-contrato", label: "Modelos", icon: ScrollText },
-  { href: "/gestao/modelos-vistoria", label: "Vistorias", icon: ClipboardCheck },
+  {
+    href: "/gestao/modelos",
+    label: "Modelos",
+    icon: ScrollText,
+    // Detail/edit pages still live under the original route prefixes.
+    match: ["/gestao/modelos-contrato", "/gestao/modelos-vistoria"],
+  },
+  { href: "/gestao/vistorias", label: "Vistorias", icon: ClipboardCheck },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];
 
 /** Whether a link is the active route ("/gestao" matches only exactly). */
-export function isActiveLink(href: string, pathname: string): boolean {
-  return href === "/gestao"
-    ? pathname === "/gestao"
-    : pathname === href || pathname.startsWith(`${href}/`);
+export function isActiveLink(link: NavLink, pathname: string): boolean {
+  if (link.href === "/gestao") return pathname === "/gestao";
+
+  const prefixes = [link.href, ...(link.match ?? [])];
+  return prefixes.some(
+    (p) => pathname === p || pathname.startsWith(`${p}/`),
+  );
 }

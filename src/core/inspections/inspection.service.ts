@@ -16,6 +16,7 @@ import type {
 } from "./inspection.entity";
 import type {
   CreateInspectionItemData,
+  InspectionListItem,
   InspectionPolicyRepository,
   InspectionRepository,
   InspectionRequirementRepository,
@@ -90,6 +91,10 @@ export class InspectionService {
 
   listByVehicle(vehicleId: string): Promise<Inspection[]> {
     return this.repo.listByVehicle(vehicleId);
+  }
+
+  listAll(): Promise<InspectionListItem[]> {
+    return this.repo.listAll();
   }
 
   latestMileage(vehicleId: string): Promise<number | null> {

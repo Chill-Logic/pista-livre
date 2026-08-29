@@ -34,7 +34,7 @@ export async function createTemplateAction(
 
   if (!result.ok) return result;
 
-  revalidatePath("/gestao/modelos-contrato");
+  revalidatePath("/gestao/modelos");
   redirect(`/gestao/modelos-contrato/${templateId}`);
 }
 
@@ -50,9 +50,9 @@ export async function updateTemplateAction(
 
   if (!result.ok) return result;
 
-  revalidatePath("/gestao/modelos-contrato");
+  revalidatePath("/gestao/modelos");
   revalidatePath(`/gestao/modelos-contrato/${id}`);
-  redirect("/gestao/modelos-contrato");
+  redirect("/gestao/modelos");
 }
 
 export async function deleteTemplateAction(
@@ -67,6 +67,6 @@ export async function deleteTemplateAction(
 
   if (!result.ok) return result;
 
-  revalidatePath("/gestao/modelos-contrato");
-  redirect("/gestao/modelos-contrato");
+  revalidatePath("/gestao/modelos");
+  redirect("/gestao/modelos");
 }

@@ -58,6 +58,6 @@ export async function updatePolicyAction(
     });
   });
 
-  if (result.ok) revalidatePath("/gestao/modelos-vistoria");
+  if (result.ok) revalidatePath("/gestao/modelos");
   return result;
 }

@@ -49,12 +49,28 @@ export interface CreateInspectionItemData {
   position: number;
 }
 
+/** Read model for the global inspections list (vehicle, attachments, who). */
+export interface InspectionListItem {
+  id: string;
+  vehicleId: string;
+  plate: string;
+  vehicleLabel: string; // "Toyota Corolla"
+  type: InspectionType;
+  performedBy: InspectionActor;
+  performedByUserId: string | null;
+  attachments: number; // number of photo items
+  mileage: number | null;
+  createdAt: Date;
+}
+
 export interface InspectionRepository {
   create(data: CreateInspectionData): Promise<Inspection>;
   addItems(items: CreateInspectionItemData[]): Promise<void>;
   findById(id: string): Promise<Inspection | null>;
   findByIds(ids: string[]): Promise<Inspection[]>;
   listByVehicle(vehicleId: string): Promise<Inspection[]>;
+  /** All inspections, newest first, enriched with vehicle + attachment count. */
+  listAll(): Promise<InspectionListItem[]>;
   /** Latest odometer reading for a vehicle (from inspections). */
   latestMileage(vehicleId: string): Promise<number | null>;
   delete(id: string): Promise<void>;

@@ -56,7 +56,7 @@ export function MobileNav({ userName }: { userName: string }) {
 
             <nav className="flex-1 space-y-1 overflow-y-auto p-3">
               {NAV_LINKS.map((link) => {
-                const active = isActiveLink(link.href, pathname);
+                const active = isActiveLink(link, pathname);
                 const Icon = link.icon;
                 return (
                   <Link

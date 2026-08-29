@@ -13,6 +13,7 @@ import type {
   CreateInspectionData,
   CreateInspectionItemData,
   CreateRequirementData,
+  InspectionListItem,
   InspectionPolicyRepository,
   InspectionRepository,
   InspectionRequirementRepository,
@@ -163,6 +164,28 @@ export class PrismaInspectionRepository implements InspectionRepository {
       orderBy: { createdAt: "asc" }, // oldest → newest
     });
     return rows.map(toInspection);
+  }
+
+  async listAll(): Promise<InspectionListItem[]> {
+    const rows = await this.db.inspection.findMany({
+      orderBy: { createdAt: "desc" }, // newest first
+      include: {
+        vehicle: { include: { model: { include: { brand: true } } } },
+        items: { select: { kind: true } },
+      },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      vehicleId: r.vehicleId,
+      plate: r.vehicle.plate,
+      vehicleLabel: `${r.vehicle.model.brand.name} ${r.vehicle.model.name}`,
+      type: r.type as InspectionType,
+      performedBy: r.performedBy as InspectionActor,
+      performedByUserId: r.performedByUserId,
+      attachments: r.items.filter((i) => i.kind === "PHOTO").length,
+      mileage: r.mileage,
+      createdAt: r.createdAt,
+    }));
   }
 
   async latestMileage(vehicleId: string): Promise<number | null> {

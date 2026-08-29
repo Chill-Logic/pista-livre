@@ -23,7 +23,7 @@ export default async function VehicleTypeRequirementsPage({
     <div className="space-y-6">
       <div className="flex items-center gap-3">
         <Button asChild variant="link" className="px-0 text-muted-foreground">
-          <Link href="/gestao/modelos-vistoria">← Modelos de vistoria</Link>
+          <Link href="/gestao/modelos">← Modelos</Link>
         </Button>
         <h1 className="text-2xl font-bold">Vistoria de {type.name}</h1>
       </div>

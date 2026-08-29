@@ -84,7 +84,7 @@ export function AppSidebar({
 
       <nav className="flex-1 space-y-1 px-3">
         {NAV_LINKS.map((link) => {
-          const active = isActiveLink(link.href, pathname);
+          const active = isActiveLink(link, pathname);
           const Icon = link.icon;
           return (
             <Link
