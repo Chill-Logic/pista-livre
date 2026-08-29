@@ -96,15 +96,38 @@ export default async function DocumentsPage({
   };
   const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
 
+  // Vehicle-scoped owner types nest one extra level (vehicle → event → cat) so
+  // the same vehicle isn't repeated once per inspection/maintenance.
+  const VEHICLE_SCOPED = new Set<DocumentOwnerType>(["INSPECTION", "MAINTENANCE"]);
+  const eventVehicle = new Map<string, string>();
+  const eventLabel = new Map<string, string>();
+  for (const i of inspections) {
+    eventVehicle.set(i.id, i.vehicleId);
+    eventLabel.set(i.id, `Vistoria ${formatDate(i.createdAt)}`);
+  }
+  for (const m of maintenances) {
+    eventVehicle.set(m.id, m.vehicleId);
+    eventLabel.set(m.id, `Manutenção ${formatDate(m.performedAt)}`);
+  }
+  const vehLabel = (vid: string) => refVehName.get(vid) ?? "Veículo";
+
   const catSlug = (d: Document) => d.category?.slug ?? UNCATEGORISED.slug;
   const catName = (d: Document) => d.category?.name ?? UNCATEGORISED.name;
 
   // Where a document lives (label + link to its folder) — for search results.
   const locate = (d: Document) => {
     const o = OWNERS.find((x) => x.ownerType === d.ownerType);
+    const seg = o?.seg ?? d.ownerType.toLowerCase();
+    if (o && VEHICLE_SCOPED.has(d.ownerType)) {
+      const vid = eventVehicle.get(d.ownerId) ?? "?";
+      return {
+        location: `${o.label} › ${vehLabel(vid)} › ${eventLabel.get(d.ownerId) ?? ""} › ${catName(d)}`,
+        href: hrefFor([seg, vid, d.ownerId, catSlug(d)]),
+      };
+    }
     return {
       location: `${o?.label ?? d.ownerType} › ${ownerName(d.ownerType, d.ownerId)} › ${catName(d)}`,
-      href: hrefFor([o?.seg ?? d.ownerType.toLowerCase(), d.ownerId, catSlug(d)]),
+      href: hrefFor([seg, d.ownerId, catSlug(d)]),
     };
   };
 
@@ -126,9 +149,31 @@ export default async function DocumentsPage({
   let files: Document[] = [];
 
   const owner = OWNERS.find((o) => o.seg === segments[0]);
+  const isVS = owner ? VEHICLE_SCOPED.has(owner.ownerType) : false;
   const ownerDocs = owner
     ? docs.filter((d) => d.ownerType === owner.ownerType)
     : [];
+
+  // The ownerId handed to DocumentsList at the files level (the real doc owner).
+  let filesOwnerId = segments[1] ?? "";
+
+  // Group a set of docs into category folders at the given path prefix.
+  const categoryFolders = (owned: Document[], prefix: string[]): FolderItem[] => {
+    const byCat = new Map<string, { name: string; count: number }>();
+    for (const d of owned) {
+      const slug = catSlug(d);
+      const entry = byCat.get(slug) ?? { name: catName(d), count: 0 };
+      entry.count++;
+      byCat.set(slug, entry);
+    }
+    return [...byCat.entries()]
+      .map(([slug, { name, count }]) => ({
+        label: name,
+        count,
+        href: hrefFor([...prefix, slug]),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  };
 
   if (segments.length === 0) {
     // Root — one folder per owner type that has documents.
@@ -143,53 +188,103 @@ export default async function DocumentsPage({
         count,
         href: hrefFor([o.seg]),
       }));
-  } else if (owner && segments.length === 1) {
-    // Owner-type level — one folder per owner (vehicle/customer/rental).
-    crumbs.push({ label: owner.label });
-    const byOwner = new Map<string, number>();
-    for (const d of ownerDocs) {
-      byOwner.set(d.ownerId, (byOwner.get(d.ownerId) ?? 0) + 1);
+  } else if (owner && !isVS) {
+    // Non-vehicle-scoped: owner → category → files (3 levels).
+    if (segments.length === 1) {
+      crumbs.push({ label: owner.label });
+      const byOwner = new Map<string, number>();
+      for (const d of ownerDocs) {
+        byOwner.set(d.ownerId, (byOwner.get(d.ownerId) ?? 0) + 1);
+      }
+      folders = [...byOwner.entries()]
+        .map(([id, count]) => ({
+          label: ownerName(owner.ownerType, id),
+          count,
+          href: hrefFor([owner.seg, id]),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    } else if (segments.length === 2) {
+      const ownerId = segments[1];
+      crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+      crumbs.push({ label: ownerName(owner.ownerType, ownerId) });
+      folders = categoryFolders(
+        ownerDocs.filter((d) => d.ownerId === ownerId),
+        [owner.seg, ownerId],
+      );
+    } else if (segments.length === 3) {
+      const [, ownerId, slug] = segments;
+      files = ownerDocs.filter(
+        (d) => d.ownerId === ownerId && catSlug(d) === slug,
+      );
+      filesOwnerId = ownerId;
+      crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+      crumbs.push({
+        label: ownerName(owner.ownerType, ownerId),
+        href: hrefFor([owner.seg, ownerId]),
+      });
+      crumbs.push({ label: files[0] ? catName(files[0]) : slug });
     }
-    folders = [...byOwner.entries()]
-      .map(([id, count]) => ({
-        label: ownerName(owner.ownerType, id),
-        count,
-        href: hrefFor([owner.seg, id]),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  } else if (owner && segments.length === 2) {
-    // An owner — one folder per document type.
-    const ownerId = segments[1];
-    crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
-    crumbs.push({ label: ownerName(owner.ownerType, ownerId) });
-    const owned = ownerDocs.filter((d) => d.ownerId === ownerId);
-    const byCat = new Map<string, { name: string; count: number }>();
-    for (const d of owned) {
-      const slug = catSlug(d);
-      const entry = byCat.get(slug) ?? { name: catName(d), count: 0 };
-      entry.count++;
-      byCat.set(slug, entry);
+  } else if (owner && isVS) {
+    // Vehicle-scoped: vehicle → event → category → files (4 levels).
+    if (segments.length === 1) {
+      crumbs.push({ label: owner.label });
+      const byVeh = new Map<string, number>();
+      for (const d of ownerDocs) {
+        const vid = eventVehicle.get(d.ownerId) ?? "?";
+        byVeh.set(vid, (byVeh.get(vid) ?? 0) + 1);
+      }
+      folders = [...byVeh.entries()]
+        .map(([vid, count]) => ({
+          label: vehLabel(vid),
+          count,
+          href: hrefFor([owner.seg, vid]),
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    } else if (segments.length === 2) {
+      const vehicleId = segments[1];
+      crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+      crumbs.push({ label: vehLabel(vehicleId) });
+      const byEvent = new Map<string, number>();
+      for (const d of ownerDocs) {
+        if (eventVehicle.get(d.ownerId) !== vehicleId) continue;
+        byEvent.set(d.ownerId, (byEvent.get(d.ownerId) ?? 0) + 1);
+      }
+      folders = [...byEvent.entries()]
+        .map(([eid, count]) => ({
+          label: eventLabel.get(eid) ?? eid,
+          count,
+          href: hrefFor([owner.seg, vehicleId, eid]),
+        }))
+        .sort((a, b) => b.label.localeCompare(a.label)); // newest first
+    } else if (segments.length === 3) {
+      const [, vehicleId, eventId] = segments;
+      crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+      crumbs.push({
+        label: vehLabel(vehicleId),
+        href: hrefFor([owner.seg, vehicleId]),
+      });
+      crumbs.push({ label: eventLabel.get(eventId) ?? eventId });
+      folders = categoryFolders(
+        ownerDocs.filter((d) => d.ownerId === eventId),
+        [owner.seg, vehicleId, eventId],
+      );
+    } else if (segments.length === 4) {
+      const [, vehicleId, eventId, slug] = segments;
+      files = ownerDocs.filter(
+        (d) => d.ownerId === eventId && catSlug(d) === slug,
+      );
+      filesOwnerId = eventId;
+      crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
+      crumbs.push({
+        label: vehLabel(vehicleId),
+        href: hrefFor([owner.seg, vehicleId]),
+      });
+      crumbs.push({
+        label: eventLabel.get(eventId) ?? eventId,
+        href: hrefFor([owner.seg, vehicleId, eventId]),
+      });
+      crumbs.push({ label: files[0] ? catName(files[0]) : slug });
     }
-    folders = [...byCat.entries()]
-      .map(([slug, { name, count }]) => ({
-        label: name,
-        count,
-        href: hrefFor([owner.seg, ownerId, slug]),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  } else if (owner && segments.length === 3) {
-    // A document type inside an owner — the files.
-    const [, ownerId, slug] = segments;
-    files = ownerDocs.filter(
-      (d) => d.ownerId === ownerId && catSlug(d) === slug,
-    );
-    const name = files[0] ? catName(files[0]) : slug;
-    crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
-    crumbs.push({
-      label: ownerName(owner.ownerType, ownerId),
-      href: hrefFor([owner.seg, ownerId]),
-    });
-    crumbs.push({ label: name });
   }
 
   const editCategories =
@@ -253,7 +348,7 @@ export default async function DocumentsPage({
         <DocumentsList
           documents={files}
           ownerType={owner.ownerType}
-          ownerId={segments[1]}
+          ownerId={filesOwnerId}
           categories={editCategories}
         />
       ) : (
