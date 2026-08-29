@@ -84,6 +84,7 @@ export function InspectionForm({
                   type="file"
                   name={`photo_${req.key}`}
                   accept={IMAGE_ACCEPT}
+                  capture="environment"
                   required={req.required}
                   className="cursor-pointer pt-1.5"
                 />
