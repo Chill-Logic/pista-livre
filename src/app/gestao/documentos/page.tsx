@@ -19,6 +19,7 @@ const OWNERS = [
   { seg: "locacoes", ownerType: "RENTAL" as const, label: "Locações" },
   { seg: "vistorias", ownerType: "INSPECTION" as const, label: "Vistorias" },
   { seg: "manutencoes", ownerType: "MAINTENANCE" as const, label: "Manutenções" },
+  { seg: "fornecedores", ownerType: "SUPPLIER" as const, label: "Fornecedores" },
 ];
 const UNCATEGORISED = { slug: "sem-categoria", name: "Sem categoria" };
 
@@ -49,13 +50,14 @@ export default async function DocumentsPage({
   const idsOf = (t: DocumentOwnerType) => [
     ...new Set(docs.filter((d) => d.ownerType === t).map((d) => d.ownerId)),
   ];
-  const [vehicles, customers, rentals, inspections, maintenances] =
+  const [vehicles, customers, rentals, inspections, maintenances, suppliers] =
     await Promise.all([
       container.vehicles.byIds(idsOf("VEHICLE")),
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
       container.inspections.byIds(idsOf("INSPECTION")),
       container.maintenances.byIds(idsOf("MAINTENANCE")),
+      container.suppliers.list(),
     ]);
   // Vehicles referenced by those inspections/maintenances (for nicer labels).
   const refVehicles = await container.vehicles.byIds([
@@ -93,6 +95,7 @@ export default async function DocumentsPage({
         )}`,
       ]),
     ),
+    SUPPLIER: new Map(suppliers.map((s) => [s.id, s.name])),
   };
   const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
 

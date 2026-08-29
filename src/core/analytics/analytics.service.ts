@@ -3,6 +3,11 @@ import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { RentalRepository } from "../rentals/rental.repository";
 import type { MaintenanceRepository } from "../maintenances/maintenance.repository";
 import type { InspectionRepository } from "../inspections/inspection.repository";
+import type { SupplierRepository } from "../suppliers/supplier.repository";
+import type {
+  FinancingRepository,
+  FinancingTerm,
+} from "../financings/financing.repository";
 
 export interface NamedCount {
   key: string;
@@ -38,6 +43,10 @@ export interface VehicleRankRow {
   lastMaintenance: Date | null;
   lastInspection: Date | null;
   currentKm: number | null;
+  /** Real monthly cost of this vehicle's suppliers (active links). */
+  supplierMonthly: number;
+  /** Active financings (monthly + remaining) — for the projection. */
+  financings: FinancingTerm[];
 }
 
 /** Worst-case maintenance base for the conservative projection. */
@@ -62,6 +71,8 @@ export interface DashboardData {
     inactive: number;
   };
   activeRentals: number;
+  /** Σ active COMPANY suppliers (fixed monthly overhead). */
+  companyMonthlySuppliers: number;
   conservative: ConservativeBase;
   maintenance: {
     totalCost: number;
@@ -129,14 +140,27 @@ export class AnalyticsService {
     private readonly rentals: RentalRepository,
     private readonly maintenances: MaintenanceRepository,
     private readonly inspections: InspectionRepository,
+    private readonly suppliers: SupplierRepository,
+    private readonly financings: FinancingRepository,
   ) {}
 
   async getDashboard(): Promise<DashboardData> {
-    const [vehicles, activeRentals, maints, insps] = await Promise.all([
+    const [
+      vehicles,
+      activeRentals,
+      maints,
+      insps,
+      companyMonthlySuppliers,
+      vehicleSupplierMap,
+      financingMap,
+    ] = await Promise.all([
       this.vehicles.listAll(),
       this.rentals.listActive(),
       this.maintenances.listAll(),
       this.inspections.listAll(),
+      this.suppliers.companyMonthlyTotal(),
+      this.suppliers.vehicleMonthlyByVehicle(),
+      this.financings.activeByVehicle(),
     ]);
 
     const now = new Date();
@@ -327,6 +351,8 @@ export class AnalyticsService {
           lastMaintenance,
           lastInspection,
           currentKm: best?.km ?? null,
+          supplierMonthly: vehicleSupplierMap.get(v.id) ?? 0,
+          financings: financingMap.get(v.id) ?? [],
         };
       })
       .sort((a, b) => b.maintenanceCost - a.maintenanceCost);
@@ -335,6 +361,7 @@ export class AnalyticsService {
       generatedAt: now,
       fleet,
       activeRentals: activeRentals.length,
+      companyMonthlySuppliers,
       conservative,
       maintenance: {
         totalCost,

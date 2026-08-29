@@ -122,6 +122,15 @@ export function maintenanceTypeLabel(type: string): string {
   return MAINTENANCE_TYPE_LABELS[type] ?? type;
 }
 
+export const SUPPLIER_SCOPE_LABELS: Record<string, string> = {
+  COMPANY: "Empresa",
+  VEHICLE: "Veículo",
+};
+
+export function supplierScopeLabel(scope: string): string {
+  return SUPPLIER_SCOPE_LABELS[scope] ?? scope;
+}
+
 export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
   FLUIDS: "Troca de fluidos",
   PARTS: "Substituição de peças",

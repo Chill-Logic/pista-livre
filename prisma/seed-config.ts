@@ -87,6 +87,7 @@ export async function seedConfig(
       "Foto",
       "Outro",
     ],
+    SUPPLIER: ["Contrato", "Nota Fiscal", "Comprovante", "Outro"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

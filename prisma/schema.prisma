@@ -85,6 +85,7 @@ enum DocumentOwnerType {
   RENTAL
   INSPECTION
   MAINTENANCE
+  SUPPLIER
 }
 
 enum InspectionType {
@@ -97,6 +98,11 @@ enum MaintenanceType {
   CORRECTIVE // corretiva
   REVISION // revisão
   OTHER // outra
+}
+
+enum SupplierScope {
+  COMPANY // custo fixo da operação (ex.: contador)
+  VEHICLE // vinculado a veículos (ex.: seguro, rastreador)
 }
 
 enum InspectionActor {
@@ -245,9 +251,11 @@ model Vehicle {
 
   model        Model         @relation(fields: [modelId], references: [id])
   category     Category      @relation(fields: [categoryId], references: [id])
-  rentals      Rental[]
-  inspections  Inspection[]
-  maintenances Maintenance[]
+  rentals       Rental[]
+  inspections   Inspection[]
+  maintenances  Maintenance[]
+  supplierLinks VehicleSupplier[]
+  financings    Financing[]
 
   @@index([status])
   @@index([categoryId])
@@ -506,6 +514,62 @@ model Maintenance {
   @@index([vehicleId])
   @@index([rentalId])
   @@map("maintenances")
+}
+
+// A supplier/recurring expense. COMPANY suppliers (e.g. accountant) are a fixed
+// monthly overhead — their own monthlyAmount is the cost. VEHICLE suppliers
+// (insurance, tracker) carry a base monthlyAmount used when linking; the value
+// that actually counts is the per-vehicle one in VehicleSupplier.
+model Supplier {
+  id            String        @id @default(cuid())
+  name          String
+  scope         SupplierScope @default(VEHICLE)
+  monthlyAmount Decimal       @db.Decimal(10, 2)
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  vehicles VehicleSupplier[]
+
+  @@map("suppliers")
+}
+
+// Link vehicle ↔ VEHICLE-scoped supplier, carrying the value FOR THAT vehicle
+// (starts from the supplier's base, editable per vehicle / propagatable).
+model VehicleSupplier {
+  id            String   @id @default(cuid())
+  supplierId    String
+  vehicleId     String
+  monthlyAmount Decimal  @db.Decimal(10, 2)
+  active        Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  supplier Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  vehicle  Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([supplierId, vehicleId])
+  @@index([vehicleId])
+  @@index([supplierId])
+  @@map("vehicle_suppliers")
+}
+
+// Active financing on a vehicle: monthly installment + remaining installments.
+// Only `active` ones count in the projection, for min(horizon, remaining).
+model Financing {
+  id                    String   @id @default(cuid())
+  vehicleId             String
+  label                 String?
+  monthlyAmount         Decimal  @db.Decimal(10, 2)
+  remainingInstallments Int
+  active                Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([vehicleId])
+  @@map("financings")
 }
 
 // Singleton inspection cadence policy (global default). Values also feed the

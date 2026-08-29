@@ -9,6 +9,8 @@ import {
   InspectionPolicyService,
 } from "@/core/inspections/inspection.service";
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
+import { SupplierService } from "@/core/suppliers/supplier.service";
+import { FinancingService } from "@/core/financings/financing.service";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
@@ -37,6 +39,8 @@ import type {
   InspectionPolicyRepository,
 } from "@/core/inspections/inspection.repository";
 import type { MaintenanceRepository } from "@/core/maintenances/maintenance.repository";
+import type { SupplierRepository } from "@/core/suppliers/supplier.repository";
+import type { FinancingRepository } from "@/core/financings/financing.repository";
 import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
 import type { CategoryRepository } from "@/core/categories/category.repository";
 import type { BrandRepository } from "@/core/brands/brand.repository";
@@ -61,6 +65,8 @@ import {
   PrismaInspectionPolicyRepository,
 } from "./repositories/prisma-inspection.repository";
 import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.repository";
+import { PrismaSupplierRepository } from "./repositories/prisma-supplier.repository";
+import { PrismaFinancingRepository } from "./repositories/prisma-financing.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { COMPANY } from "./config/company";
@@ -97,6 +103,8 @@ export interface Container {
   inspections: InspectionService;
   inspectionPolicy: InspectionPolicyService;
   maintenances: MaintenanceService;
+  suppliers: SupplierService;
+  financings: FinancingService;
   analytics: AnalyticsService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
@@ -145,6 +153,10 @@ function build(): Container {
     new PrismaInspectionPolicyRepository(prisma);
   const maintenanceRepo: MaintenanceRepository =
     new PrismaMaintenanceRepository(prisma);
+  const supplierRepo: SupplierRepository = new PrismaSupplierRepository(prisma);
+  const financingRepo: FinancingRepository = new PrismaFinancingRepository(
+    prisma,
+  );
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -209,11 +221,15 @@ function build(): Container {
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo),
+    suppliers: new SupplierService(supplierRepo),
+    financings: new FinancingService(financingRepo),
     analytics: new AnalyticsService(
       vehicleRepo,
       rentalRepo,
       maintenanceRepo,
       inspectionRepo,
+      supplierRepo,
+      financingRepo,
     ),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),

@@ -4,6 +4,7 @@ export const DOCUMENT_OWNER_TYPES = [
   "RENTAL",
   "INSPECTION",
   "MAINTENANCE",
+  "SUPPLIER",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

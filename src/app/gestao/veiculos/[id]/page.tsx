@@ -11,6 +11,8 @@ import { VehicleDetailsCard } from "@/components/organisms/vehicle-details-card"
 import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
+import { VehicleFinancings } from "@/components/organisms/vehicle-financings";
+import { VehicleSuppliers } from "@/components/organisms/vehicle-suppliers";
 import { maintenanceRow, pickLatestMileage } from "@/lib/maintenance-view";
 import { VehicleStatusPanel } from "@/components/organisms/vehicle-status-panel";
 import { DeleteVehicleButton } from "@/components/molecules/delete-vehicle-button";
@@ -40,6 +42,9 @@ export default async function VehicleDetailPage({
     maintenances,
     inspReading,
     maintReading,
+    financings,
+    supplierLinks,
+    allSuppliers,
   ] = await Promise.all([
     container.documents.listByOwner("VEHICLE", id),
     container.documentCategories.listForOwner("VEHICLE"),
@@ -47,9 +52,17 @@ export default async function VehicleDetailPage({
     container.maintenances.listByVehicle(id),
     container.inspections.latestMileageReading(id),
     container.maintenances.latestMileageReading(id),
+    container.financings.listByVehicle(id),
+    container.suppliers.linksByVehicle(id),
+    container.suppliers.list(),
   ]);
   // Odometer = most recent km reading across vistorias and manutenções.
   const currentMileage = pickLatestMileage(inspReading, maintReading);
+
+  const linkedSupplierIds = new Set(supplierLinks.map((l) => l.supplierId));
+  const availableSuppliers = allSuppliers
+    .filter((s) => s.scope === "VEHICLE" && !linkedSupplierIds.has(s.id))
+    .map((s) => ({ id: s.id, name: s.name, base: s.monthlyAmount }));
 
   return (
     <div className="space-y-6">
@@ -120,6 +133,29 @@ export default async function VehicleDetailPage({
           )}
         </CardContent>
       </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Financiamentos</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <VehicleFinancings vehicleId={vehicle.id} financings={financings} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Fornecedores do veículo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <VehicleSuppliers
+              vehicleId={vehicle.id}
+              links={supplierLinks}
+              available={availableSuppliers}
+            />
+          </CardContent>
+        </Card>
+      </div>
 
       <VehicleDocuments
         vehicleId={vehicle.id}

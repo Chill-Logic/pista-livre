@@ -21,11 +21,18 @@ import {
 } from "@/components/atoms/table";
 import { formatCurrency } from "@/lib/format";
 
+export interface SimFinancing {
+  monthly: number;
+  remaining: number; // parcelas restantes
+}
+
 export interface SimVehicle {
   id: string;
   label: string;
   plate: string;
   rented: boolean;
+  supplierMonthly: number; // fornecedores do veículo (real)
+  financings: SimFinancing[]; // financiamentos ativos (real)
 }
 
 interface Row {
@@ -33,13 +40,14 @@ interface Row {
   label: string;
   plate: string;
   active: boolean;
-  rent: number; // aluguel semanal
-  qty: number; // unidades simuladas desta moto (planejamento de estoque)
+  rent: number;
+  qty: number;
+  suppliers: number; // editável (nasce do real)
+  financings: SimFinancing[]; // do real (edita-se na tela do veículo)
 }
 
 const QUICK = [3, 6, 12, 24];
-// Rent is billed weekly: a month counts as 4 whole weeks (not the 4.33 average).
-const WEEKS_PER_MONTH = 4;
+const WEEKS_PER_MONTH = 4; // aluguel semanal: mês = 4 semanas
 const DAYS_PER_MONTH = 30.44;
 
 function num(v: string, fallback = 0): number {
@@ -48,26 +56,32 @@ function num(v: string, fallback = 0): number {
 }
 
 /**
- * Frontend-only projection sandbox (no database, no real revenue — we don't
- * track payments yet). The base metrics seed every vehicle row; you tweak the
- * weekly rent per moto, toggle whether it's rented, and use the per-row stepper
- * to plan buying more units of that specific moto. Caução is left out on
- * purpose — it's a refundable deposit, so it never affects the result.
+ * Frontend-only projection sandbox. Rows START seeded from real data — vehicle
+ * suppliers, active financings and the company overhead all come from the DB —
+ * and you tweak the assumptions (rent, qty, suppliers) for what-if. Financing
+ * respects each installment's remaining term (it ends inside the horizon).
+ * Caução is left out (refundable — not revenue). Real revenue isn't used (we
+ * don't track payments yet).
  */
 export function OperationSimulator({
   vehicles,
   defaultWeeklyRent = 450,
   defaultMonthlyMaintenance,
+  defaultCompanyMonthly,
   worst,
 }: {
   vehicles: SimVehicle[];
   defaultWeeklyRent?: number;
   defaultMonthlyMaintenance: number;
+  defaultCompanyMonthly: number;
   worst: { label: string; plate: string; totalCost: number; months: number } | null;
 }) {
   const [weeklyRent, setWeeklyRent] = useState(defaultWeeklyRent);
   const [monthlyMaint, setMonthlyMaint] = useState(
     Math.round(defaultMonthlyMaintenance),
+  );
+  const [companyMonthly, setCompanyMonthly] = useState(
+    Math.round(defaultCompanyMonthly),
   );
 
   const [mode, setMode] = useState<"months" | "range">("months");
@@ -83,10 +97,12 @@ export function OperationSimulator({
       active: v.rented,
       rent: defaultWeeklyRent,
       qty: 1,
+      suppliers: v.supplierMonthly,
+      financings: v.financings,
     })),
   );
 
-  // Re-seed every vehicle row's rent from the current base metric.
+  // Re-seed rent from the base metric (suppliers/financings keep the real value).
   function remetrificar() {
     setRows((prev) => prev.map((r) => ({ ...r, rent: weeklyRent })));
   }
@@ -94,18 +110,14 @@ export function OperationSimulator({
     setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
 
-  // Horizon in weeks + months (fractional for a date range).
   const { weeks, periodMonths, rangeValid } = useMemo(() => {
     if (mode === "months") {
       return { weeks: months * WEEKS_PER_MONTH, periodMonths: months, rangeValid: true };
     }
     const s = start ? new Date(start) : null;
     const e = end ? new Date(end) : null;
-    if (!s || !e || e <= s) {
-      return { weeks: 0, periodMonths: 0, rangeValid: false };
-    }
+    if (!s || !e || e <= s) return { weeks: 0, periodMonths: 0, rangeValid: false };
     const days = (e.getTime() - s.getTime()) / 86_400_000;
-    // Weekly rent → count only complete weeks in the range.
     return {
       weeks: Math.floor(days / 7),
       periodMonths: days / DAYS_PER_MONTH,
@@ -117,29 +129,53 @@ export function OperationSimulator({
     const perVehicle = rows.map((r) => {
       const revenue = r.active ? r.rent * weeks * r.qty : 0;
       const maintenance = monthlyMaint * periodMonths * r.qty;
-      return { ...r, revenue, maintenance, result: revenue - maintenance };
+      const suppliers = r.suppliers * periodMonths * r.qty;
+      // Financing respects each installment's remaining term.
+      const financingMonthly = r.financings.reduce((s, f) => s + f.monthly, 0);
+      const financing =
+        r.financings.reduce(
+          (s, f) => s + f.monthly * Math.min(periodMonths, f.remaining),
+          0,
+        ) * r.qty;
+      const cost = maintenance + suppliers + financing;
+      return {
+        ...r,
+        revenue,
+        maintenance,
+        suppliers,
+        financing,
+        financingMonthly,
+        result: revenue - cost,
+      };
     });
     const totalMotos = rows.reduce((s, r) => s + r.qty, 0);
     const faturamento = perVehicle.reduce((s, r) => s + r.revenue, 0);
     const manutencao = perVehicle.reduce((s, r) => s + r.maintenance, 0);
+    const fornecedoresVeiculo = perVehicle.reduce((s, r) => s + r.suppliers, 0);
+    const financiamento = perVehicle.reduce((s, r) => s + r.financing, 0);
+    const empresa = companyMonthly * periodMonths;
+    const custos = manutencao + fornecedoresVeiculo + financiamento + empresa;
     return {
       perVehicle,
       totalMotos,
       faturamento,
       manutencao,
-      lucro: faturamento - manutencao,
+      fornecedoresVeiculo,
+      financiamento,
+      empresa,
+      custos,
+      lucro: faturamento - custos,
     };
-  }, [rows, weeks, periodMonths, monthlyMaint]);
+  }, [rows, weeks, periodMonths, monthlyMaint, companyMonthly]);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Simulador de resultado</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Projeção por premissas (não usa receita real — ainda não registramos
-          adimplência). Preencha a base, ajuste por veículo e clique em
-          “Remetrificar”. A caução fica de fora (é reembolsável, não é
-          faturamento).
+          Começa com os custos reais (fornecedores, financiamentos e overhead da
+          empresa) e você simula as premissas de receita. Não usa receita real
+          (sem controle de adimplência); caução fica de fora (reembolsável).
         </p>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -165,6 +201,17 @@ export function OperationSimulator({
               min="0"
               value={monthlyMaint}
               onChange={(e) => setMonthlyMaint(num(e.target.value))}
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="text-xs text-muted-foreground">
+              Fornecedores da empresa (R$/mês)
+            </span>
+            <Input
+              type="number"
+              min="0"
+              value={companyMonthly}
+              onChange={(e) => setCompanyMonthly(num(e.target.value))}
             />
           </label>
         </div>
@@ -235,9 +282,9 @@ export function OperationSimulator({
             </p>
           </div>
           <div className="rounded-lg border p-4">
-            <p className="text-xs text-muted-foreground">Manutenção (est.)</p>
+            <p className="text-xs text-muted-foreground">Custos totais</p>
             <p className="mt-1 text-2xl font-bold">
-              {formatCurrency(result.manutencao)}
+              {formatCurrency(result.custos)}
             </p>
           </div>
           <div className="rounded-lg border p-4">
@@ -251,9 +298,12 @@ export function OperationSimulator({
         </div>
 
         <p className="text-xs text-muted-foreground">
-          {result.totalMotos} motos simuladas.
+          Custos: manutenção {formatCurrency(result.manutencao)} · fornecedores
+          (veículo) {formatCurrency(result.fornecedoresVeiculo)} · financiamento{" "}
+          {formatCurrency(result.financiamento)} · empresa{" "}
+          {formatCurrency(result.empresa)}. {result.totalMotos} motos simuladas.
           {worst
-            ? ` Base de manutenção: ${worst.label} · ${worst.plate} gastou ${formatCurrency(worst.totalCost)} em ${worst.months} ${worst.months === 1 ? "mês" : "meses"} = ${formatCurrency(defaultMonthlyMaintenance)}/mês por moto (cenário conservador).`
+            ? ` Manutenção: ${worst.plate} gastou ${formatCurrency(worst.totalCost)} em ${worst.months} ${worst.months === 1 ? "mês" : "meses"} = ${formatCurrency(defaultMonthlyMaintenance)}/mês por moto (conservador).`
             : ""}
         </p>
 
@@ -263,9 +313,11 @@ export function OperationSimulator({
             <TableHeader>
               <TableRow>
                 <TableHead>Veículo</TableHead>
-                <TableHead className="text-center">Alugado?</TableHead>
-                <TableHead className="text-right">Aluguel sem. (R$)</TableHead>
+                <TableHead className="text-center">Alug.?</TableHead>
+                <TableHead className="text-right">Aluguel sem.</TableHead>
                 <TableHead className="text-center">Qtd.</TableHead>
+                <TableHead className="text-right">Fornec./mês</TableHead>
+                <TableHead className="text-right">Financ./mês</TableHead>
                 <TableHead className="text-right">Resultado</TableHead>
               </TableRow>
             </TableHeader>
@@ -289,10 +341,8 @@ export function OperationSimulator({
                       type="number"
                       min="0"
                       value={r.rent}
-                      onChange={(e) =>
-                        patchRow(r.id, { rent: num(e.target.value) })
-                      }
-                      className="ml-auto h-8 w-24 text-right"
+                      onChange={(e) => patchRow(r.id, { rent: num(e.target.value) })}
+                      className="ml-auto h-8 w-20 text-right"
                     />
                   </TableCell>
                   <TableCell>
@@ -323,6 +373,20 @@ export function OperationSimulator({
                         <Plus className="h-3.5 w-3.5" />
                       </Button>
                     </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Input
+                      type="number"
+                      min="0"
+                      value={r.suppliers}
+                      onChange={(e) =>
+                        patchRow(r.id, { suppliers: num(e.target.value) })
+                      }
+                      className="ml-auto h-8 w-20 text-right"
+                    />
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {formatCurrency(r.financingMonthly)}
                   </TableCell>
                   <TableCell
                     className={`text-right font-semibold tabular-nums ${r.result >= 0 ? "text-success-foreground" : "text-destructive"}`}

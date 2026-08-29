@@ -57,6 +57,11 @@ export default async function DashboardPage() {
     label: v.label,
     plate: v.plate,
     rented: v.status === "RENTED",
+    supplierMonthly: v.supplierMonthly,
+    financings: v.financings.map((f) => ({
+      monthly: f.monthlyAmount,
+      remaining: f.remainingInstallments,
+    })),
   }));
 
   const costByVehicle: HBarItem[] = d.maintenance.costByVehicle
@@ -111,6 +116,7 @@ export default async function DashboardPage() {
       <OperationSimulator
         vehicles={simVehicles}
         defaultMonthlyMaintenance={d.conservative.monthlyPerVehicle}
+        defaultCompanyMonthly={d.companyMonthlySuppliers}
         worst={d.conservative.worstVehicle}
       />
 
