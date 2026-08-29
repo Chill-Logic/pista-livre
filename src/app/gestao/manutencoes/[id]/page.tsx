@@ -113,13 +113,18 @@ export default async function MaintenanceDetailPage({
           <h1 className="text-2xl font-bold">Manutenção</h1>
           <Badge variant="neutral">{maintenanceTypeLabel(maintenance.type)}</Badge>
         </div>
-        <ConfirmActionButton
-          action={deleteMaintenanceAction}
-          hidden={{ maintenanceId: id, returnTo: backHref }}
-          title="Excluir manutenção?"
-          description="Remove a manutenção e seus anexos. Não pode ser desfeito."
-          triggerLabel="Excluir"
-        />
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/gestao/manutencoes/${id}/editar`}>Editar</Link>
+          </Button>
+          <ConfirmActionButton
+            action={deleteMaintenanceAction}
+            hidden={{ maintenanceId: id, returnTo: backHref }}
+            title="Excluir manutenção?"
+            description="Remove a manutenção e seus anexos. Não pode ser desfeito."
+            triggerLabel="Excluir"
+          />
+        </div>
       </div>
 
       <Card>

@@ -14,6 +14,12 @@ export interface CreateMaintenanceData {
   performedByUserId: string | null;
 }
 
+/** Editable fields (vehicle/rental/who are immutable). */
+export type UpdateMaintenanceData = Omit<
+  CreateMaintenanceData,
+  "vehicleId" | "rentalId" | "performedByUserId"
+>;
+
 /** Read model for the global maintenance list. */
 export interface MaintenanceListItem {
   id: string;
@@ -31,6 +37,7 @@ export interface MaintenanceListItem {
 
 export interface MaintenanceRepository {
   create(data: CreateMaintenanceData): Promise<Maintenance>;
+  update(id: string, data: UpdateMaintenanceData): Promise<Maintenance>;
   findById(id: string): Promise<Maintenance | null>;
   findByIds(ids: string[]): Promise<Maintenance[]>;
   listByVehicle(vehicleId: string): Promise<Maintenance[]>;
@@ -41,5 +48,7 @@ export interface MaintenanceRepository {
   ): Promise<{ mileage: number; at: Date } | null>;
   /** All maintenances, newest performed first, enriched with vehicle + rental. */
   listAll(): Promise<MaintenanceListItem[]>;
+  /** Distinct non-empty provider names (for the creatable combobox). */
+  distinctProviders(): Promise<string[]>;
   delete(id: string): Promise<void>;
 }

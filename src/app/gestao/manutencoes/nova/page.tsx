@@ -43,6 +43,8 @@ export default async function NewMaintenancePage({
     throw error;
   }
 
+  const providers = await container.maintenances.distinctProviders();
+
   return (
     <div className="space-y-4">
       <Button asChild variant="link" className="px-0 text-muted-foreground">
@@ -63,6 +65,7 @@ export default async function NewMaintenancePage({
             vehicleId={vehicleId}
             rentalId={rentalId}
             defaultDate={todayInputDate()}
+            providers={providers}
           />
         </CardContent>
       </Card>

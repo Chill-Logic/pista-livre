@@ -83,6 +83,7 @@ export async function seedConfig(
       "Nota Fiscal",
       "Comprovante de transferência",
       "Orçamento",
+      "Painel/Hodômetro",
       "Foto",
       "Outro",
     ],

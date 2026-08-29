@@ -7,14 +7,13 @@ import { auth } from "@/lib/auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { safeInternalPath } from "@/lib/safe-redirect";
 import { ValidationError } from "@/core/shared/errors";
-import type { CreateMaintenanceInput } from "@/core/maintenances/maintenance.dto";
+import type {
+  CreateMaintenanceInput,
+  UpdateMaintenanceInput,
+} from "@/core/maintenances/maintenance.dto";
 
-export async function createMaintenanceAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const vehicleId = String(formData.get("vehicleId") ?? "");
-  const rentalId = (formData.get("rentalId") as string) || null;
+/** Shared descriptive fields read from the maintenance form. */
+function readMaintenanceFields(formData: FormData) {
   const type = String(formData.get("type") || "CORRECTIVE");
   const performedAtRaw = String(formData.get("performedAt") ?? "").trim();
   const services = formData.getAll("services").map(String);
@@ -26,30 +25,41 @@ export async function createMaintenanceAction(
   }
   const mileageRaw = String(formData.get("mileage") ?? "").trim();
   const costRaw = String(formData.get("cost") ?? "").trim();
-  const provider = String(formData.get("provider") ?? "");
-  const description = String(formData.get("description") ?? "");
+
+  if (!performedAtRaw) {
+    throw new ValidationError("Informe a data da manutenção");
+  }
+
+  return {
+    type,
+    performedAt: new Date(performedAtRaw),
+    services,
+    serviceDetails: Object.keys(serviceDetails).length ? serviceDetails : null,
+    mileage: mileageRaw ? Number(mileageRaw) : null,
+    cost: costRaw ? Number(costRaw) : null,
+    provider: String(formData.get("provider") ?? ""),
+    description: String(formData.get("description") ?? ""),
+  };
+}
+
+export async function createMaintenanceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const vehicleId = String(formData.get("vehicleId") ?? "");
+  const rentalId = (formData.get("rentalId") as string) || null;
 
   let maintenanceId: string | null = null;
 
   const result = await runAction(async () => {
-    if (!performedAtRaw) {
-      throw new ValidationError("Informe a data da manutenção");
-    }
     const session = await auth();
     const performedByUserId = session?.user?.id ?? null;
 
     const maintenance = await container.maintenances.create({
       vehicleId,
       rentalId,
-      type,
-      performedAt: new Date(performedAtRaw),
-      services,
-      serviceDetails: Object.keys(serviceDetails).length ? serviceDetails : null,
-      mileage: mileageRaw ? Number(mileageRaw) : null,
-      cost: costRaw ? Number(costRaw) : null,
-      provider,
-      description,
       performedByUserId,
+      ...readMaintenanceFields(formData),
     } as CreateMaintenanceInput);
     maintenanceId = maintenance.id;
   });
@@ -60,6 +70,30 @@ export async function createMaintenanceAction(
   if (rentalId) revalidatePath(`/gestao/locacoes/${rentalId}`);
   revalidatePath("/gestao/manutencoes");
   redirect(`/gestao/manutencoes/${maintenanceId}`);
+}
+
+export async function updateMaintenanceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("maintenanceId") ?? "");
+  const vehicleId = String(formData.get("vehicleId") ?? "");
+  const rentalId = (formData.get("rentalId") as string) || null;
+
+  const result = await runAction(async () => {
+    await container.maintenances.update(
+      id,
+      readMaintenanceFields(formData) as UpdateMaintenanceInput,
+    );
+  });
+
+  if (!result.ok) return result;
+
+  revalidatePath(`/gestao/manutencoes/${id}`);
+  if (vehicleId) revalidatePath(`/gestao/veiculos/${vehicleId}`);
+  if (rentalId) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  revalidatePath("/gestao/manutencoes");
+  redirect(`/gestao/manutencoes/${id}`);
 }
 
 export async function deleteMaintenanceAction(

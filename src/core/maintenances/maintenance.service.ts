@@ -1,5 +1,10 @@
 import { NotFoundError } from "../shared/errors";
-import { createMaintenanceSchema, type CreateMaintenanceInput } from "./maintenance.dto";
+import {
+  createMaintenanceSchema,
+  updateMaintenanceSchema,
+  type CreateMaintenanceInput,
+  type UpdateMaintenanceInput,
+} from "./maintenance.dto";
 import type { Maintenance } from "./maintenance.entity";
 import type {
   MaintenanceListItem,
@@ -24,6 +29,24 @@ export class MaintenanceService {
       provider: data.provider,
       description: data.description,
       performedByUserId: data.performedByUserId,
+    });
+  }
+
+  async update(
+    id: string,
+    input: UpdateMaintenanceInput,
+  ): Promise<Maintenance> {
+    const data = updateMaintenanceSchema.parse(input);
+    await this.getById(id); // 404 if missing
+    return this.repo.update(id, {
+      type: data.type,
+      performedAt: data.performedAt,
+      services: data.services,
+      serviceDetails: data.serviceDetails,
+      mileage: data.mileage,
+      cost: data.cost,
+      provider: data.provider,
+      description: data.description,
     });
   }
 
@@ -53,6 +76,10 @@ export class MaintenanceService {
 
   listAll(): Promise<MaintenanceListItem[]> {
     return this.repo.listAll();
+  }
+
+  distinctProviders(): Promise<string[]> {
+    return this.repo.distinctProviders();
   }
 
   async delete(id: string): Promise<void> {

@@ -7,6 +7,7 @@ import type {
   CreateMaintenanceData,
   MaintenanceListItem,
   MaintenanceRepository,
+  UpdateMaintenanceData,
 } from "@/core/maintenances/maintenance.repository";
 
 type Row = Prisma.MaintenanceGetPayload<Record<string, never>>;
@@ -36,6 +37,21 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
   async create(data: CreateMaintenanceData): Promise<Maintenance> {
     const { serviceDetails, ...rest } = data;
     const row = await this.db.maintenance.create({
+      data: {
+        ...rest,
+        serviceDetails: serviceDetails ?? Prisma.DbNull,
+      },
+    });
+    return toEntity(row);
+  }
+
+  async update(
+    id: string,
+    data: UpdateMaintenanceData,
+  ): Promise<Maintenance> {
+    const { serviceDetails, ...rest } = data;
+    const row = await this.db.maintenance.update({
+      where: { id },
       data: {
         ...rest,
         serviceDetails: serviceDetails ?? Prisma.DbNull,
@@ -109,6 +125,18 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
       cost: r.cost ? r.cost.toNumber() : null,
       performedAt: r.performedAt,
     }));
+  }
+
+  async distinctProviders(): Promise<string[]> {
+    const rows = await this.db.maintenance.findMany({
+      where: { provider: { not: null } },
+      distinct: ["provider"],
+      orderBy: { provider: "asc" },
+      select: { provider: true },
+    });
+    return rows
+      .map((r) => r.provider?.trim())
+      .filter((p): p is string => Boolean(p));
   }
 
   async delete(id: string): Promise<void> {

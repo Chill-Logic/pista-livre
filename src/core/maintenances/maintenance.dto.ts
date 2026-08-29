@@ -49,3 +49,13 @@ export const createMaintenanceSchema = z.object({
 });
 
 export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;
+
+// Editing never moves a maintenance to another vehicle/rental or changes who
+// registered it — only the descriptive fields.
+export const updateMaintenanceSchema = createMaintenanceSchema.omit({
+  vehicleId: true,
+  rentalId: true,
+  performedByUserId: true,
+});
+
+export type UpdateMaintenanceInput = z.input<typeof updateMaintenanceSchema>;
