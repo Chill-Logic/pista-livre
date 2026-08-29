@@ -1,5 +1,6 @@
 import {
   Car,
+  ClipboardCheck,
   FileSignature,
   FileText,
   LayoutDashboard,
@@ -21,6 +22,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/clientes", label: "Clientes", icon: UserRound },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
   { href: "/gestao/modelos-contrato", label: "Modelos", icon: ScrollText },
+  { href: "/gestao/modelos-vistoria", label: "Vistorias", icon: ClipboardCheck },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];

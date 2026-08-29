@@ -3,6 +3,11 @@ import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
 import { ContractService } from "@/core/contracts/contract.service";
+import {
+  InspectionRequirementService,
+  InspectionService,
+  InspectionPolicyService,
+} from "@/core/inspections/inspection.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -24,6 +29,11 @@ import type { ContractTemplateRepository } from "@/core/contracts/contract-templ
 import type { ContractRepository } from "@/core/contracts/contract.repository";
 import type { TemplateRenderer } from "@/core/ports/template-renderer.port";
 import type { HtmlPdfRenderer } from "@/core/ports/html-pdf.port";
+import type {
+  InspectionRepository,
+  InspectionRequirementRepository,
+  InspectionPolicyRepository,
+} from "@/core/inspections/inspection.repository";
 import type { VehicleTypeRepository } from "@/core/vehicle-types/vehicle-type.repository";
 import type { CategoryRepository } from "@/core/categories/category.repository";
 import type { BrandRepository } from "@/core/brands/brand.repository";
@@ -42,6 +52,11 @@ import { PrismaCustomerRepository } from "./repositories/prisma-customer.reposit
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
 import { PrismaContractRepository } from "./repositories/prisma-contract.repository";
+import {
+  PrismaInspectionRequirementRepository,
+  PrismaInspectionRepository,
+  PrismaInspectionPolicyRepository,
+} from "./repositories/prisma-inspection.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { COMPANY } from "./config/company";
@@ -74,6 +89,9 @@ export interface Container {
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
   contracts: ContractService;
+  inspectionRequirements: InspectionRequirementService;
+  inspections: InspectionService;
+  inspectionPolicy: InspectionPolicyService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -112,6 +130,13 @@ function build(): Container {
   const contractTemplateRepo: ContractTemplateRepository =
     new PrismaContractTemplateRepository(prisma);
   const contractRepo: ContractRepository = new PrismaContractRepository(prisma);
+  const inspectionRequirementRepo: InspectionRequirementRepository =
+    new PrismaInspectionRequirementRepository(prisma);
+  const inspectionRepo: InspectionRepository = new PrismaInspectionRepository(
+    prisma,
+  );
+  const inspectionPolicyRepo: InspectionPolicyRepository =
+    new PrismaInspectionPolicyRepository(prisma);
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -168,7 +193,13 @@ function build(): Container {
       templateRenderer,
       htmlPdf,
       COMPANY,
+      inspectionPolicyRepo,
     ),
+    inspectionRequirements: new InspectionRequirementService(
+      inspectionRequirementRepo,
+    ),
+    inspections: new InspectionService(inspectionRepo, documentService),
+    inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),

@@ -13,12 +13,12 @@ import { DeleteCustomerButton } from "@/components/molecules/delete-customer-but
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
-  ALLOWED_DOCUMENT_TYPES,
+  FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
 import type { Customer } from "@/core/customers/customer.entity";
 
-const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
   return date ? new Date(date).toLocaleDateString("pt-BR") : "—";

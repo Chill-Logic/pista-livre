@@ -83,6 +83,23 @@ enum DocumentOwnerType {
   VEHICLE
   CUSTOMER
   RENTAL
+  INSPECTION
+}
+
+enum InspectionType {
+  FULL // vistoria completa (fotos + km)
+  KM // leitura rápida de quilometragem
+}
+
+enum InspectionActor {
+  LESSOR // locadora
+  LESSEE // locatário
+}
+
+enum InspectionItemKind {
+  PHOTO
+  READING
+  CHECK
 }
 
 enum WebhookStatus {
@@ -141,7 +158,8 @@ model VehicleType {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  categories Category[]
+  categories             Category[]
+  inspectionRequirements InspectionRequirement[]
 
   @@map("vehicle_types")
 }
@@ -211,9 +229,10 @@ model Vehicle {
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
 
-  model    Model    @relation(fields: [modelId], references: [id])
-  category Category @relation(fields: [categoryId], references: [id])
-  rentals  Rental[]
+  model       Model        @relation(fields: [modelId], references: [id])
+  category    Category     @relation(fields: [categoryId], references: [id])
+  rentals     Rental[]
+  inspections Inspection[]
 
   @@index([status])
   @@index([categoryId])
@@ -243,10 +262,11 @@ model Rental {
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 
-  customer  Customer   @relation(fields: [customerId], references: [id])
-  vehicle   Vehicle    @relation(fields: [vehicleId], references: [id])
-  payments  Payment[]
-  contracts Contract[]
+  customer    Customer     @relation(fields: [customerId], references: [id])
+  vehicle     Vehicle      @relation(fields: [vehicleId], references: [id])
+  payments    Payment[]
+  contracts   Contract[]
+  inspections Inspection[]
 
   @@index([status])
   @@index([customerId])
@@ -376,4 +396,81 @@ model WebhookEvent {
   @@unique([provider, eventId])
   @@index([provider, status])
   @@map("webhook_events")
+}
+
+// What a vistoria (inspection) requires, per vehicle type. Fully configurable
+// (e.g. moto: 5 fotos rotuladas + km). `key` is a stable slug; `label` shows.
+model InspectionRequirement {
+  id            String             @id @default(cuid())
+  vehicleTypeId String
+  kind          InspectionItemKind
+  key           String
+  label         String
+  required      Boolean            @default(true)
+  position      Int                @default(0)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  vehicleType VehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleTypeId, key])
+  @@index([vehicleTypeId])
+  @@map("inspection_requirements")
+}
+
+// A performed inspection. Belongs to the VEHICLE (continuous history across
+// contracts); optionally linked to a rental and to who performed it.
+model Inspection {
+  id                   String          @id @default(cuid())
+  vehicleId            String
+  rentalId             String?
+  type                 InspectionType  @default(FULL)
+  performedBy          InspectionActor @default(LESSOR)
+  performedByUserId    String?
+  performedByCustomerId String?
+  mileage              Int? // km lido nesta vistoria
+  notes                String?
+  createdAt            DateTime        @default(now())
+
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rental  Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  items   InspectionItem[]
+
+  @@index([vehicleId])
+  @@index([rentalId])
+  @@map("inspections")
+}
+
+// One captured item of an inspection. Photos reference a polymorphic
+// Document(ownerType=INSPECTION); readings/checks carry inline values.
+model InspectionItem {
+  id           String             @id @default(cuid())
+  inspectionId String
+  kind         InspectionItemKind
+  key          String
+  label        String
+  numericValue Int?
+  textValue    String?
+  boolValue    Boolean?
+  documentId   String?
+  position     Int                @default(0)
+
+  inspection Inspection @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+
+  @@index([inspectionId])
+  @@map("inspection_items")
+}
+
+// Singleton inspection cadence policy (global default). Values also feed the
+// contract clause about inspections.
+model InspectionPolicy {
+  id              String   @id @default(cuid())
+  fullEveryDays   Int      @default(15)
+  kmEveryDays     Int      @default(7)
+  kmEveryKm       Int      @default(1000)
+  kmOnMaintenance Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  @@map("inspection_policy")
 }

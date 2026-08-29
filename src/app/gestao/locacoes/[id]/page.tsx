@@ -17,7 +17,7 @@ import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
-  ALLOWED_DOCUMENT_TYPES,
+  FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
@@ -30,7 +30,7 @@ import {
   weekdayLabel,
 } from "@/lib/labels";
 
-const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
   return date ? new Date(date).toLocaleDateString("pt-BR") : "—";

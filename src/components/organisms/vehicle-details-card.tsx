@@ -15,7 +15,6 @@ export function VehicleDetailsCard({ vehicle }: { vehicle: Vehicle }) {
     ["Cor", vehicle.color ?? "-"],
     ["Chassi", vehicle.chassis],
     ["Renavam", vehicle.renavam],
-    ["Quilometragem", `${vehicle.mileage.toLocaleString("pt-BR")} km`],
   ];
 
   return (

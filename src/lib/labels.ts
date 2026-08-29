@@ -92,3 +92,21 @@ export const WEEKDAY_LABELS = [
 export function weekdayLabel(day: number | null): string {
   return day == null ? "—" : (WEEKDAY_LABELS[day] ?? String(day));
 }
+
+export const INSPECTION_TYPE_LABELS: Record<string, string> = {
+  FULL: "Vistoria completa",
+  KM: "Leitura de km",
+};
+
+export function inspectionTypeLabel(type: string): string {
+  return INSPECTION_TYPE_LABELS[type] ?? type;
+}
+
+export const INSPECTION_ACTOR_LABELS: Record<string, string> = {
+  LESSOR: "Locadora",
+  LESSEE: "Locatário",
+};
+
+export function inspectionActorLabel(actor: string): string {
+  return INSPECTION_ACTOR_LABELS[actor] ?? actor;
+}

@@ -17,12 +17,12 @@ import {
 import { SelectField } from "@/components/molecules/select-field";
 import { updateDocumentAction } from "@/app/gestao/documents-actions";
 import {
-  ALLOWED_DOCUMENT_TYPES,
+  FILE_ACCEPT,
   type DocumentOwnerType,
 } from "@/core/documents/document.entity";
 import type { ActionState } from "@/lib/action-result";
 
-const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 export function EditDocumentDialog({
   documentId,

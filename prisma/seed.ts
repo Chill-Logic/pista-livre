@@ -226,6 +226,64 @@ async function main() {
     },
   });
   console.log("Seeded base contract template");
+
+  // Inspection requirements per vehicle type (photo slots). km is always
+  // captured as a built-in field, so it is not listed here.
+  const inspectionPhotosBySeedId: Record<number, string[]> = {
+    1: [
+      "Frente",
+      "Traseira",
+      "Lateral direita",
+      "Lateral esquerda",
+      "Painel / hodômetro",
+      "Interior",
+    ], // Carro
+    2: [
+      "Frente",
+      "Traseira",
+      "Lateral direita",
+      "Lateral esquerda",
+      "Painel / hodômetro",
+    ], // Moto
+    3: [
+      "Frente",
+      "Traseira",
+      "Lateral direita",
+      "Lateral esquerda",
+      "Painel / hodômetro",
+      "Interior",
+    ], // Van
+  };
+  let reqCount = 0;
+  for (const [seedId, labels] of Object.entries(inspectionPhotosBySeedId)) {
+    const vehicleTypeId = typeIdBySeedId.get(Number(seedId));
+    if (!vehicleTypeId) continue;
+    for (let i = 0; i < labels.length; i++) {
+      const label = labels[i];
+      const key = slugify(label);
+      await prisma.inspectionRequirement.upsert({
+        where: { vehicleTypeId_key: { vehicleTypeId, key } },
+        update: { label, kind: "PHOTO", position: i },
+        create: {
+          vehicleTypeId,
+          kind: "PHOTO",
+          key,
+          label,
+          required: true,
+          position: i,
+        },
+      });
+      reqCount++;
+    }
+  }
+  console.log(`Seeded ${reqCount} inspection requirements`);
+
+  // Default inspection cadence policy (singleton).
+  const existingPolicy = await prisma.inspectionPolicy.findFirst();
+  if (!existingPolicy) {
+    await prisma.inspectionPolicy.create({ data: {} });
+    console.log("Seeded default inspection policy");
+  }
 }
 
 main()

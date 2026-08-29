@@ -1,0 +1,219 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { ConflictError } from "@/core/shared/errors";
+import type {
+  Inspection,
+  InspectionActor,
+  InspectionItem,
+  InspectionItemKind,
+  InspectionPolicy,
+  InspectionRequirement,
+  InspectionType,
+} from "@/core/inspections/inspection.entity";
+import type {
+  CreateInspectionData,
+  CreateInspectionItemData,
+  CreateRequirementData,
+  InspectionPolicyRepository,
+  InspectionRepository,
+  InspectionRequirementRepository,
+  UpdateRequirementData,
+} from "@/core/inspections/inspection.repository";
+
+type ReqRow = Prisma.InspectionRequirementGetPayload<Record<string, never>>;
+function toRequirement(r: ReqRow): InspectionRequirement {
+  return {
+    id: r.id,
+    vehicleTypeId: r.vehicleTypeId,
+    kind: r.kind as InspectionItemKind,
+    key: r.key,
+    label: r.label,
+    required: r.required,
+    position: r.position,
+  };
+}
+
+export class PrismaInspectionRequirementRepository
+  implements InspectionRequirementRepository
+{
+  constructor(private readonly db: PrismaClient) {}
+
+  async listByVehicleType(
+    vehicleTypeId: string,
+  ): Promise<InspectionRequirement[]> {
+    const rows = await this.db.inspectionRequirement.findMany({
+      where: { vehicleTypeId },
+      orderBy: { position: "asc" },
+    });
+    return rows.map(toRequirement);
+  }
+
+  async findById(id: string): Promise<InspectionRequirement | null> {
+    const row = await this.db.inspectionRequirement.findUnique({
+      where: { id },
+    });
+    return row ? toRequirement(row) : null;
+  }
+
+  async create(data: CreateRequirementData): Promise<InspectionRequirement> {
+    try {
+      const row = await this.db.inspectionRequirement.create({ data });
+      return toRequirement(row);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new ConflictError("Já existe um item de vistoria com esse rótulo");
+      }
+      throw error;
+    }
+  }
+
+  async update(
+    id: string,
+    data: UpdateRequirementData,
+  ): Promise<InspectionRequirement> {
+    const row = await this.db.inspectionRequirement.update({
+      where: { id },
+      data,
+    });
+    return toRequirement(row);
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.inspectionRequirement.delete({ where: { id } });
+  }
+}
+
+const inspectionInclude = {
+  items: { orderBy: { position: "asc" } },
+} satisfies Prisma.InspectionInclude;
+type InspectionRow = Prisma.InspectionGetPayload<{
+  include: typeof inspectionInclude;
+}>;
+
+function toItem(i: InspectionRow["items"][number]): InspectionItem {
+  return {
+    id: i.id,
+    inspectionId: i.inspectionId,
+    kind: i.kind as InspectionItemKind,
+    key: i.key,
+    label: i.label,
+    numericValue: i.numericValue,
+    textValue: i.textValue,
+    boolValue: i.boolValue,
+    documentId: i.documentId,
+    position: i.position,
+  };
+}
+
+function toInspection(row: InspectionRow): Inspection {
+  return {
+    id: row.id,
+    vehicleId: row.vehicleId,
+    rentalId: row.rentalId,
+    type: row.type as InspectionType,
+    performedBy: row.performedBy as InspectionActor,
+    performedByUserId: row.performedByUserId,
+    performedByCustomerId: row.performedByCustomerId,
+    mileage: row.mileage,
+    notes: row.notes,
+    createdAt: row.createdAt,
+    items: row.items.map(toItem),
+  };
+}
+
+export class PrismaInspectionRepository implements InspectionRepository {
+  constructor(private readonly db: PrismaClient) {}
+
+  async create(data: CreateInspectionData): Promise<Inspection> {
+    const row = await this.db.inspection.create({
+      data,
+      include: inspectionInclude,
+    });
+    return toInspection(row);
+  }
+
+  async addItems(items: CreateInspectionItemData[]): Promise<void> {
+    if (items.length === 0) return;
+    await this.db.inspectionItem.createMany({ data: items });
+  }
+
+  async findById(id: string): Promise<Inspection | null> {
+    const row = await this.db.inspection.findUnique({
+      where: { id },
+      include: inspectionInclude,
+    });
+    return row ? toInspection(row) : null;
+  }
+
+  async listByVehicle(vehicleId: string): Promise<Inspection[]> {
+    const rows = await this.db.inspection.findMany({
+      where: { vehicleId },
+      include: inspectionInclude,
+      orderBy: { createdAt: "asc" }, // oldest → newest
+    });
+    return rows.map(toInspection);
+  }
+
+  async latestMileage(vehicleId: string): Promise<number | null> {
+    const row = await this.db.inspection.findFirst({
+      where: { vehicleId, mileage: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: { mileage: true },
+    });
+    return row?.mileage ?? null;
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.inspection.delete({ where: { id } });
+  }
+}
+
+const DEFAULT_POLICY: InspectionPolicy = {
+  fullEveryDays: 15,
+  kmEveryDays: 7,
+  kmEveryKm: 1000,
+  kmOnMaintenance: true,
+};
+
+export class PrismaInspectionPolicyRepository
+  implements InspectionPolicyRepository
+{
+  constructor(private readonly db: PrismaClient) {}
+
+  async get(): Promise<InspectionPolicy> {
+    const row = await this.db.inspectionPolicy.findFirst();
+    if (!row) {
+      const created = await this.db.inspectionPolicy.create({
+        data: DEFAULT_POLICY,
+      });
+      return this.toEntity(created);
+    }
+    return this.toEntity(row);
+  }
+
+  async update(data: InspectionPolicy): Promise<InspectionPolicy> {
+    const existing = await this.db.inspectionPolicy.findFirst();
+    if (!existing) {
+      const created = await this.db.inspectionPolicy.create({ data });
+      return this.toEntity(created);
+    }
+    const row = await this.db.inspectionPolicy.update({
+      where: { id: existing.id },
+      data,
+    });
+    return this.toEntity(row);
+  }
+
+  private toEntity(
+    row: Prisma.InspectionPolicyGetPayload<Record<string, never>>,
+  ): InspectionPolicy {
+    return {
+      fullEveryDays: row.fullEveryDays,
+      kmEveryDays: row.kmEveryDays,
+      kmEveryKm: row.kmEveryKm,
+      kmOnMaintenance: row.kmOnMaintenance,
+    };
+  }
+}

@@ -7,11 +7,11 @@ import {
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import {
-  ALLOWED_DOCUMENT_TYPES,
+  FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
 
-const DOCUMENT_ACCEPT = ALLOWED_DOCUMENT_TYPES.join(",");
+const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 export function VehicleDocuments({
   vehicleId,

@@ -24,7 +24,6 @@ export class PdfLibGenerator implements PdfGenerator {
       ["Cor", data.color ?? "-"],
       ["Chassi", data.chassis],
       ["Renavam", data.renavam],
-      ["Quilometragem", `${data.mileage.toLocaleString("pt-BR")} km`],
       ["Status", data.status],
     ];
     this.table(page, font, bold, rows, startY);

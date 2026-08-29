@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from "@/components/atoms/card";
 import { VehicleDetailsCard } from "@/components/organisms/vehicle-details-card";
-import { VehiclePhotos } from "@/components/organisms/vehicle-photos";
+import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
 import { VehicleStatusPanel } from "@/components/organisms/vehicle-status-panel";
 import { DeleteVehicleButton } from "@/components/molecules/delete-vehicle-button";
@@ -31,14 +31,12 @@ export default async function VehicleDetailPage({
     throw error;
   }
 
-  const [docs, docCategories] = await Promise.all([
+  const [docs, docCategories, inspections, currentMileage] = await Promise.all([
     container.documents.listByOwner("VEHICLE", id),
     container.documentCategories.listForOwner("VEHICLE"),
+    container.inspections.listByVehicle(id),
+    container.inspections.latestMileage(id),
   ]);
-  const photos = docs.filter((d) => d.category?.slug === "foto");
-  const files = docs.filter((d) => d.category?.slug !== "foto");
-  const fotoCategoryId = docCategories.find((c) => c.slug === "foto")?.id;
-  const fileCategories = docCategories.filter((c) => c.slug !== "foto");
 
   return (
     <div className="space-y-6">
@@ -84,16 +82,16 @@ export default async function VehicleDetailPage({
         </Card>
       </div>
 
-      <VehiclePhotos
+      <VehicleInspections
         vehicleId={vehicle.id}
-        photos={photos}
-        categoryId={fotoCategoryId}
+        inspections={inspections}
+        currentMileage={currentMileage}
       />
 
       <VehicleDocuments
         vehicleId={vehicle.id}
-        documents={files}
-        categories={fileCategories}
+        documents={docs}
+        categories={docCategories}
       />
     </div>
   );

@@ -8,7 +8,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // Server Actions default to a 1MB body; document/photo uploads go one file
     // per request (max 15MB each — see MAX_DOCUMENT_BYTES), so allow headroom.
-    serverActions: { bodySizeLimit: "20mb" },
+    // Larger to fit a full inspection (several photos) in one submit.
+    serverActions: { bodySizeLimit: "64mb" },
   },
 };
 

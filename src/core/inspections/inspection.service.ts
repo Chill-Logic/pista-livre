@@ -1,0 +1,193 @@
+import { NotFoundError, ValidationError } from "../shared/errors";
+import { slugify } from "../shared/slug";
+import type { DocumentService } from "../documents/document.service";
+import {
+  createRequirementSchema,
+  updateInspectionPolicySchema,
+  type CreateRequirementInput,
+  type UpdateInspectionPolicyInput,
+} from "./inspection.dto";
+import type {
+  Inspection,
+  InspectionActor,
+  InspectionPolicy,
+  InspectionRequirement,
+  InspectionType,
+} from "./inspection.entity";
+import type {
+  CreateInspectionItemData,
+  InspectionPolicyRepository,
+  InspectionRepository,
+  InspectionRequirementRepository,
+} from "./inspection.repository";
+
+/** CRUD for the per-vehicle-type inspection requirements. */
+export class InspectionRequirementService {
+  constructor(private readonly repo: InspectionRequirementRepository) {}
+
+  listByVehicleType(vehicleTypeId: string): Promise<InspectionRequirement[]> {
+    return this.repo.listByVehicleType(vehicleTypeId);
+  }
+
+  async create(input: CreateRequirementInput): Promise<InspectionRequirement> {
+    const data = createRequirementSchema.parse(input);
+    return this.repo.create({
+      vehicleTypeId: data.vehicleTypeId,
+      kind: data.kind,
+      key: slugify(data.label),
+      label: data.label,
+      required: data.required,
+      position: data.position,
+    });
+  }
+
+  async update(
+    id: string,
+    input: Omit<CreateRequirementInput, "vehicleTypeId">,
+  ): Promise<InspectionRequirement> {
+    const existing = await this.repo.findById(id);
+    if (!existing) throw new NotFoundError("InspectionRequirement", id);
+    return this.repo.update(id, {
+      kind: input.kind ?? existing.kind,
+      key: slugify(input.label),
+      label: input.label,
+      required: input.required ?? true,
+      position: input.position ?? existing.position,
+    });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.repo.delete(id);
+  }
+}
+
+/** Photo input for an inspection item. */
+export interface InspectionPhotoInput {
+  key: string;
+  label: string;
+  filename: string;
+  contentType: string;
+  body: Buffer;
+}
+
+export interface CreateInspectionInput {
+  vehicleId: string;
+  rentalId?: string | null;
+  type: InspectionType;
+  performedBy: InspectionActor;
+  performedByUserId?: string | null;
+  mileage: number | null;
+  notes?: string | null;
+  photos: InspectionPhotoInput[];
+  checks?: { key: string; label: string; value: boolean }[];
+}
+
+export class InspectionService {
+  constructor(
+    private readonly repo: InspectionRepository,
+    private readonly documents: DocumentService,
+  ) {}
+
+  listByVehicle(vehicleId: string): Promise<Inspection[]> {
+    return this.repo.listByVehicle(vehicleId);
+  }
+
+  latestMileage(vehicleId: string): Promise<number | null> {
+    return this.repo.latestMileage(vehicleId);
+  }
+
+  async getById(id: string): Promise<Inspection> {
+    const inspection = await this.repo.findById(id);
+    if (!inspection) throw new NotFoundError("Inspection", id);
+    return inspection;
+  }
+
+  async create(input: CreateInspectionInput): Promise<Inspection> {
+    if (!input.vehicleId) throw new ValidationError("Veículo é obrigatório");
+    if (input.mileage != null && input.mileage < 0) {
+      throw new ValidationError("Quilometragem inválida");
+    }
+
+    const inspection = await this.repo.create({
+      vehicleId: input.vehicleId,
+      rentalId: input.rentalId ?? null,
+      type: input.type,
+      performedBy: input.performedBy,
+      performedByUserId: input.performedByUserId ?? null,
+      performedByCustomerId: null,
+      mileage: input.mileage,
+      notes: input.notes ?? null,
+    });
+
+    const items: CreateInspectionItemData[] = [];
+    let position = 0;
+
+    for (const photo of input.photos) {
+      const doc = await this.documents.attach({
+        ownerType: "INSPECTION",
+        ownerId: inspection.id,
+        categoryId: null,
+        filename: photo.filename,
+        contentType: photo.contentType,
+        body: photo.body,
+      });
+      items.push({
+        inspectionId: inspection.id,
+        kind: "PHOTO",
+        key: photo.key,
+        label: photo.label,
+        numericValue: null,
+        textValue: null,
+        boolValue: null,
+        documentId: doc.id,
+        position: position++,
+      });
+    }
+
+    for (const check of input.checks ?? []) {
+      items.push({
+        inspectionId: inspection.id,
+        kind: "CHECK",
+        key: check.key,
+        label: check.label,
+        numericValue: null,
+        textValue: null,
+        boolValue: check.value,
+        documentId: null,
+        position: position++,
+      });
+    }
+
+    if (items.length) await this.repo.addItems(items);
+
+    return this.getById(inspection.id);
+  }
+
+  async delete(id: string): Promise<void> {
+    const inspection = await this.getById(id);
+    // Remove photo files (best-effort), then the inspection (items cascade).
+    for (const item of inspection.items) {
+      if (item.documentId) {
+        try {
+          await this.documents.delete(item.documentId);
+        } catch {
+          // already gone
+        }
+      }
+    }
+    await this.repo.delete(id);
+  }
+}
+
+export class InspectionPolicyService {
+  constructor(private readonly repo: InspectionPolicyRepository) {}
+
+  get(): Promise<InspectionPolicy> {
+    return this.repo.get();
+  }
+
+  async update(input: UpdateInspectionPolicyInput): Promise<InspectionPolicy> {
+    const data = updateInspectionPolicySchema.parse(input);
+    return this.repo.update(data);
+  }
+}

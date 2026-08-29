@@ -14,6 +14,9 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
       return `/gestao/clientes/${ownerId}`;
     case "RENTAL":
       return `/gestao/locacoes/${ownerId}`;
+    case "INSPECTION":
+      // Inspection photos are managed via the inspection flow, not this path.
+      return "/gestao/veiculos";
   }
 }
 

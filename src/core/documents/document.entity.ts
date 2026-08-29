@@ -1,4 +1,9 @@
-export const DOCUMENT_OWNER_TYPES = ["VEHICLE", "CUSTOMER", "RENTAL"] as const;
+export const DOCUMENT_OWNER_TYPES = [
+  "VEHICLE",
+  "CUSTOMER",
+  "RENTAL",
+  "INSPECTION",
+] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];
 
@@ -25,6 +30,8 @@ export const ALLOWED_IMAGE_TYPES = [
   "image/jpeg",
   "image/png",
   "image/webp",
+  "image/heic", // iOS camera default
+  "image/heif",
 ] as const;
 
 // Attachments may be images or PDFs (nota fiscal, CRLV… are often scanned PDFs).
@@ -32,6 +39,11 @@ export const ALLOWED_DOCUMENT_TYPES = [
   ...ALLOWED_IMAGE_TYPES,
   "application/pdf",
 ] as const;
+
+// UI `accept` hints. `image/*` reliably surfaces the camera on mobile; server
+// validation still uses the MIME lists above.
+export const IMAGE_ACCEPT = "image/*";
+export const FILE_ACCEPT = "image/*,application/pdf";
 
 export function isAllowedImageType(contentType: string): boolean {
   return (ALLOWED_IMAGE_TYPES as readonly string[]).includes(contentType);

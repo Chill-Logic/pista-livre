@@ -209,7 +209,6 @@ export class DocumentService {
       color: vehicle.color,
       chassis: vehicle.chassis,
       renavam: vehicle.renavam,
-      mileage: vehicle.mileage,
       status: vehicle.status,
     });
   }

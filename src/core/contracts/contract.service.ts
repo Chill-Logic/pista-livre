@@ -6,6 +6,7 @@ import type { CustomerRepository } from "../customers/customer.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { DocumentService } from "../documents/document.service";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
+import type { InspectionPolicyRepository } from "../inspections/inspection.repository";
 import { DEFAULT_NATIONALITY, isCnhValid } from "../customers/customer.entity";
 import type { Contract, ContractTemplate } from "./contract.entity";
 import type { ContractRepository } from "./contract.repository";
@@ -73,6 +74,7 @@ export class ContractService {
     private readonly renderer: TemplateRenderer,
     private readonly htmlPdf: HtmlPdfRenderer,
     private readonly company: Company,
+    private readonly policy: InspectionPolicyRepository,
   ) {}
 
   listByRental(rentalId: string): Promise<Contract[]> {
@@ -112,6 +114,8 @@ export class ContractService {
     ]
       .filter(Boolean)
       .join(", ");
+
+    const policy = await this.policy.get();
 
     const installments = (rental.cautionInstallments ?? []).map((it) => ({
       label: it.label,
@@ -175,6 +179,11 @@ export class ContractService {
         zip: this.company.zip,
         representative: this.company.representative,
         city: this.company.city,
+      },
+      policy: {
+        fullEveryDays: String(policy.fullEveryDays),
+        kmEveryDays: String(policy.kmEveryDays),
+        kmEveryKm: String(policy.kmEveryKm),
       },
     };
   }

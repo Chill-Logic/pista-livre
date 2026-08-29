@@ -146,13 +146,6 @@ export function VehicleForm({
               placeholder="Prata"
             />
             <InputField
-              label="Quilometragem (km)"
-              name="mileage"
-              type="number"
-              min={0}
-              defaultValue={vehicle?.mileage ?? 0}
-            />
-            <InputField
               label="Chassi (17 caracteres)"
               name="chassis"
               required
