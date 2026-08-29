@@ -11,7 +11,7 @@ import { VehicleDetailsCard } from "@/components/organisms/vehicle-details-card"
 import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
-import { maintenanceRow } from "@/lib/maintenance-view";
+import { maintenanceRow, pickLatestMileage } from "@/lib/maintenance-view";
 import { VehicleStatusPanel } from "@/components/organisms/vehicle-status-panel";
 import { DeleteVehicleButton } from "@/components/molecules/delete-vehicle-button";
 import { container } from "@/infra/container";
@@ -33,14 +33,23 @@ export default async function VehicleDetailPage({
     throw error;
   }
 
-  const [docs, docCategories, inspections, currentMileage, maintenances] =
-    await Promise.all([
-      container.documents.listByOwner("VEHICLE", id),
-      container.documentCategories.listForOwner("VEHICLE"),
-      container.inspections.listByVehicle(id),
-      container.inspections.latestMileage(id),
-      container.maintenances.listByVehicle(id),
-    ]);
+  const [
+    docs,
+    docCategories,
+    inspections,
+    maintenances,
+    inspReading,
+    maintReading,
+  ] = await Promise.all([
+    container.documents.listByOwner("VEHICLE", id),
+    container.documentCategories.listForOwner("VEHICLE"),
+    container.inspections.listByVehicle(id),
+    container.maintenances.listByVehicle(id),
+    container.inspections.latestMileageReading(id),
+    container.maintenances.latestMileageReading(id),
+  ]);
+  // Odometer = most recent km reading across vistorias and manutenções.
+  const currentMileage = pickLatestMileage(inspReading, maintReading);
 
   return (
     <div className="space-y-6">

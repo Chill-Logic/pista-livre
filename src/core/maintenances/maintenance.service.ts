@@ -45,6 +45,12 @@ export class MaintenanceService {
     return this.repo.listByRental(rentalId);
   }
 
+  latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null> {
+    return this.repo.latestMileageReading(vehicleId);
+  }
+
   listAll(): Promise<MaintenanceListItem[]> {
     return this.repo.listAll();
   }

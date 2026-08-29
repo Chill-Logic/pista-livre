@@ -73,6 +73,20 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
     return rows.map(toEntity);
   }
 
+  async latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null> {
+    // Latest maintenance THAT HAS a km (a recent one without km is ignored).
+    const row = await this.db.maintenance.findFirst({
+      where: { vehicleId, mileage: { not: null } },
+      orderBy: { performedAt: "desc" },
+      select: { mileage: true, performedAt: true },
+    });
+    return row?.mileage != null
+      ? { mileage: row.mileage, at: row.performedAt }
+      : null;
+  }
+
   async listAll(): Promise<MaintenanceListItem[]> {
     const rows = await this.db.maintenance.findMany({
       orderBy: { performedAt: "desc" },

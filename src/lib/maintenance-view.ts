@@ -39,6 +39,21 @@ export function maintenanceRow(
   };
 }
 
+/**
+ * Vehicle odometer = the most recent km reading across sources (vistoria by its
+ * createdAt, manutenção by its performedAt). Records without km are already
+ * excluded upstream, so a retroactive maintenance never overrides a newer read.
+ */
+export function pickLatestMileage(
+  ...readings: ({ mileage: number; at: Date } | null)[]
+): number | null {
+  let best: { mileage: number; at: Date } | null = null;
+  for (const r of readings) {
+    if (r && (!best || r.at > best.at)) best = r;
+  }
+  return best?.mileage ?? null;
+}
+
 /** Today in Brasília as YYYY-MM-DD (for date-input defaults). */
 export function todayInputDate(): string {
   return new Date().toLocaleDateString("en-CA", {

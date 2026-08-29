@@ -78,6 +78,10 @@ export interface InspectionRepository {
   listAll(): Promise<InspectionListItem[]>;
   /** Latest odometer reading for a vehicle (from inspections). */
   latestMileage(vehicleId: string): Promise<number | null>;
+  /** Latest odometer reading with its effective date (for cross-source km). */
+  latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null>;
   delete(id: string): Promise<void>;
 }
 

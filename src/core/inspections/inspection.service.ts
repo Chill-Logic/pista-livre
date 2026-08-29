@@ -106,6 +106,12 @@ export class InspectionService {
     return this.repo.latestMileage(vehicleId);
   }
 
+  latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null> {
+    return this.repo.latestMileageReading(vehicleId);
+  }
+
   async getById(id: string): Promise<Inspection> {
     const inspection = await this.repo.findById(id);
     if (!inspection) throw new NotFoundError("Inspection", id);

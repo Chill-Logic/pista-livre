@@ -202,12 +202,22 @@ export class PrismaInspectionRepository implements InspectionRepository {
   }
 
   async latestMileage(vehicleId: string): Promise<number | null> {
+    const reading = await this.latestMileageReading(vehicleId);
+    return reading?.mileage ?? null;
+  }
+
+  async latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null> {
     const row = await this.db.inspection.findFirst({
       where: { vehicleId, mileage: { not: null } },
       orderBy: { createdAt: "desc" },
-      select: { mileage: true },
+      select: { mileage: true, createdAt: true },
     });
-    return row?.mileage ?? null;
+    // The vistoria's createdAt is its effective reading date.
+    return row?.mileage != null
+      ? { mileage: row.mileage, at: row.createdAt }
+      : null;
   }
 
   async delete(id: string): Promise<void> {

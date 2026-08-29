@@ -35,6 +35,10 @@ export interface MaintenanceRepository {
   findByIds(ids: string[]): Promise<Maintenance[]>;
   listByVehicle(vehicleId: string): Promise<Maintenance[]>;
   listByRental(rentalId: string): Promise<Maintenance[]>;
+  /** Latest maintenance odometer reading (ignores records without km). */
+  latestMileageReading(
+    vehicleId: string,
+  ): Promise<{ mileage: number; at: Date } | null>;
   /** All maintenances, newest performed first, enriched with vehicle + rental. */
   listAll(): Promise<MaintenanceListItem[]>;
   delete(id: string): Promise<void>;
