@@ -3,5 +3,5 @@
 import { signOut } from "@/lib/auth";
 
 export async function logout(): Promise<void> {
-  await signOut({ redirectTo: "/entrar" });
+  await signOut({ redirectTo: "/gestao/entrar" });
 }

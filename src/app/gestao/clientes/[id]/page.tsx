@@ -13,7 +13,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { container } from "@/infra/container";
-import { formatCalendarDate } from "@/lib/format";
+import { formatCalendarDate, formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import {
   FILE_ACCEPT,
@@ -73,6 +73,10 @@ export default async function CustomerDetailPage({
       ]
         .filter(Boolean)
         .join(", ") || "—",
+    ],
+    [
+      "Último acesso ao portal",
+      customer.lastLoginAt ? formatDateTime(customer.lastLoginAt) : "nunca acessou",
     ],
   ];
 

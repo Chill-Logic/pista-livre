@@ -28,6 +28,7 @@ function toEntity(row: DocumentRow): Document {
     url: row.url,
     provider: row.provider,
     externalId: row.externalId,
+    uploadedByCustomerId: row.uploadedByCustomerId,
     signedAt: row.signedAt,
     createdAt: row.createdAt,
   };
@@ -49,6 +50,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
         url: data.url,
         provider: data.provider ?? null,
         externalId: data.externalId ?? null,
+        uploadedByCustomerId: data.uploadedByCustomerId ?? null,
       },
       include: documentInclude,
     });

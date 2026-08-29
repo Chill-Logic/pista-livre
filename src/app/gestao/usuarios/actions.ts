@@ -114,6 +114,6 @@ export async function deleteUserAction(
   revalidatePath("/gestao/usuarios");
 
   // Deleting your own account logs you out.
-  if (isSelf) await signOut({ redirectTo: "/entrar" });
+  if (isSelf) await signOut({ redirectTo: "/gestao/entrar" });
   redirect("/gestao/usuarios");
 }

@@ -129,6 +129,10 @@ model Customer {
   email         String    @unique
   phone         String
   document      String    @unique // CPF/CNPJ
+  // Portal do cliente (/area-cliente). NÃO unifica com User: cliente é uma
+  // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
+  passwordHash  String?
+  lastLoginAt   DateTime? // último login no portal (null = nunca acessou)
   nationality   String?
   maritalStatus String?
   profession    String?
@@ -372,6 +376,9 @@ model Document {
   url         String // public URL to fetch the file
   provider    String? // e.g. "clicksign" for signature docs
   externalId  String? // provider document id
+  // Who uploaded it from the customer portal (null = staff/agent upload).
+  // Lets the portal allow a customer to edit/delete only their own uploads.
+  uploadedByCustomerId String?
   signedAt    DateTime?
   createdAt   DateTime          @default(now())
 

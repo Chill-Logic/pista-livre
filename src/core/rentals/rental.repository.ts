@@ -46,6 +46,8 @@ export interface RentalRepository {
   create(data: CreateRentalData): Promise<Rental>;
   findById(id: string): Promise<Rental | null>;
   findByIds(ids: string[]): Promise<Rental[]>;
+  /** All rentals of a customer, newest first (customer portal history). */
+  listByCustomer(customerId: string): Promise<Rental[]>;
   /** Active rentals for the given vehicles (to show who is renting each). */
   findActiveByVehicleIds(vehicleIds: string[]): Promise<Rental[]>;
   list(filter: ListRentalsFilter): Promise<Page<Rental>>;

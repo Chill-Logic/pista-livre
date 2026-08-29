@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/atoms/button";
+import { Badge } from "@/components/atoms/badge";
 import {
   Card,
   CardContent,
@@ -22,9 +23,15 @@ import {
   type Document,
 } from "@/core/documents/document.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
-import { formatCurrency, formatDate, formatCalendarDate } from "@/lib/format";
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatCalendarDate,
+} from "@/lib/format";
 import {
   cautionTypeLabel,
+  inspectionTypeLabel,
   paymentMethodLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
@@ -52,11 +59,15 @@ export default async function RentalDetailPage({
     throw error;
   }
 
-  const [documents, categories, contracts] = await Promise.all([
-    container.documents.listByOwner("RENTAL", id),
-    container.documentCategories.listForOwner("RENTAL"),
-    container.contracts.listByRental(id),
-  ]);
+  const [documents, categories, contracts, inspections, users] =
+    await Promise.all([
+      container.documents.listByOwner("RENTAL", id),
+      container.documentCategories.listForOwner("RENTAL"),
+      container.contracts.listByRental(id),
+      container.inspections.listByRental(id),
+      container.users.list(),
+    ]);
+  const userNameById = new Map(users.map((u) => [u.id, u.name]));
   const docById = new Map<string, Document>(documents.map((d) => [d.id, d]));
   const contractStatusPt: Record<string, string> = {
     DRAFT: "Rascunho",
@@ -271,6 +282,58 @@ export default async function RentalDetailPage({
                   </div>
                 </li>
               ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Vistorias</CardTitle>
+          <Button asChild variant="outline">
+            <Link href={`/gestao/veiculos/${rental.vehicle.id}/vistorias/nova`}>
+              Nova vistoria
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {inspections.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma vistoria nesta locação.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {inspections.map((insp) => {
+                const who = insp.performedByUserId
+                  ? `Agente · ${userNameById.get(insp.performedByUserId) ?? "—"}`
+                  : insp.performedByCustomerId
+                    ? `Locatário · ${rental.customer.name}`
+                    : "—";
+                return (
+                  <li key={insp.id}>
+                    <Link
+                      href={`/gestao/veiculos/${rental.vehicle.id}/vistorias/${insp.id}`}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {formatDateTime(insp.createdAt)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {inspectionTypeLabel(insp.type)} · {who}
+                        </p>
+                      </div>
+                      <Badge
+                        variant={
+                          insp.performedByCustomerId ? "success" : "neutral"
+                        }
+                      >
+                        {insp.performedByCustomerId ? "Locatário" : "Agente"}
+                      </Badge>
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

@@ -166,11 +166,21 @@ export class PrismaInspectionRepository implements InspectionRepository {
     return rows.map(toInspection);
   }
 
+  async listByRental(rentalId: string): Promise<Inspection[]> {
+    const rows = await this.db.inspection.findMany({
+      where: { rentalId },
+      include: inspectionInclude,
+      orderBy: { createdAt: "desc" }, // newest first
+    });
+    return rows.map(toInspection);
+  }
+
   async listAll(): Promise<InspectionListItem[]> {
     const rows = await this.db.inspection.findMany({
       orderBy: { createdAt: "desc" }, // newest first
       include: {
         vehicle: { include: { model: { include: { brand: true } } } },
+        rental: { select: { code: true } },
         items: { select: { kind: true } },
       },
     });
@@ -182,6 +192,9 @@ export class PrismaInspectionRepository implements InspectionRepository {
       type: r.type as InspectionType,
       performedBy: r.performedBy as InspectionActor,
       performedByUserId: r.performedByUserId,
+      performedByCustomerId: r.performedByCustomerId,
+      rentalId: r.rentalId,
+      rentalCode: r.rental?.code ?? null,
       attachments: r.items.filter((i) => i.kind === "PHOTO").length,
       mileage: r.mileage,
       createdAt: r.createdAt,

@@ -11,6 +11,7 @@ export interface CreateDocumentData {
   url: string;
   provider?: string | null;
   externalId?: string | null;
+  uploadedByCustomerId?: string | null;
 }
 
 export interface UpdateDocumentData {

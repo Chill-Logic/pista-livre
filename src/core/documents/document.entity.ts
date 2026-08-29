@@ -20,6 +20,8 @@ export interface Document {
   url: string;
   provider: string | null;
   externalId: string | null;
+  /** Set when a customer uploaded it from the portal (null = staff upload). */
+  uploadedByCustomerId: string | null;
   signedAt: Date | null;
   createdAt: Date;
 }

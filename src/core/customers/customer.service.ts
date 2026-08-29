@@ -1,5 +1,7 @@
-import { NotFoundError } from "../shared/errors";
+import { NotFoundError, ValidationError } from "../shared/errors";
+import { onlyDigits } from "../shared/cpf";
 import type { EventBus } from "../ports/event-bus.port";
+import type { PasswordHasher } from "../ports/password-hasher.port";
 import type { Page } from "../shared/pagination";
 import {
   createCustomerSchema,
@@ -12,6 +14,13 @@ import {
 import type { Customer } from "./customer.entity";
 import type { CustomerRepository } from "./customer.repository";
 
+/** Identity returned to the auth layer after a successful portal login. */
+export interface CustomerIdentity {
+  id: string;
+  name: string;
+  email: string;
+}
+
 /**
  * Customer use cases. Depends only on ports. Uniqueness of email/document is
  * enforced by the database and mapped to ConflictError in the repository.
@@ -20,7 +29,49 @@ export class CustomerService {
   constructor(
     private readonly repo: CustomerRepository,
     private readonly events: EventBus,
+    private readonly hasher: PasswordHasher,
   ) {}
+
+  /**
+   * Customer-portal login by e-mail OR CPF. The initial password is the CPF on
+   * file (digits); once the customer sets one, only the stored hash is checked.
+   */
+  async login(
+    identifier: string,
+    password: string,
+  ): Promise<CustomerIdentity | null> {
+    const creds = await this.repo.findCredentialsByIdentifier(identifier ?? "");
+    if (!creds) return null;
+
+    const ok = creds.passwordHash
+      ? await this.hasher.compare(password, creds.passwordHash)
+      : onlyDigits(password) === onlyDigits(creds.document);
+    if (!ok) return null;
+
+    await this.repo.recordLogin(creds.id);
+    return { id: creds.id, name: creds.name, email: creds.email };
+  }
+
+  /** Change the portal password (current may be the stored hash or the CPF). */
+  async changePassword(input: {
+    customerId: string;
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<void> {
+    if (input.newPassword.length < 6) {
+      throw new ValidationError("A nova senha deve ter ao menos 6 caracteres");
+    }
+    const customer = await this.getById(input.customerId); // 404 if missing
+    const hash = await this.repo.getPasswordHash(input.customerId);
+
+    const currentOk = hash
+      ? await this.hasher.compare(input.currentPassword, hash)
+      : onlyDigits(input.currentPassword) === onlyDigits(customer.document);
+    if (!currentOk) throw new ValidationError("Senha atual incorreta");
+
+    const newHash = await this.hasher.hash(input.newPassword);
+    await this.repo.updatePasswordHash(input.customerId, newHash);
+  }
 
   async create(input: CreateCustomerInput): Promise<Customer> {
     const data = createCustomerSchema.parse(input);

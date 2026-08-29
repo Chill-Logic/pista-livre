@@ -12,7 +12,9 @@ export async function login(
   _prev: LoginState,
   formData: FormData,
 ): Promise<LoginState> {
-  const redirectTo = safeInternalPath(formData.get("callbackUrl"));
+  // Honour a deep link from the middleware, but keep staff inside /gestao.
+  const next = safeInternalPath(formData.get("callbackUrl"), "/gestao");
+  const redirectTo = next.startsWith("/gestao") ? next : "/gestao";
 
   try {
     await signIn("credentials", {
@@ -22,7 +24,6 @@ export async function login(
     });
     return {};
   } catch (error) {
-    // signIn throws a redirect on success — let Next handle it.
     if (error instanceof AuthError) {
       return { error: "E-mail ou senha inválidos" };
     }

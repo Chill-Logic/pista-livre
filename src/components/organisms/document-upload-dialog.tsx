@@ -23,10 +23,16 @@ import {
 } from "@/components/atoms/select";
 import { cn } from "@/lib/utils";
 import { attachDocumentsAction } from "@/app/gestao/documents-actions";
+import type { ActionState } from "@/lib/action-result";
 import {
   MAX_DOCUMENT_BYTES,
   type DocumentOwnerType,
 } from "@/core/documents/document.entity";
+
+type AttachAction = (
+  state: ActionState,
+  formData: FormData,
+) => Promise<ActionState>;
 
 interface Entry {
   id: string;
@@ -55,6 +61,7 @@ export function DocumentUploadDialog({
   accept,
   categories,
   categoryId,
+  action = attachDocumentsAction,
   buttonLabel = "Anexar documentos",
   title = "Anexar documentos",
   description = "Solte os arquivos ou clique para escolher. Depois defina o tipo de cada um e salve tudo de uma vez.",
@@ -64,6 +71,8 @@ export function DocumentUploadDialog({
   accept: string;
   categories?: { id: string; name: string }[];
   categoryId?: string;
+  /** Server action to submit each file to (defaults to the /gestao one). */
+  action?: AttachAction;
   buttonLabel?: string;
   title?: string;
   description?: string;
@@ -146,7 +155,7 @@ export function DocumentUploadDialog({
       fd.append("files", entry.file);
       fd.append("categoryIds", entry.categoryId);
 
-      const res = await attachDocumentsAction({}, fd);
+      const res = await action({}, fd);
       if (!res.ok) {
         setUploadError(
           `Falha em "${entry.file.name}": ${res.error ?? "erro ao enviar"}`,

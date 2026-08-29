@@ -11,21 +11,36 @@ import { FormField } from "@/components/molecules/form-field";
 import {
   INSPECTION_ACTORS,
   INSPECTION_TYPES,
+  type InspectionActor,
   type InspectionRequirement,
 } from "@/core/inspections/inspection.entity";
 import { inspectionActorLabel, inspectionTypeLabel } from "@/lib/labels";
 import { createInspectionAction } from "@/app/gestao/inspections-actions";
 import type { ActionState } from "@/lib/action-result";
 
+type InspectionFormAction = (
+  state: ActionState,
+  formData: FormData,
+) => Promise<ActionState>;
+
 export function InspectionForm({
   vehicleId,
   requirements,
+  action = createInspectionAction,
+  rentalId,
+  lockedActor,
 }: {
   vehicleId: string;
   requirements: InspectionRequirement[];
+  /** Server action to submit to (defaults to the /gestao one). */
+  action?: InspectionFormAction;
+  /** Hidden rentalId (customer portal ties inspections to the rental). */
+  rentalId?: string;
+  /** When set, the actor is fixed (hidden input) — the selector is hidden. */
+  lockedActor?: InspectionActor;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    createInspectionAction,
+    action,
     {},
   );
   const [type, setType] = useState<string>("FULL");
@@ -36,8 +51,16 @@ export function InspectionForm({
   return (
     <form action={formAction} className="space-y-8">
       <input type="hidden" name="vehicleId" value={vehicleId} />
+      {rentalId ? (
+        <input type="hidden" name="rentalId" value={rentalId} />
+      ) : null}
+      {lockedActor ? (
+        <input type="hidden" name="performedBy" value={lockedActor} />
+      ) : null}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <section
+        className={`grid grid-cols-1 gap-4 ${lockedActor ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
+      >
         <SelectField
           label="Tipo de vistoria"
           name="type"
@@ -48,15 +71,17 @@ export function InspectionForm({
             label: inspectionTypeLabel(t),
           }))}
         />
-        <SelectField
-          label="Realizada por"
-          name="performedBy"
-          defaultValue="LESSOR"
-          options={INSPECTION_ACTORS.map((a) => ({
-            value: a,
-            label: inspectionActorLabel(a),
-          }))}
-        />
+        {lockedActor ? null : (
+          <SelectField
+            label="Realizada por"
+            name="performedBy"
+            defaultValue="LESSOR"
+            options={INSPECTION_ACTORS.map((a) => ({
+              value: a,
+              label: inspectionActorLabel(a),
+            }))}
+          />
+        )}
         <InputField
           label="Quilometragem (km)"
           name="mileage"

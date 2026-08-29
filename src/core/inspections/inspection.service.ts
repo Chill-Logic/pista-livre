@@ -77,6 +77,7 @@ export interface CreateInspectionInput {
   type: InspectionType;
   performedBy: InspectionActor;
   performedByUserId?: string | null;
+  performedByCustomerId?: string | null;
   mileage: number | null;
   notes?: string | null;
   photos: InspectionPhotoInput[];
@@ -91,6 +92,10 @@ export class InspectionService {
 
   listByVehicle(vehicleId: string): Promise<Inspection[]> {
     return this.repo.listByVehicle(vehicleId);
+  }
+
+  listByRental(rentalId: string): Promise<Inspection[]> {
+    return this.repo.listByRental(rentalId);
   }
 
   listAll(): Promise<InspectionListItem[]> {
@@ -123,7 +128,7 @@ export class InspectionService {
       type: input.type,
       performedBy: input.performedBy,
       performedByUserId: input.performedByUserId ?? null,
-      performedByCustomerId: null,
+      performedByCustomerId: input.performedByCustomerId ?? null,
       mileage: input.mileage,
       notes: input.notes ?? null,
     });

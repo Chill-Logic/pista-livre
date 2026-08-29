@@ -8,6 +8,7 @@ import { paginate, type Page } from "@/core/shared/pagination";
 import type { Customer } from "@/core/customers/customer.entity";
 import type {
   CreateCustomerData,
+  CustomerCredentials,
   CustomerRepository,
   ListCustomersFilter,
 } from "@/core/customers/customer.repository";
@@ -39,6 +40,7 @@ function toEntity(row: CustomerRow): Customer {
     city: row.city,
     state: row.state,
     zip: row.zip,
+    lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -75,6 +77,51 @@ export class PrismaCustomerRepository implements CustomerRepository {
   async findByDocument(document: string): Promise<Customer | null> {
     const row = await this.db.customer.findUnique({ where: { document } });
     return row ? toEntity(row) : null;
+  }
+
+  async findCredentialsByIdentifier(
+    identifier: string,
+  ): Promise<CustomerCredentials | null> {
+    const select = {
+      id: true,
+      name: true,
+      email: true,
+      document: true,
+      passwordHash: true,
+    } as const;
+
+    // E-mail (unique) is an exact lookup.
+    if (identifier.includes("@")) {
+      return this.db.customer.findUnique({
+        where: { email: identifier.trim().toLowerCase() },
+        select,
+      });
+    }
+
+    // Otherwise treat it as a CPF. Stored masked, so match on the digit form.
+    const digits = identifier.replace(/\D/g, "");
+    if (digits.length !== 11) return null;
+    const rows = await this.db.customer.findMany({ select });
+    return rows.find((r) => r.document.replace(/\D/g, "") === digits) ?? null;
+  }
+
+  async getPasswordHash(id: string): Promise<string | null> {
+    const row = await this.db.customer.findUnique({
+      where: { id },
+      select: { passwordHash: true },
+    });
+    return row?.passwordHash ?? null;
+  }
+
+  async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
+    await this.db.customer.update({ where: { id }, data: { passwordHash } });
+  }
+
+  async recordLogin(id: string): Promise<void> {
+    await this.db.customer.update({
+      where: { id },
+      data: { lastLoginAt: new Date() },
+    });
   }
 
   async list(filter: ListCustomersFilter): Promise<Page<Customer>> {

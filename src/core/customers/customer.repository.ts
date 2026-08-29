@@ -25,12 +25,28 @@ export interface ListCustomersFilter extends PageQuery {
   search?: string;
 }
 
+/** Auth material for the customer portal (never leaves the auth layer). */
+export interface CustomerCredentials {
+  id: string;
+  name: string;
+  email: string;
+  document: string; // CPF, as stored
+  passwordHash: string | null; // null = still using the CPF as password
+}
+
 /** Outbound port for customer persistence. Services never touch Prisma. */
 export interface CustomerRepository {
   create(data: CreateCustomerData): Promise<Customer>;
   findById(id: string): Promise<Customer | null>;
   findByIds(ids: string[]): Promise<Customer[]>;
   findByDocument(document: string): Promise<Customer | null>;
+  /** Look up by e-mail OR CPF (digits) for portal login. */
+  findCredentialsByIdentifier(
+    identifier: string,
+  ): Promise<CustomerCredentials | null>;
+  getPasswordHash(id: string): Promise<string | null>;
+  updatePasswordHash(id: string, passwordHash: string): Promise<void>;
+  recordLogin(id: string): Promise<void>;
   list(filter: ListCustomersFilter): Promise<Page<Customer>>;
   update(id: string, data: CreateCustomerData): Promise<Customer>;
   updateCnh(

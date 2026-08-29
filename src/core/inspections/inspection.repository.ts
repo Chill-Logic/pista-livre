@@ -58,6 +58,9 @@ export interface InspectionListItem {
   type: InspectionType;
   performedBy: InspectionActor;
   performedByUserId: string | null;
+  performedByCustomerId: string | null;
+  rentalId: string | null;
+  rentalCode: string | null;
   attachments: number; // number of photo items
   mileage: number | null;
   createdAt: Date;
@@ -69,6 +72,8 @@ export interface InspectionRepository {
   findById(id: string): Promise<Inspection | null>;
   findByIds(ids: string[]): Promise<Inspection[]>;
   listByVehicle(vehicleId: string): Promise<Inspection[]>;
+  /** Inspections tied to a rental, newest first. */
+  listByRental(rentalId: string): Promise<Inspection[]>;
   /** All inspections, newest first, enriched with vehicle + attachment count. */
   listAll(): Promise<InspectionListItem[]>;
   /** Latest odometer reading for a vehicle (from inspections). */

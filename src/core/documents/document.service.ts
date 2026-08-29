@@ -19,6 +19,8 @@ export interface AttachDocumentInput {
   filename: string;
   contentType: string;
   body: Buffer;
+  /** Set when a customer uploads from the portal (enables self-manage). */
+  uploadedByCustomerId?: string | null;
 }
 
 export interface UpdateDocumentInput {
@@ -82,6 +84,7 @@ export class DocumentService {
       size: stored.size,
       storageKey: stored.key,
       url: stored.url,
+      uploadedByCustomerId: input.uploadedByCustomerId ?? null,
     });
   }
 
@@ -156,6 +159,10 @@ export class DocumentService {
     if (!doc) throw new NotFoundError("Document", id);
     await this.storage.delete(doc.storageKey);
     await this.documents.delete(id);
+  }
+
+  findById(id: string): Promise<Document | null> {
+    return this.documents.findById(id);
   }
 
   listByOwner(

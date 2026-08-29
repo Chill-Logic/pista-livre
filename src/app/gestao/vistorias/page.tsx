@@ -6,7 +6,7 @@ import { container } from "@/infra/container";
 import { inspectionActorLabel, inspectionTypeLabel } from "@/lib/labels";
 import { formatDateTime } from "@/lib/format";
 
-/** Global inspections list: which vehicle/plate, attachment count and who did it. */
+/** Global inspections list: which vehicle/plate, attachments, origin and who. */
 export default async function VistoriasPage() {
   const [inspections, users] = await Promise.all([
     container.inspections.listAll(),
@@ -14,11 +14,26 @@ export default async function VistoriasPage() {
   ]);
   const userName = new Map(users.map((u) => [u.id, u.name]));
 
+  // Resolve the lessee (customer) names for portal-made inspections.
+  const customerIds = [
+    ...new Set(
+      inspections
+        .map((i) => i.performedByCustomerId)
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ];
+  const customers = await container.customers.byIds(customerIds);
+  const customerName = new Map(customers.map((c) => [c.id, c.name]));
+
   const rows: InspectionRow[] = inspections.map((i) => {
-    const actor = inspectionActorLabel(i.performedBy);
-    const name = i.performedByUserId
-      ? userName.get(i.performedByUserId)
-      : null;
+    // Who: an agent (user), the lessee (customer), or a bare actor label.
+    let who = inspectionActorLabel(i.performedBy);
+    if (i.performedByUserId && userName.get(i.performedByUserId)) {
+      who = `Agente · ${userName.get(i.performedByUserId)}`;
+    } else if (i.performedByCustomerId && customerName.get(i.performedByCustomerId)) {
+      who = `Locatário · ${customerName.get(i.performedByCustomerId)}`;
+    }
+
     return {
       id: i.id,
       href: `/gestao/veiculos/${i.vehicleId}/vistorias/${i.id}`,
@@ -26,7 +41,9 @@ export default async function VistoriasPage() {
       vehicleLabel: i.vehicleLabel,
       typeLabel: inspectionTypeLabel(i.type),
       attachments: i.attachments,
-      who: name ? `${actor} · ${name}` : actor,
+      who,
+      origin: i.rentalCode ? `Locação ${i.rentalCode}` : "Avulsa",
+      originInRental: Boolean(i.rentalId),
       dateLabel: formatDateTime(i.createdAt),
     };
   });

@@ -9,7 +9,7 @@ import {
   CardTitle,
 } from "@/components/atoms/card";
 import { InputField } from "@/components/molecules/input-field";
-import { login, type LoginState } from "@/app/entrar/actions";
+import { login, type LoginState } from "@/app/gestao/entrar/actions";
 
 export function LoginCard({ callbackUrl }: { callbackUrl?: string }) {
   const [state, formAction, pending] = useActionState<LoginState, FormData>(

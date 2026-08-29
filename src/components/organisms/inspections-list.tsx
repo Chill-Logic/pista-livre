@@ -23,6 +23,9 @@ export interface InspectionRow {
   typeLabel: string;
   attachments: number;
   who: string;
+  /** "Locação LOC-…" for an in-rental inspection, "Avulsa" otherwise. */
+  origin: string;
+  originInRental: boolean;
   dateLabel: string;
 }
 
@@ -46,6 +49,11 @@ export function InspectionsList({ items }: { items: InspectionRow[] }) {
             <p className="mt-1 font-mono text-sm text-muted-foreground">
               {i.plate}
             </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1">
+              <Badge variant={i.originInRental ? "success" : "neutral"}>
+                {i.origin}
+              </Badge>
+            </div>
             <p className="mt-2 text-xs text-muted-foreground">
               {i.who} · {i.attachments} anexo{i.attachments === 1 ? "" : "s"}
             </p>
@@ -61,6 +69,7 @@ export function InspectionsList({ items }: { items: InspectionRow[] }) {
             <TableRow>
               <TableHead>Veículo</TableHead>
               <TableHead>Placa</TableHead>
+              <TableHead>Origem</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead className="text-center">Anexos</TableHead>
               <TableHead>Quem fez</TableHead>
@@ -79,6 +88,11 @@ export function InspectionsList({ items }: { items: InspectionRow[] }) {
               >
                 <TableCell className="font-medium">{i.vehicleLabel}</TableCell>
                 <TableCell className="font-mono">{i.plate}</TableCell>
+                <TableCell>
+                  <Badge variant={i.originInRental ? "success" : "neutral"}>
+                    {i.origin}
+                  </Badge>
+                </TableCell>
                 <TableCell>
                   <Badge variant="neutral">{i.typeLabel}</Badge>
                 </TableCell>

@@ -179,7 +179,7 @@ function build(): Container {
       modelRepo,
       eventBus,
     ),
-    customers: new CustomerService(customerRepo, eventBus),
+    customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),
     contracts: new ContractService(
