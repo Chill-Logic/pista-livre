@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { VehicleFilters } from "@/components/organisms/vehicle-filters";
 import { VehiclesInfiniteList } from "@/components/organisms/vehicles-infinite-list";
+import { rentersForVehicles } from "@/app/gestao/veiculos/actions";
 import { container } from "@/infra/container";
 import {
   VEHICLE_STATUSES,
@@ -37,6 +38,8 @@ export default async function VehiclesPage({
     }),
   ]);
 
+  const renters = await rentersForVehicles(page.items.map((v) => v.id));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -60,6 +63,7 @@ export default async function VehiclesPage({
         key={`${status ?? ""}|${typeSlug ?? ""}|${search ?? ""}`}
         initialItems={page.items}
         initialHasMore={page.page < page.totalPages}
+        initialRenters={renters}
         filters={{ status, typeSlug, search }}
       />
     </div>

@@ -10,13 +10,38 @@ import {
   type Vehicle,
 } from "@/core/vehicles/vehicle.entity";
 
-/** Fetches a page of vehicles for the infinite-scroll list. */
+/** Active renter shown next to a rented vehicle. */
+export interface VehicleRenter {
+  name: string;
+  code: string;
+  rentalId: string;
+}
+
+/** Map vehicleId -> active renter (latest active rental wins). */
+export async function rentersForVehicles(
+  vehicleIds: string[],
+): Promise<Record<string, VehicleRenter>> {
+  const actives = await container.rentals.activeByVehicleIds(vehicleIds);
+  const map: Record<string, VehicleRenter> = {};
+  for (const r of actives) {
+    if (!map[r.vehicle.id]) {
+      map[r.vehicle.id] = { name: r.customer.name, code: r.code, rentalId: r.id };
+    }
+  }
+  return map;
+}
+
+/** Fetches a page of vehicles (+ active renters) for the infinite-scroll list. */
 export async function fetchVehiclesPage(input: {
   page: number;
   status?: string;
   typeSlug?: string;
   search?: string;
-}): Promise<{ items: Vehicle[]; hasMore: boolean }> {
+}): Promise<{
+  items: Vehicle[];
+  hasMore: boolean;
+  renters: Record<string, VehicleRenter>;
+}> {
   const page = await container.vehicles.list({
     status: (input.status || undefined) as never,
     typeSlug: input.typeSlug || undefined,
@@ -24,7 +49,8 @@ export async function fetchVehiclesPage(input: {
     page: input.page,
     pageSize: VEHICLES_PAGE_SIZE,
   });
-  return { items: page.items, hasMore: page.page < page.totalPages };
+  const renters = await rentersForVehicles(page.items.map((v) => v.id));
+  return { items: page.items, hasMore: page.page < page.totalPages, renters };
 }
 
 function readVehicleInput(formData: FormData): CreateVehicleInput {

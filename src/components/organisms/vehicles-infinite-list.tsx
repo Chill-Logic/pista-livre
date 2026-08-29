@@ -15,7 +15,10 @@ import {
 } from "@/components/atoms/table";
 import { StatusBadge } from "@/components/molecules/status-badge";
 import type { Vehicle } from "@/core/vehicles/vehicle.entity";
-import { fetchVehiclesPage } from "@/app/gestao/veiculos/actions";
+import {
+  fetchVehiclesPage,
+  type VehicleRenter,
+} from "@/app/gestao/veiculos/actions";
 
 interface Filters {
   status?: string;
@@ -23,17 +26,22 @@ interface Filters {
   search?: string;
 }
 
+type Renters = Record<string, VehicleRenter>;
+
 export function VehiclesInfiniteList({
   initialItems,
   initialHasMore,
+  initialRenters,
   filters,
 }: {
   initialItems: Vehicle[];
   initialHasMore: boolean;
+  initialRenters: Renters;
   filters: Filters;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
+  const [renters, setRenters] = useState<Renters>(initialRenters);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [loading, setLoading] = useState(false);
@@ -46,6 +54,7 @@ export function VehiclesInfiniteList({
       const next = page + 1;
       const res = await fetchVehiclesPage({ page: next, ...filters });
       setItems((prev) => [...prev, ...res.items]);
+      setRenters((prev) => ({ ...prev, ...res.renters }));
       setPage(next);
       setHasMore(res.hasMore);
     } finally {
@@ -94,6 +103,12 @@ export function VehiclesInfiniteList({
             <p className="mt-0.5 text-xs text-muted-foreground">
               {v.type.name} · {v.category.name} · {v.year}
             </p>
+            {renters[v.id] ? (
+              <p className="mt-2 text-xs">
+                <span className="text-muted-foreground">Locatário: </span>
+                <span className="font-medium">{renters[v.id].name}</span>
+              </p>
+            ) : null}
           </Link>
         ))}
       </div>
@@ -106,6 +121,7 @@ export function VehiclesInfiniteList({
               <TableHead>Placa</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead>Veículo</TableHead>
+              <TableHead>Locatário</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="w-12 text-right">
                 <span className="sr-only">Detalhes</span>
@@ -133,6 +149,19 @@ export function VehiclesInfiniteList({
                 </TableCell>
                 <TableCell>
                   {v.brand.name} {v.model.name} · {v.year}
+                </TableCell>
+                <TableCell>
+                  {renters[v.id] ? (
+                    <Link
+                      href={`/gestao/locacoes/${renters[v.id].rentalId}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:text-primary"
+                    >
+                      {renters[v.id].name}
+                    </Link>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   <StatusBadge status={v.status} />

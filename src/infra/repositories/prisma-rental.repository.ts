@@ -117,6 +117,16 @@ export class PrismaRentalRepository implements RentalRepository {
     return rows.map(toEntity);
   }
 
+  async findActiveByVehicleIds(vehicleIds: string[]): Promise<Rental[]> {
+    if (vehicleIds.length === 0) return [];
+    const rows = await this.db.rental.findMany({
+      where: { vehicleId: { in: vehicleIds }, status: "ACTIVE" },
+      include: rentalInclude,
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
+
   async list(filter: ListRentalsFilter): Promise<Page<Rental>> {
     const where: Prisma.RentalWhereInput = {
       status: filter.status,
