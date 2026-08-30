@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 
 /** Captures the CNH (persisted on the customer) before emitting the contract. */
 export async function saveCnhAction(
@@ -15,6 +16,7 @@ export async function saveCnhAction(
   const templateId = String(formData.get("templateId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.customers.updateCnh(customerId, {
       driverLicense: String(formData.get("driverLicense") ?? ""),
       driverLicenseIssuedAt: new Date(
@@ -42,6 +44,7 @@ export async function finalizeContractAction(
   const html = String(formData.get("html") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.contracts.finalize({
       rentalId,
       templateId,
@@ -64,6 +67,7 @@ export async function deleteContractAction(
   const rentalId = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.contracts.delete(id);
   });
 

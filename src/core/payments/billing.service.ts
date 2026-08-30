@@ -206,7 +206,11 @@ export class BillingService {
 
     this.events.publish({
       type: "payment.created",
-      payload: { rentalId: payment.rentalId, paymentId: payment.id },
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        customerId: payment.customerId,
+      },
     });
     return payment;
   }
@@ -239,7 +243,12 @@ export class BillingService {
 
     this.events.publish({
       type: "payment.updated",
-      payload: { rentalId: payment.rentalId, paymentId: payment.id, status },
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        status,
+        customerId: payment.customerId,
+      },
     });
   }
 
@@ -258,7 +267,11 @@ export class BillingService {
 
     this.events.publish({
       type: "payment.deleted",
-      payload: { rentalId: payment.rentalId, paymentId: payment.id },
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        customerId: payment.customerId,
+      },
     });
   }
 
@@ -423,12 +436,22 @@ export class BillingService {
     status: string;
     externalReference?: string;
   }): Promise<void> {
+    // Resolve the customer from the rental (externalReference) so the event can
+    // be delivered only to that customer's socket room (not every customer).
+    let customerId: string | null = null;
+    const rentalId = event.externalReference ?? null;
+    if (rentalId) {
+      const rental = await this.rentals.findById(rentalId);
+      customerId = rental?.customer.id ?? null;
+    }
+
     this.events.publish({
       type: "invoice.updated",
       payload: {
         invoiceId: event.externalInvoiceId,
         status: event.status,
-        rentalId: event.externalReference ?? null,
+        rentalId,
+        customerId,
       },
     });
   }

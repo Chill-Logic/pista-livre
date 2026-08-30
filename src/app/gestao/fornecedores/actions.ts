@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import type { SupplierInput } from "@/core/suppliers/supplier.dto";
 
 function readSupplier(formData: FormData): SupplierInput {
@@ -21,6 +22,7 @@ export async function createSupplierAction(
 ): Promise<ActionState> {
   let id: string | null = null;
   const result = await runAction(async () => {
+    await assertStaff();
     const s = await container.suppliers.create(readSupplier(formData));
     id = s.id;
   });
@@ -35,6 +37,7 @@ export async function updateSupplierAction(
 ): Promise<ActionState> {
   const id = String(formData.get("supplierId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     await container.suppliers.update(id, readSupplier(formData));
   });
   if (result.ok) {
@@ -51,6 +54,7 @@ export async function deleteSupplierAction(
 ): Promise<ActionState> {
   const id = String(formData.get("supplierId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     await container.suppliers.delete(id);
   });
   if (!result.ok) return result;
@@ -66,6 +70,7 @@ export async function linkVehicleAction(
   const vehicleId = String(formData.get("vehicleId") ?? "");
   const amount = Number(formData.get("monthlyAmount") ?? 0);
   const result = await runAction(async () => {
+    await assertStaff();
     await container.suppliers.link(supplierId, vehicleId, amount);
   });
   if (result.ok) {
@@ -83,6 +88,7 @@ export async function unlinkVehicleAction(
   const supplierId = String(formData.get("supplierId") ?? "");
   const vehicleId = String(formData.get("vehicleId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     await container.suppliers.unlink(supplierId, vehicleId);
   });
   if (result.ok) {
@@ -102,6 +108,7 @@ export async function propagateAction(
   const amount = Number(formData.get("monthlyAmount") ?? 0);
   const vehicleIds = formData.getAll("vehicleIds").map(String).filter(Boolean);
   const result = await runAction(async () => {
+    await assertStaff();
     await container.suppliers.propagate(supplierId, vehicleIds, amount);
   });
   if (result.ok) {

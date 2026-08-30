@@ -4,6 +4,7 @@ import next from "next";
 import { Server as SocketIOServer } from "socket.io";
 import { env } from "./src/infra/config/env";
 import { setSocketServer } from "./src/infra/events/socket-registry";
+import { identifySocket } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 
 const dev = env.NODE_ENV !== "production";
@@ -25,10 +26,37 @@ async function main() {
     cors: { origin: dev ? true : env.APP_URL },
   });
 
+  // Authenticate every socket from its session cookie and reject anonymous
+  // connections — domain events are scoped to rooms, so a socket must be tied to
+  // a known realm/identity before it can receive anything.
+  io.use(async (socket, nextFn) => {
+    const identity = await identifySocket(socket.handshake.headers.cookie);
+    if (!identity) {
+      nextFn(new Error("unauthorized"));
+      return;
+    }
+    socket.data.identity = identity;
+    nextFn();
+  });
+
   io.on("connection", (socket) => {
-    if (dev) console.log(`[ws] client connected: ${socket.id}`);
+    const identity = socket.data.identity as
+      | { kind: string; id: string }
+      | undefined;
+    // Staff join a shared room (they see everything); a customer joins a private
+    // room so they only receive events scoped to them.
+    if (identity?.kind === "user") {
+      socket.join("staff");
+    } else if (identity?.kind === "customer") {
+      socket.join(`customer:${identity.id}`);
+    }
+    if (dev) {
+      console.log(
+        `[ws] connected: ${socket.id} (${identity?.kind}:${identity?.id})`,
+      );
+    }
     socket.on("disconnect", () => {
-      if (dev) console.log(`[ws] client disconnected: ${socket.id}`);
+      if (dev) console.log(`[ws] disconnected: ${socket.id}`);
     });
   });
 

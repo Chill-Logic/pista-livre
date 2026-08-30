@@ -1,20 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
-import { UnauthorizedError } from "@/core/shared/errors";
+import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import {
   missingItemLabels,
   type PixKeyType,
 } from "@/core/reimbursements/reimbursement.entity";
 
+/** Only staff may review reimbursements — approving fires a pix-out (transfer). */
 async function currentUserId(): Promise<string> {
-  const session = await auth();
-  const id = session?.user?.id;
-  if (!id) throw new UnauthorizedError("Sessão expirada");
-  return id;
+  const staff = await assertStaff();
+  return staff.id;
 }
 
 export async function approveReimbursementAction(

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import type { InspectionItemKind } from "@/core/inspections/inspection.entity";
 
 export async function createRequirementAction(
@@ -15,6 +16,7 @@ export async function createRequirementAction(
   const required = formData.get("required") != null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const existing =
       await container.inspectionRequirements.listByVehicleType(vehicleTypeId);
     await container.inspectionRequirements.create({
@@ -38,6 +40,7 @@ export async function deleteRequirementAction(
   const vehicleTypeId = String(formData.get("vehicleTypeId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.inspectionRequirements.delete(id);
   });
 
@@ -50,6 +53,7 @@ export async function updatePolicyAction(
   formData: FormData,
 ): Promise<ActionState> {
   const result = await runAction(async () => {
+    await assertStaff();
     await container.inspectionPolicy.update({
       fullEveryDays: Number(formData.get("fullEveryDays")),
       kmEveryDays: Number(formData.get("kmEveryDays")),

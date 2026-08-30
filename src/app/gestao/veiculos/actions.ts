@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import type { CreateVehicleInput } from "@/core/vehicles/vehicle.dto";
 import {
   VEHICLES_PAGE_SIZE,
@@ -76,6 +77,7 @@ export async function createVehicleAction(
   let vehicleId: string | null = null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const vehicle = await container.vehicles.create(readVehicleInput(formData));
     vehicleId = vehicle.id;
   });
@@ -93,6 +95,7 @@ export async function updateVehicleAction(
   const id = String(formData.get("vehicleId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.vehicles.update(id, readVehicleInput(formData));
   });
 
@@ -110,6 +113,7 @@ export async function deleteVehicleAction(
   const id = String(formData.get("vehicleId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     // Remove the vehicle's documents first (files + rows), so nothing is
     // orphaned in the storage bucket.
     const docs = await container.documents.listByOwner("VEHICLE", id);
@@ -133,6 +137,7 @@ export async function changeStatusAction(
   const id = String(formData.get("vehicleId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.vehicles.changeStatus(id, {
       status: formData.get("status") as never,
     });

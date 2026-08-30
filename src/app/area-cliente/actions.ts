@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { signOut } from "@/lib/auth";
 import { getCustomer } from "@/lib/customer-auth";
+import { hitRateLimit } from "@/lib/rate-limit";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type { Rental } from "@/core/rentals/rental.entity";
@@ -303,6 +304,14 @@ export async function previewWalletPixAction(
 ): Promise<PixKeyPreview> {
   const customer = await getCustomer();
   if (!customer) return { ok: false, error: "Sessão expirada" };
+  // Throttle the DICT lookup (external, per-customer) to prevent enumeration.
+  const rl = hitRateLimit(`dict:customer:${customer.id}`, {
+    limit: 15,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return { ok: false, error: "Muitas consultas. Aguarde um instante." };
+  }
   const owner = await container.wallet.previewPixKey(type as PixKeyType, key);
   if (!owner) {
     return {
@@ -329,6 +338,14 @@ export async function addWalletPixAction(
   const result = await runAction(async () => {
     const customer = await getCustomer();
     if (!customer) throw new UnauthorizedError("Sessão expirada");
+    // Adding validates via the DICT lookup too — throttle per customer.
+    const rl = hitRateLimit(`dict:customer:${customer.id}`, {
+      limit: 15,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
+      throw new ValidationError("Muitas consultas. Aguarde um instante.");
+    }
     await container.wallet.addPixMethod({
       customerId: customer.id,
       pixKey,

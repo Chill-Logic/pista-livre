@@ -4,6 +4,7 @@ import type { Payment, PaymentPurpose, PaymentStatus } from "./payment.entity";
 export interface PaymentSummary {
   id: string;
   rentalId: string | null;
+  customerId: string | null;
   status: PaymentStatus;
 }
 

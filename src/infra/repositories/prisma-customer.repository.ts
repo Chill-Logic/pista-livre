@@ -4,6 +4,7 @@ import {
   type Customer as CustomerRow,
 } from "@prisma/client";
 import { ConflictError } from "@/core/shared/errors";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { Customer } from "@/core/customers/customer.entity";
 import type {
@@ -29,8 +30,9 @@ function toEntity(row: CustomerRow): Customer {
     nationality: row.nationality,
     maritalStatus: row.maritalStatus,
     profession: row.profession,
-    rg: row.rg,
-    driverLicense: row.driverLicense,
+    // Encrypted at rest (see field-cipher) — decrypt on the way out.
+    rg: fieldCipher.decrypt(row.rg),
+    driverLicense: fieldCipher.decrypt(row.driverLicense),
     driverLicenseIssuedAt: row.driverLicenseIssuedAt,
     driverLicenseValidUntil: row.driverLicenseValidUntil,
     addressLine: row.addressLine,
@@ -48,6 +50,19 @@ function toEntity(row: CustomerRow): Customer {
   };
 }
 
+/** Encrypt the PII columns before they hit the DB (idempotent — see cipher). */
+function encryptPii<T extends { rg?: string | null; driverLicense?: string | null }>(
+  data: T,
+): T {
+  return {
+    ...data,
+    ...(data.rg !== undefined ? { rg: fieldCipher.encrypt(data.rg) } : {}),
+    ...(data.driverLicense !== undefined
+      ? { driverLicense: fieldCipher.encrypt(data.driverLicense) }
+      : {}),
+  };
+}
+
 function conflictFieldLabel(target: unknown): string {
   const field = Array.isArray(target) ? String(target[0]) : String(target);
   return UNIQUE_FIELD_LABELS[field] ?? field;
@@ -58,7 +73,7 @@ export class PrismaCustomerRepository implements CustomerRepository {
 
   async create(data: CreateCustomerData): Promise<Customer> {
     try {
-      const row = await this.db.customer.create({ data });
+      const row = await this.db.customer.create({ data: encryptPii(data) });
       return toEntity(row);
     } catch (error) {
       throw this.mapWriteError(error);
@@ -176,7 +191,10 @@ export class PrismaCustomerRepository implements CustomerRepository {
 
   async update(id: string, data: CreateCustomerData): Promise<Customer> {
     try {
-      const row = await this.db.customer.update({ where: { id }, data });
+      const row = await this.db.customer.update({
+        where: { id },
+        data: encryptPii(data),
+      });
       return toEntity(row);
     } catch (error) {
       throw this.mapWriteError(error);
@@ -191,7 +209,10 @@ export class PrismaCustomerRepository implements CustomerRepository {
       driverLicenseValidUntil: Date;
     },
   ): Promise<Customer> {
-    const row = await this.db.customer.update({ where: { id }, data });
+    const row = await this.db.customer.update({
+      where: { id },
+      data: encryptPii(data),
+    });
     return toEntity(row);
   }
 
