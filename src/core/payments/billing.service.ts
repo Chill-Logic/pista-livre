@@ -56,7 +56,7 @@ function toAsaasCustomerData(customer: Customer): AsaasCustomerData {
 }
 
 export interface CreateChargeCommand {
-  rentalId: string;
+  rentalId?: string | null; // null = cobrança avulsa (só cliente)
   customerId: string;
   method: PaymentMethod;
   amount: number;
@@ -168,7 +168,8 @@ export class BillingService {
    */
   async createCharge(command: CreateChargeCommand): Promise<Payment> {
     const asaasCustomerId = await this.resolveAsaasCustomerId(command.customerId);
-    const externalReference = command.rentalId;
+    const rentalId = command.rentalId ?? null;
+    const externalReference = rentalId;
 
     // Apply the house default multa/juros to EVERY charge unless overridden, so
     // automated flows (rent billing) are covered too — not just the manual form.
@@ -181,13 +182,13 @@ export class BillingService {
       amount: command.amount,
       dueDate: command.dueDate,
       description: command.description,
-      externalReference,
+      externalReference: externalReference ?? undefined,
       finePercent,
       interestPercent,
     });
 
     const payment = await this.payments.create({
-      rentalId: command.rentalId,
+      rentalId,
       customerId: command.customerId,
       provider: "asaas",
       externalId: result.externalId,
@@ -315,6 +316,7 @@ export class BillingService {
         const paidPatch = settled
           ? {
               paidValue: c.value,
+              netValue: c.netValue ?? undefined,
               paidAt: c.paidDate ? new Date(c.paidDate) : new Date(),
             }
           : {};
@@ -387,7 +389,7 @@ export class BillingService {
    */
   async issueInvoice(command: {
     customerId: string;
-    rentalId: string;
+    rentalId?: string | null;
     serviceDescription: string;
     value: number;
     effectiveDate: string;
@@ -402,7 +404,7 @@ export class BillingService {
       value: command.value,
       effectiveDate: command.effectiveDate,
       observations: command.observations,
-      externalReference: command.rentalId,
+      externalReference: command.rentalId ?? undefined,
     });
   }
 

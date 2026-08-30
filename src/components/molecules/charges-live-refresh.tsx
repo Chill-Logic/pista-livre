@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRealtimeEvent } from "@/components/use-realtime";
 
 interface PaymentEventPayload {
-  rentalId: string;
+  rentalId: string | null;
   paymentId: string;
   status?: string;
 }

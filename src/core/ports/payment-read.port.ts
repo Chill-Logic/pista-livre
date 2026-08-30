@@ -28,6 +28,7 @@ export interface AsaasChargeRef {
   invoiceUrl: string | null;
   externalReference: string | null; // our rentalId, when linked
   paidDate: string | null; // settlement date (paymentDate), when paid
+  netValue: number | null; // net credited after fees, when paid
   /** Present only for open charges that can be paid by pix (fetched live). */
   pix?: PixQrCode | null;
 }

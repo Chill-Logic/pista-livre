@@ -28,7 +28,7 @@ export const DEFAULT_INTEREST_PERCENT = 1;
 /** A payment (charge) as the domain sees it. `amount` is a plain number. */
 export interface Payment {
   id: string;
-  rentalId: string;
+  rentalId: string | null;
   provider: string;
   externalId: string | null;
   externalReference: string | null;
@@ -43,6 +43,7 @@ export interface Payment {
   finePercent: number | null;
   interestPercent: number | null;
   paidValue: number | null;
+  netValue: number | null;
   paidAt: Date | null;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */

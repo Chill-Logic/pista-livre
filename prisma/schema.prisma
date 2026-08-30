@@ -396,7 +396,9 @@ model Contract {
 
 model Payment {
   id             String         @id @default(cuid())
-  rentalId       String
+  // null = cobrança avulsa (só cliente, sem locação — emitida no Financeiro ou
+  // criada direto no painel do Asaas e reconciliada).
+  rentalId       String?
   provider       String         @default("asaas")
   externalId     String?        @unique // Asaas payment id
   // O que mandamos como externalReference na cobrança (nosso id/rental). Permite
@@ -420,11 +422,14 @@ model Payment {
   // Liquidação (preenchido pelo webhook de pagamento): quanto e quando pagou.
   // Com amount+dueDate (originais) dá pra medir atraso e inadimplência.
   paidValue       Decimal?      @db.Decimal(10, 2)
+  // Líquido efetivamente repassado pelo Asaas (paidValue − taxas de transação/
+  // notificação). paidValue − netValue = quanto o Asaas reteve.
+  netValue        Decimal?      @db.Decimal(10, 2)
   paidAt          DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  rental Rental @relation(fields: [rentalId], references: [id])
+  rental Rental? @relation(fields: [rentalId], references: [id])
 
   @@index([status])
   @@index([rentalId])
