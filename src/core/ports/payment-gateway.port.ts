@@ -82,6 +82,14 @@ export interface PaymentGateway {
   /** Push our profile onto an existing provider customer (source of truth = us). */
   updateCustomer(asaasCustomerId: string, data: AsaasCustomerData): Promise<void>;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
+  /** Issue a service invoice (NFS-e) linked to the customer. */
+  issueInvoice(input: {
+    asaasCustomerId: string;
+    serviceDescription: string;
+    value: number;
+    effectiveDate: string; // ISO date
+    observations?: string;
+  }): Promise<{ externalId: string; status: string; pdfUrl: string | null }>;
   /** Update a charge at the provider (only non-paid charges can be updated). */
   updateCharge(
     externalId: string,

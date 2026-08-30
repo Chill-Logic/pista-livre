@@ -22,10 +22,13 @@ import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import {
   createChargeAction,
   createCautionChargesAction,
+  issueInvoiceAction,
 } from "@/app/gestao/locacoes/actions";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
+import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
+import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
@@ -49,6 +52,7 @@ import {
   paymentMethodLabel,
   paymentPurposeLabel,
   paymentStatusLabel,
+  invoiceStatusLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
   rentBillingTimingLabel,
@@ -113,6 +117,40 @@ export default async function RentalDetailPage({
   const nextRentDueISO = nextRentDue
     ? nextRentDue.toISOString().slice(0, 10)
     : "";
+
+  // NF: aggregate rent charges by month + caução total (for the emit dialog),
+  // and read-through the customer's invoices (best-effort).
+  const rentByMonth = new Map<string, number>();
+  for (const c of charges) {
+    if (c.purpose === "RENT" && c.dueDate) {
+      const key = new Date(c.dueDate).toISOString().slice(0, 7);
+      rentByMonth.set(key, (rentByMonth.get(key) ?? 0) + c.amount);
+    }
+  }
+  const monthFmt = new Intl.DateTimeFormat("pt-BR", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const rentMonths = [...rentByMonth.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, sum]) => ({
+      key,
+      label: monthFmt.format(new Date(`${key}-01T00:00:00Z`)),
+      sum,
+    }));
+  const cautionSum = charges
+    .filter((c) => c.purpose === "CAUTION")
+    .reduce((sum, c) => sum + c.amount, 0);
+
+  let invoices: AsaasInvoiceRef[] = [];
+  try {
+    invoices = await container.billing.listInvoicesForCustomer(
+      rental.customer.id,
+    );
+  } catch {
+    // Asaas indisponível — a seção de NF fica vazia.
+  }
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
   // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -420,6 +458,70 @@ export default async function RentalDetailPage({
                     ) : null}
                   </div>
                   {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Notas Fiscais</CardTitle>
+          <EmitInvoiceDialog
+            rentalId={id}
+            context={{
+              code: rental.code,
+              ratePeriod: rental.ratePeriod,
+              vehicle: rental.vehicle,
+            }}
+            rentMonths={rentMonths}
+            cautionSum={cautionSum}
+            action={issueInvoiceAction}
+          />
+        </CardHeader>
+        <CardContent>
+          {invoices.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma nota fiscal emitida.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {invoices.map((inv) => (
+                <li key={inv.id} className="flex items-center gap-3 p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {formatCurrency(inv.value)}
+                      {inv.number ? ` · NF ${inv.number}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {inv.effectiveDate
+                        ? formatCalendarDate(new Date(inv.effectiveDate))
+                        : "—"}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={
+                      inv.status === "AUTHORIZED"
+                        ? "success"
+                        : inv.status === "ERROR" || inv.status === "CANCELED"
+                          ? "destructive"
+                          : "neutral"
+                    }
+                  >
+                    {invoiceStatusLabel(inv.status)}
+                  </Badge>
+                  {inv.pdfUrl ? (
+                    <Button asChild variant="outline" size="sm">
+                      <a
+                        href={inv.pdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        PDF
+                      </a>
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>

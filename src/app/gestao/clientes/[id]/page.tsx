@@ -141,7 +141,7 @@ export default async function CustomerDetailPage({
 
       <Card>
         <CardHeader>
-          <CardTitle>Cobranças no Asaas</CardTitle>
+          <CardTitle>Histórico de cobranças</CardTitle>
         </CardHeader>
         <CardContent>
           {!customer.asaasCustomerId ? (

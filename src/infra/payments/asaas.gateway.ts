@@ -9,9 +9,11 @@ import type {
 import type {
   AsaasChargeRef,
   AsaasCustomerRef,
+  AsaasInvoiceRef,
   PaymentReadPort,
   PixQrCode,
 } from "@/core/ports/payment-read.port";
+import { FISCAL } from "@/infra/config/fiscal";
 
 interface AsaasConfig {
   apiUrl: string;
@@ -129,6 +131,34 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     }
   }
 
+  async listCustomerInvoices(
+    asaasCustomerId: string,
+  ): Promise<AsaasInvoiceRef[]> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        status: string;
+        value: number;
+        serviceDescription?: string;
+        effectiveDate?: string;
+        pdfUrl?: string;
+        number?: string;
+      }>;
+    }>("/invoices", {
+      method: "GET",
+      query: { customer: asaasCustomerId, limit: "100" },
+    });
+    return (res.data ?? []).map((i) => ({
+      id: i.id,
+      status: i.status,
+      value: i.value,
+      serviceDescription: i.serviceDescription ?? null,
+      effectiveDate: i.effectiveDate ?? null,
+      pdfUrl: i.pdfUrl ?? null,
+      number: i.number ?? null,
+    }));
+  }
+
   async findOrCreateCustomer(data: AsaasCustomerData): Promise<{ id: string }> {
     const cpfCnpj = data.document.replace(/\D/g, "");
 
@@ -177,6 +207,48 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       externalId: payment.id,
       status: payment.status,
       invoiceUrl: payment.invoiceUrl,
+    };
+  }
+
+  async issueInvoice(input: {
+    asaasCustomerId: string;
+    serviceDescription: string;
+    value: number;
+    effectiveDate: string;
+    observations?: string;
+  }): Promise<{ externalId: string; status: string; pdfUrl: string | null }> {
+    const invoice = await this.request<{
+      id: string;
+      status: string;
+      pdfUrl?: string;
+    }>("/invoices", {
+      body: {
+        customer: input.asaasCustomerId,
+        serviceDescription: input.serviceDescription,
+        value: input.value,
+        effectiveDate: input.effectiveDate,
+        observations: input.observations ?? FISCAL.observations,
+        deductions: 0,
+        // Municipal service resolved by the account's default service unless a
+        // code is configured. Taxes default from the standard service (ISS 0).
+        ...(FISCAL.municipalServiceCode
+          ? { municipalServiceCode: FISCAL.municipalServiceCode }
+          : {}),
+        taxes: {
+          retainIss: false,
+          iss: FISCAL.issRate,
+          cofins: 0,
+          csll: 0,
+          inss: 0,
+          ir: 0,
+          pis: 0,
+        },
+      },
+    });
+    return {
+      externalId: invoice.id,
+      status: invoice.status,
+      pdfUrl: invoice.pdfUrl ?? null,
     };
   }
 

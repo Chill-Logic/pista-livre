@@ -11,6 +11,7 @@ import type {
 import type {
   AsaasChargeRef,
   AsaasCustomerRef,
+  AsaasInvoiceRef,
   PaymentReadPort,
 } from "../ports/payment-read.port";
 import { mapAsaasStatus, type Payment, type PaymentPurpose } from "./payment.entity";
@@ -260,6 +261,36 @@ export class BillingService {
         return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
       }),
     );
+  }
+
+  /**
+   * Issue a fiscal invoice (NFS-e) for a customer — aggregated value, linked to
+   * the (find-or-created) Asaas customer.
+   */
+  async issueInvoice(command: {
+    customerId: string;
+    serviceDescription: string;
+    value: number;
+    effectiveDate: string;
+    observations?: string;
+  }): Promise<{ externalId: string; status: string; pdfUrl: string | null }> {
+    const asaasCustomerId = await this.resolveAsaasCustomerId(
+      command.customerId,
+    );
+    return this.gateway.issueInvoice({
+      asaasCustomerId,
+      serviceDescription: command.serviceDescription,
+      value: command.value,
+      effectiveDate: command.effectiveDate,
+      observations: command.observations,
+    });
+  }
+
+  /** Fiscal invoices of a customer AT ASAAS (read-through). */
+  async listInvoicesForCustomer(customerId: string): Promise<AsaasInvoiceRef[]> {
+    const customer = await this.customers.findById(customerId);
+    if (!customer?.asaasCustomerId) return [];
+    return this.reader.listCustomerInvoices(customer.asaasCustomerId);
   }
 
   /**

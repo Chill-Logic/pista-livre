@@ -30,6 +30,17 @@ export interface AsaasChargeRef {
   pix?: PixQrCode | null;
 }
 
+/** A fiscal invoice (NFS-e) as it lives at the provider. Read-through. */
+export interface AsaasInvoiceRef {
+  id: string;
+  status: string; // SCHEDULED/AUTHORIZED/CANCELED/ERROR/…
+  value: number;
+  serviceDescription: string | null;
+  effectiveDate: string | null;
+  pdfUrl: string | null;
+  number: string | null;
+}
+
 /**
  * Read-through port for the payment provider. Separate from PaymentGateway
  * (write, on-demand) so the composition root makes explicit what is queried
@@ -44,4 +55,6 @@ export interface PaymentReadPort {
   listCustomerCharges(asaasCustomerId: string): Promise<AsaasChargeRef[]>;
   /** Pix QR for a charge, or null if it can't be paid by pix / on error. */
   getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
+  /** Fiscal invoices of a provider customer, newest first (read-through). */
+  listCustomerInvoices(asaasCustomerId: string): Promise<AsaasInvoiceRef[]>;
 }

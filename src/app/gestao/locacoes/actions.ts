@@ -295,6 +295,40 @@ export async function updateChargeAction(
   return result;
 }
 
+// Issue a fiscal invoice (NFS-e) for the rental's customer. Value/description
+// come reviewed from the dialog (aluguel = the month's rent, caução = caução).
+export async function issueInvoiceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const value = Number(formData.get("value"));
+  const effectiveDate = String(formData.get("effectiveDate") ?? "").trim();
+  const serviceDescription = String(
+    formData.get("serviceDescription") ?? "",
+  ).trim();
+
+  const result = await runAction(async () => {
+    if (!(value > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!effectiveDate) throw new ValidationError("Informe a data de emissão");
+    if (!serviceDescription) {
+      throw new ValidationError("Informe a descrição do serviço");
+    }
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+    await container.billing.issueInvoice({
+      customerId: rental.customer.id,
+      serviceDescription,
+      value,
+      effectiveDate,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
 // Delete a charge on both sides (provider + local). Only non-paid charges can
 // be deleted at Asaas; a paid one returns a provider error.
 export async function deleteChargeAction(
