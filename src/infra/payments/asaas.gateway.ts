@@ -229,10 +229,16 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         effectiveDate: input.effectiveDate,
         observations: input.observations ?? FISCAL.observations,
         deductions: 0,
-        // Municipal service resolved by the account's default service unless a
-        // code is configured. Taxes default from the standard service (ISS 0).
+        // Asaas requires the municipal service explicitly (it doesn't inherit
+        // from the account default). All three fields are needed together.
+        ...(FISCAL.municipalServiceId
+          ? { municipalServiceId: FISCAL.municipalServiceId }
+          : {}),
         ...(FISCAL.municipalServiceCode
           ? { municipalServiceCode: FISCAL.municipalServiceCode }
+          : {}),
+        ...(FISCAL.municipalServiceName
+          ? { municipalServiceName: FISCAL.municipalServiceName }
           : {}),
         taxes: {
           retainIss: false,
