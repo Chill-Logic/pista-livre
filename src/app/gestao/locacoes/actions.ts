@@ -231,7 +231,16 @@ export async function createCautionChargesAction(
       }
     }
 
+    let created = 0;
     for (const item of items) {
+      // Dedup: skip a caução parcel already emitted for that due date.
+      const exists = await container.billing.hasChargeOn(
+        rentalId,
+        "CAUTION",
+        new Date(item.dueDate),
+      );
+      if (exists) continue;
+
       const description = buildChargeDescription({
         purpose: "CAUTION",
         vehicle: rental.vehicle,
@@ -248,6 +257,13 @@ export async function createCautionChargesAction(
         label: items.length > 1 ? item.label : undefined,
         description,
       });
+      created++;
+    }
+
+    if (created === 0) {
+      throw new ValidationError(
+        "As cobranças de caução desta locação já foram emitidas",
+      );
     }
   });
 

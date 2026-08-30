@@ -236,6 +236,15 @@ export class BillingService {
     return this.payments.existsForRentalOnDate(rentalId, "RENT", dueDate);
   }
 
+  /** Whether a charge of `purpose` already exists for the rental on `dueDate`. */
+  hasChargeOn(
+    rentalId: string,
+    purpose: PaymentPurpose,
+    dueDate: Date,
+  ): Promise<boolean> {
+    return this.payments.existsForRentalOnDate(rentalId, purpose, dueDate);
+  }
+
   /** Most recent RENT charge dueDate for a rental (null = none). */
   latestRentDueDate(rentalId: string): Promise<Date | null> {
     return this.payments.latestRentDueDate(rentalId);
