@@ -129,7 +129,9 @@ Migrations em `prisma/migrations` (escritas à mão como SQL aditivo — ver got
 ## Por vir (roadmap)
 
 **Integrações restantes:**
-- **Banco Inter** (é o **banco principal** da operação — vem **antes** do Clicksign): integrar a API do Inter ([docs](https://developers.inter.co/docs/category/introdução)) — a partir daqui o Asaas convive com o Inter (avaliar o que passa a ser feito direto no banco: saldo/extrato/pix/cobrança). O port `PaymentGateway`/`PaymentReadPort` já isola o provedor, então dá pra ter um adapter Inter ao lado do Asaas.
+- **Integração bancária — DEFERIDA** (decisão 2026-08-30). Bancos da operação (**C6 empresas + Inter empresas**) ficam **manuais por ora**; cobrança/reembolso seguem **100% Asaas** (reembolso pix já sai pelo Asaas via `createTransfer`). Reavaliar depois, sem retrabalho (tudo atrás de port):
+  - **Inter API** ([docs](https://developers.inter.co/docs/category/introdução)) — candidato a **executar o pix de reembolso** (pix do Inter é grátis; tarifa do Asaas some). Trocar o executor = trocar o adapter do port de transferência.
+  - **Agregação (Pluggy/Open Finance)** ([docs](https://docs.pluggy.ai/docs/quick-pluggy-introduction)) — só se a **visão consolidada do C6** valer o custo (C6 **não tem API própria** usável; Pluggy é o único jeito de ler o C6). Usar **só leitura** (saldo/extrato num `BankReadPort`); pix pago do Pluggy NÃO. C6 a checar.
 - **Clicksign send-for-signature** (contrato já é gerado; falta enviar → o webhook já recebe e o `Contract` tem os campos de assinatura).
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
 - Categorizar NF por caução/aluguel exigiria tabela local (deferido — hoje o read-through mostra tudo do cliente).
@@ -159,7 +161,8 @@ Roda o container do `Dockerfile` como serviço persistente (Socket.io no process
 ## Docs de integração
 
 - Asaas (pagamentos): https://docs.asaas.com/reference/comece-por-aqui
-- Banco Inter (banco principal da operação): https://developers.inter.co/docs/category/introdução
+- Banco Inter (API direta — candidata a pix de reembolso; integração deferida): https://developers.inter.co/docs/category/introdução
+- Pluggy (agregação Open Finance — leitura de C6/Inter; deferido): https://docs.pluggy.ai/docs/quick-pluggy-introduction
 - Clicksign (assinatura): https://developers.clicksign.com/reference/comece-agora
 - Brevo (e-mail): https://developers.brevo.com/
 - Brand: `docs/brand-tokens.md`
