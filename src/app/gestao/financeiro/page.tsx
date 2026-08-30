@@ -20,6 +20,7 @@ import {
 import { ExportStatementMenu } from "@/components/molecules/export-statement-menu";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
+import { paymentPurposeLabel } from "@/lib/labels";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,12 @@ export default async function FinanceiroPage({
     failed = true;
   }
 
+  // Inadimplência é dado LOCAL (nossos Payment) — independe do Asaas.
+  const stats = await container.billing.getDelinquencyStats();
+  const overdueTotal = stats.overdue.amount + stats.pending.amount;
+  const delinquencyRate =
+    overdueTotal > 0 ? (stats.overdue.amount / overdueTotal) * 100 : 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -84,6 +91,66 @@ export default async function FinanceiroPage({
         </div>
         <ExportStatementMenu inicio={inicio} fim={fim} />
       </div>
+
+      {/* Inadimplência — dado local (nossas cobranças) */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Inadimplência</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Vencidas em aberto</p>
+              <p className="text-xl font-bold text-destructive">
+                {formatCurrency(stats.overdue.amount)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {stats.overdue.count} cobrança(s)
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">A vencer</p>
+              <p className="text-xl font-bold">
+                {formatCurrency(stats.pending.amount)}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {stats.pending.count} cobrança(s)
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Pagas em atraso</p>
+              <p className="text-xl font-bold">{stats.paid.lateCount}</p>
+              <p className="text-xs text-muted-foreground">
+                de {stats.paid.count} · média {stats.paid.avgDaysLate} dia(s)
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">
+                Taxa de inadimplência
+              </p>
+              <p className="text-xl font-bold">
+                {delinquencyRate.toFixed(1)}%
+              </p>
+              <p className="text-xs text-muted-foreground">
+                vencido ÷ (vencido + a vencer)
+              </p>
+            </div>
+          </div>
+          {stats.overdueByPurpose.length > 0 ? (
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span className="text-muted-foreground">Vencido por finalidade:</span>
+              {stats.overdueByPurpose.map((p) => (
+                <span
+                  key={p.purpose}
+                  className="rounded-full border px-2 py-0.5"
+                >
+                  {paymentPurposeLabel(p.purpose)}: {formatCurrency(p.amount)}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
 
       {failed ? (
         <Card>

@@ -7,8 +7,18 @@ export interface PaymentSummary {
   status: PaymentStatus;
 }
 
+/** Delinquency (inadimplência) metrics computed from our own charges. */
+export interface DelinquencyStats {
+  overdue: { count: number; amount: number };
+  pending: { count: number; amount: number };
+  paid: { count: number; lateCount: number; avgDaysLate: number };
+  /** Overdue amount broken down by what the charge is for. */
+  overdueByPurpose: { purpose: PaymentPurpose; count: number; amount: number }[];
+}
+
 export interface CreatePaymentData {
   rentalId: string;
+  customerId: string | null;
   provider: string;
   externalId: string | null;
   externalReference: string | null;
@@ -19,6 +29,8 @@ export interface CreatePaymentData {
   amount: number;
   dueDate: Date | null;
   invoiceUrl: string | null;
+  finePercent: number | null;
+  interestPercent: number | null;
 }
 
 export interface PaymentRepository {
@@ -38,7 +50,7 @@ export interface PaymentRepository {
     externalId: string,
   ): Promise<PaymentSummary | null>;
   updateStatus(id: string, status: PaymentStatus): Promise<PaymentSummary>;
-  /** Patch value/dueDate/status/invoiceUrl (undefined = leave unchanged). */
+  /** Patch value/dueDate/status/settlement (undefined = leave unchanged). */
   updateDetails(
     id: string,
     data: {
@@ -46,7 +58,11 @@ export interface PaymentRepository {
       dueDate?: Date | null;
       status?: PaymentStatus;
       invoiceUrl?: string | null;
+      paidValue?: number | null;
+      paidAt?: Date | null;
     },
   ): Promise<PaymentSummary>;
   deleteById(id: string): Promise<void>;
+  /** Aggregate delinquency metrics over our tracked charges. */
+  delinquencyStats(): Promise<DelinquencyStats>;
 }

@@ -17,7 +17,11 @@ import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
 import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
-import { PAYMENT_PURPOSES } from "@/core/payments/payment.entity";
+import {
+  DEFAULT_FINE_PERCENT,
+  DEFAULT_INTEREST_PERCENT,
+  PAYMENT_PURPOSES,
+} from "@/core/payments/payment.entity";
 import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -107,6 +111,28 @@ export function ChargeFormDialog({
     label: paymentMethodLabel(m),
   }));
 
+  // Multa/juros aplicados após o vencimento — default da casa, editável.
+  const fineInterestFields = (
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <InputField
+        label="Multa (%)"
+        name="finePercent"
+        type="number"
+        step="0.01"
+        min="0"
+        defaultValue={DEFAULT_FINE_PERCENT}
+      />
+      <InputField
+        label="Juros (% ao mês)"
+        name="interestPercent"
+        type="number"
+        step="0.01"
+        min="0"
+        defaultValue={DEFAULT_INTEREST_PERCENT}
+      />
+    </div>
+  );
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -140,6 +166,7 @@ export function ChargeFormDialog({
                   defaultValue="PIX"
                   options={methodOptions}
                 />
+                {fineInterestFields}
                 <FormField
                   label={`Cobranças que serão criadas (${cautionItems.length})`}
                 >
@@ -218,6 +245,8 @@ export function ChargeFormDialog({
                 required
               />
             </div>
+
+            {fineInterestFields}
 
             {isOther ? (
               <FormField label="Descrição">

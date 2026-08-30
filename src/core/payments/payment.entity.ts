@@ -17,6 +17,14 @@ export const PAYMENT_PURPOSES = ["CAUTION", "RENT", "FINE", "OTHER"] as const;
 
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 
+/**
+ * Default late fee (multa, % of the charge) and monthly interest (juros, % ao
+ * mês) applied to EVERY generated charge. Editable per charge in the UI; the
+ * automated flows (rent billing) fall back to these.
+ */
+export const DEFAULT_FINE_PERCENT = 10;
+export const DEFAULT_INTEREST_PERCENT = 1;
+
 /** A payment (charge) as the domain sees it. `amount` is a plain number. */
 export interface Payment {
   id: string;
@@ -31,6 +39,11 @@ export interface Payment {
   amount: number;
   dueDate: Date | null;
   invoiceUrl: string | null;
+  customerId: string | null;
+  finePercent: number | null;
+  interestPercent: number | null;
+  paidValue: number | null;
+  paidAt: Date | null;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

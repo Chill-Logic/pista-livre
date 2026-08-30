@@ -7,6 +7,8 @@ export interface CreateChargeInput {
   dueDate: string; // ISO date
   description: string;
   externalReference: string; // our rental/payment id
+  finePercent?: number; // multa (% do valor) após o vencimento
+  interestPercent?: number; // juros (% ao mês) após o vencimento
 }
 
 export interface CreateChargeResult {
@@ -28,6 +30,10 @@ export interface PaymentWebhookEvent {
   /** Present so edits made at the provider (value/vencimento) reflect locally. */
   value?: number;
   dueDate?: string | null;
+  /** When the charge was actually paid (settlement) — for inadimplência. */
+  paidDate?: string | null;
+  /** How much was received (may differ from value with fine/interest/discount). */
+  paidValue?: number | null;
 }
 
 /**
