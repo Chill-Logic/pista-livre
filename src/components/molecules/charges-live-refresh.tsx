@@ -10,15 +10,16 @@ interface PaymentEventPayload {
 }
 
 /**
- * Keeps a rental's charges list live: any payment mutation for this rental —
- * created (job/manual), status change from a webhook (paid/overdue), edited or
- * deleted (either side) — publishes over Socket.io and we refresh the RSC.
+ * Keeps a charges list live: any payment mutation — created (job/manual), status
+ * change from a webhook (paid/overdue), edited or deleted (either side) —
+ * publishes over Socket.io and we refresh the RSC. Scope by `rentalId` on a
+ * rental view; omit it (e.g. the portal financial hub) to refresh on any change.
  */
-export function ChargesLiveRefresh({ rentalId }: { rentalId: string }) {
+export function ChargesLiveRefresh({ rentalId }: { rentalId?: string }) {
   const router = useRouter();
 
   const onEvent = (payload: PaymentEventPayload) => {
-    if (payload.rentalId === rentalId) router.refresh();
+    if (!rentalId || payload.rentalId === rentalId) router.refresh();
   };
 
   useRealtimeEvent<PaymentEventPayload>("payment.updated", onEvent);

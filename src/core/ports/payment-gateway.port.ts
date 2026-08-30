@@ -121,6 +121,11 @@ export interface PaymentGateway {
     invoiceId: string,
     externalReference: string,
   ): Promise<void>;
+  /** Link an existing charge to one of our rentals (sets externalReference). */
+  setChargeExternalReference(
+    externalId: string,
+    externalReference: string,
+  ): Promise<void>;
   /** Update a charge at the provider (only non-paid charges can be updated). */
   updateCharge(
     externalId: string,
