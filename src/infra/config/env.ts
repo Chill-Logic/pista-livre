@@ -68,6 +68,15 @@ const envSchema = z.object({
   ASAAS_API_URL: z.string().url().default("https://sandbox.asaas.com/api/v3"),
   ASAAS_API_KEY: z.string().default(""),
   ASAAS_WEBHOOK_TOKEN: z.string().default(""),
+  // Serviço municipal p/ NF — varia por ambiente (sandbox usa item LC116; prod
+  // usa o código nacional unificado 150307). Defaults = sandbox São Gonçalo 15.03.
+  ASAAS_MUNICIPAL_SERVICE_ID: z.string().default("199579"),
+  ASAAS_MUNICIPAL_SERVICE_CODE: z.string().default("15.03"),
+  ASAAS_MUNICIPAL_SERVICE_NAME: z
+    .string()
+    .default(
+      "Locação e manutenção de cofres particulares, de terminais eletrônicos, de terminais de atendimento e de bens e equipamentos em geral.",
+    ),
 
   CLICKSIGN_API_URL: z.string().url().default("https://sandbox.clicksign.com"),
   CLICKSIGN_API_TOKEN: z.string().default(""),
