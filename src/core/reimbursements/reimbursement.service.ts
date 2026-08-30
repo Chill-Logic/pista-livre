@@ -95,18 +95,31 @@ export class ReimbursementService {
   /**
    * Approve a request: fire the pix transfer at the provider, then persist the
    * transfer id + move to APPROVED (or PAID if the provider already settled it).
-   * Only PENDING requests can be approved.
+   * Only PENDING requests can be approved. Staff may correct the destination
+   * pix key at approval time (e.g. the customer's key wasn't found) — the key
+   * actually used is persisted on the request.
    */
-  async approve(id: string, userId: string): Promise<ReimbursementRequest> {
+  async approve(
+    id: string,
+    userId: string,
+    override?: { pixKey?: string; pixKeyType?: PixKeyType },
+  ): Promise<ReimbursementRequest> {
     const request = await this.mustFind(id);
     if (!isReviewable(request.status)) {
       throw new ValidationError("Solicitação já foi analisada");
     }
 
+    const pixKey = (override?.pixKey ?? request.pixKey).trim();
+    const pixKeyType = override?.pixKeyType ?? request.pixKeyType;
+    if (!pixKey) throw new ValidationError("Informe a chave pix de destino");
+    if (!PIX_KEY_TYPES.includes(pixKeyType)) {
+      throw new ValidationError("Tipo de chave pix inválido");
+    }
+
     const transfer = await this.gateway.createTransfer({
       value: request.amount,
-      pixKey: request.pixKey,
-      pixKeyType: request.pixKeyType,
+      pixKey,
+      pixKeyType,
       description: `Reembolso ${request.rentalCode ?? ""}`.trim(),
     });
 
@@ -115,6 +128,9 @@ export class ReimbursementService {
       transferId: transfer.id,
       reviewedByUserId: userId,
       reviewedAt: new Date(),
+      // Persist the key actually used (may differ from what the customer sent).
+      pixKey,
+      pixKeyType,
     });
 
     this.publishUpdated(updated);

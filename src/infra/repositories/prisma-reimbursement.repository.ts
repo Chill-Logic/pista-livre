@@ -123,6 +123,10 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
         ...(data.transferId !== undefined
           ? { transferId: data.transferId }
           : {}),
+        ...(data.pixKey !== undefined ? { pixKey: data.pixKey } : {}),
+        ...(data.pixKeyType !== undefined
+          ? { pixKeyType: data.pixKeyType }
+          : {}),
       },
       include: withRefs,
     });

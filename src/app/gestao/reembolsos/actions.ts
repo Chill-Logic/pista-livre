@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
 import { UnauthorizedError } from "@/core/shared/errors";
 import { runAction, type ActionState } from "@/lib/action-result";
+import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 
 async function currentUserId(): Promise<string> {
   const session = await auth();
@@ -18,10 +19,15 @@ export async function approveReimbursementAction(
   formData: FormData,
 ): Promise<ActionState> {
   const id = String(formData.get("id") ?? "");
+  const pixKey = String(formData.get("pixKey") ?? "").trim();
+  const pixKeyType = String(formData.get("pixKeyType") ?? "") as PixKeyType;
 
   const result = await runAction(async () => {
     const userId = await currentUserId();
-    await container.reimbursements.approve(id, userId);
+    await container.reimbursements.approve(id, userId, {
+      pixKey: pixKey || undefined,
+      pixKeyType: pixKeyType || undefined,
+    });
   });
 
   if (result.ok) revalidatePath("/gestao/reembolsos");

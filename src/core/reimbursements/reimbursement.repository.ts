@@ -20,6 +20,9 @@ export interface UpdateReimbursementData {
   reviewedByUserId?: string | null;
   reviewedAt?: Date | null;
   transferId?: string | null;
+  /** Corrected destination key (staff may fix it at approval time). */
+  pixKey?: string;
+  pixKeyType?: PixKeyType;
 }
 
 /** Outbound port for reimbursement persistence. Services never touch Prisma. */
