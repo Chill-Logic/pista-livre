@@ -298,6 +298,16 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     await this.request(`/invoices/${invoiceId}/cancel`, { method: "POST" });
   }
 
+  async setInvoiceExternalReference(
+    invoiceId: string,
+    externalReference: string,
+  ): Promise<void> {
+    await this.request(`/invoices/${invoiceId}`, {
+      method: "PUT",
+      body: { externalReference },
+    });
+  }
+
   async updateCharge(
     externalId: string,
     input: { amount: number; dueDate: string; description?: string },

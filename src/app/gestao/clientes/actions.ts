@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { ValidationError } from "@/core/shared/errors";
 import type { CreateCustomerInput } from "@/core/customers/customer.dto";
 import {
   CUSTOMERS_PAGE_SIZE,
@@ -160,6 +161,25 @@ export async function importAsaasCustomerAction(
   revalidatePath("/gestao/clientes");
   // Stub created from Asaas data — send staff straight to fill in the rest.
   redirect(`/gestao/clientes/${customerId}/editar`);
+}
+
+// Link an existing Asaas invoice to one of the customer's rentals (backfill).
+export async function linkInvoiceToRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const result = await runAction(async () => {
+    const rentalId = String(formData.get("rentalId") ?? "");
+    if (!rentalId) throw new ValidationError("Selecione uma locação");
+    await container.billing.linkInvoiceToRental(
+      String(formData.get("invoiceId") ?? ""),
+      rentalId,
+    );
+  });
+
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
+  return result;
 }
 
 export async function deleteCustomerAction(

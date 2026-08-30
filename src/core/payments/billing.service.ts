@@ -294,6 +294,11 @@ export class BillingService {
     return this.gateway.cancelInvoice(invoiceId);
   }
 
+  /** Link an existing invoice to a rental (backfill externalReference). */
+  linkInvoiceToRental(invoiceId: string, rentalId: string): Promise<void> {
+    return this.gateway.setInvoiceExternalReference(invoiceId, rentalId);
+  }
+
   /** Current Asaas account balance (read-through). */
   getBalance(): Promise<number> {
     return this.reader.getBalance();

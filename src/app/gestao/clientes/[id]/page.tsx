@@ -14,6 +14,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { container } from "@/infra/container";
 import { formatCalendarDate, formatCurrency, formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
@@ -86,6 +87,7 @@ export default async function CustomerDetailPage({
 
   // NFs do cliente (read-through) + mapa rentalId→código, p/ rotular por locação.
   let invoices: AsaasInvoiceRef[] = [];
+  let customerRentals: { id: string; code: string }[] = [];
   const rentalCodeById = new Map<string, string>();
   try {
     const [inv, rentals] = await Promise.all([
@@ -93,6 +95,7 @@ export default async function CustomerDetailPage({
       container.rentals.listByCustomer(id),
     ]);
     invoices = inv;
+    customerRentals = rentals.map((r) => ({ id: r.id, code: r.code }));
     for (const r of rentals) rentalCodeById.set(r.id, r.code);
   } catch {
     // Asaas indisponível — segue sem a seção de NF.
@@ -240,7 +243,10 @@ export default async function CustomerDetailPage({
                   ? rentalCodeById.get(inv.externalReference)
                   : null;
                 return (
-                  <li key={inv.id} className="flex items-center gap-3 p-3">
+                  <li
+                    key={inv.id}
+                    className="flex flex-wrap items-center gap-3 p-3"
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
                         {formatCurrency(inv.value)}
@@ -250,10 +256,16 @@ export default async function CustomerDetailPage({
                         {inv.effectiveDate
                           ? formatCalendarDate(new Date(inv.effectiveDate))
                           : "—"}
-                        {" · "}
-                        {rentalCode ?? "avulsa"}
+                        {rentalCode ? ` · ${rentalCode}` : ""}
                       </p>
                     </div>
+                    {!rentalCode ? (
+                      <LinkInvoiceButton
+                        invoiceId={inv.id}
+                        customerId={id}
+                        rentals={customerRentals}
+                      />
+                    ) : null}
                     <Badge
                       variant={
                         inv.status === "AUTHORIZED"
