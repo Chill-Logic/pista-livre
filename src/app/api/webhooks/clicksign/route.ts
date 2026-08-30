@@ -11,7 +11,7 @@ export async function POST(req: Request) {
   const headers = Object.fromEntries(req.headers);
 
   try {
-    const event = container.signatureProvider.parseWebhook(rawBody, headers);
+    const event = await container.signatureProvider.parseWebhook(rawBody, headers);
 
     const outcome = await container.webhooks.ingest(
       {

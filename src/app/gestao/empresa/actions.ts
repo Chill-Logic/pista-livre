@@ -40,3 +40,25 @@ export async function updateCompanyAction(
   if (result.ok) revalidatePath("/gestao/empresa");
   return result;
 }
+
+export async function saveIntegrationAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const provider = String(formData.get("provider") ?? "");
+  const active = formData.get("active") != null;
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    // Fields arrive as field_<key>. Blank secret fields are ignored downstream
+    // (keep the stored value) — see IntegrationService.save.
+    const values: Record<string, string> = {};
+    for (const [key, value] of formData.entries()) {
+      if (key.startsWith("field_")) values[key.slice(6)] = String(value);
+    }
+    await container.integrations.save(provider, values, active);
+  });
+
+  if (result.ok) revalidatePath("/gestao/empresa");
+  return result;
+}

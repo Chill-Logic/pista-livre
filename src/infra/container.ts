@@ -1,5 +1,6 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { CompanyService } from "@/core/companies/company.service";
+import { IntegrationService } from "@/core/integrations/integration.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
@@ -62,6 +63,7 @@ import { env } from "./config/env";
 import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
 import { PrismaCompanyRepository } from "./repositories/prisma-company.repository";
+import { PrismaIntegrationRepository } from "./repositories/prisma-integration.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
@@ -105,6 +107,7 @@ import { ClicksignProvider } from "./signatures/clicksign.provider";
 export interface Container {
   vehicles: VehicleService;
   company: CompanyService;
+  integrations: IntegrationService;
   customers: CustomerService;
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
@@ -153,6 +156,7 @@ function build(): Container {
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const companyRepo = new PrismaCompanyRepository(prisma);
+  const integrationRepo = new PrismaIntegrationRepository(prisma);
   const customerRepo: CustomerRepository = new PrismaCustomerRepository(prisma);
   const rentalRepo: RentalRepository = new PrismaRentalRepository(prisma);
   const contractTemplateRepo: ContractTemplateRepository =
@@ -187,20 +191,40 @@ function build(): Container {
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
   const hasher: PasswordHasher = new BcryptHasher();
 
+  // Provider config resolves per-call from the DB Integration of the current
+  // company, falling back to env (so nothing breaks before the DB is populated,
+  // and edits in the UI take effect without a deploy).
+  const resolveAsaasConfig = async () => {
+    const company = await companyRepo.getCurrent();
+    const cfg = company
+      ? await integrationRepo.findConfig(company.id, "asaas")
+      : null;
+    return {
+      apiUrl: cfg?.apiUrl || env.ASAAS_API_URL,
+      apiKey: cfg?.apiKey || env.ASAAS_API_KEY,
+      webhookToken: cfg?.webhookToken || env.ASAAS_WEBHOOK_TOKEN,
+    };
+  };
+  const resolveClicksignConfig = async () => {
+    const company = await companyRepo.getCurrent();
+    const cfg = company
+      ? await integrationRepo.findConfig(company.id, "clicksign")
+      : null;
+    return {
+      apiUrl: cfg?.apiUrl || env.CLICKSIGN_API_URL,
+      apiToken: cfg?.apiToken || env.CLICKSIGN_API_TOKEN,
+      webhookSecret: cfg?.webhookSecret || env.CLICKSIGN_WEBHOOK_SECRET,
+    };
+  };
+
   // One Asaas adapter instance serves both the write port (PaymentGateway) and
   // the read-through port (PaymentReadPort).
-  const asaas = new AsaasGateway({
-    apiUrl: env.ASAAS_API_URL,
-    apiKey: env.ASAAS_API_KEY,
-    webhookToken: env.ASAAS_WEBHOOK_TOKEN,
-  });
+  const asaas = new AsaasGateway(resolveAsaasConfig);
   const paymentGateway: PaymentGateway = asaas;
   const paymentReader: PaymentReadPort = asaas;
-  const signatureProvider: SignatureProvider = new ClicksignProvider({
-    apiUrl: env.CLICKSIGN_API_URL,
-    apiToken: env.CLICKSIGN_API_TOKEN,
-    webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
-  });
+  const signatureProvider: SignatureProvider = new ClicksignProvider(
+    resolveClicksignConfig,
+  );
 
   const documentService = new DocumentService(
     documentRepo,
@@ -221,6 +245,7 @@ function build(): Container {
       eventBus,
     ),
     company: new CompanyService(companyRepo),
+    integrations: new IntegrationService(integrationRepo, companyRepo),
     customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),

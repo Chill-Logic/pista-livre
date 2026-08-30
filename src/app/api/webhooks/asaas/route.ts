@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const headers = Object.fromEntries(req.headers);
 
   try {
-    const parsed = container.paymentGateway.parseWebhook(rawBody, headers);
+    const parsed = await container.paymentGateway.parseWebhook(rawBody, headers);
 
     const outcome = await container.webhooks.ingest(
       {
