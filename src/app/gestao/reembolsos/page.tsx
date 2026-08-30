@@ -71,7 +71,14 @@ function RequestRow({
 
       <p className="text-sm">{r.reason}</p>
       <p className="text-xs text-muted-foreground">
-        Destino: {pixKeyTypeLabel(r.pixKeyType)} · {r.pixKey}
+        Destino:{" "}
+        {r.pixOwnerName ? (
+          <>
+            <strong>{r.pixOwnerName}</strong> ·{" "}
+          </>
+        ) : null}
+        {pixKeyTypeLabel(r.pixKeyType)} · {r.pixKey}
+        {r.pixOwnerName ? " · ✓ validado" : ""}
       </p>
       {attachments.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">

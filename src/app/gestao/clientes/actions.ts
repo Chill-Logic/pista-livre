@@ -11,6 +11,7 @@ import {
   DEFAULT_NATIONALITY,
   type Customer,
 } from "@/core/customers/customer.entity";
+import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 
 /** Fetches a page of customers for the infinite-scroll list. */
 export async function fetchCustomersPage(input: {
@@ -212,6 +213,48 @@ export async function toggleCustomerMetricsAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
+  return result;
+}
+
+export async function addCustomerWalletPixAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const pixKey = String(formData.get("pixKey") ?? "");
+  const pixKeyType = String(formData.get("pixKeyType") ?? "CPF") as PixKeyType;
+  const label = String(formData.get("label") ?? "");
+
+  const result = await runAction(async () => {
+    await container.wallet.addPixMethod({ customerId, pixKey, pixKeyType, label });
+  });
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
+  return result;
+}
+
+export async function setDefaultCustomerWalletMethodAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const methodId = String(formData.get("methodId") ?? "");
+  const result = await runAction(async () => {
+    await container.wallet.setDefault(customerId, methodId);
+  });
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
+  return result;
+}
+
+export async function removeCustomerWalletMethodAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const methodId = String(formData.get("methodId") ?? "");
+  const result = await runAction(async () => {
+    await container.wallet.remove(customerId, methodId);
+  });
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
   return result;
 }
 

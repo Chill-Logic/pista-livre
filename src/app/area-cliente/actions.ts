@@ -242,16 +242,26 @@ export async function requestReimbursementAction(
 ): Promise<ActionState> {
   const rentalId = String(formData.get("rentalId") ?? "");
   const maintenanceId = String(formData.get("maintenanceId") ?? "") || null;
+  const walletMethodId = String(formData.get("walletMethodId") ?? "");
   const amount = Number(formData.get("amount") ?? 0);
   const reason = String(formData.get("reason") ?? "");
-  const pixKey = String(formData.get("pixKey") ?? "");
-  const pixKeyType = String(formData.get("pixKeyType") ?? "CPF") as PixKeyType;
 
   const result = await runAction(async () => {
     const { customerId, rental } = await ownRental(rentalId);
     if (isClosed(rental.status)) {
       throw new ValidationError("Locação encerrada — reembolso indisponível");
     }
+
+    // Destination comes from the customer's wallet (validated), never from the
+    // client — re-derive the key/owner from the chosen method.
+    if (!walletMethodId) {
+      throw new ValidationError("Escolha uma chave pix cadastrada na carteira");
+    }
+    const method = await container.wallet.getOwned(walletMethodId, customerId);
+    if (method.type !== "PIX" || !method.pixKey || !method.pixKeyType) {
+      throw new ValidationError("Método de pagamento inválido");
+    }
+
     // A maintenance-based refund is locked to that maintenance's cost — never
     // trust the amount from the client; re-derive it from the maintenance.
     let finalAmount = amount;
@@ -273,14 +283,67 @@ export async function requestReimbursementAction(
       customerId,
       rentalId,
       maintenanceId,
+      walletMethodId: method.id,
+      pixOwnerName: method.ownerName,
       amount: finalAmount,
       reason,
-      pixKey,
-      pixKeyType,
+      pixKey: method.pixKey,
+      pixKeyType: method.pixKeyType,
     });
   });
 
   if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
+  return result;
+}
+
+export async function addWalletPixAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const pixKey = String(formData.get("pixKey") ?? "");
+  const pixKeyType = String(formData.get("pixKeyType") ?? "CPF") as PixKeyType;
+  const label = String(formData.get("label") ?? "");
+
+  const result = await runAction(async () => {
+    const customer = await getCustomer();
+    if (!customer) throw new UnauthorizedError("Sessão expirada");
+    await container.wallet.addPixMethod({
+      customerId: customer.id,
+      pixKey,
+      pixKeyType,
+      label,
+    });
+  });
+
+  if (result.ok) revalidatePath("/area-cliente");
+  return result;
+}
+
+export async function setDefaultWalletMethodAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const methodId = String(formData.get("methodId") ?? "");
+  const result = await runAction(async () => {
+    const customer = await getCustomer();
+    if (!customer) throw new UnauthorizedError("Sessão expirada");
+    await container.wallet.setDefault(customer.id, methodId);
+  });
+  if (result.ok) revalidatePath("/area-cliente");
+  return result;
+}
+
+export async function removeWalletMethodAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const methodId = String(formData.get("methodId") ?? "");
+  const result = await runAction(async () => {
+    const customer = await getCustomer();
+    if (!customer) throw new UnauthorizedError("Sessão expirada");
+    await container.wallet.remove(customer.id, methodId);
+  });
+  if (result.ok) revalidatePath("/area-cliente");
   return result;
 }
 

@@ -11,6 +11,12 @@ import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
+import { WalletMethodsManager } from "@/components/organisms/wallet-methods-manager";
+import {
+  addWalletPixAction,
+  removeWalletMethodAction,
+  setDefaultWalletMethodAction,
+} from "@/app/area-cliente/actions";
 import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
@@ -75,7 +81,10 @@ function RentalCard({ rental }: { rental: Rental }) {
 
 export default async function CustomerHomePage() {
   const customer = await requireCustomer();
-  const rentals = await container.rentals.listByCustomer(customer.id);
+  const [rentals, walletMethods] = await Promise.all([
+    container.rentals.listByCustomer(customer.id),
+    container.wallet.listByCustomer(customer.id),
+  ]);
 
   const current = rentals.filter((r) => !isClosed(r.status));
   const past = rentals.filter((r) => isClosed(r.status));
@@ -129,6 +138,26 @@ export default async function CustomerHomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* Minha carteira — chaves pix (validadas) p/ receber reembolsos */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-muted-foreground">
+          Minha carteira
+        </h2>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Chaves pix</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <WalletMethodsManager
+              methods={walletMethods}
+              addAction={addWalletPixAction}
+              setDefaultAction={setDefaultWalletMethodAction}
+              removeAction={removeWalletMethodAction}
+            />
+          </CardContent>
+        </Card>
       </section>
 
       {/* Cobranças — tudo que é cobrado deste cliente, com pix pra pagar */}

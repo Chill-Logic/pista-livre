@@ -203,6 +203,40 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     }
   }
 
+  async lookupPixKey(
+    type: string,
+    key: string,
+  ): Promise<import("@/core/ports/payment-read.port").PixKeyOwner | null> {
+    // CPF/CNPJ/PHONE resolve as digits; EMAIL/EVP go as-is (mirror transfers).
+    const value =
+      type === "EMAIL" || type === "EVP" ? key.trim() : onlyDigits(key);
+    try {
+      const res = await this.request<{
+        key?: string;
+        owner?: { name?: string; cpfCnpj?: string };
+        financialInstitution?: { name?: string; bank?: { name?: string } };
+        ispbName?: string;
+      }>("/pix/addressKeys/external", {
+        method: "GET",
+        query: { type, key: value },
+      });
+      if (!res.owner?.name) return null;
+      return {
+        key: res.key ?? value,
+        ownerName: res.owner.name,
+        ownerDocument: res.owner.cpfCnpj ?? null,
+        bank:
+          res.financialInstitution?.bank?.name ??
+          res.financialInstitution?.name ??
+          res.ispbName ??
+          null,
+      };
+    } catch {
+      // 400 (chave inválida/inexistente) or transient — treat as unresolved.
+      return null;
+    }
+  }
+
   async getBalance(): Promise<number> {
     const res = await this.request<{ balance?: number }>("/finance/balance", {
       method: "GET",

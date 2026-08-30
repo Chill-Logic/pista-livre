@@ -153,6 +153,13 @@ enum PixKeyType {
   EVP
 }
 
+// Kind of a wallet method. PIX today (validated via DICT); CARD scaffolded for
+// future tokenized-card use.
+enum WalletMethodType {
+  PIX
+  CARD
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -203,8 +210,41 @@ model Customer {
 
   rentals               Rental[]
   reimbursementRequests ReimbursementRequest[]
+  walletMethods         WalletMethod[]
 
   @@map("customers")
+}
+
+// A method in a customer's wallet (where a reimbursement pix goes, or a future
+// tokenized card). PIX methods are validated at save via DICT — we snapshot the
+// resolved owner/bank so the customer and staff always see who gets paid.
+model WalletMethod {
+  id         String           @id @default(cuid())
+  customerId String
+  type       WalletMethodType @default(PIX)
+  label      String?
+  isDefault  Boolean          @default(false)
+  active     Boolean          @default(true)
+  // PIX
+  pixKey     String?
+  pixKeyType PixKeyType?
+  // Snapshot validado (DICT) — congelado no cadastro/edição.
+  ownerName       String?
+  ownerDocument   String? // cpf/cnpj mascarado
+  bank            String?
+  validatedAt     DateTime?
+  // CARD (futuro): token do cartão no provedor + display.
+  cardToken  String?
+  cardBrand  String?
+  cardLast4  String?
+  cardHolder String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+  @@map("wallet_methods")
 }
 
 // The broad class of a vehicle (Carro, Moto, Van). A lookup table so the set
@@ -449,9 +489,13 @@ model ReimbursementRequest {
   // Manutenção que originou o reembolso (valor = custo, travado). null = pedido
   // avulso digitado pelo cliente.
   maintenanceId    String?
+  // Método da carteira escolhido (elo) + snapshot do dono validado (DICT), pra
+  // cliente e staff verem pra quem vai sem reconsultar.
+  walletMethodId   String?
+  pixOwnerName     String?
   amount           Decimal             @db.Decimal(10, 2)
   reason           String // justificativa do cliente
-  pixKey           String // chave pix de destino do reembolso
+  pixKey           String // chave pix de destino do reembolso (do método)
   pixKeyType       PixKeyType
   status           ReimbursementStatus @default(PENDING)
   staffNote        String? // observação do staff (ex.: motivo da recusa)

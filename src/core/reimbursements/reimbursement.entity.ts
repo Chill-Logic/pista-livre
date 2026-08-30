@@ -23,6 +23,9 @@ export interface ReimbursementRequest {
   rentalId: string | null;
   /** Maintenance that originated it (locked amount = its cost); null = ad-hoc. */
   maintenanceId: string | null;
+  /** Wallet method chosen + snapshot of the validated pix owner. */
+  walletMethodId: string | null;
+  pixOwnerName: string | null;
   amount: number;
   reason: string;
   pixKey: string;

@@ -45,6 +45,14 @@ export interface AsaasInvoiceRef {
   externalReference: string | null; // our rentalId, when emitted by us
 }
 
+/** Owner of a pix key, resolved via the provider's DICT lookup (read-through). */
+export interface PixKeyOwner {
+  key: string; // normalized key as the provider returns it
+  ownerName: string;
+  ownerDocument: string | null; // cpf/cnpj, masked by the provider
+  bank: string | null; // financial institution name
+}
+
 /** A line in the provider's financial statement (extrato). Read-through. */
 export interface AsaasTransaction {
   id: string;
@@ -80,6 +88,11 @@ export interface PaymentReadPort {
   }>;
   /** Pix QR for a charge, or null if it can't be paid by pix / on error. */
   getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
+  /**
+   * Resolve a pix key's owner via DICT (to validate before paying). null when
+   * the key can't be resolved (not found / invalid / transient error).
+   */
+  lookupPixKey(type: string, key: string): Promise<PixKeyOwner | null>;
   /** Fiscal invoices of a provider customer, newest first (read-through). */
   listCustomerInvoices(asaasCustomerId: string): Promise<AsaasInvoiceRef[]>;
   /** Current account balance at the provider. */
