@@ -45,4 +45,4 @@ COPY --from=build /app/docs ./docs
 
 EXPOSE 3000
 # Migrations + config seed (idempotente, sem dados de demo) + boot Next/Socket.io.
-CMD ["sh", "-c", "npm run db:deploy && npm run db:seed:config && npm run start"]
+CMD ["sh", "-c", "npm run db:deploy && npm run db:seed:config && npm run db:backfill:encrypt && npm run start"]

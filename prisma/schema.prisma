@@ -179,7 +179,13 @@ model Customer {
   name          String
   email         String    @unique
   phone         String
-  document      String    @unique // CPF/CNPJ
+  // CPF/CNPJ cifrado em repouso (AES-256-GCM, ver field-cipher). NÃO é mais
+  // @unique (ciphertext usa IV aleatório → valores diferentes p/ o mesmo CPF).
+  // A unicidade e os lookups por CPF vão pelo blind index abaixo.
+  document      String
+  // Blind index (HMAC determinístico do CPF só-dígitos) — permite igualdade e
+  // unicidade sobre a coluna cifrada. Nullable p/ backfill; preenchido no boot.
+  documentHash  String?   @unique
   // Elo com o customer no Asaas (identidade de pagamento). Nosso Customer é a
   // fonte da verdade; isto é só o ponteiro (find-or-create por CPF). null = ainda
   // não vinculado.

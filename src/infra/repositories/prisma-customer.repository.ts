@@ -5,6 +5,7 @@ import {
 } from "@prisma/client";
 import { ConflictError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
+import { onlyDigits } from "@/core/shared/cpf";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { Customer } from "@/core/customers/customer.entity";
 import type {
@@ -18,6 +19,7 @@ import type {
 const UNIQUE_FIELD_LABELS: Record<string, string> = {
   email: "e-mail",
   document: "CPF",
+  documentHash: "CPF", // unique moved to the blind index
 };
 
 function toEntity(row: CustomerRow): Customer {
@@ -26,7 +28,7 @@ function toEntity(row: CustomerRow): Customer {
     name: row.name,
     email: row.email,
     phone: row.phone,
-    document: row.document,
+    document: fieldCipher.decrypt(row.document),
     nationality: row.nationality,
     maritalStatus: row.maritalStatus,
     profession: row.profession,
@@ -35,13 +37,13 @@ function toEntity(row: CustomerRow): Customer {
     driverLicense: fieldCipher.decrypt(row.driverLicense),
     driverLicenseIssuedAt: row.driverLicenseIssuedAt,
     driverLicenseValidUntil: row.driverLicenseValidUntil,
-    addressLine: row.addressLine,
-    addressNumber: row.addressNumber,
-    neighborhood: row.neighborhood,
-    complement: row.complement,
-    city: row.city,
-    state: row.state,
-    zip: row.zip,
+    addressLine: fieldCipher.decrypt(row.addressLine),
+    addressNumber: fieldCipher.decrypt(row.addressNumber),
+    neighborhood: fieldCipher.decrypt(row.neighborhood),
+    complement: fieldCipher.decrypt(row.complement),
+    city: fieldCipher.decrypt(row.city),
+    state: fieldCipher.decrypt(row.state),
+    zip: fieldCipher.decrypt(row.zip),
     asaasCustomerId: row.asaasCustomerId,
     lastLoginAt: row.lastLoginAt,
     excludeFromMetrics: row.excludeFromMetrics,
@@ -50,16 +52,44 @@ function toEntity(row: CustomerRow): Customer {
   };
 }
 
-/** Encrypt the PII columns before they hit the DB (idempotent — see cipher). */
-function encryptPii<T extends { rg?: string | null; driverLicense?: string | null }>(
-  data: T,
-): T {
+/**
+ * Customer PII columns encrypted at rest (besides `document`, which also carries
+ * a blind index). All are display/Asaas-only — NONE is used in WHERE/search/
+ * orderBy — so encrypting them costs nothing functionally. Shared with the
+ * backfill script so both sides stay in sync.
+ */
+export const CUSTOMER_PII_FIELDS = [
+  "rg",
+  "driverLicense",
+  "addressLine",
+  "addressNumber",
+  "neighborhood",
+  "complement",
+  "city",
+  "state",
+  "zip",
+] as const;
+
+/** Encrypt the PII columns present on `data` (idempotent — see cipher). */
+function encryptPii<T extends Record<string, unknown>>(data: T): T {
+  const out: Record<string, unknown> = { ...data };
+  for (const field of CUSTOMER_PII_FIELDS) {
+    if (data[field] !== undefined) {
+      out[field] = fieldCipher.encrypt(data[field] as string | null);
+    }
+  }
+  return out as T;
+}
+
+/**
+ * Full write mapping for create/update: encrypt the document (CPF) and set its
+ * blind index for uniqueness/lookup, plus the other PII columns.
+ */
+function encryptCustomerWrite<T extends { document: string }>(data: T) {
   return {
-    ...data,
-    ...(data.rg !== undefined ? { rg: fieldCipher.encrypt(data.rg) } : {}),
-    ...(data.driverLicense !== undefined
-      ? { driverLicense: fieldCipher.encrypt(data.driverLicense) }
-      : {}),
+    ...encryptPii(data),
+    document: fieldCipher.encrypt(data.document),
+    documentHash: fieldCipher.blindIndex(onlyDigits(data.document)),
   };
 }
 
@@ -73,7 +103,9 @@ export class PrismaCustomerRepository implements CustomerRepository {
 
   async create(data: CreateCustomerData): Promise<Customer> {
     try {
-      const row = await this.db.customer.create({ data: encryptPii(data) });
+      const row = await this.db.customer.create({
+        data: encryptCustomerWrite(data),
+      });
       return toEntity(row);
     } catch (error) {
       throw this.mapWriteError(error);
@@ -92,18 +124,22 @@ export class PrismaCustomerRepository implements CustomerRepository {
   }
 
   async findByDocument(document: string): Promise<Customer | null> {
-    const row = await this.db.customer.findUnique({ where: { document } });
+    // Look up by the blind index (the document column is encrypted).
+    const row = await this.db.customer.findUnique({
+      where: { documentHash: fieldCipher.blindIndex(onlyDigits(document)) },
+    });
     return row ? toEntity(row) : null;
   }
 
   async findByDocuments(documents: string[]): Promise<Customer[]> {
-    const wanted = new Set(documents.map((d) => d.replace(/\D/g, "")));
+    const wanted = new Set(documents.map((d) => onlyDigits(d)));
     if (wanted.size === 0) return [];
-    // Documents are stored masked; match on the digit form. Customer volume for
-    // a locadora is modest, so scanning and filtering in memory is fine.
+    // Documents are encrypted; decrypt and match on the digit form. Customer
+    // volume for a locadora is modest, so scanning in memory is fine (and this
+    // stays correct even for rows whose blind index isn't backfilled yet).
     const rows = await this.db.customer.findMany();
     return rows
-      .filter((r) => wanted.has(r.document.replace(/\D/g, "")))
+      .filter((r) => wanted.has(onlyDigits(fieldCipher.decrypt(r.document))))
       .map(toEntity);
   }
 
@@ -118,19 +154,27 @@ export class PrismaCustomerRepository implements CustomerRepository {
       passwordHash: true,
     } as const;
 
-    // E-mail (unique) is an exact lookup.
+    // E-mail (unique) is an exact lookup. The document is encrypted — decrypt it
+    // before returning, since login compares against the CPF in the clear.
     if (identifier.includes("@")) {
-      return this.db.customer.findUnique({
+      const row = await this.db.customer.findUnique({
         where: { email: identifier.trim().toLowerCase() },
         select,
       });
+      return row ? { ...row, document: fieldCipher.decrypt(row.document) } : null;
     }
 
-    // Otherwise treat it as a CPF. Stored masked, so match on the digit form.
-    const digits = identifier.replace(/\D/g, "");
+    // Otherwise treat it as a CPF. Documents are encrypted; decrypt and match on
+    // the digit form (works even before the blind index is backfilled).
+    const digits = onlyDigits(identifier);
     if (digits.length !== 11) return null;
     const rows = await this.db.customer.findMany({ select });
-    return rows.find((r) => r.document.replace(/\D/g, "") === digits) ?? null;
+    const found = rows.find(
+      (r) => onlyDigits(fieldCipher.decrypt(r.document)) === digits,
+    );
+    return found
+      ? { ...found, document: fieldCipher.decrypt(found.document) }
+      : null;
   }
 
   async getPasswordHash(id: string): Promise<string | null> {
@@ -165,13 +209,19 @@ export class PrismaCustomerRepository implements CustomerRepository {
   }
 
   async list(filter: ListCustomersFilter): Promise<Page<Customer>> {
+    // The document is encrypted, so it can't be searched with `contains`. When
+    // the term is a full CPF (11 digits) we match its blind index exactly;
+    // partial-CPF search is dropped (name/email/phone still search normally).
+    const searchDigits = filter.search ? onlyDigits(filter.search) : "";
     const where: Prisma.CustomerWhereInput = filter.search
       ? {
           OR: [
             { name: { contains: filter.search, mode: "insensitive" } },
             { email: { contains: filter.search, mode: "insensitive" } },
-            { document: { contains: filter.search, mode: "insensitive" } },
             { phone: { contains: filter.search, mode: "insensitive" } },
+            ...(searchDigits.length === 11
+              ? [{ documentHash: fieldCipher.blindIndex(searchDigits) }]
+              : []),
           ],
         }
       : {};
@@ -193,7 +243,7 @@ export class PrismaCustomerRepository implements CustomerRepository {
     try {
       const row = await this.db.customer.update({
         where: { id },
-        data: encryptPii(data),
+        data: encryptCustomerWrite(data),
       });
       return toEntity(row);
     } catch (error) {

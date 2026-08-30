@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { ConflictError, ValidationError } from "@/core/shared/errors";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
 import type {
@@ -32,7 +33,7 @@ function toEntity(row: RentalRow): Rental {
     customer: {
       id: row.customer.id,
       name: row.customer.name,
-      document: row.customer.document,
+      document: fieldCipher.decrypt(row.customer.document), // encrypted at rest
     },
     vehicle: {
       id: row.vehicle.id,

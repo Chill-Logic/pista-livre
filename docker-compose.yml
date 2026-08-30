@@ -76,7 +76,7 @@ services:
       # Only used by the local driver; harmless with s3.
       - pista_uploads:/app/uploads
     # Apply migrations, seed the admin user + sample vehicles, then boot.
-    command: sh -c "npm run db:deploy && npm run db:seed && npm run start"
+    command: sh -c "npm run db:deploy && npm run db:seed && npm run db:backfill:encrypt && npm run start"
 
   # DEV — bind-mount do código + next dev com HMR. Imagem separada (estágio
   # `deps`): traz node_modules, mas o código vem do host. node_modules e .next
@@ -99,7 +99,7 @@ services:
       - /app/node_modules
       - /app/.next
     # Migra, (re)gera o client, seeda (idempotente) e sobe o dev server com HMR.
-    command: sh -c "npm run db:deploy && npx prisma generate && npm run db:seed && npm run dev"
+    command: sh -c "npm run db:deploy && npx prisma generate && npm run db:seed && npm run db:backfill:encrypt && npm run dev"
 
 volumes:
   pista_pgdata:
