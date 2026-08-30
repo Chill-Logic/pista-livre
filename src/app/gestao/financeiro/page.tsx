@@ -19,6 +19,8 @@ import {
 } from "@/components/atoms/table";
 import { ExportStatementMenu } from "@/components/molecules/export-statement-menu";
 import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
+import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
+import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { paymentPurposeLabel } from "@/lib/labels";
@@ -75,6 +77,23 @@ export default async function FinanceiroPage({
     failed = true;
   }
 
+  // Clientes + locações p/ os diálogos de emitir cobrança/NF (cliente por busca,
+  // locação opcional). Cobre todos com locação + os primeiros 100 clientes.
+  const [custPage, allRentals] = await Promise.all([
+    container.customers.list({ page: 1, pageSize: 100 }),
+    container.rentals.listAllRentals(),
+  ]);
+  const custMap = new Map<string, string>();
+  for (const c of custPage.items) custMap.set(c.id, c.name);
+  const rentalsByCustomer: Record<string, { id: string; code: string }[]> = {};
+  for (const r of allRentals) {
+    custMap.set(r.customer.id, r.customer.name);
+    (rentalsByCustomer[r.customer.id] ??= []).push({ id: r.id, code: r.code });
+  }
+  const customers = [...custMap.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
   // Inadimplência é dado LOCAL (nossos Payment) — independe do Asaas.
   const stats = await container.billing.getDelinquencyStats();
   const overdueTotal = stats.overdue.amount + stats.pending.amount;
@@ -90,7 +109,17 @@ export default async function FinanceiroPage({
             Saldo e extrato da conta Asaas (ao vivo).
           </p>
         </div>
-        <ExportStatementMenu inicio={inicio} fim={fim} />
+        <div className="flex flex-wrap items-center gap-2">
+          <StandaloneChargeDialog
+            customers={customers}
+            rentalsByCustomer={rentalsByCustomer}
+          />
+          <StandaloneInvoiceDialog
+            customers={customers}
+            rentalsByCustomer={rentalsByCustomer}
+          />
+          <ExportStatementMenu inicio={inicio} fim={fim} />
+        </div>
       </div>
 
       {/* Inadimplência — dado local (nossas cobranças) */}

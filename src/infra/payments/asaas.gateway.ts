@@ -117,6 +117,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        netValue?: number;
       }>;
     }>("/payments", {
       method: "GET",
@@ -133,6 +134,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      netValue: p.netValue ?? null,
     }));
   }
 
@@ -153,6 +155,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        netValue?: number;
         customer?: string;
       }>;
       hasMore?: boolean;
@@ -174,6 +177,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      netValue: p.netValue ?? null,
       asaasCustomerId: p.customer ?? null,
     }));
     return { items, hasMore: Boolean(res.hasMore) };
@@ -475,6 +479,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         status: string;
         externalReference?: string;
         value?: number;
+        netValue?: number;
         dueDate?: string;
         paymentDate?: string;
         clientPaymentDate?: string;
@@ -517,6 +522,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
             body.payment.clientPaymentDate ??
             null,
           paidValue: body.payment.value ?? null,
+          netValue: body.payment.netValue ?? null,
         },
       };
     }

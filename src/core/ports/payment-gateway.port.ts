@@ -6,7 +6,7 @@ export interface CreateChargeInput {
   amount: number;
   dueDate: string; // ISO date
   description: string;
-  externalReference: string; // our rental/payment id
+  externalReference?: string; // our rental id (omitted for avulsa)
   finePercent?: number; // multa (% do valor) após o vencimento
   interestPercent?: number; // juros (% ao mês) após o vencimento
 }
@@ -34,6 +34,8 @@ export interface PaymentWebhookEvent {
   paidDate?: string | null;
   /** How much was received (may differ from value with fine/interest/discount). */
   paidValue?: number | null;
+  /** Net value credited after Asaas fees (paidValue − fees). */
+  netValue?: number | null;
 }
 
 /**

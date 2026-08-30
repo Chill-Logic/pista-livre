@@ -3,7 +3,7 @@ import type { Payment, PaymentPurpose, PaymentStatus } from "./payment.entity";
 
 export interface PaymentSummary {
   id: string;
-  rentalId: string;
+  rentalId: string | null;
   status: PaymentStatus;
 }
 
@@ -17,7 +17,7 @@ export interface DelinquencyStats {
 }
 
 export interface CreatePaymentData {
-  rentalId: string;
+  rentalId: string | null;
   customerId: string | null;
   provider: string;
   externalId: string | null;
@@ -59,6 +59,7 @@ export interface PaymentRepository {
       status?: PaymentStatus;
       invoiceUrl?: string | null;
       paidValue?: number | null;
+      netValue?: number | null;
       paidAt?: Date | null;
     },
   ): Promise<PaymentSummary>;

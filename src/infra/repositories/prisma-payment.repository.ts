@@ -32,6 +32,7 @@ function toEntity(row: PaymentRow): Payment {
       ? row.interestPercent.toNumber()
       : null,
     paidValue: row.paidValue ? row.paidValue.toNumber() : null,
+    netValue: row.netValue ? row.netValue.toNumber() : null,
     paidAt: row.paidAt,
     createdAt: row.createdAt,
   };
@@ -201,6 +202,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       status?: PaymentStatus;
       invoiceUrl?: string | null;
       paidValue?: number | null;
+      netValue?: number | null;
       paidAt?: Date | null;
     },
   ): Promise<PaymentSummary> {
@@ -212,6 +214,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(data.invoiceUrl !== undefined ? { invoiceUrl: data.invoiceUrl } : {}),
         ...(data.paidValue !== undefined ? { paidValue: data.paidValue } : {}),
+        ...(data.netValue !== undefined ? { netValue: data.netValue } : {}),
         ...(data.paidAt !== undefined ? { paidAt: data.paidAt } : {}),
       },
       select: { id: true, rentalId: true, status: true },

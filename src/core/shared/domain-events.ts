@@ -17,15 +17,15 @@ export type DomainEvent =
     }
   | {
       type: "payment.created";
-      payload: { rentalId: string; paymentId: string };
+      payload: { rentalId: string | null; paymentId: string };
     }
   | {
       type: "payment.updated";
-      payload: { rentalId: string; paymentId: string; status: string };
+      payload: { rentalId: string | null; paymentId: string; status: string };
     }
   | {
       type: "payment.deleted";
-      payload: { rentalId: string; paymentId: string };
+      payload: { rentalId: string | null; paymentId: string };
     }
   | {
       type: "reimbursement.created";

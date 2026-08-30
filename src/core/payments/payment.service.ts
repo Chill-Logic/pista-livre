@@ -45,6 +45,7 @@ export class PaymentService {
         ? {
             status,
             paidValue: event.paidValue ?? event.value ?? undefined,
+            netValue: event.netValue ?? undefined,
             paidAt: event.paidDate ? new Date(event.paidDate) : new Date(),
           }
         : {
