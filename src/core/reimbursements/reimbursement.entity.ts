@@ -21,6 +21,8 @@ export interface ReimbursementRequest {
   id: string;
   customerId: string;
   rentalId: string | null;
+  /** Maintenance that originated it (locked amount = its cost); null = ad-hoc. */
+  maintenanceId: string | null;
   amount: number;
   reason: string;
   pixKey: string;

@@ -29,6 +29,7 @@ export class MaintenanceService {
       provider: data.provider,
       description: data.description,
       performedByUserId: data.performedByUserId,
+      performedByCustomerId: data.performedByCustomerId,
     });
   }
 

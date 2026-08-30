@@ -15,6 +15,7 @@ import type { ReimbursementRepository } from "./reimbursement.repository";
 export interface RequestReimbursementCommand {
   customerId: string;
   rentalId: string | null;
+  maintenanceId?: string | null;
   amount: number;
   reason: string;
   pixKey: string;
@@ -52,9 +53,21 @@ export class ReimbursementService {
       throw new ValidationError("Tipo de chave pix inválido");
     }
 
+    // One live request per maintenance (a rejected one may be re-requested).
+    const maintenanceId = command.maintenanceId ?? null;
+    if (maintenanceId) {
+      const existing = await this.repo.findActiveByMaintenanceId(maintenanceId);
+      if (existing) {
+        throw new ValidationError(
+          "Já existe um pedido de reembolso para esta manutenção",
+        );
+      }
+    }
+
     const created = await this.repo.create({
       customerId: command.customerId,
       rentalId: command.rentalId,
+      maintenanceId,
       amount,
       reason,
       pixKey,

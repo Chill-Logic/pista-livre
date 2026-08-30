@@ -426,6 +426,9 @@ model ReimbursementRequest {
   id               String              @id @default(cuid())
   customerId       String
   rentalId         String? // origem (a locação em que foi solicitado), se houver
+  // Manutenção que originou o reembolso (valor = custo, travado). null = pedido
+  // avulso digitado pelo cliente.
+  maintenanceId    String?
   amount           Decimal             @db.Decimal(10, 2)
   reason           String // justificativa do cliente
   pixKey           String // chave pix de destino do reembolso
@@ -438,11 +441,13 @@ model ReimbursementRequest {
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 
-  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  rental   Rental?  @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rental      Rental?      @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  maintenance Maintenance? @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
 
   @@index([customerId])
   @@index([rentalId])
+  @@index([maintenanceId])
   @@index([status])
   @@map("reimbursement_requests")
 }
@@ -589,11 +594,15 @@ model Maintenance {
   cost              Decimal?        @db.Decimal(10, 2)
   provider          String? // oficina/prestador
   description       String?
-  performedByUserId String?
+  performedByUserId String? // staff que registrou (null se foi o cliente)
+  // Cliente do portal que registrou a manutenção que ELE pagou (habilita pedir
+  // reembolso). null = registro do staff. NÃO unifica com performedByUserId.
+  performedByCustomerId String?
   createdAt         DateTime        @default(now())
 
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental  Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  reimbursementRequests ReimbursementRequest[]
 
   @@index([vehicleId])
   @@index([rentalId])

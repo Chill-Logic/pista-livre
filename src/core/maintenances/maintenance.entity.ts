@@ -36,5 +36,7 @@ export interface Maintenance {
   provider: string | null;
   description: string | null;
   performedByUserId: string | null;
+  /** Portal customer who registered it (null = staff). */
+  performedByCustomerId: string | null;
   createdAt: Date;
 }

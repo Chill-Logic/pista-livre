@@ -20,20 +20,34 @@ import { Textarea } from "@/components/atoms/textarea";
 import { PIX_KEY_TYPES } from "@/core/reimbursements/reimbursement.entity";
 import { pixKeyTypeLabel } from "@/lib/labels";
 import { requestReimbursementAction } from "@/app/area-cliente/actions";
+import { formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
 /**
  * Portal dialog for a customer to request a reimbursement (pix out). They set
  * the amount, the reason and where to receive it (pix key). Staff reviews it
  * later; the customer never touches charges — this is the only refund path.
+ *
+ * When tied to a maintenance (`maintenanceId` + `fixedAmount`), the amount is
+ * LOCKED to the maintenance cost (no editing) — the receipt is the proof and the
+ * customer can't inflate the refund.
  */
 export function RequestReimbursementDialog({
   rentalId,
   defaultPixKey,
+  maintenanceId,
+  fixedAmount,
+  defaultReason,
+  triggerLabel = "Solicitar reembolso",
 }: {
   rentalId: string;
   defaultPixKey: string;
+  maintenanceId?: string;
+  fixedAmount?: number;
+  defaultReason?: string;
+  triggerLabel?: string;
 }) {
+  const locked = fixedAmount != null;
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
@@ -52,12 +66,12 @@ export function RequestReimbursementDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          Solicitar reembolso
+          {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Solicitar reembolso</DialogTitle>
+          <DialogTitle>{triggerLabel}</DialogTitle>
           <DialogDescription>
             Peça a devolução de um valor. A locadora vai analisar e, se aprovar,
             o pix é enviado para a chave informada.
@@ -66,14 +80,29 @@ export function RequestReimbursementDialog({
 
         <ActionForm action={dispatch} className="space-y-4">
           <input type="hidden" name="rentalId" value={rentalId} />
+          {maintenanceId ? (
+            <input type="hidden" name="maintenanceId" value={maintenanceId} />
+          ) : null}
 
-          <MoneyField label="Valor (R$)" name="amount" required />
+          {locked ? (
+            <>
+              <input type="hidden" name="amount" value={fixedAmount} />
+              <FormField label="Valor (fixo, referente à manutenção)">
+                <p className="rounded-md border bg-muted/30 p-3 text-sm font-semibold">
+                  {formatCurrency(fixedAmount)}
+                </p>
+              </FormField>
+            </>
+          ) : (
+            <MoneyField label="Valor (R$)" name="amount" required />
+          )}
 
           <FormField label="Motivo">
             <Textarea
               name="reason"
               rows={3}
               required
+              defaultValue={defaultReason}
               placeholder="Explique por que está pedindo o reembolso"
             />
           </FormField>

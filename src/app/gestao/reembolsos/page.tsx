@@ -7,6 +7,7 @@ import {
 } from "@/components/atoms/card";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ReimbursementReviewActions } from "@/components/organisms/reimbursement-review-actions";
 import { container } from "@/infra/container";
 import { formatCurrency, formatDateTime } from "@/lib/format";
@@ -15,12 +16,19 @@ import type { ReimbursementRequest } from "@/core/reimbursements/reimbursement.e
 
 export const dynamic = "force-dynamic";
 
+interface Attachment {
+  url: string;
+  filename: string;
+}
+
 function RequestRow({
   r,
   review,
+  attachments = [],
 }: {
   r: ReimbursementRequest;
   review?: boolean;
+  attachments?: Attachment[];
 }) {
   return (
     <li className="space-y-2 p-3">
@@ -54,6 +62,7 @@ function RequestRow({
             amount={r.amount}
             pixKey={r.pixKey}
             pixKeyType={r.pixKeyType}
+            attachments={attachments}
           />
         ) : (
           <ReimbursementStatusBadge status={r.status} />
@@ -64,6 +73,16 @@ function RequestRow({
       <p className="text-xs text-muted-foreground">
         Destino: {pixKeyTypeLabel(r.pixKeyType)} · {r.pixKey}
       </p>
+      {attachments.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            Anexos da manutenção:
+          </span>
+          {attachments.map((a) => (
+            <FileViewDownload key={a.url} url={a.url} filename={a.filename} />
+          ))}
+        </div>
+      ) : null}
       {r.staffNote ? (
         <p className="text-xs text-destructive">Recusado: {r.staffNote}</p>
       ) : null}
@@ -75,6 +94,27 @@ export default async function ReimbursementsPage() {
   const all = await container.reimbursements.listAll();
   const pending = all.filter((r) => r.status === "PENDING");
   const history = all.filter((r) => r.status !== "PENDING");
+
+  // Maintenance receipts, so staff can check them (recibo, valor) before paying.
+  const maintenanceIds = [
+    ...new Set(
+      all.map((r) => r.maintenanceId).filter((v): v is string => Boolean(v)),
+    ),
+  ];
+  const attachmentsByMaintenance = new Map<string, Attachment[]>();
+  await Promise.all(
+    maintenanceIds.map(async (mid) => {
+      const docs = await container.documents.listByOwner("MAINTENANCE", mid);
+      attachmentsByMaintenance.set(
+        mid,
+        docs.map((d) => ({ url: d.url, filename: d.filename })),
+      );
+    }),
+  );
+  const attachmentsFor = (r: ReimbursementRequest): Attachment[] =>
+    r.maintenanceId
+      ? (attachmentsByMaintenance.get(r.maintenanceId) ?? [])
+      : [];
 
   return (
     <div className="space-y-6">
@@ -100,7 +140,12 @@ export default async function ReimbursementsPage() {
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
               {pending.map((r) => (
-                <RequestRow key={r.id} r={r} review />
+                <RequestRow
+                  key={r.id}
+                  r={r}
+                  review
+                  attachments={attachmentsFor(r)}
+                />
               ))}
             </ul>
           )}
@@ -119,7 +164,7 @@ export default async function ReimbursementsPage() {
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
               {history.map((r) => (
-                <RequestRow key={r.id} r={r} />
+                <RequestRow key={r.id} r={r} attachments={attachmentsFor(r)} />
               ))}
             </ul>
           )}
