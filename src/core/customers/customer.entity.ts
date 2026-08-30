@@ -58,6 +58,8 @@ export interface Customer {
   asaasCustomerId: string | null;
   /** Last customer-portal login (null = never accessed). */
   lastLoginAt: Date | null;
+  /** When true, this customer's charges are ignored in delinquency metrics. */
+  excludeFromMetrics: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
 import { PuppeteerHtmlPdf } from "@/infra/pdf/puppeteer-html-pdf.adapter";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { transactionTypeLabel } from "@/lib/labels";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 
 const MAX_PAGES = 50; // safety cap: 50 × 100 = 5000 lines
@@ -50,7 +51,7 @@ function toCsv(rows: AsaasTransaction[]): string {
       [
         csvField(fmtDate(t)),
         csvField(t.description ?? ""),
-        csvField(t.type ?? ""),
+        csvField(transactionTypeLabel(t.type)),
         csvField(brMoney(t.value)),
         csvField(t.balance != null ? brMoney(t.balance) : ""),
       ].join(";"),
@@ -75,7 +76,7 @@ async function toXlsx(rows: AsaasTransaction[]): Promise<ArrayBuffer> {
     ws.addRow({
       data: fmtDate(t),
       descricao: t.description ?? "",
-      tipo: t.type ?? "",
+      tipo: transactionTypeLabel(t.type),
       valor: t.value,
       saldo: t.balance ?? null,
     });
@@ -97,7 +98,7 @@ function toHtml(rows: AsaasTransaction[], period: string): string {
       return `<tr>
         <td>${escapeHtml(fmtDate(t))}</td>
         <td>${escapeHtml(t.description ?? "")}</td>
-        <td>${escapeHtml(t.type ?? "")}</td>
+        <td>${escapeHtml(transactionTypeLabel(t.type))}</td>
         <td class="num ${neg ? "neg" : "pos"}">${escapeHtml(formatCurrency(t.value))}</td>
         <td class="num">${t.balance != null ? escapeHtml(formatCurrency(t.balance)) : "—"}</td>
       </tr>`;

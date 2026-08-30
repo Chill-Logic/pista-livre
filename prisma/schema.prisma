@@ -181,6 +181,9 @@ model Customer {
   // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
   passwordHash  String?
   lastLoginAt   DateTime? // último login no portal (null = nunca acessou)
+  // Quando true, as cobranças deste cliente NÃO entram nas métricas de
+  // inadimplência (ex.: clientes de teste que sujaram a base).
+  excludeFromMetrics Boolean @default(false)
   nationality   String?
   maritalStatus String?
   profession    String?

@@ -16,6 +16,7 @@ import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { LinkChargeButton } from "@/components/molecules/link-charge-button";
+import { CustomerMetricsToggle } from "@/components/molecules/customer-metrics-toggle";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { container } from "@/infra/container";
@@ -165,6 +166,12 @@ export default async function CustomerDetailPage({
               </div>
             ))}
           </dl>
+          <div className="mt-4 border-t pt-4">
+            <CustomerMetricsToggle
+              customerId={id}
+              excluded={customer.excludeFromMetrics}
+            />
+          </div>
         </CardContent>
       </Card>
 

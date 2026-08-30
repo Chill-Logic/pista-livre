@@ -116,6 +116,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         billingType?: string;
         invoiceUrl?: string;
         externalReference?: string;
+        paymentDate?: string;
       }>;
     }>("/payments", {
       method: "GET",
@@ -131,7 +132,51 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       billingType: p.billingType ?? null,
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
+      paidDate: p.paymentDate ?? null,
     }));
+  }
+
+  async listAllCharges(
+    params: { offset?: number; limit?: number } = {},
+  ): Promise<{
+    items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
+    hasMore: boolean;
+  }> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        status: string;
+        value: number;
+        dueDate?: string;
+        description?: string;
+        billingType?: string;
+        invoiceUrl?: string;
+        externalReference?: string;
+        paymentDate?: string;
+        customer?: string;
+      }>;
+      hasMore?: boolean;
+    }>("/payments", {
+      method: "GET",
+      query: {
+        offset: String(params.offset ?? 0),
+        limit: String(params.limit ?? 100),
+      },
+    });
+
+    const items = (res.data ?? []).map((p) => ({
+      id: p.id,
+      status: p.status,
+      value: p.value,
+      dueDate: p.dueDate ?? null,
+      description: p.description ?? null,
+      billingType: p.billingType ?? null,
+      invoiceUrl: p.invoiceUrl ?? null,
+      externalReference: p.externalReference ?? null,
+      paidDate: p.paymentDate ?? null,
+      asaasCustomerId: p.customer ?? null,
+    }));
+    return { items, hasMore: Boolean(res.hasMore) };
   }
 
   async getPixQrCode(chargeId: string): Promise<PixQrCode | null> {
