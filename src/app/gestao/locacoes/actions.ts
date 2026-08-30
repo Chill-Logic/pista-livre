@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { ValidationError } from "@/core/shared/errors";
+import type { PaymentPurpose } from "@/core/payments/payment.entity";
+import { paymentPurposeLabel } from "@/lib/labels";
 import type {
   CreateRentalInput,
   UpdateRentalInput,
@@ -143,6 +146,39 @@ export async function changeRentalStatusAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${id}`);
+  return result;
+}
+
+export async function createChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const amount = Number(formData.get("amount"));
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+  const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
+  const description =
+    strOrNull(formData.get("description")) ?? paymentPurposeLabel(purpose);
+
+  const result = await runAction(async () => {
+    if (!(amount > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!dueDate) throw new ValidationError("Informe o vencimento");
+
+    await container.billing.createCharge({
+      rentalId,
+      customerId: String(formData.get("customerId") ?? ""),
+      method: (String(formData.get("method") || "PIX") as PaymentMethod),
+      amount,
+      dueDate,
+      purpose,
+      label: strOrNull(formData.get("label")) ?? undefined,
+      description,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
 

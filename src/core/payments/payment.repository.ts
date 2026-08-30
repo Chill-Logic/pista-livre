@@ -1,4 +1,5 @@
-import type { PaymentStatus } from "./payment.entity";
+import type { PaymentMethod } from "../ports/payment-gateway.port";
+import type { Payment, PaymentPurpose, PaymentStatus } from "./payment.entity";
 
 export interface PaymentSummary {
   id: string;
@@ -6,7 +7,23 @@ export interface PaymentSummary {
   status: PaymentStatus;
 }
 
+export interface CreatePaymentData {
+  rentalId: string;
+  provider: string;
+  externalId: string | null;
+  externalReference: string | null;
+  purpose: PaymentPurpose;
+  label: string | null;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  dueDate: Date | null;
+  invoiceUrl: string | null;
+}
+
 export interface PaymentRepository {
+  create(data: CreatePaymentData): Promise<Payment>;
+  listByRental(rentalId: string): Promise<Payment[]>;
   findByExternalId(
     provider: string,
     externalId: string,

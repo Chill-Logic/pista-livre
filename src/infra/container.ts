@@ -20,11 +20,13 @@ import { DocumentService } from "@/core/documents/document.service";
 import { DocumentCategoryService } from "@/core/document-categories/document-category.service";
 import { WebhookService } from "@/core/webhooks/webhook.service";
 import { PaymentService } from "@/core/payments/payment.service";
+import { BillingService } from "@/core/payments/billing.service";
 import { UserService } from "@/core/users/user.service";
 import type { EventBus } from "@/core/ports/event-bus.port";
 import type { FileStorage } from "@/core/ports/storage.port";
 import type { PdfGenerator } from "@/core/ports/pdf-generator.port";
 import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
+import type { PaymentReadPort } from "@/core/ports/payment-read.port";
 import type { SignatureProvider } from "@/core/ports/signature-provider.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
 import type { CustomerRepository } from "@/core/customers/customer.repository";
@@ -115,6 +117,7 @@ export interface Container {
   users: UserService;
   webhooks: WebhookService;
   payments: PaymentService;
+  billing: BillingService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
 }
@@ -170,11 +173,15 @@ function build(): Container {
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
   const hasher: PasswordHasher = new BcryptHasher();
 
-  const paymentGateway: PaymentGateway = new AsaasGateway({
+  // One Asaas adapter instance serves both the write port (PaymentGateway) and
+  // the read-through port (PaymentReadPort).
+  const asaas = new AsaasGateway({
     apiUrl: env.ASAAS_API_URL,
     apiKey: env.ASAAS_API_KEY,
     webhookToken: env.ASAAS_WEBHOOK_TOKEN,
   });
+  const paymentGateway: PaymentGateway = asaas;
+  const paymentReader: PaymentReadPort = asaas;
   const signatureProvider: SignatureProvider = new ClicksignProvider({
     apiUrl: env.CLICKSIGN_API_URL,
     apiToken: env.CLICKSIGN_API_TOKEN,
@@ -240,6 +247,12 @@ function build(): Container {
     users: new UserService(userRepo, hasher),
     webhooks: new WebhookService(webhookRepo),
     payments: new PaymentService(paymentRepo, eventBus),
+    billing: new BillingService(
+      paymentGateway,
+      customerRepo,
+      paymentRepo,
+      paymentReader,
+    ),
     paymentGateway,
     signatureProvider,
   };

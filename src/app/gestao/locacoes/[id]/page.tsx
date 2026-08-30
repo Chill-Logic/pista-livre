@@ -14,6 +14,9 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
 import { maintenanceRow } from "@/lib/maintenance-view";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
+import { ChargeFormDialog } from "@/components/organisms/charge-form-dialog";
+import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
+import { createChargeAction } from "@/app/gestao/locacoes/actions";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
@@ -35,16 +38,31 @@ import {
   cautionTypeLabel,
   inspectionTypeLabel,
   paymentMethodLabel,
+  paymentPurposeLabel,
+  paymentStatusLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
   weekdayLabel,
 } from "@/lib/labels";
+import type { PaymentStatus } from "@/core/payments/payment.entity";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
   return date ? formatCalendarDate(date) : "—";
 }
+
+const CHARGE_BADGE_VARIANT: Record<
+  PaymentStatus,
+  "success" | "warning" | "destructive" | "neutral"
+> = {
+  RECEIVED: "success",
+  CONFIRMED: "success",
+  OVERDUE: "warning",
+  FAILED: "destructive",
+  REFUNDED: "neutral",
+  PENDING: "neutral",
+};
 
 export default async function RentalDetailPage({
   params,
@@ -61,16 +79,25 @@ export default async function RentalDetailPage({
     throw error;
   }
 
-  const [documents, categories, contracts, inspections, users, maintenances, vehicleDocs] =
-    await Promise.all([
-      container.documents.listByOwner("RENTAL", id),
-      container.documentCategories.listForOwner("RENTAL"),
-      container.contracts.listByRental(id),
-      container.inspections.listByRental(id),
-      container.users.list(),
-      container.maintenances.listByRental(id),
-      container.documents.listByOwner("VEHICLE", rental.vehicle.id),
-    ]);
+  const [
+    documents,
+    categories,
+    contracts,
+    inspections,
+    users,
+    maintenances,
+    vehicleDocs,
+    charges,
+  ] = await Promise.all([
+    container.documents.listByOwner("RENTAL", id),
+    container.documentCategories.listForOwner("RENTAL"),
+    container.contracts.listByRental(id),
+    container.inspections.listByRental(id),
+    container.users.list(),
+    container.maintenances.listByRental(id),
+    container.documents.listByOwner("VEHICLE", rental.vehicle.id),
+    container.billing.listChargesByRental(id),
+  ]);
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
   // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -286,6 +313,55 @@ export default async function RentalDetailPage({
                       ownerId={id}
                     />
                   </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Cobranças</CardTitle>
+          <ChargeFormDialog
+            rentalId={id}
+            customerId={rental.customer.id}
+            action={createChargeAction}
+          />
+        </CardHeader>
+        <CardContent>
+          <ChargesLiveRefresh rentalId={id} />
+          {charges.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma cobrança emitida nesta locação.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {charges.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {paymentPurposeLabel(c.purpose)} ·{" "}
+                      {formatCurrency(c.amount)}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {paymentMethodLabel(c.method)} · vence {fmtDate(c.dueDate)}
+                    </p>
+                  </div>
+                  <Badge variant={CHARGE_BADGE_VARIANT[c.status]}>
+                    {paymentStatusLabel(c.status)}
+                  </Badge>
+                  {c.invoiceUrl ? (
+                    <Button asChild variant="outline" size="sm">
+                      <a
+                        href={c.invoiceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Abrir fatura
+                      </a>
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>

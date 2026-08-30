@@ -79,6 +79,30 @@ export function paymentMethodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method] ?? method;
 }
 
+export const PAYMENT_PURPOSE_LABELS: Record<string, string> = {
+  CAUTION: "Caução",
+  RENT: "Aluguel",
+  FINE: "Multa",
+  OTHER: "Outro",
+};
+
+export function paymentPurposeLabel(purpose: string): string {
+  return PAYMENT_PURPOSE_LABELS[purpose] ?? purpose;
+}
+
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  CONFIRMED: "Confirmado",
+  RECEIVED: "Pago",
+  OVERDUE: "Vencido",
+  REFUNDED: "Estornado",
+  FAILED: "Falhou",
+};
+
+export function paymentStatusLabel(status: string): string {
+  return PAYMENT_STATUS_LABELS[status] ?? status;
+}
+
 export const WEEKDAY_LABELS = [
   "Domingo",
   "Segunda-feira",

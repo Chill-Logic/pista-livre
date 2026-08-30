@@ -48,11 +48,12 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: pista_livre
-    # Published on 5433 (not 5432) so it rarely clashes with a Postgres you may
-    # already run. If 5433 is also taken, override without editing this file:
+    # Published on 5434 (not 5432/5433) so it rarely clashes with a Postgres you
+    # may already run (this host has native PG 16 on 5432 and PG 15 on 5433).
+    # If 5434 is also taken, override without editing this file:
     #   DB_HOST_PORT=5544 docker compose up dev   (then point DATABASE_URL at it)
     ports:
-      - "${DB_HOST_PORT:-5433}:5432"
+      - "${DB_HOST_PORT:-5434}:5432"
     volumes:
       - pista_pgdata:/var/lib/postgresql/data
     healthcheck:

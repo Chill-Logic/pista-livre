@@ -7,7 +7,13 @@ export interface IngestInput {
   payload: unknown;
 }
 
-export type IngestOutcome = "processed" | "duplicate" | "failed";
+export type IngestOutcome = "processed" | "ignored" | "duplicate" | "failed";
+
+/**
+ * What the provider-specific `process` callback did. Returning `"ignored"` (or
+ * nothing / `"processed"`) still ACKs the webhook; only a thrown error fails it.
+ */
+export type ProcessResult = "processed" | "ignored" | void;
 
 /**
  * Reusable webhook ingestion: guarantees idempotency and records the audit
@@ -19,7 +25,7 @@ export class WebhookService {
 
   async ingest(
     input: IngestInput,
-    process: () => Promise<void>,
+    process: () => Promise<ProcessResult>,
   ): Promise<IngestOutcome> {
     const record = await this.repo.record(input);
 
@@ -27,7 +33,11 @@ export class WebhookService {
     if (!record.isNew) return "duplicate";
 
     try {
-      await process();
+      const result = await process();
+      if (result === "ignored") {
+        await this.repo.markIgnored(record.id);
+        return "ignored";
+      }
       await this.repo.markProcessed(record.id);
       return "processed";
     } catch (error) {

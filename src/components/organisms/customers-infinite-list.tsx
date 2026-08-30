@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, Loader2 } from "lucide-react";
+import { Badge } from "@/components/atoms/badge";
 import { Card } from "@/components/atoms/card";
 import {
   Table,
@@ -13,22 +14,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/atoms/table";
+import { LinkAsaasButton } from "@/components/molecules/link-asaas-button";
 import type { Customer } from "@/core/customers/customer.entity";
 import { formatDateTime } from "@/lib/format";
-import { fetchCustomersPage } from "@/app/gestao/clientes/actions";
+import { onlyDigits } from "@/lib/masks";
+import {
+  fetchCustomersPage,
+  linkAsaasCustomerAction,
+} from "@/app/gestao/clientes/actions";
 
 interface Filters {
   search?: string;
+}
+
+/** Whether a customer is linked to Asaas (can be billed there). */
+function asaasStatus(
+  c: Customer,
+  asaasById: Record<string, string>,
+): { label: string; variant: "success" | "outline"; linkTo: string | null } {
+  const asaasId = asaasById[onlyDigits(c.document)];
+  const linked = Boolean(c.asaasCustomerId);
+  return {
+    label: linked ? "Vinculado" : "Não vinculado",
+    variant: linked ? "success" : "outline",
+    // Not linked, but the same CPF exists in Asaas → offer to link them.
+    linkTo: !linked && asaasId ? asaasId : null,
+  };
 }
 
 export function CustomersInfiniteList({
   initialItems,
   initialHasMore,
   filters,
+  asaasById,
 }: {
   initialItems: Customer[];
   initialHasMore: boolean;
   filters: Filters;
+  asaasById: Record<string, string>;
 }) {
   const router = useRouter();
   const [items, setItems] = useState(initialItems);
@@ -76,23 +99,40 @@ export function CustomersInfiniteList({
     <div className="space-y-4">
       {/* Mobile: cards */}
       <div className="space-y-3 md:hidden">
-        {items.map((c) => (
-          <Link
-            key={c.id}
-            href={`/gestao/clientes/${c.id}`}
-            className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/40"
-          >
-            <p className="font-medium">{c.name}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{c.document}</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {c.email} · {c.phone}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Último acesso:{" "}
-              {c.lastLoginAt ? formatDateTime(c.lastLoginAt) : "nunca acessou"}
-            </p>
-          </Link>
-        ))}
+        {items.map((c) => {
+          const p = asaasStatus(c, asaasById);
+          return (
+            <Link
+              key={c.id}
+              href={`/gestao/clientes/${c.id}`}
+              className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/40"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-medium">{c.name}</p>
+                <Badge variant={p.variant}>{p.label}</Badge>
+              </div>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {c.document}
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {c.email} · {c.phone}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Último acesso:{" "}
+                {c.lastLoginAt ? formatDateTime(c.lastLoginAt) : "nunca acessou"}
+              </p>
+              {p.linkTo ? (
+                <div className="mt-3">
+                  <LinkAsaasButton
+                    customerId={c.id}
+                    asaasCustomerId={p.linkTo}
+                    action={linkAsaasCustomerAction}
+                  />
+                </div>
+              ) : null}
+            </Link>
+          );
+        })}
       </div>
 
       {/* Desktop: table */}
@@ -103,6 +143,7 @@ export function CustomersInfiniteList({
               <TableHead>Nome</TableHead>
               <TableHead>CPF</TableHead>
               <TableHead>Contato</TableHead>
+              <TableHead>Asaas</TableHead>
               <TableHead>Último acesso</TableHead>
               <TableHead className="w-12 text-right">
                 <span className="sr-only">Detalhes</span>
@@ -112,6 +153,7 @@ export function CustomersInfiniteList({
           <TableBody>
             {items.map((c) => {
               const href = `/gestao/clientes/${c.id}`;
+              const p = asaasStatus(c, asaasById);
               return (
                 <TableRow
                   key={c.id}
@@ -123,6 +165,18 @@ export function CustomersInfiniteList({
                   <TableCell>
                     {c.email}
                     <span className="text-muted-foreground"> · {c.phone}</span>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={p.variant}>{p.label}</Badge>
+                      {p.linkTo ? (
+                        <LinkAsaasButton
+                          customerId={c.id}
+                          asaasCustomerId={p.linkTo}
+                          action={linkAsaasCustomerAction}
+                        />
+                      ) : null}
+                    </div>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                     {c.lastLoginAt ? formatDateTime(c.lastLoginAt) : "nunca"}

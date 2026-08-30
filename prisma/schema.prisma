@@ -77,6 +77,15 @@ enum PaymentMethod {
   CREDIT_CARD
 }
 
+// What a charge is FOR. Lets us attribute an inbound webhook to the right
+// obligation (e.g. derive "caução paga?" from CAUTION charges of a rental).
+enum PaymentPurpose {
+  CAUTION // caução (depósito/garantia)
+  RENT // aluguel
+  FINE // multa
+  OTHER // outro
+}
+
 // What a document is attached to. Kept small and stable; documents themselves
 // are polymorphic (ownerType + ownerId) so no per-entity document tables.
 enum DocumentOwnerType {
@@ -143,6 +152,10 @@ model Customer {
   email         String    @unique
   phone         String
   document      String    @unique // CPF/CNPJ
+  // Elo com o customer no Asaas (identidade de pagamento). Nosso Customer é a
+  // fonte da verdade; isto é só o ponteiro (find-or-create por CPF). null = ainda
+  // não vinculado.
+  asaasCustomerId String? @unique
   // Portal do cliente (/area-cliente). NÃO unifica com User: cliente é uma
   // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
   passwordHash  String?
@@ -344,22 +357,29 @@ model Contract {
 }
 
 model Payment {
-  id             String        @id @default(cuid())
+  id             String         @id @default(cuid())
   rentalId       String
-  provider       String        @default("asaas")
-  externalId     String?       @unique // Asaas payment id
+  provider       String         @default("asaas")
+  externalId     String?        @unique // Asaas payment id
+  // O que mandamos como externalReference na cobrança (nosso id/rental). Permite
+  // o webhook casar de volta mesmo em cobranças criadas antes da integração.
+  externalReference String?
+  purpose        PaymentPurpose @default(OTHER)
+  // Rótulo humano da parcela (ex.: "Entrada", "Saldo 1/3", "Aluguel 12/03").
+  label          String?
   method         PaymentMethod
-  status         PaymentStatus @default(PENDING)
-  amount         Decimal       @db.Decimal(10, 2)
+  status         PaymentStatus  @default(PENDING)
+  amount         Decimal        @db.Decimal(10, 2)
   dueDate        DateTime?
   invoiceUrl     String?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   rental Rental @relation(fields: [rentalId], references: [id])
 
   @@index([status])
   @@index([rentalId])
+  @@index([externalReference])
   @@map("payments")
 }
 

@@ -1,12 +1,49 @@
-import type { PrismaClient } from "@prisma/client";
-import type { PaymentStatus } from "@/core/payments/payment.entity";
+import type { Payment as PaymentRow, PrismaClient } from "@prisma/client";
 import type {
+  Payment,
+  PaymentPurpose,
+  PaymentStatus,
+} from "@/core/payments/payment.entity";
+import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
+import type {
+  CreatePaymentData,
   PaymentRepository,
   PaymentSummary,
 } from "@/core/payments/payment.repository";
 
+function toEntity(row: PaymentRow): Payment {
+  return {
+    id: row.id,
+    rentalId: row.rentalId,
+    provider: row.provider,
+    externalId: row.externalId,
+    externalReference: row.externalReference,
+    purpose: row.purpose as PaymentPurpose,
+    label: row.label,
+    method: row.method as PaymentMethod,
+    status: row.status as PaymentStatus,
+    amount: row.amount.toNumber(),
+    dueDate: row.dueDate,
+    invoiceUrl: row.invoiceUrl,
+    createdAt: row.createdAt,
+  };
+}
+
 export class PrismaPaymentRepository implements PaymentRepository {
   constructor(private readonly db: PrismaClient) {}
+
+  async create(data: CreatePaymentData): Promise<Payment> {
+    const row = await this.db.payment.create({ data });
+    return toEntity(row);
+  }
+
+  async listByRental(rentalId: string): Promise<Payment[]> {
+    const rows = await this.db.payment.findMany({
+      where: { rentalId },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
 
   async findByExternalId(
     provider: string,

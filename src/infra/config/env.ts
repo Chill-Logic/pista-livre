@@ -1,4 +1,38 @@
+import { readFileSync } from "node:fs";
 import { z } from "zod";
+
+// Provider secrets (ASAAS_*, CLICKSIGN_*) hold `$` (Asaas keys are `$aact_…`),
+// and every loader that interpolates corrupts them: docker compose `${}`/env_file
+// AND Next's own `@next/env` (dotenv-expand) both expand `$…`. So we re-read the
+// env files ourselves with a LITERAL parser and OVERRIDE just those keys with
+// the raw value. Only keys present in a file are touched, so prod (real env
+// vars, no file) is untouched and non-provider vars (e.g. container DATABASE_URL)
+// are never overridden. Node-only (fs); env.ts is imported solely server-side.
+function loadLiteralProviderSecrets(): void {
+  // `.env` first, then `.env.local` (which wins). Compose never reads .env.local,
+  // so putting the `$` secret there also stops compose from echoing it.
+  for (const file of [".env", ".env.local"]) {
+    let content: string;
+    try {
+      content = readFileSync(file, "utf8");
+    } catch {
+      continue; // absent — fine (e.g. Railway sets real env vars)
+    }
+    for (const line of content.split(/\r?\n/)) {
+      const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+      if (!match || !/^(ASAAS_|CLICKSIGN_)/.test(match[1])) continue;
+      let value = match[2].trim();
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
+        value = value.slice(1, -1);
+      }
+      process.env[match[1]] = value;
+    }
+  }
+}
+loadLiteralProviderSecrets();
 
 /**
  * Validated environment. Anything the app needs from the outside world is

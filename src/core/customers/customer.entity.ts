@@ -54,6 +54,8 @@ export interface Customer {
   city: string | null;
   state: string | null;
   zip: string | null;
+  /** Asaas customer id (payment identity). null = not linked yet. */
+  asaasCustomerId: string | null;
   /** Last customer-portal login (null = never accessed). */
   lastLoginAt: Date | null;
   createdAt: Date;

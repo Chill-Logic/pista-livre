@@ -1,3 +1,5 @@
+import type { PaymentMethod } from "../ports/payment-gateway.port";
+
 export const PAYMENT_STATUSES = [
   "PENDING",
   "CONFIRMED",
@@ -8,6 +10,28 @@ export const PAYMENT_STATUSES = [
 ] as const;
 
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+/** What a charge is for. Mirrors the Prisma enum; kept in the domain too. */
+export const PAYMENT_PURPOSES = ["CAUTION", "RENT", "FINE", "OTHER"] as const;
+
+export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+
+/** A payment (charge) as the domain sees it. `amount` is a plain number. */
+export interface Payment {
+  id: string;
+  rentalId: string;
+  provider: string;
+  externalId: string | null;
+  externalReference: string | null;
+  purpose: PaymentPurpose;
+  label: string | null;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  dueDate: Date | null;
+  invoiceUrl: string | null;
+  createdAt: Date;
+}
 
 /**
  * Translate a provider-specific status string into our domain PaymentStatus.

@@ -1,10 +1,15 @@
 import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type {
+  AsaasCustomerData,
   CreateChargeInput,
   CreateChargeResult,
+  ParsedWebhook,
   PaymentGateway,
-  PaymentWebhookEvent,
 } from "@/core/ports/payment-gateway.port";
+import type {
+  AsaasCustomerRef,
+  PaymentReadPort,
+} from "@/core/ports/payment-read.port";
 
 interface AsaasConfig {
   apiUrl: string;
@@ -18,28 +23,103 @@ const BILLING_TYPE: Record<CreateChargeInput["method"], string> = {
   CREDIT_CARD: "CREDIT_CARD",
 };
 
+const onlyDigits = (v: string | null): string => (v ?? "").replace(/\D/g, "");
+
+/** Map our customer profile to the Asaas request body (city/UF derive from CEP). */
+function customerPayload(data: AsaasCustomerData): Record<string, string> {
+  const body: Record<string, string> = {
+    name: data.name,
+    cpfCnpj: onlyDigits(data.document),
+  };
+  const mobilePhone = onlyDigits(data.phone);
+  const postalCode = onlyDigits(data.postalCode);
+  if (data.email) body.email = data.email;
+  if (mobilePhone) body.mobilePhone = mobilePhone;
+  if (postalCode) body.postalCode = postalCode;
+  if (data.address) body.address = data.address;
+  if (data.addressNumber) body.addressNumber = data.addressNumber;
+  if (data.complement) body.complement = data.complement;
+  if (data.province) body.province = data.province;
+  return body;
+}
+
 /** Asaas payment provider adapter. Isolates all Asaas-specific HTTP + payload shapes. */
-export class AsaasGateway implements PaymentGateway {
+export class AsaasGateway implements PaymentGateway, PaymentReadPort {
   constructor(private readonly config: AsaasConfig) {}
 
-  async createCharge(input: CreateChargeInput): Promise<CreateChargeResult> {
-    const customer = await this.request<{ id: string }>("/customers", {
-      name: input.customer.name,
-      cpfCnpj: input.customer.document,
-      email: input.customer.email,
+  async listCustomers(
+    params: { offset?: number; limit?: number } = {},
+  ): Promise<{ items: AsaasCustomerRef[]; hasMore: boolean }> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        name: string;
+        cpfCnpj?: string;
+        email?: string;
+        phone?: string;
+        mobilePhone?: string;
+      }>;
+      hasMore?: boolean;
+    }>("/customers", {
+      method: "GET",
+      query: {
+        offset: String(params.offset ?? 0),
+        limit: String(params.limit ?? 100),
+      },
     });
 
+    const items = (res.data ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      document: c.cpfCnpj ?? "",
+      email: c.email ?? null,
+      phone: c.mobilePhone ?? c.phone ?? null,
+    }));
+    return { items, hasMore: Boolean(res.hasMore) };
+  }
+
+  async findOrCreateCustomer(data: AsaasCustomerData): Promise<{ id: string }> {
+    const cpfCnpj = data.document.replace(/\D/g, "");
+
+    // Reuse an existing Asaas customer for this document instead of creating a
+    // duplicate on every charge. CPF/CNPJ is the natural key on both sides.
+    const found = await this.request<{ data?: Array<{ id: string }> }>(
+      "/customers",
+      { method: "GET", query: { cpfCnpj } },
+    );
+    const existing = found.data?.[0]?.id;
+    if (existing) return { id: existing };
+
+    const created = await this.request<{ id: string }>("/customers", {
+      body: customerPayload(data),
+    });
+    return { id: created.id };
+  }
+
+  async updateCustomer(
+    asaasCustomerId: string,
+    data: AsaasCustomerData,
+  ): Promise<void> {
+    await this.request(`/customers/${asaasCustomerId}`, {
+      method: "PUT",
+      body: customerPayload(data),
+    });
+  }
+
+  async createCharge(input: CreateChargeInput): Promise<CreateChargeResult> {
     const payment = await this.request<{
       id: string;
       status: string;
       invoiceUrl?: string;
     }>("/payments", {
-      customer: customer.id,
-      billingType: BILLING_TYPE[input.method],
-      value: input.amount,
-      dueDate: input.dueDate,
-      description: input.description,
-      externalReference: input.externalReference,
+      body: {
+        customer: input.asaasCustomerId,
+        billingType: BILLING_TYPE[input.method],
+        value: input.amount,
+        dueDate: input.dueDate,
+        description: input.description,
+        externalReference: input.externalReference,
+      },
     });
 
     return {
@@ -52,7 +132,7 @@ export class AsaasGateway implements PaymentGateway {
   parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): PaymentWebhookEvent {
+  ): ParsedWebhook {
     const token = headers["asaas-access-token"];
     if (!this.config.webhookToken || token !== this.config.webhookToken) {
       throw new UnauthorizedError("Invalid Asaas webhook token");
@@ -60,7 +140,7 @@ export class AsaasGateway implements PaymentGateway {
 
     let body: {
       id?: string;
-      event: string;
+      event?: string;
       payment?: {
         id: string;
         status: string;
@@ -73,27 +153,56 @@ export class AsaasGateway implements PaymentGateway {
       throw new ValidationError("Malformed Asaas webhook body");
     }
 
-    if (!body.payment?.id) {
-      throw new ValidationError("Asaas webhook missing payment data");
+    const eventType = body.event ?? "UNKNOWN";
+
+    // A payment event carries a `payment` object. Anything else (TRANSFER_*,
+    // INVOICE_*, ...) is not handled yet: classify as `ignored` — never throw —
+    // so the handler ACKs with 200 and Asaas keeps its delivery queue running.
+    if (body.payment?.id) {
+      return {
+        kind: "payment",
+        event: {
+          eventId: body.id ?? `${eventType}:${body.payment.id}`,
+          eventType,
+          externalPaymentId: body.payment.id,
+          externalReference: body.payment.externalReference,
+          status: body.payment.status,
+        },
+      };
     }
 
     return {
-      eventId: body.id ?? `${body.event}:${body.payment.id}`,
-      eventType: body.event,
-      externalPaymentId: body.payment.id,
-      externalReference: body.payment.externalReference,
-      status: body.payment.status,
+      kind: "ignored",
+      event: {
+        eventId: body.id ?? eventType,
+        eventType,
+      },
     };
   }
 
-  private async request<T>(path: string, payload: unknown): Promise<T> {
-    const res = await fetch(`${this.config.apiUrl}${path}`, {
-      method: "POST",
+  private async request<T>(
+    path: string,
+    options: {
+      method?: "GET" | "POST" | "PUT" | "DELETE";
+      body?: unknown;
+      query?: Record<string, string>;
+    } = {},
+  ): Promise<T> {
+    const url = new URL(`${this.config.apiUrl}${path}`);
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      url.searchParams.set(key, value);
+    }
+
+    const res = await fetch(url, {
+      method: options.method ?? "POST",
       headers: {
         "Content-Type": "application/json",
         access_token: this.config.apiKey,
       },
-      body: JSON.stringify(payload),
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      // Read-through / on-demand: never serve a cached provider response from
+      // Next's Data Cache (it would replay stale results, incl. old errors).
+      cache: "no-store",
     });
 
     if (!res.ok) {
