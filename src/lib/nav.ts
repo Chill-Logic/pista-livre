@@ -3,6 +3,7 @@ import {
   ClipboardCheck,
   FileSignature,
   FileText,
+  HandCoins,
   LayoutDashboard,
   Receipt,
   ScrollText,
@@ -35,6 +36,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/vistorias", label: "Vistorias", icon: ClipboardCheck },
   { href: "/gestao/manutencoes", label: "Manutenções", icon: Wrench },
   { href: "/gestao/fornecedores", label: "Fornecedores", icon: Receipt },
+  { href: "/gestao/reembolsos", label: "Reembolsos", icon: HandCoins },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];

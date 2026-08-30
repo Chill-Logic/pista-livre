@@ -22,11 +22,16 @@ export async function POST(req: Request) {
         payload: JSON.parse(rawBody),
       },
       async () => {
-        // Only payment events drive domain state today. Everything else
-        // (TRANSFER_*, INVOICE_*, ...) is acknowledged as ignored so Asaas
-        // never pauses its delivery queue over an event we don't handle yet.
+        // Payment events drive charge state; transfer events settle
+        // reimbursements (pix out). Everything else (INVOICE_*, ...) is
+        // acknowledged as ignored so Asaas never pauses its delivery queue
+        // over an event we don't handle yet.
         if (parsed.kind === "payment") {
           await container.payments.syncFromWebhook("asaas", parsed.event);
+          return "processed";
+        }
+        if (parsed.kind === "transfer") {
+          await container.reimbursements.syncFromTransferWebhook(parsed.event);
           return "processed";
         }
         return "ignored";

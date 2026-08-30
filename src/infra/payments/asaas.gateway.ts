@@ -3,6 +3,7 @@ import type {
   AsaasCustomerData,
   CreateChargeInput,
   CreateChargeResult,
+  CreateTransferInput,
   ParsedWebhook,
   PaymentGateway,
 } from "@/core/ports/payment-gateway.port";
@@ -29,6 +30,25 @@ const BILLING_TYPE: Record<CreateChargeInput["method"], string> = {
 };
 
 const onlyDigits = (v: string | null): string => (v ?? "").replace(/\D/g, "");
+
+/**
+ * Extract the human-readable message(s) from an Asaas error body
+ * ({errors:[{code, description}]}). Returns null if the body isn't that shape,
+ * so the caller can fall back to a generic message.
+ */
+function parseAsaasErrors(rawBody: string): string | null {
+  try {
+    const parsed = JSON.parse(rawBody) as {
+      errors?: Array<{ description?: string }>;
+    };
+    const messages = (parsed.errors ?? [])
+      .map((e) => e.description?.trim())
+      .filter((d): d is string => Boolean(d));
+    return messages.length ? messages.join(" ") : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Map our customer profile to the Asaas request body (city/UF derive from CEP). */
 function customerPayload(data: AsaasCustomerData): Record<string, string> {
@@ -335,6 +355,30 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     await this.request(`/payments/${externalId}`, { method: "DELETE" });
   }
 
+  async createTransfer(
+    input: CreateTransferInput,
+  ): Promise<{ id: string; status: string }> {
+    // CPF/CNPJ/PHONE keys must be sent as digits; EMAIL/EVP go as-is.
+    const key =
+      input.pixKeyType === "EMAIL" || input.pixKeyType === "EVP"
+        ? input.pixKey.trim()
+        : onlyDigits(input.pixKey);
+
+    const transfer = await this.request<{ id: string; status: string }>(
+      "/transfers",
+      {
+        body: {
+          value: input.value,
+          operationType: "PIX",
+          pixAddressKey: key,
+          pixAddressKeyType: input.pixKeyType,
+          ...(input.description ? { description: input.description } : {}),
+        },
+      },
+    );
+    return { id: transfer.id, status: transfer.status };
+  }
+
   parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
@@ -354,6 +398,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         value?: number;
         dueDate?: string;
       };
+      transfer?: {
+        id: string;
+        status: string;
+      };
     };
     try {
       body = JSON.parse(rawBody);
@@ -363,8 +411,9 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
 
     const eventType = body.event ?? "UNKNOWN";
 
-    // A payment event carries a `payment` object. Anything else (TRANSFER_*,
-    // INVOICE_*, ...) is not handled yet: classify as `ignored` — never throw —
+    // A payment event carries a `payment` object; a transfer (pix out) event
+    // carries a `transfer` object → drives reimbursement state. Anything else
+    // (INVOICE_*, ...) is not handled yet: classify as `ignored` — never throw —
     // so the handler ACKs with 200 and Asaas keeps its delivery queue running.
     if (body.payment?.id) {
       return {
@@ -377,6 +426,18 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           status: body.payment.status,
           value: body.payment.value,
           dueDate: body.payment.dueDate ?? null,
+        },
+      };
+    }
+
+    if (body.transfer?.id) {
+      return {
+        kind: "transfer",
+        event: {
+          eventId: body.id ?? `${eventType}:${body.transfer.id}`,
+          eventType,
+          externalTransferId: body.transfer.id,
+          status: body.transfer.status,
         },
       };
     }
@@ -417,8 +478,12 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
 
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
+      // Asaas errors come as {errors:[{code, description}]}. Surface the human
+      // description (e.g. "A chave informada não foi encontrada.") so staff sees
+      // a clean message instead of raw JSON; fall back to the raw body.
+      const description = parseAsaasErrors(detail);
       throw new ValidationError(
-        `Asaas request to ${path} failed (${res.status}): ${detail}`,
+        description ?? `Falha na comunicação com o Asaas (${res.status})`,
       );
     }
     return (await res.json()) as T;

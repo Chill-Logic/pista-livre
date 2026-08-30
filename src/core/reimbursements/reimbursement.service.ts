@@ -1,0 +1,199 @@
+import { NotFoundError, ValidationError } from "../shared/errors";
+import type { EventBus } from "../ports/event-bus.port";
+import type { PaymentGateway } from "../ports/payment-gateway.port";
+import type { TransferWebhookEvent } from "../ports/payment-gateway.port";
+import {
+  isReviewable,
+  mapTransferStatus,
+  PIX_KEY_TYPES,
+  type PixKeyType,
+  type ReimbursementRequest,
+  type ReimbursementStatus,
+} from "./reimbursement.entity";
+import type { ReimbursementRepository } from "./reimbursement.repository";
+
+export interface RequestReimbursementCommand {
+  customerId: string;
+  rentalId: string | null;
+  amount: number;
+  reason: string;
+  pixKey: string;
+  pixKeyType: PixKeyType;
+}
+
+/**
+ * Reimbursement (pix out) use-cases. A customer requests a refund in the portal;
+ * staff approves — which fires a transfer at the provider — or rejects. Approval
+ * is the ONLY place we move money out, always staff-triggered (never automated).
+ * The transfer webhook later settles the request to PAID/FAILED.
+ */
+export class ReimbursementService {
+  constructor(
+    private readonly repo: ReimbursementRepository,
+    private readonly gateway: PaymentGateway,
+    private readonly events: EventBus,
+  ) {}
+
+  /** Customer creates a PENDING request. Validated here (domain owns the rules). */
+  async request(
+    command: RequestReimbursementCommand,
+  ): Promise<ReimbursementRequest> {
+    const amount = Number(command.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new ValidationError("Informe um valor de reembolso válido");
+    }
+    const reason = command.reason.trim();
+    if (reason.length < 3) {
+      throw new ValidationError("Descreva o motivo do reembolso");
+    }
+    const pixKey = command.pixKey.trim();
+    if (!pixKey) throw new ValidationError("Informe a chave pix de destino");
+    if (!PIX_KEY_TYPES.includes(command.pixKeyType)) {
+      throw new ValidationError("Tipo de chave pix inválido");
+    }
+
+    const created = await this.repo.create({
+      customerId: command.customerId,
+      rentalId: command.rentalId,
+      amount,
+      reason,
+      pixKey,
+      pixKeyType: command.pixKeyType,
+    });
+
+    this.events.publish({
+      type: "reimbursement.created",
+      payload: {
+        id: created.id,
+        customerId: created.customerId,
+        rentalId: created.rentalId,
+      },
+    });
+    return created;
+  }
+
+  getById(id: string): Promise<ReimbursementRequest | null> {
+    return this.repo.findById(id);
+  }
+
+  listByCustomer(customerId: string): Promise<ReimbursementRequest[]> {
+    return this.repo.listByCustomer(customerId);
+  }
+
+  listByRental(rentalId: string): Promise<ReimbursementRequest[]> {
+    return this.repo.listByRental(rentalId);
+  }
+
+  listAll(status?: ReimbursementStatus): Promise<ReimbursementRequest[]> {
+    return this.repo.listAll(status);
+  }
+
+  countPending(): Promise<number> {
+    return this.repo.countPending();
+  }
+
+  /**
+   * Approve a request: fire the pix transfer at the provider, then persist the
+   * transfer id + move to APPROVED (or PAID if the provider already settled it).
+   * Only PENDING requests can be approved. Staff may correct the destination
+   * pix key at approval time (e.g. the customer's key wasn't found) — the key
+   * actually used is persisted on the request.
+   */
+  async approve(
+    id: string,
+    userId: string,
+    override?: { pixKey?: string; pixKeyType?: PixKeyType },
+  ): Promise<ReimbursementRequest> {
+    const request = await this.mustFind(id);
+    if (!isReviewable(request.status)) {
+      throw new ValidationError("Solicitação já foi analisada");
+    }
+
+    const pixKey = (override?.pixKey ?? request.pixKey).trim();
+    const pixKeyType = override?.pixKeyType ?? request.pixKeyType;
+    if (!pixKey) throw new ValidationError("Informe a chave pix de destino");
+    if (!PIX_KEY_TYPES.includes(pixKeyType)) {
+      throw new ValidationError("Tipo de chave pix inválido");
+    }
+
+    const transfer = await this.gateway.createTransfer({
+      value: request.amount,
+      pixKey,
+      pixKeyType,
+      description: `Reembolso ${request.rentalCode ?? ""}`.trim(),
+    });
+
+    const updated = await this.repo.update(id, {
+      status: mapTransferStatus(transfer.status),
+      transferId: transfer.id,
+      reviewedByUserId: userId,
+      reviewedAt: new Date(),
+      // Persist the key actually used (may differ from what the customer sent).
+      pixKey,
+      pixKeyType,
+    });
+
+    this.publishUpdated(updated);
+    return updated;
+  }
+
+  /** Reject a request with a note. Only PENDING requests can be rejected. */
+  async reject(
+    id: string,
+    userId: string,
+    note: string,
+  ): Promise<ReimbursementRequest> {
+    const request = await this.mustFind(id);
+    if (!isReviewable(request.status)) {
+      throw new ValidationError("Solicitação já foi analisada");
+    }
+    const staffNote = note.trim();
+    if (staffNote.length < 3) {
+      throw new ValidationError("Informe o motivo da recusa");
+    }
+
+    const updated = await this.repo.update(id, {
+      status: "REJECTED",
+      staffNote,
+      reviewedByUserId: userId,
+      reviewedAt: new Date(),
+    });
+
+    this.publishUpdated(updated);
+    return updated;
+  }
+
+  /**
+   * Settle a request from a transfer webhook (TRANSFER_DONE/FAILED/…). Unknown
+   * transfers (not tied to a request) are ignored — the provider may notify about
+   * transfers we didn't originate.
+   */
+  async syncFromTransferWebhook(event: TransferWebhookEvent): Promise<void> {
+    const request = await this.repo.findByTransferId(event.externalTransferId);
+    if (!request) return;
+
+    const status = mapTransferStatus(event.status);
+    if (status === request.status) return; // nothing changed
+
+    const updated = await this.repo.update(request.id, { status });
+    this.publishUpdated(updated);
+  }
+
+  private async mustFind(id: string): Promise<ReimbursementRequest> {
+    const request = await this.repo.findById(id);
+    if (!request) throw new NotFoundError("Solicitação de reembolso", id);
+    return request;
+  }
+
+  private publishUpdated(r: ReimbursementRequest): void {
+    this.events.publish({
+      type: "reimbursement.updated",
+      payload: {
+        id: r.id,
+        customerId: r.customerId,
+        rentalId: r.rentalId,
+        status: r.status,
+      },
+    });
+  }
+}
