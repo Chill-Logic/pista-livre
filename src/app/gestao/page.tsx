@@ -22,6 +22,7 @@ import {
   type SimVehicle,
 } from "@/components/organisms/operation-simulator";
 import { container } from "@/infra/container";
+import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { colorAt } from "@/lib/chart";
 
@@ -43,6 +44,18 @@ export default async function DashboardPage({
 }) {
   const { sim } = await searchParams;
   const d = await container.analytics.getDashboard();
+
+  // Financeiro (read-through do Asaas) — best-effort: se cair, a seção some.
+  let asaasBalance: number | null = null;
+  let asaasTransactions: AsaasTransaction[] = [];
+  try {
+    [asaasBalance, asaasTransactions] = await Promise.all([
+      container.billing.getBalance(),
+      container.billing.listTransactions(15),
+    ]);
+  } catch {
+    asaasBalance = null;
+  }
 
   const fleetSlices = [
     { label: "Disponíveis", value: d.fleet.available, color: STATUS_COLORS.AVAILABLE },
@@ -116,6 +129,59 @@ export default async function DashboardPage({
           value={money(d.maintenance.totalCost)}
         />
       </div>
+
+      {/* Financeiro (read-through do Asaas) */}
+      {asaasBalance !== null ? (
+        <Card>
+          <CardHeader className="flex-col items-start gap-2 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle>Financeiro (Asaas)</CardTitle>
+            <div className="sm:text-right">
+              <p className="text-xs text-muted-foreground">Saldo disponível</p>
+              <p className="text-2xl font-bold">{money(asaasBalance)}</p>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {asaasTransactions.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Sem movimentações recentes.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Descrição</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {asaasTransactions.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                          {t.date ? formatCalendarDate(new Date(t.date)) : "—"}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {t.description ?? "—"}
+                        </TableCell>
+                        <TableCell
+                          className={`whitespace-nowrap text-right font-medium ${
+                            t.value < 0
+                              ? "text-destructive"
+                              : "text-success-foreground"
+                          }`}
+                        >
+                          {money(t.value)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Simulador (frontend) */}
       <OperationSimulator

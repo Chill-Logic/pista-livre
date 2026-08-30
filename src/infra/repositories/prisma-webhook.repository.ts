@@ -56,6 +56,13 @@ export class PrismaWebhookRepository implements WebhookRepository {
     });
   }
 
+  async markIgnored(id: string): Promise<void> {
+    await this.db.webhookEvent.update({
+      where: { id },
+      data: { status: "IGNORED", processedAt: new Date() },
+    });
+  }
+
   async markFailed(id: string, error: string): Promise<void> {
     await this.db.webhookEvent.update({
       where: { id },

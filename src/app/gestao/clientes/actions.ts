@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { ValidationError } from "@/core/shared/errors";
 import type { CreateCustomerInput } from "@/core/customers/customer.dto";
 import {
   CUSTOMERS_PAGE_SIZE,
@@ -60,6 +61,14 @@ export async function createCustomerAction(
 
   if (!result.ok) return result;
 
+  // Create the customer on Asaas too (no lazy) so it's NF-ready from the start.
+  // Best-effort: a provider outage must never block creating locally.
+  try {
+    if (customerId) await container.billing.pushCustomerToAsaas(customerId);
+  } catch (error) {
+    console.warn("[asaas] pushCustomerToAsaas (create) failed:", error);
+  }
+
   revalidatePath("/gestao/clientes");
   redirect(`/gestao/clientes/${customerId}`);
 }
@@ -75,6 +84,15 @@ export async function updateCustomerAction(
   });
 
   if (!result.ok) return result;
+
+  // Keep the linked Asaas customer in sync (our profile → Asaas), so it stays
+  // complete enough to issue NF. Best-effort: a provider outage must never block
+  // saving locally.
+  try {
+    await container.billing.pushCustomerToAsaas(id);
+  } catch (error) {
+    console.warn("[asaas] pushCustomerToAsaas failed:", error);
+  }
 
   revalidatePath("/gestao/clientes");
   revalidatePath(`/gestao/clientes/${id}`);
@@ -101,6 +119,66 @@ export async function saveCustomerCnhAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
+  return result;
+}
+
+/** Link an existing local customer to its Asaas counterpart (same CPF). */
+export async function linkAsaasCustomerAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    await container.customers.linkAsaasCustomer(
+      String(formData.get("customerId") ?? ""),
+      String(formData.get("asaasCustomerId") ?? ""),
+    );
+  });
+
+  if (result.ok) revalidatePath("/gestao/clientes");
+  return result;
+}
+
+/** Import an Asaas-only customer into the local base (linked on creation). */
+export async function importAsaasCustomerAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  let customerId: string | null = null;
+
+  const result = await runAction(async () => {
+    const customer = await container.customers.importFromAsaas({
+      name: String(formData.get("name") ?? ""),
+      document: String(formData.get("document") ?? ""),
+      email: String(formData.get("email") ?? "").trim() || null,
+      phone: String(formData.get("phone") ?? "").trim() || null,
+      asaasCustomerId: String(formData.get("asaasCustomerId") ?? ""),
+    });
+    customerId = customer.id;
+  });
+
+  if (!result.ok) return result;
+
+  revalidatePath("/gestao/clientes");
+  // Stub created from Asaas data — send staff straight to fill in the rest.
+  redirect(`/gestao/clientes/${customerId}/editar`);
+}
+
+// Link an existing Asaas invoice to one of the customer's rentals (backfill).
+export async function linkInvoiceToRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const result = await runAction(async () => {
+    const rentalId = String(formData.get("rentalId") ?? "");
+    if (!rentalId) throw new ValidationError("Selecione uma locação");
+    await container.billing.linkInvoiceToRental(
+      String(formData.get("invoiceId") ?? ""),
+      rentalId,
+    );
+  });
+
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
   return result;
 }
 

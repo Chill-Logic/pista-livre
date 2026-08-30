@@ -12,19 +12,29 @@ export async function POST(req: Request) {
   const headers = Object.fromEntries(req.headers);
 
   try {
-    const event = container.paymentGateway.parseWebhook(rawBody, headers);
+    const parsed = container.paymentGateway.parseWebhook(rawBody, headers);
 
     const outcome = await container.webhooks.ingest(
       {
         provider: "asaas",
-        eventId: event.eventId,
-        eventType: event.eventType,
+        eventId: parsed.event.eventId,
+        eventType: parsed.event.eventType,
         payload: JSON.parse(rawBody),
       },
-      () => container.payments.syncFromWebhook("asaas", event),
+      async () => {
+        // Only payment events drive domain state today. Everything else
+        // (TRANSFER_*, INVOICE_*, ...) is acknowledged as ignored so Asaas
+        // never pauses its delivery queue over an event we don't handle yet.
+        if (parsed.kind === "payment") {
+          await container.payments.syncFromWebhook("asaas", parsed.event);
+          return "processed";
+        }
+        return "ignored";
+      },
     );
 
-    // Non-2xx makes Asaas retry, which is what we want for a failed handler.
+    // Non-2xx makes Asaas retry (and eventually pause the queue), so only a
+    // genuinely failed handler returns 500 — ignored/duplicate still ACK 200.
     const status = outcome === "failed" ? 500 : 200;
     return NextResponse.json({ received: true, outcome }, { status });
   } catch (error) {

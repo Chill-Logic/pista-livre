@@ -3,6 +3,7 @@ import { RATE_PERIODS } from "../vehicles/vehicle.entity";
 import {
   CAUTION_TYPES,
   PAYMENT_METHODS,
+  RENT_BILLING_TIMINGS,
   RENTAL_SOURCES,
   RENTAL_STATUSES,
 } from "./rental.entity";
@@ -12,7 +13,7 @@ const optText = (max = 500) =>
     .string()
     .trim()
     .max(max)
-    .optional()
+    .nullish() // accept null too — the actions send null for blank fields
     .transform((v) => (v && v.length ? v : null));
 
 const blankToNull = (v: unknown) => (v === "" || v == null ? null : v);
@@ -55,6 +56,9 @@ const rentalBase = z.object({
   cautionInstallmentValue: optNumber,
   cautionWeekday: optWeekday,
   cautionInstallments: optInstallments,
+  // autoBillingEnabled is NOT set here — it's toggled by a dedicated action
+  // (with a confirmation showing the next charge), never on create/edit.
+  rentBillingTiming: z.enum(RENT_BILLING_TIMINGS).default("CYCLE_END"),
   notes: optText(),
 });
 

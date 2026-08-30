@@ -11,7 +11,7 @@ import {
   type ListCustomersInput,
   type UpdateCnhInput,
 } from "./customer.dto";
-import type { Customer } from "./customer.entity";
+import { DEFAULT_NATIONALITY, type Customer } from "./customer.entity";
 import type { CustomerRepository } from "./customer.repository";
 
 /** Identity returned to the auth layer after a successful portal login. */
@@ -96,6 +96,55 @@ export class CustomerService {
     const data = updateCnhSchema.parse(input);
     await this.getById(id); // 404 if missing
     return this.repo.updateCnh(id, data);
+  }
+
+  /** Link an existing local customer to an Asaas customer (same person). */
+  async linkAsaasCustomer(id: string, asaasCustomerId: string): Promise<void> {
+    if (!asaasCustomerId) throw new ValidationError("Asaas customer ausente");
+    await this.getById(id); // 404 if missing
+    await this.repo.setAsaasCustomerId(id, asaasCustomerId);
+  }
+
+  /**
+   * Create a local customer from an Asaas one that only exists there. A stub
+   * with the data Asaas has (name/CPF/e-mail/telefone); the rest is filled in by
+   * editing later. Already linked on creation.
+   */
+  async importFromAsaas(data: {
+    name: string;
+    document: string;
+    email: string | null;
+    phone: string | null;
+    asaasCustomerId: string;
+  }): Promise<Customer> {
+    if (!data.asaasCustomerId) {
+      throw new ValidationError("Asaas customer ausente");
+    }
+    const customer = await this.repo.create({
+      name: data.name,
+      email: data.email ?? "",
+      phone: data.phone ?? "",
+      document: data.document,
+      nationality: DEFAULT_NATIONALITY,
+      maritalStatus: null,
+      profession: null,
+      rg: null,
+      addressLine: null,
+      addressNumber: null,
+      neighborhood: null,
+      complement: null,
+      city: null,
+      state: null,
+      zip: null,
+    });
+    await this.repo.setAsaasCustomerId(customer.id, data.asaasCustomerId);
+
+    this.events.publish({
+      type: "customer.created",
+      payload: { id: customer.id, name: customer.name },
+    });
+
+    return customer;
   }
 
   async delete(id: string): Promise<void> {

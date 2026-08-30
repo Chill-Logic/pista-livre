@@ -1,0 +1,75 @@
+/**
+ * A customer as the payment provider (Asaas) knows it. Read-through: we never
+ * mirror this — it's fetched live to show what exists on the provider side.
+ */
+export interface AsaasCustomerRef {
+  id: string;
+  name: string;
+  document: string; // cpfCnpj (digits, as returned)
+  email: string | null;
+  phone: string | null;
+}
+
+/** Pix QR for an open charge: base64 PNG image + copy-and-paste payload. */
+export interface PixQrCode {
+  encodedImage: string;
+  payload: string;
+  expirationDate: string | null; // ISO datetime; null = no explicit expiry
+}
+
+/** A charge as it lives at the provider (Asaas). Read-through, never mirrored. */
+export interface AsaasChargeRef {
+  id: string;
+  status: string; // raw Asaas status (PENDING/RECEIVED/CONFIRMED/OVERDUE/…)
+  value: number;
+  dueDate: string | null; // ISO date
+  description: string | null;
+  billingType: string | null; // PIX/BOLETO/CREDIT_CARD/UNDEFINED
+  invoiceUrl: string | null;
+  /** Present only for open charges that can be paid by pix (fetched live). */
+  pix?: PixQrCode | null;
+}
+
+/** A fiscal invoice (NFS-e) as it lives at the provider. Read-through. */
+export interface AsaasInvoiceRef {
+  id: string;
+  status: string; // SCHEDULED/AUTHORIZED/CANCELED/ERROR/…
+  value: number;
+  serviceDescription: string | null;
+  effectiveDate: string | null;
+  pdfUrl: string | null;
+  number: string | null;
+  externalReference: string | null; // our rentalId, when emitted by us
+}
+
+/** A line in the provider's financial statement (extrato). Read-through. */
+export interface AsaasTransaction {
+  id: string;
+  value: number;
+  balance: number | null;
+  date: string | null;
+  type: string | null;
+  description: string | null;
+}
+
+/**
+ * Read-through port for the payment provider. Separate from PaymentGateway
+ * (write, on-demand) so the composition root makes explicit what is queried
+ * live vs. what we persist. Balance/statements will live here too.
+ */
+export interface PaymentReadPort {
+  listCustomers(params?: {
+    offset?: number;
+    limit?: number;
+  }): Promise<{ items: AsaasCustomerRef[]; hasMore: boolean }>;
+  /** Charges of a provider customer, newest first (read-through). */
+  listCustomerCharges(asaasCustomerId: string): Promise<AsaasChargeRef[]>;
+  /** Pix QR for a charge, or null if it can't be paid by pix / on error. */
+  getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
+  /** Fiscal invoices of a provider customer, newest first (read-through). */
+  listCustomerInvoices(asaasCustomerId: string): Promise<AsaasInvoiceRef[]>;
+  /** Current account balance at the provider. */
+  getBalance(): Promise<number>;
+  /** Recent financial statement lines (extrato), newest first. */
+  listTransactions(limit?: number): Promise<AsaasTransaction[]>;
+}

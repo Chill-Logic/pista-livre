@@ -1,0 +1,248 @@
+"use client";
+
+import { useActionState, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ActionForm } from "@/components/molecules/action-form";
+import { Button } from "@/components/atoms/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/atoms/dialog";
+import { InputField } from "@/components/molecules/input-field";
+import { SelectField } from "@/components/molecules/select-field";
+import { MoneyField } from "@/components/molecules/money-field";
+import { FormField } from "@/components/molecules/form-field";
+import { Input } from "@/components/atoms/input";
+import { Textarea } from "@/components/atoms/textarea";
+import { PAYMENT_PURPOSES } from "@/core/payments/payment.entity";
+import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
+import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
+import { buildChargeDescription } from "@/lib/charge-description";
+import { formatCurrency } from "@/lib/format";
+import type { ActionState } from "@/lib/action-result";
+
+type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
+
+const METHODS = ["PIX", "BOLETO"] as const;
+
+export interface ChargeContext {
+  code: string;
+  ratePeriod: string;
+  rate: number;
+  vehicle: { brand: string; model: string; year: number; plate: string };
+}
+
+/**
+ * Emit a charge on a rental. The description follows a fixed, read-only pattern
+ * (ALUGUEL/CAUÇÃO + veículo + placa + código). For caução it previews the charges
+ * derived from the contract config and emits them all at once.
+ */
+export function ChargeFormDialog({
+  rentalId,
+  context,
+  cautionPlan,
+  chargeAction,
+  cautionAction,
+}: {
+  rentalId: string;
+  context: ChargeContext;
+  cautionPlan: CautionChargePlanItem[];
+  chargeAction: Action;
+  cautionAction: Action;
+}) {
+  const [open, setOpen] = useState(false);
+  const [purpose, setPurpose] = useState("RENT");
+  const [cautionItems, setCautionItems] = useState(cautionPlan);
+  const router = useRouter();
+
+  const [chargeState, chargeDispatch, chargePending] = useActionState<
+    ActionState,
+    FormData
+  >(chargeAction, {});
+  const [cautionState, cautionDispatch, cautionPending] = useActionState<
+    ActionState,
+    FormData
+  >(cautionAction, {});
+
+  useEffect(() => {
+    if (chargeState.ok || cautionState.ok) {
+      setOpen(false);
+      router.refresh();
+    }
+  }, [chargeState.ok, cautionState.ok, router]);
+
+  const isCaution = purpose === "CAUTION";
+  const isOther = purpose === "OTHER";
+
+  const description = useMemo(
+    () =>
+      buildChargeDescription({
+        purpose,
+        ratePeriod: context.ratePeriod,
+        vehicle: context.vehicle,
+        code: context.code,
+      }),
+    [purpose, context],
+  );
+
+  const cautionTotal = cautionItems.reduce((sum, i) => sum + i.amount, 0);
+
+  const purposeSelect = (
+    <SelectField
+      label="Finalidade"
+      value={purpose}
+      onValueChange={setPurpose}
+      options={PAYMENT_PURPOSES.map((p) => ({
+        value: p,
+        label: paymentPurposeLabel(p),
+      }))}
+    />
+  );
+
+  const methodOptions = METHODS.map((m) => ({
+    value: m,
+    label: paymentMethodLabel(m),
+  }));
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button>Nova cobrança</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Nova cobrança</DialogTitle>
+        </DialogHeader>
+
+        {isCaution ? (
+          <ActionForm action={cautionDispatch} className="space-y-4">
+            <input type="hidden" name="rentalId" value={rentalId} />
+            {purposeSelect}
+
+            {cautionItems.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Esta locação não tem caução configurada. Edite a locação para
+                definir o tipo/valor da caução.
+              </p>
+            ) : (
+              <>
+                <input
+                  type="hidden"
+                  name="items"
+                  value={JSON.stringify(cautionItems)}
+                />
+                <SelectField
+                  label="Forma"
+                  name="method"
+                  defaultValue="PIX"
+                  options={methodOptions}
+                />
+                <FormField
+                  label={`Cobranças que serão criadas (${cautionItems.length})`}
+                >
+                  <ul className="divide-y divide-border rounded-lg border">
+                    {cautionItems.map((item, i) => (
+                      <li
+                        key={i}
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
+                      >
+                        <span className="font-medium">{item.label}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted-foreground">
+                            {formatCurrency(item.amount)} · vence
+                          </span>
+                          <Input
+                            type="date"
+                            aria-label={`Vencimento de ${item.label}`}
+                            className="h-8 w-auto"
+                            value={item.dueDate}
+                            onChange={(e) =>
+                              setCautionItems((prev) =>
+                                prev.map((it, j) =>
+                                  j === i
+                                    ? { ...it, dueDate: e.target.value }
+                                    : it,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </FormField>
+              </>
+            )}
+
+            {cautionState.error ? (
+              <p className="text-sm text-destructive">{cautionState.error}</p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                disabled={cautionPending || cautionItems.length === 0}
+              >
+                {cautionPending
+                  ? "Emitindo…"
+                  : `Emitir caução (${formatCurrency(cautionTotal)})`}
+              </Button>
+            </div>
+          </ActionForm>
+        ) : (
+          <ActionForm action={chargeDispatch} className="space-y-4">
+            <input type="hidden" name="rentalId" value={rentalId} />
+            <input type="hidden" name="purpose" value={purpose} />
+            {purposeSelect}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <SelectField
+                label="Forma"
+                name="method"
+                defaultValue="PIX"
+                options={methodOptions}
+              />
+              <MoneyField
+                label="Valor (R$)"
+                name="amount"
+                required
+                defaultValue={purpose === "RENT" ? context.rate : undefined}
+              />
+              <InputField
+                label="Vencimento"
+                name="dueDate"
+                type="date"
+                required
+              />
+            </div>
+
+            {isOther ? (
+              <FormField label="Descrição">
+                <Textarea name="description" rows={3} placeholder="Descrição da cobrança" />
+              </FormField>
+            ) : (
+              <FormField label="Descrição (automática)">
+                <pre className="whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans text-sm">
+                  {description}
+                </pre>
+              </FormField>
+            )}
+
+            {chargeState.error ? (
+              <p className="text-sm text-destructive">{chargeState.error}</p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={chargePending}>
+                {chargePending ? "Emitindo…" : "Emitir cobrança"}
+              </Button>
+            </div>
+          </ActionForm>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

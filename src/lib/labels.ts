@@ -79,6 +79,53 @@ export function paymentMethodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method] ?? method;
 }
 
+export const PAYMENT_PURPOSE_LABELS: Record<string, string> = {
+  CAUTION: "Caução",
+  RENT: "Aluguel",
+  FINE: "Multa",
+  OTHER: "Outro",
+};
+
+export function paymentPurposeLabel(purpose: string): string {
+  return PAYMENT_PURPOSE_LABELS[purpose] ?? purpose;
+}
+
+export const PAYMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  CONFIRMED: "Confirmado",
+  RECEIVED: "Pago",
+  OVERDUE: "Vencido",
+  REFUNDED: "Estornado",
+  FAILED: "Falhou",
+};
+
+export function paymentStatusLabel(status: string): string {
+  return PAYMENT_STATUS_LABELS[status] ?? status;
+}
+
+export const INVOICE_STATUS_LABELS: Record<string, string> = {
+  SCHEDULED: "Agendada",
+  SYNCHRONIZED: "Sincronizada",
+  AUTHORIZED: "Autorizada",
+  PROCESSING_CANCELLATION: "Cancelando",
+  CANCELED: "Cancelada",
+  CANCELLATION_DENIED: "Cancelamento negado",
+  ERROR: "Erro",
+};
+
+export function invoiceStatusLabel(status: string): string {
+  return INVOICE_STATUS_LABELS[status] ?? status;
+}
+
+export const RENT_BILLING_TIMING_LABELS: Record<string, string> = {
+  CYCLE_START: "Início do ciclo (pré-pago)",
+  CYCLE_END: "Fim do ciclo (pós-pago)",
+};
+
+export function rentBillingTimingLabel(timing: string): string {
+  return RENT_BILLING_TIMING_LABELS[timing] ?? timing;
+}
+
 export const WEEKDAY_LABELS = [
   "Domingo",
   "Segunda-feira",

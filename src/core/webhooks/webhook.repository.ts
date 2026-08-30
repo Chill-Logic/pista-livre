@@ -19,5 +19,7 @@ export interface WebhookRepository {
    */
   record(data: RecordWebhookData): Promise<WebhookRecord>;
   markProcessed(id: string): Promise<void>;
+  /** Recognised but not acted upon — acknowledged so the provider queue flows. */
+  markIgnored(id: string): Promise<void>;
   markFailed(id: string, error: string): Promise<void>;
 }

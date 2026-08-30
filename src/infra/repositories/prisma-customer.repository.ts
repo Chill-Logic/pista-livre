@@ -40,6 +40,7 @@ function toEntity(row: CustomerRow): Customer {
     city: row.city,
     state: row.state,
     zip: row.zip,
+    asaasCustomerId: row.asaasCustomerId,
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -77,6 +78,17 @@ export class PrismaCustomerRepository implements CustomerRepository {
   async findByDocument(document: string): Promise<Customer | null> {
     const row = await this.db.customer.findUnique({ where: { document } });
     return row ? toEntity(row) : null;
+  }
+
+  async findByDocuments(documents: string[]): Promise<Customer[]> {
+    const wanted = new Set(documents.map((d) => d.replace(/\D/g, "")));
+    if (wanted.size === 0) return [];
+    // Documents are stored masked; match on the digit form. Customer volume for
+    // a locadora is modest, so scanning and filtering in memory is fine.
+    const rows = await this.db.customer.findMany();
+    return rows
+      .filter((r) => wanted.has(r.document.replace(/\D/g, "")))
+      .map(toEntity);
   }
 
   async findCredentialsByIdentifier(
@@ -180,6 +192,25 @@ export class PrismaCustomerRepository implements CustomerRepository {
   ): Promise<Customer> {
     const row = await this.db.customer.update({ where: { id }, data });
     return toEntity(row);
+  }
+
+  async setAsaasCustomerId(id: string, asaasCustomerId: string): Promise<void> {
+    try {
+      await this.db.customer.update({
+        where: { id },
+        data: { asaasCustomerId },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new ConflictError(
+          "Esse cliente do Asaas já está vinculado a outro cliente",
+        );
+      }
+      throw error;
+    }
   }
 
   async delete(id: string): Promise<void> {

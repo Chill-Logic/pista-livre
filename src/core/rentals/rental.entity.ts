@@ -22,6 +22,10 @@ export type RentalSource = (typeof RENTAL_SOURCES)[number];
 export const PAYMENT_METHODS = ["PIX", "BOLETO", "CREDIT_CARD"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+/** Rent charge timing in the cycle: start = prepaid, end = postpaid. */
+export const RENT_BILLING_TIMINGS = ["CYCLE_START", "CYCLE_END"] as const;
+export type RentBillingTiming = (typeof RENT_BILLING_TIMINGS)[number];
+
 export interface RentalCustomerRef {
   id: string;
   name: string;
@@ -33,6 +37,7 @@ export interface RentalVehicleRef {
   plate: string;
   brand: string;
   model: string;
+  year: number;
 }
 
 /** One line of an installment-based caução (kept for the contract). */
@@ -56,6 +61,10 @@ export interface Rental {
   paymentMethod: PaymentMethod | null;
   /** 0=Sun .. 6=Sat, for weekly billing. */
   paymentWeekday: number | null;
+  /** Rent auto-billing opt-in (job only bills ACTIVE + enabled rentals). */
+  autoBillingEnabled: boolean;
+  /** Rent charge timing (prepaid/postpaid). Caução has its own rules. */
+  rentBillingTiming: RentBillingTiming;
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */

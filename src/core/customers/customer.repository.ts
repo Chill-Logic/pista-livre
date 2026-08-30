@@ -40,6 +40,8 @@ export interface CustomerRepository {
   findById(id: string): Promise<Customer | null>;
   findByIds(ids: string[]): Promise<Customer[]>;
   findByDocument(document: string): Promise<Customer | null>;
+  /** Local customers matching any of the given documents (digit-normalized). */
+  findByDocuments(documents: string[]): Promise<Customer[]>;
   /** Look up by e-mail OR CPF (digits) for portal login. */
   findCredentialsByIdentifier(
     identifier: string,
@@ -59,5 +61,7 @@ export interface CustomerRepository {
       driverLicenseValidUntil: Date;
     },
   ): Promise<Customer>;
+  /** Link this customer to its Asaas payment identity (unique per customer). */
+  setAsaasCustomerId(id: string, asaasCustomerId: string): Promise<void>;
   delete(id: string): Promise<void>;
 }

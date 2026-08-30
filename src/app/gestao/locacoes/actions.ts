@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { ValidationError } from "@/core/shared/errors";
+import type { PaymentPurpose } from "@/core/payments/payment.entity";
+import { planCautionCharges } from "@/core/rentals/caution-plan";
+import { paymentPurposeLabel } from "@/lib/labels";
+import { buildChargeDescription } from "@/lib/charge-description";
 import type {
   CreateRentalInput,
   UpdateRentalInput,
@@ -16,6 +21,7 @@ import {
   type Rental,
   type RentalSource,
   type RentalStatus,
+  type RentBillingTiming,
 } from "@/core/rentals/rental.entity";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
 
@@ -84,6 +90,9 @@ function readBase(formData: FormData): UpdateRentalInput {
     cautionInstallments: installmentsOrNull(
       formData.get("cautionInstallments"),
     ),
+    rentBillingTiming: String(
+      formData.get("rentBillingTiming") || "CYCLE_END",
+    ) as RentBillingTiming,
     notes: strOrNull(formData.get("notes")),
   };
 }
@@ -143,6 +152,264 @@ export async function changeRentalStatusAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${id}`);
+  return result;
+}
+
+// Single charge (aluguel/multa/outro). The description follows the standard
+// pattern (built here, presentation layer) and isn't user-editable — except for
+// "outro", which takes a free-text description.
+export async function createChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const amount = Number(formData.get("amount"));
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+  const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
+
+  const result = await runAction(async () => {
+    if (!(amount > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!dueDate) throw new ValidationError("Informe o vencimento");
+
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+    const description =
+      purpose === "OTHER"
+        ? (strOrNull(formData.get("description")) ??
+          paymentPurposeLabel("OTHER"))
+        : buildChargeDescription({
+            purpose,
+            ratePeriod: rental.ratePeriod,
+            vehicle: rental.vehicle,
+            code: rental.code,
+          });
+
+    await container.billing.createCharge({
+      rentalId,
+      customerId: rental.customer.id,
+      method: String(formData.get("method") || "PIX") as PaymentMethod,
+      amount,
+      dueDate,
+      purpose,
+      description,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Caução: emits one charge per installment derived from the contract config.
+export async function createCautionChargesAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const method = String(formData.get("method") || "PIX") as PaymentMethod;
+
+  const result = await runAction(async () => {
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+
+    // Items come from the dialog (due dates may have been edited); fall back to
+    // the contract plan if absent.
+    let items: { label: string; amount: number; dueDate: string }[];
+    try {
+      items = JSON.parse(String(formData.get("items") ?? "[]"));
+    } catch {
+      items = [];
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      items = planCautionCharges(rental);
+    }
+    if (items.length === 0) {
+      throw new ValidationError("Esta locação não tem caução configurada");
+    }
+    for (const item of items) {
+      if (!(item.amount > 0) || !item.dueDate) {
+        throw new ValidationError("Parcela de caução inválida");
+      }
+    }
+
+    let created = 0;
+    for (const item of items) {
+      // Dedup: skip a caução parcel already emitted for that due date.
+      const exists = await container.billing.hasChargeOn(
+        rentalId,
+        "CAUTION",
+        new Date(item.dueDate),
+      );
+      if (exists) continue;
+
+      const description = buildChargeDescription({
+        purpose: "CAUTION",
+        vehicle: rental.vehicle,
+        code: rental.code,
+        installmentLabel: items.length > 1 ? item.label : null,
+      });
+      await container.billing.createCharge({
+        rentalId,
+        customerId: rental.customer.id,
+        method,
+        amount: item.amount,
+        dueDate: item.dueDate,
+        purpose: "CAUTION",
+        label: items.length > 1 ? item.label : undefined,
+        description,
+      });
+      created++;
+    }
+
+    if (created === 0) {
+      throw new ValidationError(
+        "As cobranças de caução desta locação já foram emitidas",
+      );
+    }
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Edit a charge (value/vencimento) on both sides. Only non-paid charges.
+export async function updateChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const amount = Number(formData.get("amount"));
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+
+  const result = await runAction(async () => {
+    if (!(amount > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!dueDate) throw new ValidationError("Informe o vencimento");
+    await container.billing.updateCharge(
+      String(formData.get("paymentId") ?? ""),
+      { amount, dueDate },
+    );
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Issue a fiscal invoice (NFS-e) for the rental's customer. Value/description
+// come reviewed from the dialog (aluguel = the month's rent, caução = caução).
+export async function issueInvoiceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const value = Number(formData.get("value"));
+  const effectiveDate = String(formData.get("effectiveDate") ?? "").trim();
+  const serviceDescription = String(
+    formData.get("serviceDescription") ?? "",
+  ).trim();
+
+  const result = await runAction(async () => {
+    if (!(value > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!effectiveDate) throw new ValidationError("Informe a data de emissão");
+    if (!serviceDescription) {
+      throw new ValidationError("Informe a descrição do serviço");
+    }
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+    await container.billing.issueInvoice({
+      customerId: rental.customer.id,
+      rentalId,
+      serviceDescription,
+      value,
+      effectiveDate,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Cancel an issued invoice (NFS-e) at the provider.
+export async function cancelInvoiceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.billing.cancelInvoice(String(formData.get("invoiceId") ?? ""));
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Delete a charge on both sides (provider + local). Only non-paid charges can
+// be deleted at Asaas; a paid one returns a provider error.
+export async function deleteChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.billing.deleteCharge(String(formData.get("paymentId") ?? ""));
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Toggle rent auto-billing (confirmed in the UI, showing the next charge date).
+export async function setAutoBillingAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const enabled = formData.get("enabled") === "true";
+
+  const result = await runAction(async () => {
+    await container.rentals.setAutoBilling(rentalId, enabled);
+  });
+
+  if (!result.ok) return result;
+
+  // Enabling: create the FIRST charge for the date staff confirmed in the modal,
+  // right away. Subsequent charges follow by periodicity (the scheduler anchors
+  // on this one). Best-effort + deduped, so a hiccup never blocks enabling.
+  if (enabled) {
+    const firstDueDate = String(formData.get("firstDueDate") ?? "").trim();
+    if (firstDueDate) {
+      try {
+        const rental = await container.rentals.getById(rentalId);
+        const exists = await container.billing.hasRentChargeOn(
+          rentalId,
+          new Date(firstDueDate),
+        );
+        if (!exists) {
+          await container.billing.createCharge({
+            rentalId,
+            customerId: rental.customer.id,
+            purpose: "RENT",
+            method: rental.paymentMethod ?? "PIX",
+            amount: rental.rate,
+            dueDate: firstDueDate,
+            description: buildChargeDescription({
+              purpose: "RENT",
+              ratePeriod: rental.ratePeriod,
+              vehicle: rental.vehicle,
+              code: rental.code,
+            }),
+          });
+        }
+      } catch (error) {
+        console.warn("[rent-billing] first charge on enable failed:", error);
+      }
+    }
+  }
+
+  revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
 

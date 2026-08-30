@@ -24,8 +24,22 @@ export class PaymentService {
     );
     if (!payment) return;
 
+    // Deleted at the provider → remove locally and notify live screens.
+    if (event.eventType.includes("DELETED")) {
+      await this.repo.deleteById(payment.id);
+      this.events.publish({
+        type: "payment.deleted",
+        payload: { rentalId: payment.rentalId, paymentId: payment.id },
+      });
+      return;
+    }
+
     const status = mapAsaasStatus(event.status);
-    const updated = await this.repo.updateStatus(payment.id, status);
+    const updated = await this.repo.updateDetails(payment.id, {
+      status,
+      amount: event.value,
+      dueDate: event.dueDate ? new Date(event.dueDate) : undefined,
+    });
 
     this.events.publish({
       type: "payment.updated",

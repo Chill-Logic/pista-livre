@@ -1,7 +1,7 @@
 export type PaymentMethod = "PIX" | "BOLETO" | "CREDIT_CARD";
 
 export interface CreateChargeInput {
-  customer: { name: string; document: string; email: string };
+  asaasCustomerId: string; // resolved via findOrCreateCustomer
   method: PaymentMethod;
   amount: number;
   dueDate: string; // ISO date
@@ -25,16 +25,89 @@ export interface PaymentWebhookEvent {
   externalPaymentId: string;
   externalReference?: string;
   status: string;
+  /** Present so edits made at the provider (value/vencimento) reflect locally. */
+  value?: number;
+  dueDate?: string | null;
 }
+
+/**
+ * An inbound webhook we recognise but do not act on (yet) — e.g. TRANSFER_* /
+ * INVOICE_* events, or payment sub-events we don't process. It is still
+ * acknowledged and audited (as IGNORED) so the provider's delivery queue is
+ * never interrupted.
+ */
+export interface IgnoredWebhookEvent {
+  eventId: string;
+  eventType: string;
+}
+
+/**
+ * Result of classifying a raw webhook. The adapter NEVER throws for event types
+ * we simply don't handle — it returns `kind: "ignored"` so the handler can ACK
+ * with 200. A non-2xx would make Asaas pause its entire delivery queue.
+ */
+export type ParsedWebhook =
+  | { kind: "payment"; event: PaymentWebhookEvent }
+  | { kind: "ignored"; event: IgnoredWebhookEvent };
 
 /**
  * Outbound port for a payment provider (Asaas today).
  */
+/**
+ * Full customer payload we push to the provider. Sending the complete profile
+ * (incl. address) matters because Asaas only issues a fiscal invoice (NF) when
+ * the customer on its side is complete. `document` may be masked — the adapter
+ * strips to digits.
+ */
+export interface AsaasCustomerData {
+  name: string;
+  document: string;
+  email: string | null;
+  phone: string | null;
+  postalCode: string | null; // CEP
+  address: string | null; // logradouro
+  addressNumber: string | null;
+  complement: string | null;
+  province: string | null; // bairro
+}
+
 export interface PaymentGateway {
+  /**
+   * Resolve the provider-side customer id for a person, creating it only if one
+   * does not already exist for that document (find-or-create by CPF/CNPJ). On
+   * create we send the full profile so the customer is NF-ready. The caller
+   * persists the returned id so we never recreate a customer per charge.
+   */
+  findOrCreateCustomer(data: AsaasCustomerData): Promise<{ id: string }>;
+  /** Push our profile onto an existing provider customer (source of truth = us). */
+  updateCustomer(asaasCustomerId: string, data: AsaasCustomerData): Promise<void>;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
-  /** Verify authenticity and parse a raw inbound webhook request. */
+  /** Issue a service invoice (NFS-e) linked to the customer. */
+  issueInvoice(input: {
+    asaasCustomerId: string;
+    serviceDescription: string;
+    value: number;
+    effectiveDate: string; // ISO date
+    observations?: string;
+    externalReference?: string; // our rentalId — ties the NF to a rental
+  }): Promise<{ externalId: string; status: string; pdfUrl: string | null }>;
+  /** Cancel an issued invoice (NFS-e) at the provider. */
+  cancelInvoice(invoiceId: string): Promise<void>;
+  /** Link an existing invoice to one of our rentals (sets externalReference). */
+  setInvoiceExternalReference(
+    invoiceId: string,
+    externalReference: string,
+  ): Promise<void>;
+  /** Update a charge at the provider (only non-paid charges can be updated). */
+  updateCharge(
+    externalId: string,
+    input: { amount: number; dueDate: string; description?: string },
+  ): Promise<CreateChargeResult>;
+  /** Delete a charge at the provider (only non-paid charges can be deleted). */
+  deleteCharge(externalId: string): Promise<void>;
+  /** Verify authenticity and classify a raw inbound webhook request. */
   parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): PaymentWebhookEvent;
+  ): ParsedWebhook;
 }

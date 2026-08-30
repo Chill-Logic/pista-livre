@@ -53,6 +53,11 @@ const PAYMENT_METHODS: Record<string, string> = {
   CREDIT_CARD: "cartão de crédito",
 };
 
+const RENT_BILLING_TIMINGS: Record<string, string> = {
+  CYCLE_START: "no início de cada ciclo (pré-pago)",
+  CYCLE_END: "ao final de cada ciclo (pós-pago)",
+};
+
 function money(v: number | null | undefined): string {
   return v == null ? "" : brl.format(v);
 }
@@ -164,6 +169,9 @@ export class ContractService {
         paymentMethod: rental.paymentMethod
           ? (PAYMENT_METHODS[rental.paymentMethod] ?? rental.paymentMethod)
           : "",
+        billingTiming:
+          RENT_BILLING_TIMINGS[rental.rentBillingTiming] ??
+          rental.rentBillingTiming,
         signaturePlaceDate: `${this.company.city}, ${dLong.format(new Date())}`,
       },
       caution: {
