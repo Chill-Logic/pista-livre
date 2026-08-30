@@ -8,6 +8,14 @@ Guia para o Claude Code (e para devs) trabalharem neste repositório. **Leia ant
 
 Login inicial (seed): `admin@pistalivre.dev` / `admin123`.
 
+## Modelo de negócio (contexto de produto — orienta decisões)
+
+**NÃO é rent-a-car self-service (Localiza)** — é **locação recorrente de longo prazo, relacional e operada pela equipe** (staff-driven), no nicho **gig economy / motofrete** (entregadores e motoristas de app). Análogos de mercado: **Mottu**, **Kovi**. Sinais disso no próprio sistema: cobrança **recorrente** (semanal/mensal, auto-billing), **caução parcelada**, **contrato formal** por locação, **frota financiada** (compra parcelada → aluga no spread), e o **locatário opera e mantém** o veículo (registra manutenção que pagou e pede reembolso). O **portal do cliente é um HUB de gestão da relação** (cobrança/pix/NF/vistoria/reembolso), **não** um funil de reserva.
+
+- **Veículo principal hoje: MOTO** (baixo custo de aquisição), mas o modelo **não é restrito a moto** — a ideia é **expandir para carros**. Nada no domínio deve assumir "só moto" (o simulador usa linguagem de moto por ora, mas `VehicleType` já é Carro/Moto/Van).
+- **Diferencial vs. Localiza**: não é conveniência de reserva, é **relacionamento + crédito** (atende quem banco/Localiza não atende). O produto certo é excelência na **gestão da relação** (cobrança/inadimplência, contrato, manutenção, reembolso).
+- **Self-service é VISÃO FUTURA** (inclusive para motos): reservar/pagar sozinho como a Localiza. Por ora o sistema é **staff-driven**; evoluções self-service entram como funil separado, não trocam o modelo atual. Ver roadmap.
+
 ## Convenções (IMPORTANTES)
 
 - **Código em inglês** (identificadores, comentários, nomes de arquivo). **Interface em português** (labels, botões, mensagens de validação, PDFs, 404). Rótulos de enum PT ficam em `src/lib/labels.ts` — o domínio guarda os códigos em inglês.
@@ -170,6 +178,12 @@ E2EE não cabe aqui: o servidor é ponta ativa (renderiza RSC, calcula métricas
   6. **Roteamento de webhook por empresa**: casar o inbound (ex.: token do Asaas) → empresa certa, já que cada company tem sua conta/credencial de provider.
   7. **Escopar transversais**: dashboard/analytics, salas do socket, feed — tudo por empresa.
   8. **Onboarding do 2º tenant**: criar empresa + 1º admin dela.
+
+**Captação de lead + funil comercial (PRIORIDADE "logo logo"):** casa com o modelo relacional (ver "Modelo de negócio").
+- **Auto-cadastro na área do cliente p/ gerar lead**: página pública (a partir de divulgação das motos) onde o interessado deixa **contato básico** + **qual veículo quer alugar** — escolhendo entre os que já trabalhamos **ou sugerindo um** (isso vira um **"mapa de desejo"**: demanda por modelo, guia de aquisição de frota).
+- **Pipeline de lead** que **anda conforme a efetivação do contrato** (ex.: Novo → Contatado → Documentos → Contrato → Efetivado / Perdido). Um **SDR** trabalha a fila (follow-up/"pentelhar"). Lead vira Customer + Rental ao efetivar. Provável nova entidade `Lead` (escopo de empresa) + telas de gestão + estágios.
+
+**Self-service (VISÃO FUTURA, não agora):** cliente vê frota, reserva e paga sozinho (estilo Localiza), inclusive para motos. Entra como **funil separado** sobre o modelo atual (staff-driven), não o substitui. Depende de disponibilidade de frota em tempo real, reserva e checkout.
 
 Fora integrações:
 - **Perfis de permissão** generalizados (hoje só a regra de usuários + portal acima).
