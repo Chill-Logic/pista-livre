@@ -196,6 +196,11 @@ export default async function CustomerDetailPage({
             setDefaultAction={setDefaultCustomerWalletMethodAction}
             removeAction={removeCustomerWalletMethodAction}
             previewAction={previewCustomerWalletPixAction}
+            prefill={{
+              CPF: customer.document,
+              EMAIL: customer.email,
+              PHONE: customer.phone,
+            }}
           />
         </CardContent>
       </Card>

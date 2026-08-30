@@ -82,9 +82,10 @@ function RentalCard({ rental }: { rental: Rental }) {
 
 export default async function CustomerHomePage() {
   const customer = await requireCustomer();
-  const [rentals, walletMethods] = await Promise.all([
+  const [rentals, walletMethods, profile] = await Promise.all([
     container.rentals.listByCustomer(customer.id),
     container.wallet.listByCustomer(customer.id),
+    container.customers.getById(customer.id), // p/ pré-preencher CPF/telefone
   ]);
 
   const current = rentals.filter((r) => !isClosed(r.status));
@@ -157,6 +158,11 @@ export default async function CustomerHomePage() {
               setDefaultAction={setDefaultWalletMethodAction}
               removeAction={removeWalletMethodAction}
               previewAction={previewWalletPixAction}
+              prefill={{
+                CPF: profile.document,
+                EMAIL: profile.email,
+                PHONE: profile.phone,
+              }}
             />
           </CardContent>
         </Card>
