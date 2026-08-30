@@ -9,6 +9,7 @@ import type { PaymentPurpose } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
+import { runRentBillingJob } from "@/infra/jobs/rent-billing.job";
 import type {
   CreateRentalInput,
   UpdateRentalInput,
@@ -21,6 +22,7 @@ import {
   type Rental,
   type RentalSource,
   type RentalStatus,
+  type RentBillingTiming,
 } from "@/core/rentals/rental.entity";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
 
@@ -89,6 +91,9 @@ function readBase(formData: FormData): UpdateRentalInput {
     cautionInstallments: installmentsOrNull(
       formData.get("cautionInstallments"),
     ),
+    rentBillingTiming: String(
+      formData.get("rentBillingTiming") || "CYCLE_END",
+    ) as RentBillingTiming,
     notes: strOrNull(formData.get("notes")),
   };
 }
@@ -288,6 +293,34 @@ export async function deleteChargeAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Toggle rent auto-billing (confirmed in the UI, showing the next charge date).
+export async function setAutoBillingAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const enabled = formData.get("enabled") === "true";
+
+  const result = await runAction(async () => {
+    await container.rentals.setAutoBilling(rentalId, enabled);
+  });
+
+  if (!result.ok) return result;
+
+  // Enabling: create the next charge right away (matching the confirmed date),
+  // instead of waiting for the next scheduled run. Best-effort (idempotent).
+  if (enabled) {
+    try {
+      await runRentBillingJob();
+    } catch (error) {
+      console.warn("[rent-billing] on-enable run failed:", error);
+    }
+  }
+
+  revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
 

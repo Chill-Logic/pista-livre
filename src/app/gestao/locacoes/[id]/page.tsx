@@ -24,6 +24,8 @@ import {
   createCautionChargesAction,
 } from "@/app/gestao/locacoes/actions";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
+import { nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
@@ -49,6 +51,7 @@ import {
   paymentStatusLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
+  rentBillingTimingLabel,
   weekdayLabel,
 } from "@/lib/labels";
 import type { PaymentStatus } from "@/core/payments/payment.entity";
@@ -105,6 +108,9 @@ export default async function RentalDetailPage({
     container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     container.billing.listChargesByRental(id),
   ]);
+
+  const nextRentDue = nextRentDueDate(rental, new Date());
+  const nextRentDueLabel = nextRentDue ? formatCalendarDate(nextRentDue) : null;
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
   // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -345,6 +351,23 @@ export default async function RentalDetailPage({
         </CardHeader>
         <CardContent>
           <ChargesLiveRefresh rentalId={id} />
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
+            <div>
+              <p className="text-sm font-medium">
+                Cobrança automática de aluguel
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {rentBillingTimingLabel(rental.rentBillingTiming)}
+              </p>
+            </div>
+            <AutoBillingToggle
+              rentalId={id}
+              enabled={rental.autoBillingEnabled}
+              canEnable={rental.status === "ACTIVE"}
+              timingLabel={rentBillingTimingLabel(rental.rentBillingTiming)}
+              nextDueLabel={nextRentDueLabel}
+            />
+          </div>
           {charges.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nenhuma cobrança emitida nesta locação.

@@ -4,6 +4,7 @@ import next from "next";
 import { Server as SocketIOServer } from "socket.io";
 import { env } from "./src/infra/config/env";
 import { setSocketServer } from "./src/infra/events/socket-registry";
+import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 
 const dev = env.NODE_ENV !== "production";
 const app = next({ dev });
@@ -37,6 +38,18 @@ async function main() {
   httpServer.listen(env.PORT, () => {
     console.log(`▶ Pista Livre ready on http://localhost:${env.PORT} (${env.NODE_ENV})`);
   });
+
+  // Rent auto-billing: on boot and every 6h. Idempotent (dedups on our own
+  // Payment rows), so exact timing isn't critical and re-runs are harmless. Only
+  // ACTIVE rentals with auto-billing enabled are touched.
+  const runBilling = () =>
+    runRentBillingJob()
+      .then((r) =>
+        console.log(`[rent-billing] created=${r.created} skipped=${r.skipped}`),
+      )
+      .catch((error) => console.error("[rent-billing] failed:", error));
+  runBilling();
+  setInterval(runBilling, 6 * 60 * 60 * 1000);
 }
 
 main().catch((error) => {

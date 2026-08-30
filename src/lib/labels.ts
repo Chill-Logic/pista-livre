@@ -103,6 +103,15 @@ export function paymentStatusLabel(status: string): string {
   return PAYMENT_STATUS_LABELS[status] ?? status;
 }
 
+export const RENT_BILLING_TIMING_LABELS: Record<string, string> = {
+  CYCLE_START: "Início do ciclo (pré-pago)",
+  CYCLE_END: "Fim do ciclo (pós-pago)",
+};
+
+export function rentBillingTimingLabel(timing: string): string {
+  return RENT_BILLING_TIMING_LABELS[timing] ?? timing;
+}
+
 export const WEEKDAY_LABELS = [
   "Domingo",
   "Segunda-feira",

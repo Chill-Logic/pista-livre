@@ -25,6 +25,12 @@ export interface PaymentRepository {
   create(data: CreatePaymentData): Promise<Payment>;
   listByRental(rentalId: string): Promise<Payment[]>;
   findById(id: string): Promise<Payment | null>;
+  /** Whether a charge of `purpose` already exists for the rental on `dueDate`. */
+  existsForRentalOnDate(
+    rentalId: string,
+    purpose: PaymentPurpose,
+    dueDate: Date,
+  ): Promise<boolean>;
   findByExternalId(
     provider: string,
     externalId: string,

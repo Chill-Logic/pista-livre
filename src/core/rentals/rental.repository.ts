@@ -7,6 +7,7 @@ import type {
   Rental,
   RentalSource,
   RentalStatus,
+  RentBillingTiming,
 } from "./rental.entity";
 
 export interface CreateRentalData {
@@ -24,6 +25,7 @@ export interface CreateRentalData {
   cautionInstallmentValue: number | null;
   cautionWeekday: number | null;
   cautionInstallments: CautionInstallment[] | null;
+  rentBillingTiming: RentBillingTiming;
   status: RentalStatus;
   source: RentalSource;
   notes: string | null;
@@ -57,5 +59,9 @@ export interface RentalRepository {
   list(filter: ListRentalsFilter): Promise<Page<Rental>>;
   update(id: string, data: UpdateRentalData): Promise<Rental>;
   updateStatus(id: string, status: RentalStatus): Promise<Rental>;
+  /** Toggle rent auto-billing (opt-in, set via a dedicated confirmed action). */
+  setAutoBilling(id: string, enabled: boolean): Promise<Rental>;
+  /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
+  listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;
 }

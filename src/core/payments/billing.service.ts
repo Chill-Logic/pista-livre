@@ -231,6 +231,11 @@ export class BillingService {
     });
   }
 
+  /** Whether a RENT charge already exists for the rental on `dueDate` (dedup). */
+  hasRentChargeOn(rentalId: string, dueDate: Date): Promise<boolean> {
+    return this.payments.existsForRentalOnDate(rentalId, "RENT", dueDate);
+  }
+
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);

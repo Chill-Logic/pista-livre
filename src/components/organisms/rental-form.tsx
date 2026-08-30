@@ -18,12 +18,14 @@ import {
   paymentMethodLabel,
   ratePeriodLabel,
   rentalStatusLabel,
+  rentBillingTimingLabel,
   WEEKDAY_LABELS,
 } from "@/lib/labels";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
 import {
   CAUTION_TYPES,
   PAYMENT_METHODS,
+  RENT_BILLING_TIMINGS,
   RENTAL_STATUSES,
   type Rental,
 } from "@/core/rentals/rental.entity";
@@ -197,6 +199,15 @@ export function RentalForm({
                 : NONE
             }
             options={weekdayOptions}
+          />
+          <SelectField
+            label="Cobrança do aluguel"
+            name="rentBillingTiming"
+            defaultValue={rental?.rentBillingTiming ?? "CYCLE_END"}
+            options={RENT_BILLING_TIMINGS.map((t) => ({
+              value: t,
+              label: rentBillingTimingLabel(t),
+            }))}
           />
         </div>
       </section>

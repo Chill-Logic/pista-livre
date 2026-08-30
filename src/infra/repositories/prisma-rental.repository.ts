@@ -9,6 +9,7 @@ import type {
   Rental,
   RentalSource,
   RentalStatus,
+  RentBillingTiming,
 } from "@/core/rentals/rental.entity";
 import type {
   CreateRentalData,
@@ -46,6 +47,8 @@ function toEntity(row: RentalRow): Rental {
     ratePeriod: row.ratePeriod as RatePeriod,
     paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? null,
     paymentWeekday: row.paymentWeekday,
+    autoBillingEnabled: row.autoBillingEnabled,
+    rentBillingTiming: row.rentBillingTiming as RentBillingTiming,
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -212,6 +215,23 @@ export class PrismaRentalRepository implements RentalRepository {
       include: rentalInclude,
     });
     return toEntity(row);
+  }
+
+  async setAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { autoBillingEnabled: enabled },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async listAutoBillingActive(): Promise<Rental[]> {
+    const rows = await this.db.rental.findMany({
+      where: { status: "ACTIVE", autoBillingEnabled: true },
+      include: rentalInclude,
+    });
+    return rows.map(toEntity);
   }
 
   async delete(id: string): Promise<void> {

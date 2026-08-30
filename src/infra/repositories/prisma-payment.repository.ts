@@ -50,6 +50,26 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return row ? toEntity(row) : null;
   }
 
+  async existsForRentalOnDate(
+    rentalId: string,
+    purpose: PaymentPurpose,
+    dueDate: Date,
+  ): Promise<boolean> {
+    const start = new Date(
+      Date.UTC(
+        dueDate.getUTCFullYear(),
+        dueDate.getUTCMonth(),
+        dueDate.getUTCDate(),
+      ),
+    );
+    const end = new Date(start);
+    end.setUTCDate(end.getUTCDate() + 1);
+    const count = await this.db.payment.count({
+      where: { rentalId, purpose, dueDate: { gte: start, lt: end } },
+    });
+    return count > 0;
+  }
+
   async deleteById(id: string): Promise<void> {
     await this.db.payment.delete({ where: { id } });
   }

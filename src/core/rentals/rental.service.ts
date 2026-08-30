@@ -69,6 +69,22 @@ export class RentalService {
     return rental;
   }
 
+  /** Turn rent auto-billing on/off. Only ACTIVE rentals can enable it. */
+  async setAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    if (enabled && rental.status !== "ACTIVE") {
+      throw new ValidationError(
+        "A cobrança automática só pode ser ativada em locações ativas",
+      );
+    }
+    return this.repo.setAutoBilling(id, enabled);
+  }
+
+  /** ACTIVE rentals with auto-billing on (the daily job's candidates). */
+  listAutoBillingActive(): Promise<Rental[]> {
+    return this.repo.listAutoBillingActive();
+  }
+
   byIds(ids: string[]): Promise<Rental[]> {
     return this.repo.findByIds(ids);
   }

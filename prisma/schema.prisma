@@ -276,6 +276,14 @@ model Vehicle {
   @@map("vehicles")
 }
 
+// When the rent charge falls in the billing cycle: at the start (prepaid — pay
+// then use) or at the end (postpaid — use then pay). Drives the auto-billing
+// due date and is stated in the contract.
+enum RentBillingTiming {
+  CYCLE_START // pré-pago
+  CYCLE_END // pós-pago
+}
+
 model Rental {
   id                  String         @id @default(cuid())
   code                String         @unique // human-friendly reference
@@ -287,6 +295,10 @@ model Rental {
   ratePeriod          RatePeriod     @default(WEEKLY)
   paymentMethod       PaymentMethod?
   paymentWeekday      Int? // 0=Dom .. 6=Sáb (cobrança semanal)
+  // Automação de cobrança de ALUGUEL (opt-in; job diário só cria se ACTIVE).
+  // A caução tem regras próprias (cautionType/…), não usa isto.
+  autoBillingEnabled  Boolean        @default(false)
+  rentBillingTiming   RentBillingTiming @default(CYCLE_END)
   cautionType             CautionType?
   cautionTotal            Decimal?       @db.Decimal(10, 2)
   cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal
