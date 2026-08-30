@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Receipt,
   ScrollText,
+  Building2,
   UserRound,
   Users,
   Wallet,
@@ -40,6 +41,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/financeiro", label: "Financeiro", icon: Wallet },
   { href: "/gestao/reembolsos", label: "Reembolsos", icon: HandCoins },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
+  { href: "/gestao/empresa", label: "Empresa", icon: Building2 },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },
 ];
 

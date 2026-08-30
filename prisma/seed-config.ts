@@ -40,6 +40,27 @@ export interface ConfigSeedResult {
 export async function seedConfig(
   prisma: PrismaClient,
 ): Promise<ConfigSeedResult> {
+  // The operating company (single tenant today). Idempotent by slug; seeded in
+  // prod so the CNPJ/company data exists without a manual step. Values mirror the
+  // legacy hardcode in src/infra/config/company.ts (used by contracts for now).
+  const companySlug = "pista-livre";
+  await prisma.company.upsert({
+    where: { slug: companySlug },
+    update: {},
+    create: {
+      slug: companySlug,
+      document: "66792258000186", // normalizado (sem máscara); alfanumérico-ready
+      legalName: "PISTA LIVRE LOCACOES LTDA",
+      tradeName: "Pista Livre",
+      representative: "Leonardo da Silva Neves",
+      addressLine: "Rua Projetada, 177 - 0103 - BLOCO 02 - FONSECA",
+      city: "Niterói",
+      state: "RJ",
+      zip: "24.130-773",
+    },
+  });
+  console.log("Config: company (pista-livre)");
+
   const typeIdBySeedId = new Map<number, string>();
   for (const t of vehicleTypes) {
     const slug = slugify(t.name);
@@ -88,6 +109,15 @@ export async function seedConfig(
       "Outro",
     ],
     SUPPLIER: ["Contrato", "Nota Fiscal", "Comprovante", "Outro"],
+    COMPANY: [
+      "Contrato Social",
+      "Cartão CNPJ",
+      "Inscrição Estadual",
+      "Alvará",
+      "Certidão",
+      "Procuração",
+      "Outro",
+    ],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;
