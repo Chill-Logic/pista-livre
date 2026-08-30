@@ -259,7 +259,8 @@ export default async function CustomerDetailPage({
                         {rentalCode ? ` · ${rentalCode}` : ""}
                       </p>
                     </div>
-                    {!rentalCode ? (
+                    {!rentalCode &&
+                    !["CANCELED", "ERROR"].includes(inv.status) ? (
                       <LinkInvoiceButton
                         invoiceId={inv.id}
                         customerId={id}
