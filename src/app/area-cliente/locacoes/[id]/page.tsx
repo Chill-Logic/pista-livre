@@ -70,6 +70,7 @@ export default async function CustomerRentalPage({
     reimbursements,
     maintenances,
     maintenanceCategories,
+    walletMethods,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documents.listByOwner("CUSTOMER", customer.id),
@@ -79,6 +80,7 @@ export default async function CustomerRentalPage({
     container.reimbursements.listByRental(id),
     container.maintenances.listByRental(id),
     container.documentCategories.listForOwner("MAINTENANCE"),
+    container.wallet.listByCustomer(customer.id),
   ]);
 
   // Receipts per maintenance (to view what the customer attached).
@@ -441,7 +443,7 @@ export default async function CustomerRentalPage({
                       ) : canRequest ? (
                         <RequestReimbursementDialog
                           rentalId={id}
-                          defaultPixKey={rental.customer.document}
+                          walletMethods={walletMethods}
                           maintenanceId={m.id}
                           fixedAmount={m.cost!}
                           defaultReason={`Reembolso da manutenção: ${m.description ?? ""}`.trim()}
@@ -466,7 +468,7 @@ export default async function CustomerRentalPage({
           {closed ? null : (
             <RequestReimbursementDialog
               rentalId={id}
-              defaultPixKey={rental.customer.document}
+              walletMethods={walletMethods}
             />
           )}
         </CardHeader>

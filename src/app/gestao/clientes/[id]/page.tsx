@@ -17,6 +17,12 @@ import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { LinkChargeButton } from "@/components/molecules/link-charge-button";
 import { CustomerMetricsToggle } from "@/components/molecules/customer-metrics-toggle";
+import { WalletMethodsManager } from "@/components/organisms/wallet-methods-manager";
+import {
+  addCustomerWalletPixAction,
+  removeCustomerWalletMethodAction,
+  setDefaultCustomerWalletMethodAction,
+} from "@/app/gestao/clientes/actions";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { container } from "@/infra/container";
@@ -79,6 +85,8 @@ export default async function CustomerDetailPage({
       container.documents.listByOwner("CUSTOMER", id),
       container.documentCategories.listForOwner("CUSTOMER"),
     ]);
+
+  const walletMethods = await container.wallet.listByCustomer(id);
 
   // Charges AT ASAAS (read-through) — includes ones created outside our system.
   // Best-effort: a provider outage must not break the customer page.
@@ -172,6 +180,21 @@ export default async function CustomerDetailPage({
               excluded={customer.excludeFromMetrics}
             />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Métodos de pagamento (carteira)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <WalletMethodsManager
+            methods={walletMethods}
+            customerId={id}
+            addAction={addCustomerWalletPixAction}
+            setDefaultAction={setDefaultCustomerWalletMethodAction}
+            removeAction={removeCustomerWalletMethodAction}
+          />
         </CardContent>
       </Card>
 

@@ -8,6 +8,8 @@ export interface CreateReimbursementData {
   customerId: string;
   rentalId: string | null;
   maintenanceId: string | null;
+  walletMethodId: string | null;
+  pixOwnerName: string | null;
   amount: number;
   reason: string;
   pixKey: string;

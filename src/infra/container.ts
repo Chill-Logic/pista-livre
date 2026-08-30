@@ -22,6 +22,7 @@ import { WebhookService } from "@/core/webhooks/webhook.service";
 import { PaymentService } from "@/core/payments/payment.service";
 import { BillingService } from "@/core/payments/billing.service";
 import { ReimbursementService } from "@/core/reimbursements/reimbursement.service";
+import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
 import type { EventBus } from "@/core/ports/event-bus.port";
 import type { FileStorage } from "@/core/ports/storage.port";
@@ -83,6 +84,7 @@ import { PrismaDocumentCategoryRepository } from "./repositories/prisma-document
 import { PrismaWebhookRepository } from "./repositories/prisma-webhook.repository";
 import { PrismaPaymentRepository } from "./repositories/prisma-payment.repository";
 import { PrismaReimbursementRepository } from "./repositories/prisma-reimbursement.repository";
+import { PrismaWalletMethodRepository } from "./repositories/prisma-wallet-method.repository";
 import { PrismaUserRepository } from "./repositories/prisma-user.repository";
 import { BcryptHasher } from "./security/bcrypt-hasher";
 import { LocalFileStorage } from "./storage/local-storage.adapter";
@@ -122,6 +124,7 @@ export interface Container {
   payments: PaymentService;
   billing: BillingService;
   reimbursements: ReimbursementService;
+  wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
 }
@@ -176,6 +179,7 @@ function build(): Container {
   const paymentRepo: PaymentRepository = new PrismaPaymentRepository(prisma);
   const reimbursementRepo: ReimbursementRepository =
     new PrismaReimbursementRepository(prisma);
+  const walletMethodRepo = new PrismaWalletMethodRepository(prisma);
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
   const hasher: PasswordHasher = new BcryptHasher();
 
@@ -266,6 +270,7 @@ function build(): Container {
       paymentGateway,
       eventBus,
     ),
+    wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,
     signatureProvider,
   };

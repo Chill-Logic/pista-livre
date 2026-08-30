@@ -12,36 +12,31 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/atoms/dialog";
-import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
 import { Textarea } from "@/components/atoms/textarea";
-import { PIX_KEY_TYPES } from "@/core/reimbursements/reimbursement.entity";
-import { pixKeyTypeLabel } from "@/lib/labels";
 import { requestReimbursementAction } from "@/app/area-cliente/actions";
 import { formatCurrency } from "@/lib/format";
+import { pixKeyTypeLabel } from "@/lib/labels";
+import type { WalletMethod } from "@/core/wallet/wallet-method.entity";
 import type { ActionState } from "@/lib/action-result";
 
 /**
- * Portal dialog for a customer to request a reimbursement (pix out). They set
- * the amount, the reason and where to receive it (pix key). Staff reviews it
- * later; the customer never touches charges — this is the only refund path.
- *
- * When tied to a maintenance (`maintenanceId` + `fixedAmount`), the amount is
- * LOCKED to the maintenance cost (no editing) — the receipt is the proof and the
- * customer can't inflate the refund.
+ * Portal dialog to request a reimbursement (pix out). The destination is a pix
+ * key from the customer's wallet (already validated) — no key typing here. When
+ * tied to a maintenance, the amount is LOCKED to the maintenance cost.
  */
 export function RequestReimbursementDialog({
   rentalId,
-  defaultPixKey,
+  walletMethods,
   maintenanceId,
   fixedAmount,
   defaultReason,
   triggerLabel = "Solicitar reembolso",
 }: {
   rentalId: string;
-  defaultPixKey: string;
+  walletMethods: WalletMethod[];
   maintenanceId?: string;
   fixedAmount?: number;
   defaultReason?: string;
@@ -49,6 +44,9 @@ export function RequestReimbursementDialog({
 }) {
   const locked = fixedAmount != null;
   const [open, setOpen] = useState(false);
+  const defaultMethod =
+    walletMethods.find((m) => m.isDefault) ?? walletMethods[0];
+  const [methodId, setMethodId] = useState(defaultMethod?.id ?? "");
   const router = useRouter();
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
     requestReimbursementAction,
@@ -62,6 +60,9 @@ export function RequestReimbursementDialog({
     }
   }, [state.ok, router]);
 
+  const selected = walletMethods.find((m) => m.id === methodId);
+  const hasMethods = walletMethods.length > 0;
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -73,69 +74,79 @@ export function RequestReimbursementDialog({
         <DialogHeader>
           <DialogTitle>{triggerLabel}</DialogTitle>
           <DialogDescription>
-            Peça a devolução de um valor. A locadora vai analisar e, se aprovar,
-            o pix é enviado para a chave informada.
+            O pix é enviado para uma chave da sua carteira. A locadora analisa e,
+            se aprovar, o valor é transferido.
           </DialogDescription>
         </DialogHeader>
 
-        <ActionForm action={dispatch} className="space-y-4">
-          <input type="hidden" name="rentalId" value={rentalId} />
-          {maintenanceId ? (
-            <input type="hidden" name="maintenanceId" value={maintenanceId} />
-          ) : null}
+        {!hasMethods ? (
+          <div className="space-y-2 rounded-md border bg-muted/30 p-4 text-sm">
+            <p>
+              Você ainda não tem uma <strong>chave pix</strong> cadastrada. Vá em{" "}
+              <strong>Minha carteira</strong> (na página inicial), cadastre e
+              valide uma chave, depois volte aqui.
+            </p>
+          </div>
+        ) : (
+          <ActionForm action={dispatch} className="space-y-4">
+            <input type="hidden" name="rentalId" value={rentalId} />
+            {maintenanceId ? (
+              <input type="hidden" name="maintenanceId" value={maintenanceId} />
+            ) : null}
+            <input type="hidden" name="walletMethodId" value={methodId} />
 
-          {locked ? (
-            <>
-              <input type="hidden" name="amount" value={fixedAmount} />
-              <FormField label="Valor (fixo, referente à manutenção)">
-                <p className="rounded-md border bg-muted/30 p-3 text-sm font-semibold">
-                  {formatCurrency(fixedAmount)}
-                </p>
-              </FormField>
-            </>
-          ) : (
-            <MoneyField label="Valor (R$)" name="amount" required />
-          )}
+            {locked ? (
+              <>
+                <input type="hidden" name="amount" value={fixedAmount} />
+                <FormField label="Valor (fixo, referente à manutenção)">
+                  <p className="rounded-md border bg-muted/30 p-3 text-sm font-semibold">
+                    {formatCurrency(fixedAmount)}
+                  </p>
+                </FormField>
+              </>
+            ) : (
+              <MoneyField label="Valor (R$)" name="amount" required />
+            )}
 
-          <FormField label="Motivo">
-            <Textarea
-              name="reason"
-              rows={3}
-              required
-              defaultValue={defaultReason}
-              placeholder="Explique por que está pedindo o reembolso"
-            />
-          </FormField>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SelectField
-              label="Tipo da chave pix"
-              name="pixKeyType"
-              defaultValue="CPF"
-              options={PIX_KEY_TYPES.map((t) => ({
-                value: t,
-                label: pixKeyTypeLabel(t),
+              label="Chave pix (destino)"
+              value={methodId}
+              onValueChange={setMethodId}
+              options={walletMethods.map((m) => ({
+                value: m.id,
+                label: `${m.ownerName ?? "Chave"} · ${
+                  m.pixKeyType ? pixKeyTypeLabel(m.pixKeyType) : "PIX"
+                }`,
               }))}
             />
-            <InputField
-              label="Chave pix (destino)"
-              name="pixKey"
-              required
-              defaultValue={defaultPixKey}
-              placeholder="Onde deseja receber"
-            />
-          </div>
+            {selected ? (
+              <p className="rounded-md border bg-muted/30 p-2 text-xs text-muted-foreground">
+                Vai para: <strong>{selected.ownerName}</strong>
+                {selected.bank ? ` — ${selected.bank}` : ""} · {selected.pixKey}
+              </p>
+            ) : null}
 
-          {state.error ? (
-            <p className="text-sm text-destructive">{state.error}</p>
-          ) : null}
+            <FormField label="Motivo">
+              <Textarea
+                name="reason"
+                rows={3}
+                required
+                defaultValue={defaultReason}
+                placeholder="Explique por que está pedindo o reembolso"
+              />
+            </FormField>
 
-          <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
-              {pending ? "Enviando…" : "Enviar solicitação"}
-            </Button>
-          </div>
-        </ActionForm>
+            {state.error ? (
+              <p className="text-sm text-destructive">{state.error}</p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={pending}>
+                {pending ? "Enviando…" : "Enviar solicitação"}
+              </Button>
+            </div>
+          </ActionForm>
+        )}
       </DialogContent>
     </Dialog>
   );

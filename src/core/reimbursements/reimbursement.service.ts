@@ -16,6 +16,8 @@ export interface RequestReimbursementCommand {
   customerId: string;
   rentalId: string | null;
   maintenanceId?: string | null;
+  walletMethodId?: string | null;
+  pixOwnerName?: string | null;
   amount: number;
   reason: string;
   pixKey: string;
@@ -68,6 +70,8 @@ export class ReimbursementService {
       customerId: command.customerId,
       rentalId: command.rentalId,
       maintenanceId,
+      walletMethodId: command.walletMethodId ?? null,
+      pixOwnerName: command.pixOwnerName ?? null,
       amount,
       reason,
       pixKey,
