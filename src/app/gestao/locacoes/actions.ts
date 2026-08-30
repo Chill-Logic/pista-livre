@@ -9,7 +9,6 @@ import type { PaymentPurpose } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
-import { runRentBillingJob } from "@/infra/jobs/rent-billing.job";
 import type {
   CreateRentalInput,
   UpdateRentalInput,
@@ -310,13 +309,37 @@ export async function setAutoBillingAction(
 
   if (!result.ok) return result;
 
-  // Enabling: create the next charge right away (matching the confirmed date),
-  // instead of waiting for the next scheduled run. Best-effort (idempotent).
+  // Enabling: create the FIRST charge for the date staff confirmed in the modal,
+  // right away. Subsequent charges follow by periodicity (the scheduler anchors
+  // on this one). Best-effort + deduped, so a hiccup never blocks enabling.
   if (enabled) {
-    try {
-      await runRentBillingJob();
-    } catch (error) {
-      console.warn("[rent-billing] on-enable run failed:", error);
+    const firstDueDate = String(formData.get("firstDueDate") ?? "").trim();
+    if (firstDueDate) {
+      try {
+        const rental = await container.rentals.getById(rentalId);
+        const exists = await container.billing.hasRentChargeOn(
+          rentalId,
+          new Date(firstDueDate),
+        );
+        if (!exists) {
+          await container.billing.createCharge({
+            rentalId,
+            customerId: rental.customer.id,
+            purpose: "RENT",
+            method: rental.paymentMethod ?? "PIX",
+            amount: rental.rate,
+            dueDate: firstDueDate,
+            description: buildChargeDescription({
+              purpose: "RENT",
+              ratePeriod: rental.ratePeriod,
+              vehicle: rental.vehicle,
+              code: rental.code,
+            }),
+          });
+        }
+      } catch (error) {
+        console.warn("[rent-billing] first charge on enable failed:", error);
+      }
     }
   }
 

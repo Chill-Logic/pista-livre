@@ -14,6 +14,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/atoms/dialog";
+import { InputField } from "@/components/molecules/input-field";
 import { setAutoBillingAction } from "@/app/gestao/locacoes/actions";
 import type { ActionState } from "@/lib/action-result";
 
@@ -27,13 +28,13 @@ export function AutoBillingToggle({
   enabled,
   canEnable,
   timingLabel,
-  nextDueLabel,
+  nextDueISO,
 }: {
   rentalId: string;
   enabled: boolean;
   canEnable: boolean;
   timingLabel: string;
-  nextDueLabel: string | null;
+  nextDueISO: string; // suggested first charge date (yyyy-mm-dd)
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     setAutoBillingAction,
@@ -80,15 +81,20 @@ export function AutoBillingToggle({
           <DialogTitle>Habilitar cobranças automáticas?</DialogTitle>
           <DialogDescription>
             O sistema vai gerar as cobranças de aluguel sozinho ({timingLabel}).
-            {nextDueLabel
-              ? ` A próxima cobrança será em ${nextDueLabel}.`
-              : " Não foi possível calcular a próxima data — confira a periodicidade da locação."}{" "}
-            Confira se bate com o combinado antes de habilitar.
+            Confirme a data da <strong>primeira cobrança</strong> — ela é criada
+            agora, e as próximas seguem a periodicidade da locação.
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="space-y-3">
           <input type="hidden" name="rentalId" value={rentalId} />
           <input type="hidden" name="enabled" value="true" />
+          <InputField
+            label="Data da primeira cobrança"
+            name="firstDueDate"
+            type="date"
+            required
+            defaultValue={nextDueISO}
+          />
           {state.error ? (
             <p className="text-sm text-destructive">{state.error}</p>
           ) : null}

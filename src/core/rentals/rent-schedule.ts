@@ -49,3 +49,23 @@ export function nextRentDueDate(rental: Rental, from: Date): Date | null {
       return null;
   }
 }
+
+/** Advance a date by one rent cycle, per the contract periodicity (UTC). */
+export function addRentPeriod(date: Date, ratePeriod: string): Date {
+  const d = utcDay(date);
+  switch (ratePeriod) {
+    case "DAILY":
+      d.setUTCDate(d.getUTCDate() + 1);
+      break;
+    case "WEEKLY":
+      d.setUTCDate(d.getUTCDate() + 7);
+      break;
+    case "MONTHLY":
+      d.setUTCMonth(d.getUTCMonth() + 1);
+      break;
+    case "YEARLY":
+      d.setUTCFullYear(d.getUTCFullYear() + 1);
+      break;
+  }
+  return d;
+}

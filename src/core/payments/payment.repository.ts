@@ -31,6 +31,8 @@ export interface PaymentRepository {
     purpose: PaymentPurpose,
     dueDate: Date,
   ): Promise<boolean>;
+  /** Most recent RENT charge dueDate for a rental (null = none yet). */
+  latestRentDueDate(rentalId: string): Promise<Date | null>;
   findByExternalId(
     provider: string,
     externalId: string,

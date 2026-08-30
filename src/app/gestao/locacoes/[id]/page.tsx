@@ -110,7 +110,9 @@ export default async function RentalDetailPage({
   ]);
 
   const nextRentDue = nextRentDueDate(rental, new Date());
-  const nextRentDueLabel = nextRentDue ? formatCalendarDate(nextRentDue) : null;
+  const nextRentDueISO = nextRentDue
+    ? nextRentDue.toISOString().slice(0, 10)
+    : "";
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
   // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -365,7 +367,7 @@ export default async function RentalDetailPage({
               enabled={rental.autoBillingEnabled}
               canEnable={rental.status === "ACTIVE"}
               timingLabel={rentBillingTimingLabel(rental.rentBillingTiming)}
-              nextDueLabel={nextRentDueLabel}
+              nextDueISO={nextRentDueISO}
             />
           </div>
           {charges.length === 0 ? (

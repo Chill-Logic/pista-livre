@@ -1,5 +1,5 @@
 import { container } from "@/infra/container";
-import { nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { addRentPeriod, nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { buildChargeDescription } from "@/lib/charge-description";
 
 /**
@@ -16,7 +16,21 @@ export async function runRentBillingJob(
   let skipped = 0;
 
   for (const rental of rentals) {
-    const due = nextRentDueDate(rental, now);
+    // Anchor the series on the last RENT charge (which follows the first date
+    // staff chose on enable): once its cycle is due, queue the next. Fall back
+    // to the periodicity anchor if there's no rent charge yet.
+    const lastDue = await container.billing.latestRentDueDate(rental.id);
+    let due: Date | null;
+    if (!lastDue) {
+      due = nextRentDueDate(rental, now);
+    } else if (now.getTime() >= lastDue.getTime()) {
+      due = addRentPeriod(lastDue, rental.ratePeriod);
+    } else {
+      // An upcoming charge already exists — keep just one ahead.
+      skipped++;
+      continue;
+    }
+
     if (!due) {
       skipped++;
       continue;

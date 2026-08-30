@@ -236,6 +236,11 @@ export class BillingService {
     return this.payments.existsForRentalOnDate(rentalId, "RENT", dueDate);
   }
 
+  /** Most recent RENT charge dueDate for a rental (null = none). */
+  latestRentDueDate(rentalId: string): Promise<Date | null> {
+    return this.payments.latestRentDueDate(rentalId);
+  }
+
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
