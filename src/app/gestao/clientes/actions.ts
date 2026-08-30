@@ -182,6 +182,24 @@ export async function linkInvoiceToRentalAction(
   return result;
 }
 
+export async function linkChargeToRentalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const result = await runAction(async () => {
+    const rentalId = String(formData.get("rentalId") ?? "");
+    if (!rentalId) throw new ValidationError("Selecione uma locação");
+    await container.billing.linkChargeToRental(
+      String(formData.get("chargeId") ?? ""),
+      rentalId,
+    );
+  });
+
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
+  return result;
+}
+
 export async function deleteCustomerAction(
   _prev: ActionState,
   formData: FormData,

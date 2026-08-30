@@ -12,12 +12,13 @@ export interface CreateMaintenanceData {
   provider: string | null;
   description: string | null;
   performedByUserId: string | null;
+  performedByCustomerId: string | null;
 }
 
 /** Editable fields (vehicle/rental/who are immutable). */
 export type UpdateMaintenanceData = Omit<
   CreateMaintenanceData,
-  "vehicleId" | "rentalId" | "performedByUserId"
+  "vehicleId" | "rentalId" | "performedByUserId" | "performedByCustomerId"
 >;
 
 /** Read model for the global maintenance list. */

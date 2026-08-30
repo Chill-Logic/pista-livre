@@ -46,6 +46,11 @@ export const createMaintenanceSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
+  performedByCustomerId: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
 });
 
 export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;
@@ -56,6 +61,7 @@ export const updateMaintenanceSchema = createMaintenanceSchema.omit({
   vehicleId: true,
   rentalId: true,
   performedByUserId: true,
+  performedByCustomerId: true,
 });
 
 export type UpdateMaintenanceInput = z.input<typeof updateMaintenanceSchema>;

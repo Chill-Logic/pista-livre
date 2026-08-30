@@ -115,6 +115,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         description?: string;
         billingType?: string;
         invoiceUrl?: string;
+        externalReference?: string;
       }>;
     }>("/payments", {
       method: "GET",
@@ -129,6 +130,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       description: p.description ?? null,
       billingType: p.billingType ?? null,
       invoiceUrl: p.invoiceUrl ?? null,
+      externalReference: p.externalReference ?? null,
     }));
   }
 
@@ -323,6 +325,16 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     externalReference: string,
   ): Promise<void> {
     await this.request(`/invoices/${invoiceId}`, {
+      method: "PUT",
+      body: { externalReference },
+    });
+  }
+
+  async setChargeExternalReference(
+    externalId: string,
+    externalReference: string,
+  ): Promise<void> {
+    await this.request(`/payments/${externalId}`, {
       method: "PUT",
       body: { externalReference },
     });

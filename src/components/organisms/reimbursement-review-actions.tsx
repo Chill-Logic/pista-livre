@@ -17,6 +17,7 @@ import {
 import { FormField } from "@/components/molecules/form-field";
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
+import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { Textarea } from "@/components/atoms/textarea";
 import {
   approveReimbursementAction,
@@ -37,11 +38,14 @@ export function ReimbursementReviewActions({
   amount,
   pixKey,
   pixKeyType,
+  attachments = [],
 }: {
   id: string;
   amount: number;
   pixKey: string;
   pixKeyType: string;
+  /** Maintenance receipts to review before approving (recibo, NF…). */
+  attachments?: { url: string; filename: string }[];
 }) {
   const router = useRouter();
   const [approveOpen, setApproveOpen] = useState(false);
@@ -121,6 +125,22 @@ export function ReimbursementReviewActions({
               esta ação move dinheiro e não pode ser desfeita.
             </DialogDescription>
           </DialogHeader>
+          {attachments.length > 0 ? (
+            <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+              <p className="text-xs font-medium">
+                Anexos da manutenção (confira recibo/valor)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {attachments.map((a) => (
+                  <FileViewDownload
+                    key={a.url}
+                    url={a.url}
+                    filename={a.filename}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
           <ActionForm action={approveDispatch} className="space-y-3">
             <input type="hidden" name="id" value={id} />
             <SelectField

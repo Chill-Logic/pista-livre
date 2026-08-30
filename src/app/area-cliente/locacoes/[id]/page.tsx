@@ -13,6 +13,7 @@ import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
+import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
@@ -72,6 +73,7 @@ export default async function CustomerRentalPage({
     categories,
     vehicleDocs,
     reimbursements,
+    maintenances,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documents.listByOwner("CUSTOMER", customer.id),
@@ -80,7 +82,22 @@ export default async function CustomerRentalPage({
     container.documentCategories.listForOwner("RENTAL"),
     container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     container.reimbursements.listByRental(id),
+    container.maintenances.listByRental(id),
   ]);
+
+  // Receipts per maintenance (to view what the customer attached).
+  const maintenanceDocs = await Promise.all(
+    maintenances.map((m) => container.documents.listByOwner("MAINTENANCE", m.id)),
+  );
+  const docsByMaintenance = new Map<string, Document[]>(
+    maintenances.map((m, idx) => [m.id, maintenanceDocs[idx]]),
+  );
+  // Maintenances that already have a live (non-rejected) reimbursement.
+  const reimbByMaintenance = new Map(
+    reimbursements
+      .filter((r) => r.maintenanceId && r.status !== "REJECTED")
+      .map((r) => [r.maintenanceId as string, r]),
+  );
   // CRLV do veículo — sempre visível para o locatário (somente leitura).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
@@ -290,6 +307,76 @@ export default async function CustomerRentalPage({
                         />
                       </div>
                     ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Manutenções (registradas pelo cliente → pedir reembolso) */}
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">Manutenções</CardTitle>
+          {closed ? null : <CustomerMaintenanceForm rentalId={id} />}
+        </CardHeader>
+        <CardContent>
+          {maintenances.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma manutenção registrada. Pagou um serviço no veículo?
+              Registre aqui e peça o reembolso.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {maintenances.map((m) => {
+                const mine = m.performedByCustomerId === customer.id;
+                const receipts = docsByMaintenance.get(m.id) ?? [];
+                const reimb = reimbByMaintenance.get(m.id);
+                return (
+                  <li key={m.id} className="rounded-lg border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">
+                        {formatCalendarDate(m.performedAt)}
+                        {m.cost != null ? ` · ${formatCurrency(m.cost)}` : ""}
+                      </span>
+                      <Badge variant={mine ? "success" : "neutral"}>
+                        {mine ? "Registrada por você" : "Registrada pela locadora"}
+                      </Badge>
+                    </div>
+                    {m.description ? (
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {m.description}
+                      </p>
+                    ) : null}
+                    {receipts.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {receipts.map((d) => (
+                          <FileViewDownload
+                            key={d.id}
+                            url={d.url}
+                            filename={d.filename}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="mt-2 flex items-center justify-end gap-2">
+                      {reimb ? (
+                        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                          Reembolso:
+                          <ReimbursementStatusBadge status={reimb.status} />
+                        </span>
+                      ) : mine && !closed && m.cost && m.cost > 0 ? (
+                        <RequestReimbursementDialog
+                          rentalId={id}
+                          defaultPixKey={rental.customer.document}
+                          maintenanceId={m.id}
+                          fixedAmount={m.cost}
+                          defaultReason={`Reembolso da manutenção: ${m.description ?? ""}`.trim()}
+                          triggerLabel="Pedir reembolso"
+                        />
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}

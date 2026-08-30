@@ -26,6 +26,7 @@ export interface AsaasChargeRef {
   description: string | null;
   billingType: string | null; // PIX/BOLETO/CREDIT_CARD/UNDEFINED
   invoiceUrl: string | null;
+  externalReference: string | null; // our rentalId, when linked
   /** Present only for open charges that can be paid by pix (fetched live). */
   pix?: PixQrCode | null;
 }

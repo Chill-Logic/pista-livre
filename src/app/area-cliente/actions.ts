@@ -209,11 +209,72 @@ export async function deleteCustomerInspectionAction(
   return result;
 }
 
+export async function createCustomerMaintenanceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const description = String(formData.get("description") ?? "").trim();
+  const cost = Number(formData.get("cost") ?? 0);
+  const performedAtRaw = String(formData.get("performedAt") ?? "").trim();
+  const files = formData.getAll("files");
+
+  const result = await runAction(async () => {
+    const { customerId, rental } = await ownRental(rentalId);
+    if (isClosed(rental.status)) {
+      throw new ValidationError("Locação encerrada — bloqueado");
+    }
+    if (!description) throw new ValidationError("Descreva a manutenção");
+    if (!Number.isFinite(cost) || cost <= 0) {
+      throw new ValidationError("Informe o valor pago");
+    }
+    const hasReceipt = files.some((f) => f instanceof File && f.size > 0);
+    if (!hasReceipt) {
+      throw new ValidationError("Anexe o recibo/comprovante da manutenção");
+    }
+
+    const maintenance = await container.maintenances.create({
+      vehicleId: rental.vehicle.id,
+      rentalId,
+      type: "CORRECTIVE",
+      performedAt: performedAtRaw ? new Date(performedAtRaw) : new Date(),
+      services: [],
+      cost,
+      description,
+      performedByCustomerId: customerId,
+    });
+
+    // Attach the receipt(s) under the "Recibo" category (fallback: first one).
+    const categories =
+      await container.documentCategories.listForOwner("MAINTENANCE");
+    const receiptCat =
+      categories.find((c) => c.slug === "recibo") ?? categories[0];
+    if (receiptCat) {
+      for (const file of files) {
+        if (!(file instanceof File) || file.size === 0) continue;
+        await container.documents.attach({
+          ownerType: "MAINTENANCE",
+          ownerId: maintenance.id,
+          categoryId: receiptCat.id,
+          filename: file.name,
+          contentType: file.type,
+          body: Buffer.from(await file.arrayBuffer()),
+          uploadedByCustomerId: customerId,
+        });
+      }
+    }
+  });
+
+  if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
+  return result;
+}
+
 export async function requestReimbursementAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const rentalId = String(formData.get("rentalId") ?? "");
+  const maintenanceId = String(formData.get("maintenanceId") ?? "") || null;
   const amount = Number(formData.get("amount") ?? 0);
   const reason = String(formData.get("reason") ?? "");
   const pixKey = String(formData.get("pixKey") ?? "");
@@ -224,10 +285,28 @@ export async function requestReimbursementAction(
     if (isClosed(rental.status)) {
       throw new ValidationError("Locação encerrada — reembolso indisponível");
     }
+    // A maintenance-based refund is locked to that maintenance's cost — never
+    // trust the amount from the client; re-derive it from the maintenance.
+    let finalAmount = amount;
+    if (maintenanceId) {
+      const maintenance = await container.maintenances.getById(maintenanceId);
+      if (
+        maintenance.rentalId !== rentalId ||
+        maintenance.performedByCustomerId !== customerId
+      ) {
+        throw new UnauthorizedError("Manutenção não pertence a você");
+      }
+      if (!maintenance.cost || maintenance.cost <= 0) {
+        throw new ValidationError("Manutenção sem valor para reembolso");
+      }
+      finalAmount = maintenance.cost;
+    }
+
     await container.reimbursements.request({
       customerId,
       rentalId,
-      amount,
+      maintenanceId,
+      amount: finalAmount,
       reason,
       pixKey,
       pixKeyType,

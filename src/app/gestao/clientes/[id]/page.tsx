@@ -15,6 +15,7 @@ import { DeleteCustomerButton } from "@/components/molecules/delete-customer-but
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
+import { LinkChargeButton } from "@/components/molecules/link-charge-button";
 import { container } from "@/infra/container";
 import { formatCalendarDate, formatCurrency, formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
@@ -184,6 +185,9 @@ export default async function CustomerDetailPage({
                   c.billingType && c.billingType !== "UNDEFINED"
                     ? paymentMethodLabel(c.billingType)
                     : "A definir";
+                const rentalCode = c.externalReference
+                  ? rentalCodeById.get(c.externalReference)
+                  : null;
                 return (
                   <li key={c.id} className="p-3">
                     <div className="flex items-center gap-3">
@@ -197,8 +201,16 @@ export default async function CustomerDetailPage({
                           {c.dueDate
                             ? ` · vence ${formatCalendarDate(new Date(c.dueDate))}`
                             : ""}
+                          {rentalCode ? ` · ${rentalCode}` : ""}
                         </p>
                       </div>
+                      {!rentalCode ? (
+                        <LinkChargeButton
+                          chargeId={c.id}
+                          customerId={id}
+                          rentals={customerRentals}
+                        />
+                      ) : null}
                       <Badge variant={CHARGE_BADGE_VARIANT[status]}>
                         {paymentStatusLabel(status)}
                       </Badge>

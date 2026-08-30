@@ -7,6 +7,7 @@ import type {
 export interface CreateReimbursementData {
   customerId: string;
   rentalId: string | null;
+  maintenanceId: string | null;
   amount: number;
   reason: string;
   pixKey: string;
@@ -30,6 +31,10 @@ export interface ReimbursementRepository {
   create(data: CreateReimbursementData): Promise<ReimbursementRequest>;
   findById(id: string): Promise<ReimbursementRequest | null>;
   findByTransferId(transferId: string): Promise<ReimbursementRequest | null>;
+  /** An active (non-rejected) request already tied to this maintenance, if any. */
+  findActiveByMaintenanceId(
+    maintenanceId: string,
+  ): Promise<ReimbursementRequest | null>;
   /** A customer's requests, newest first (portal). */
   listByCustomer(customerId: string): Promise<ReimbursementRequest[]>;
   /** A rental's requests, newest first (portal + staff rental view). */

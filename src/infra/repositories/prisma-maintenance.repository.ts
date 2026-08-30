@@ -27,6 +27,7 @@ function toEntity(row: Row): Maintenance {
     provider: row.provider,
     description: row.description,
     performedByUserId: row.performedByUserId,
+    performedByCustomerId: row.performedByCustomerId,
     createdAt: row.createdAt,
   };
 }

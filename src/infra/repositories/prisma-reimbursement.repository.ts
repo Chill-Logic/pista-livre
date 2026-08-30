@@ -23,6 +23,7 @@ function toEntity(row: Row): ReimbursementRequest {
     id: row.id,
     customerId: row.customerId,
     rentalId: row.rentalId,
+    maintenanceId: row.maintenanceId,
     amount: row.amount.toNumber(),
     reason: row.reason,
     pixKey: row.pixKey,
@@ -46,6 +47,7 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
       data: {
         customerId: data.customerId,
         rentalId: data.rentalId,
+        maintenanceId: data.maintenanceId,
         amount: data.amount,
         reason: data.reason,
         pixKey: data.pixKey,
@@ -69,6 +71,17 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
   ): Promise<ReimbursementRequest | null> {
     const row = await this.db.reimbursementRequest.findUnique({
       where: { transferId },
+      include: withRefs,
+    });
+    return row ? toEntity(row) : null;
+  }
+
+  async findActiveByMaintenanceId(
+    maintenanceId: string,
+  ): Promise<ReimbursementRequest | null> {
+    const row = await this.db.reimbursementRequest.findFirst({
+      where: { maintenanceId, status: { not: "REJECTED" } },
+      orderBy: { createdAt: "desc" },
       include: withRefs,
     });
     return row ? toEntity(row) : null;
