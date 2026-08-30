@@ -16,6 +16,7 @@ import { maintenanceRow } from "@/lib/maintenance-view";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { ChargeFormDialog } from "@/components/organisms/charge-form-dialog";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
+import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
@@ -394,6 +395,7 @@ export default async function RentalDetailPage({
         </CardHeader>
         <CardContent>
           <ChargesLiveRefresh rentalId={id} />
+          <InvoicesLiveRefresh rentalId={id} />
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border p-3">
             <div>
               <p className="text-sm font-medium">

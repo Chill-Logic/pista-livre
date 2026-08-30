@@ -16,6 +16,8 @@ import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { LinkChargeButton } from "@/components/molecules/link-charge-button";
+import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
+import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { container } from "@/infra/container";
 import { formatCalendarDate, formatCurrency, formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
@@ -133,6 +135,8 @@ export default async function CustomerDetailPage({
 
   return (
     <div className="space-y-6">
+      <ChargesLiveRefresh />
+      <InvoicesLiveRefresh />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Button asChild variant="link" className="px-0 text-muted-foreground">

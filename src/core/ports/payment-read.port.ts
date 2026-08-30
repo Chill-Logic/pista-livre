@@ -71,6 +71,14 @@ export interface PaymentReadPort {
   listCustomerInvoices(asaasCustomerId: string): Promise<AsaasInvoiceRef[]>;
   /** Current account balance at the provider. */
   getBalance(): Promise<number>;
-  /** Recent financial statement lines (extrato), newest first. */
-  listTransactions(limit?: number): Promise<AsaasTransaction[]>;
+  /**
+   * Financial statement lines (extrato), newest first — paginated and optionally
+   * filtered by period (ISO dates). Returns `hasMore` so the UI can page.
+   */
+  listTransactions(params?: {
+    offset?: number;
+    limit?: number;
+    startDate?: string;
+    finishDate?: string;
+  }): Promise<{ items: AsaasTransaction[]; hasMore: boolean }>;
 }

@@ -294,6 +294,26 @@ export class BillingService {
     return this.gateway.cancelInvoice(invoiceId);
   }
 
+  /**
+   * React to an INVOICE_* webhook. We don't mirror invoices (status is
+   * read-through), so this only re-publishes as a domain event to keep the NF
+   * lists live (webhook → websocket). `externalReference` is our rentalId.
+   */
+  async syncFromInvoiceWebhook(event: {
+    externalInvoiceId: string;
+    status: string;
+    externalReference?: string;
+  }): Promise<void> {
+    this.events.publish({
+      type: "invoice.updated",
+      payload: {
+        invoiceId: event.externalInvoiceId,
+        status: event.status,
+        rentalId: event.externalReference ?? null,
+      },
+    });
+  }
+
   /** Link an existing invoice to a rental (backfill externalReference). */
   linkInvoiceToRental(invoiceId: string, rentalId: string): Promise<void> {
     return this.gateway.setInvoiceExternalReference(invoiceId, rentalId);
@@ -309,9 +329,14 @@ export class BillingService {
     return this.reader.getBalance();
   }
 
-  /** Recent Asaas financial statement lines (read-through). */
-  listTransactions(limit?: number): Promise<AsaasTransaction[]> {
-    return this.reader.listTransactions(limit);
+  /** Asaas financial statement (extrato) — paginated + optional period. */
+  listTransactions(params?: {
+    offset?: number;
+    limit?: number;
+    startDate?: string;
+    finishDate?: string;
+  }): Promise<{ items: AsaasTransaction[]; hasMore: boolean }> {
+    return this.reader.listTransactions(params);
   }
 
   /** Fiscal invoices of a customer AT ASAAS (read-through). */

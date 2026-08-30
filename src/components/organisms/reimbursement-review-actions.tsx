@@ -19,6 +19,8 @@ import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { Textarea } from "@/components/atoms/textarea";
+import { Checkbox } from "@/components/atoms/checkbox";
+import { REIMBURSEMENT_MISSING_ITEMS } from "@/core/reimbursements/reimbursement.entity";
 import {
   approveReimbursementAction,
   rejectReimbursementAction,
@@ -91,8 +93,25 @@ export function ReimbursementReviewActions({
           </DialogHeader>
           <ActionForm action={rejectDispatch} className="space-y-3">
             <input type="hidden" name="id" value={id} />
-            <FormField label="Motivo da recusa">
-              <Textarea name="note" rows={3} required />
+            <FormField label="O que faltou? (marque o que o cliente precisa enviar)">
+              <div className="space-y-2 rounded-md border p-3">
+                {REIMBURSEMENT_MISSING_ITEMS.map((item) => (
+                  <label
+                    key={item.code}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    <Checkbox name="missing" value={item.code} />
+                    {item.label}
+                  </label>
+                ))}
+              </div>
+            </FormField>
+            <FormField label="Observação (opcional)">
+              <Textarea
+                name="note"
+                rows={2}
+                placeholder="Detalhe se precisar"
+              />
             </FormField>
             {rejectState.error ? (
               <p className="text-sm text-destructive">{rejectState.error}</p>

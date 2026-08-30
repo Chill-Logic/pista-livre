@@ -6,19 +6,11 @@ import { container } from "@/infra/container";
 import { signOut } from "@/lib/auth";
 import { getCustomer } from "@/lib/customer-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
-import {
-  NotFoundError,
-  UnauthorizedError,
-  ValidationError,
-} from "@/core/shared/errors";
+import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type { Rental } from "@/core/rentals/rental.entity";
 import type { InspectionPhotoInput } from "@/core/inspections/inspection.service";
 import type { InspectionType } from "@/core/inspections/inspection.entity";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
-
-// Rental document categories a customer may attach — trivial, lessee-relevant
-// things only (payment proofs, misc). Contracts/fiscal docs stay staff-only.
-const CUSTOMER_DOC_SLUGS = ["comprovante-de-pagamento", "outro"];
 
 function isClosed(status: Rental["status"]): boolean {
   return status === "RETURNED" || status === "CANCELLED";
@@ -36,81 +28,6 @@ async function ownRental(rentalId: string): Promise<{
     throw new UnauthorizedError("Locação não pertence a você");
   }
   return { customerId: customer.id, rental };
-}
-
-export async function attachCustomerDocumentsAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const rentalId = String(formData.get("ownerId") ?? "");
-  const files = formData.getAll("files");
-  const categoryIds = formData.getAll("categoryIds");
-
-  const result = await runAction(async () => {
-    const { customerId, rental } = await ownRental(rentalId);
-    if (isClosed(rental.status)) {
-      throw new ValidationError("Locação encerrada — anexos bloqueados");
-    }
-
-    const categories = await container.documentCategories.listForOwner("RENTAL");
-    const allowed = new Set(
-      categories.filter((c) => CUSTOMER_DOC_SLUGS.includes(c.slug)).map((c) => c.id),
-    );
-
-    const hasAny = files.some((f) => f instanceof File && f.size > 0);
-    if (!hasAny) throw new ValidationError("Selecione ao menos um arquivo");
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (!(file instanceof File) || file.size === 0) continue;
-      const categoryId = String(categoryIds[i] ?? "") || null;
-      if (!categoryId || !allowed.has(categoryId)) {
-        throw new ValidationError("Categoria não permitida para o cliente");
-      }
-      await container.documents.attach({
-        ownerType: "RENTAL",
-        ownerId: rentalId,
-        categoryId,
-        filename: file.name,
-        contentType: file.type,
-        body: Buffer.from(await file.arrayBuffer()),
-        uploadedByCustomerId: customerId,
-      });
-    }
-  });
-
-  if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
-  return result;
-}
-
-/** A customer may only touch documents they themselves uploaded. */
-async function ownDocument(documentId: string, customerId: string) {
-  const doc = await container.documents.findById(documentId);
-  if (!doc) throw new NotFoundError("Document", documentId);
-  if (doc.uploadedByCustomerId !== customerId) {
-    throw new UnauthorizedError("Você só pode gerenciar o que enviou");
-  }
-  return doc;
-}
-
-export async function deleteCustomerDocumentAction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const documentId = String(formData.get("documentId") ?? "");
-  const rentalId = String(formData.get("ownerId") ?? "");
-
-  const result = await runAction(async () => {
-    const { customerId, rental } = await ownRental(rentalId);
-    if (isClosed(rental.status)) {
-      throw new ValidationError("Locação encerrada — edição bloqueada");
-    }
-    await ownDocument(documentId, customerId);
-    await container.documents.delete(documentId);
-  });
-
-  if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
-  return result;
 }
 
 export async function createCustomerInspectionAction(
@@ -262,6 +179,56 @@ export async function createCustomerMaintenanceAction(
           uploadedByCustomerId: customerId,
         });
       }
+    }
+  });
+
+  if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
+  return result;
+}
+
+export async function attachMaintenanceDocumentAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const maintenanceId = String(formData.get("maintenanceId") ?? "");
+  const categoryId = String(formData.get("categoryId") ?? "");
+  const files = formData.getAll("files");
+
+  const result = await runAction(async () => {
+    const { customerId, rental } = await ownRental(rentalId);
+    if (isClosed(rental.status)) {
+      throw new ValidationError("Locação encerrada — bloqueado");
+    }
+    const maintenance = await container.maintenances.getById(maintenanceId);
+    if (
+      maintenance.rentalId !== rentalId ||
+      maintenance.performedByCustomerId !== customerId
+    ) {
+      throw new UnauthorizedError("Manutenção não pertence a você");
+    }
+    const hasAny = files.some((f) => f instanceof File && f.size > 0);
+    if (!hasAny) throw new ValidationError("Selecione ao menos um arquivo");
+
+    // The customer picks the document type — validate it's a real MAINTENANCE
+    // category (don't trust the client to send an arbitrary id).
+    const categories =
+      await container.documentCategories.listForOwner("MAINTENANCE");
+    if (!categories.some((c) => c.id === categoryId)) {
+      throw new ValidationError("Selecione o tipo do documento");
+    }
+
+    for (const file of files) {
+      if (!(file instanceof File) || file.size === 0) continue;
+      await container.documents.attach({
+        ownerType: "MAINTENANCE",
+        ownerId: maintenanceId,
+        categoryId,
+        filename: file.name,
+        contentType: file.type,
+        body: Buffer.from(await file.arrayBuffer()),
+        uploadedByCustomerId: customerId,
+      });
     }
   });
 
