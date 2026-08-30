@@ -162,6 +162,9 @@ enum WalletMethodType {
 }
 
 model User {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
@@ -172,6 +175,7 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([companyId])
   @@map("users")
 }
 
@@ -220,6 +224,9 @@ model Integration {
 }
 
 model Customer {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id            String    @id @default(cuid())
   name          String
   email         String    @unique
@@ -263,6 +270,7 @@ model Customer {
   reimbursementRequests ReimbursementRequest[]
   walletMethods         WalletMethod[]
 
+  @@index([companyId])
   @@map("customers")
 }
 
@@ -363,6 +371,9 @@ model Model {
 }
 
 model Vehicle {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id         String        @id @default(cuid())
   plate      String        @unique
   modelId    String // brand is derived from model.brand
@@ -389,6 +400,7 @@ model Vehicle {
   @@index([status])
   @@index([categoryId])
   @@index([modelId])
+  @@index([companyId])
   @@map("vehicles")
 }
 
@@ -401,6 +413,9 @@ enum RentBillingTiming {
 }
 
 model Rental {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id                  String         @id @default(cuid())
   code                String         @unique // human-friendly reference
   customerId          String
@@ -437,6 +452,7 @@ model Rental {
   @@index([status])
   @@index([customerId])
   @@index([vehicleId])
+  @@index([companyId])
   @@map("rentals")
 }
 
@@ -444,6 +460,9 @@ model Rental {
 // {{variables}} and a {{{caucaoClause}}} slot; `caucaoClauses` holds one HTML
 // snippet per CautionType to fill that slot.
 model ContractTemplate {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id            String   @id @default(cuid())
   name          String
   slug          String   @unique
@@ -456,12 +475,16 @@ model ContractTemplate {
 
   contracts Contract[]
 
+  @@index([companyId])
   @@map("contract_templates")
 }
 
 // A generated contract for a rental. Snapshots the rendered HTML and variables
 // so later template edits never change an issued/signed document.
 model Contract {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id              String         @id @default(cuid())
   rentalId        String
   templateId      String?
@@ -482,10 +505,14 @@ model Contract {
 
   @@index([rentalId])
   @@index([externalId])
+  @@index([companyId])
   @@map("contracts")
 }
 
 model Payment {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id             String         @id @default(cuid())
   // null = cobrança avulsa (só cliente, sem locação — emitida no Financeiro ou
   // criada direto no painel do Asaas e reconciliada).
@@ -526,6 +553,7 @@ model Payment {
   @@index([rentalId])
   @@index([externalReference])
   @@index([customerId])
+  @@index([companyId])
   @@map("payments")
 }
 
@@ -534,6 +562,9 @@ model Payment {
 // status to PAID/FAILED. The customer NEVER edits/deletes charges — this request
 // is the only refund path. `transferId` is the elo fino with the Asaas transfer.
 model ReimbursementRequest {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id               String              @id @default(cuid())
   customerId       String
   rentalId         String? // origem (a locação em que foi solicitado), se houver
@@ -564,6 +595,7 @@ model ReimbursementRequest {
   @@index([rentalId])
   @@index([maintenanceId])
   @@index([status])
+  @@index([companyId])
   @@map("reimbursement_requests")
 }
 
@@ -587,6 +619,9 @@ model DocumentCategory {
 // Polymorphic document/attachment. Belongs to any owner via (ownerType, ownerId)
 // — there is NO per-entity documents table.
 model Document {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id          String            @id @default(cuid())
   ownerType   DocumentOwnerType
   ownerId     String
@@ -608,6 +643,7 @@ model Document {
 
   @@index([ownerType, ownerId])
   @@index([categoryId])
+  @@index([companyId])
   @@map("documents")
 }
 
@@ -632,6 +668,9 @@ model WebhookEvent {
 // What a vistoria (inspection) requires, per vehicle type. Fully configurable
 // (e.g. moto: 5 fotos rotuladas + km). `key` is a stable slug; `label` shows.
 model InspectionRequirement {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id            String             @id @default(cuid())
   vehicleTypeId String
   kind          InspectionItemKind
@@ -646,12 +685,16 @@ model InspectionRequirement {
 
   @@unique([vehicleTypeId, key])
   @@index([vehicleTypeId])
+  @@index([companyId])
   @@map("inspection_requirements")
 }
 
 // A performed inspection. Belongs to the VEHICLE (continuous history across
 // contracts); optionally linked to a rental and to who performed it.
 model Inspection {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id                   String          @id @default(cuid())
   vehicleId            String
   rentalId             String?
@@ -669,6 +712,7 @@ model Inspection {
 
   @@index([vehicleId])
   @@index([rentalId])
+  @@index([companyId])
   @@map("inspections")
 }
 
@@ -698,6 +742,9 @@ model InspectionItem {
 // `services` holds the work done (fluid change, parts…). Receipts/invoices are
 // polymorphic Documents (ownerType=MAINTENANCE).
 model Maintenance {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id                String          @id @default(cuid())
   vehicleId         String
   rentalId          String?
@@ -721,6 +768,7 @@ model Maintenance {
 
   @@index([vehicleId])
   @@index([rentalId])
+  @@index([companyId])
   @@map("maintenances")
 }
 
@@ -729,6 +777,9 @@ model Maintenance {
 // (insurance, tracker) carry a base monthlyAmount used when linking; the value
 // that actually counts is the per-vehicle one in VehicleSupplier.
 model Supplier {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id            String        @id @default(cuid())
   name          String
   scope         SupplierScope @default(VEHICLE)
@@ -739,6 +790,7 @@ model Supplier {
 
   vehicles VehicleSupplier[]
 
+  @@index([companyId])
   @@map("suppliers")
 }
 
@@ -765,6 +817,9 @@ model VehicleSupplier {
 // Active financing on a vehicle: monthly installment + remaining installments.
 // Only `active` ones count in the projection, for min(horizon, remaining).
 model Financing {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id                    String   @id @default(cuid())
   vehicleId             String
   label                 String?
@@ -777,12 +832,16 @@ model Financing {
   vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
 
   @@index([vehicleId])
+  @@index([companyId])
   @@map("financings")
 }
 
 // Singleton inspection cadence policy (global default). Values also feed the
 // contract clause about inspections.
 model InspectionPolicy {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
   id              String   @id @default(cuid())
   fullEveryDays   Int      @default(15)
   kmEveryDays     Int      @default(7)
@@ -791,5 +850,6 @@ model InspectionPolicy {
   updatedAt       DateTime @updatedAt
   createdAt       DateTime @default(now())
 
+  @@index([companyId])
   @@map("inspection_policy")
 }
