@@ -4,6 +4,7 @@ import {
   PIX_KEY_TYPES,
   type PixKeyType,
 } from "../reimbursements/reimbursement.entity";
+import type { PixKeyOwner } from "../ports/payment-read.port";
 import type { WalletMethod } from "./wallet-method.entity";
 import type { WalletMethodRepository } from "./wallet-method.repository";
 
@@ -56,6 +57,16 @@ export class WalletService {
       bank: owner.bank,
       validatedAt: new Date(),
     });
+  }
+
+  /**
+   * Resolve a pix key's owner WITHOUT saving — for the "verificar chave" preview
+   * so the customer confirms who they're adding before it's stored.
+   */
+  async previewPixKey(type: PixKeyType, key: string): Promise<PixKeyOwner | null> {
+    const pixKey = key.trim();
+    if (!pixKey || !PIX_KEY_TYPES.includes(type)) return null;
+    return this.reader.lookupPixKey(type, pixKey);
   }
 
   listByCustomer(customerId: string): Promise<WalletMethod[]> {

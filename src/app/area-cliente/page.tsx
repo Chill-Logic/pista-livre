@@ -14,6 +14,7 @@ import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refres
 import { WalletMethodsManager } from "@/components/organisms/wallet-methods-manager";
 import {
   addWalletPixAction,
+  previewWalletPixAction,
   removeWalletMethodAction,
   setDefaultWalletMethodAction,
 } from "@/app/area-cliente/actions";
@@ -155,6 +156,7 @@ export default async function CustomerHomePage() {
               addAction={addWalletPixAction}
               setDefaultAction={setDefaultWalletMethodAction}
               removeAction={removeWalletMethodAction}
+              previewAction={previewWalletPixAction}
             />
           </CardContent>
         </Card>

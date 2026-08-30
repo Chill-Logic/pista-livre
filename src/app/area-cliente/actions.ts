@@ -11,6 +11,7 @@ import type { Rental } from "@/core/rentals/rental.entity";
 import type { InspectionPhotoInput } from "@/core/inspections/inspection.service";
 import type { InspectionType } from "@/core/inspections/inspection.entity";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
+import type { PixKeyPreview } from "@/lib/wallet-preview";
 
 function isClosed(status: Rental["status"]): boolean {
   return status === "RETURNED" || status === "CANCELLED";
@@ -294,6 +295,27 @@ export async function requestReimbursementAction(
 
   if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
   return result;
+}
+
+export async function previewWalletPixAction(
+  type: string,
+  key: string,
+): Promise<PixKeyPreview> {
+  const customer = await getCustomer();
+  if (!customer) return { ok: false, error: "Sessão expirada" };
+  const owner = await container.wallet.previewPixKey(type as PixKeyType, key);
+  if (!owner) {
+    return {
+      ok: false,
+      error: "Não encontramos essa chave. Confira o tipo e o número.",
+    };
+  }
+  return {
+    ok: true,
+    ownerName: owner.ownerName,
+    bank: owner.bank ?? undefined,
+    ownerDocument: owner.ownerDocument ?? undefined,
+  };
 }
 
 export async function addWalletPixAction(

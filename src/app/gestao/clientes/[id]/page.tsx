@@ -20,6 +20,7 @@ import { CustomerMetricsToggle } from "@/components/molecules/customer-metrics-t
 import { WalletMethodsManager } from "@/components/organisms/wallet-methods-manager";
 import {
   addCustomerWalletPixAction,
+  previewCustomerWalletPixAction,
   removeCustomerWalletMethodAction,
   setDefaultCustomerWalletMethodAction,
 } from "@/app/gestao/clientes/actions";
@@ -194,6 +195,7 @@ export default async function CustomerDetailPage({
             addAction={addCustomerWalletPixAction}
             setDefaultAction={setDefaultCustomerWalletMethodAction}
             removeAction={removeCustomerWalletMethodAction}
+            previewAction={previewCustomerWalletPixAction}
           />
         </CardContent>
       </Card>
