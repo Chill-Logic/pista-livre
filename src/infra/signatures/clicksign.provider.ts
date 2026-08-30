@@ -18,7 +18,8 @@ const SIGNED_EVENTS = new Set(["auto_close", "document_closed", "sign"]);
 
 /** Clicksign e-signature adapter. Encapsulates upload + HMAC webhook verification. */
 export class ClicksignProvider implements SignatureProvider {
-  constructor(private readonly config: ClicksignConfig) {}
+  // Config resolved lazily (DB Integration with env fallback), not at construction.
+  constructor(private readonly getConfig: () => Promise<ClicksignConfig>) {}
 
   async send(input: SendForSignatureInput): Promise<SendForSignatureResult> {
     const uploaded = await this.request<{ document: { key: string } }>(
@@ -43,17 +44,19 @@ export class ClicksignProvider implements SignatureProvider {
       });
     }
 
+    const { apiUrl } = await this.getConfig();
     return {
       externalId: documentKey,
-      signUrl: `${this.config.apiUrl}/sign/${documentKey}`,
+      signUrl: `${apiUrl}/sign/${documentKey}`,
     };
   }
 
-  parseWebhook(
+  async parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): SignatureWebhookEvent {
-    this.verifySignature(rawBody, headers["content-hmac"]);
+  ): Promise<SignatureWebhookEvent> {
+    const { webhookSecret } = await this.getConfig();
+    this.verifySignature(rawBody, headers["content-hmac"], webhookSecret);
 
     let body: {
       event: { name: string; data?: Record<string, unknown> };
@@ -78,15 +81,19 @@ export class ClicksignProvider implements SignatureProvider {
     };
   }
 
-  private verifySignature(rawBody: string, header: string | undefined): void {
-    if (!this.config.webhookSecret) {
+  private verifySignature(
+    rawBody: string,
+    header: string | undefined,
+    webhookSecret: string,
+  ): void {
+    if (!webhookSecret) {
       throw new UnauthorizedError("Clicksign webhook secret not configured");
     }
     if (!header) {
       throw new UnauthorizedError("Missing Clicksign HMAC header");
     }
 
-    const expected = `sha256=${createHmac("sha256", this.config.webhookSecret)
+    const expected = `sha256=${createHmac("sha256", webhookSecret)
       .update(rawBody)
       .digest("hex")}`;
 
@@ -98,7 +105,8 @@ export class ClicksignProvider implements SignatureProvider {
   }
 
   private async request<T>(path: string, payload: unknown): Promise<T> {
-    const url = `${this.config.apiUrl}${path}?access_token=${this.config.apiToken}`;
+    const config = await this.getConfig();
+    const url = `${config.apiUrl}${path}?access_token=${config.apiToken}`;
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },

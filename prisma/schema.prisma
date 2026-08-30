@@ -194,10 +194,29 @@ model Company {
   city          String?
   state         String?
   zip           String?
+  integrations  Integration[]
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   @@map("companies")
+}
+
+// Configuração de um provedor externo (Asaas, Clicksign, Inter, C6…) por empresa.
+// `config` é um JSON CIFRADO (fieldCipher) com os campos daquele provider — as
+// chaves saem do env e viram dado editável pelo staff. N integrações por company.
+model Integration {
+  id        String   @id @default(cuid())
+  companyId String
+  provider  String // "asaas" | "clicksign" | ...
+  config    String // JSON cifrado (enc:v1:...) com os campos do provider
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, provider])
+  @@map("integrations")
 }
 
 model Customer {

@@ -166,5 +166,5 @@ export interface PaymentGateway {
   parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): ParsedWebhook;
+  ): Promise<ParsedWebhook>;
 }

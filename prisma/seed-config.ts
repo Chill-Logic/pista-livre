@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrismaClient } from "@prisma/client";
 import { slugify } from "../src/core/shared/slug";
+import { env } from "../src/infra/config/env";
+import { fieldCipher } from "../src/infra/crypto/field-cipher";
 
 /**
  * Reference/config seed — **idempotent** (upserts), sem dados de demo (admin,
@@ -44,7 +46,7 @@ export async function seedConfig(
   // prod so the CNPJ/company data exists without a manual step. Values mirror the
   // legacy hardcode in src/infra/config/company.ts (used by contracts for now).
   const companySlug = "pista-livre";
-  await prisma.company.upsert({
+  const company = await prisma.company.upsert({
     where: { slug: companySlug },
     update: {},
     create: {
@@ -60,6 +62,40 @@ export async function seedConfig(
     },
   });
   console.log("Config: company (pista-livre)");
+
+  // Bootstrap das integrações a partir do env (uma vez) — leva as chaves do env
+  // pro DB (cifradas) sem re-digitar. Só cria se ainda não existe E se a chave
+  // principal do provider está no env. Depois disso, o DB é a fonte.
+  async function bootstrapIntegration(
+    provider: string,
+    hasKey: boolean,
+    cfg: Record<string, string>,
+  ): Promise<void> {
+    if (!hasKey) return;
+    const existing = await prisma.integration.findUnique({
+      where: { companyId_provider: { companyId: company.id, provider } },
+    });
+    if (existing) return;
+    await prisma.integration.create({
+      data: {
+        companyId: company.id,
+        provider,
+        config: fieldCipher.encrypt(JSON.stringify(cfg)),
+        active: true,
+      },
+    });
+    console.log(`Config: bootstrapped ${provider} integration from env`);
+  }
+  await bootstrapIntegration("asaas", !!env.ASAAS_API_KEY, {
+    apiUrl: env.ASAAS_API_URL,
+    apiKey: env.ASAAS_API_KEY,
+    webhookToken: env.ASAAS_WEBHOOK_TOKEN,
+  });
+  await bootstrapIntegration("clicksign", !!env.CLICKSIGN_API_TOKEN, {
+    apiUrl: env.CLICKSIGN_API_URL,
+    apiToken: env.CLICKSIGN_API_TOKEN,
+    webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
+  });
 
   const typeIdBySeedId = new Map<number, string>();
   for (const t of vehicleTypes) {

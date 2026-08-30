@@ -27,5 +27,5 @@ export interface SignatureProvider {
   parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): SignatureWebhookEvent;
+  ): Promise<SignatureWebhookEvent>;
 }

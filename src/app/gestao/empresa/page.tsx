@@ -5,17 +5,19 @@ import {
   CardTitle,
 } from "@/components/atoms/card";
 import { CompanyForm } from "@/components/organisms/company-form";
+import { IntegrationsManager } from "@/components/organisms/integrations-manager";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { container } from "@/infra/container";
 import { FILE_ACCEPT } from "@/core/documents/document.entity";
-import { updateCompanyAction } from "./actions";
+import { updateCompanyAction, saveIntegrationAction } from "./actions";
 
 export default async function CompanyPage() {
   const company = await container.company.getCurrent();
-  const [docs, docCategories] = await Promise.all([
+  const [docs, docCategories, integrations] = await Promise.all([
     container.documents.listByOwner("COMPANY", company.id),
     container.documentCategories.listForOwner("COMPANY"),
+    container.integrations.listForCurrentCompany(),
   ]);
 
   return (
@@ -33,6 +35,22 @@ export default async function CompanyPage() {
         </CardHeader>
         <CardContent>
           <CompanyForm action={updateCompanyAction} company={company} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Integrações</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Chaves dos provedores (Asaas, Clicksign…) — guardadas cifradas no
+            banco. Editar aqui vale sem novo deploy.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <IntegrationsManager
+            integrations={integrations}
+            saveAction={saveIntegrationAction}
+          />
         </CardContent>
       </Card>
 

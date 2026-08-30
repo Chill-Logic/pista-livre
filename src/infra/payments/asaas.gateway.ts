@@ -80,7 +80,9 @@ function customerPayload(data: AsaasCustomerData): Record<string, string> {
 
 /** Asaas payment provider adapter. Isolates all Asaas-specific HTTP + payload shapes. */
 export class AsaasGateway implements PaymentGateway, PaymentReadPort {
-  constructor(private readonly config: AsaasConfig) {}
+  // Config is resolved lazily (per call) so it can come from the DB Integration
+  // (editable by staff) with an env fallback — not frozen at construction.
+  constructor(private readonly getConfig: () => Promise<AsaasConfig>) {}
 
   async listCustomers(
     params: { offset?: number; limit?: number } = {},
@@ -506,12 +508,13 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return { id: transfer.id, status: transfer.status };
   }
 
-  parseWebhook(
+  async parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,
-  ): ParsedWebhook {
+  ): Promise<ParsedWebhook> {
+    const config = await this.getConfig();
     const token = headers["asaas-access-token"];
-    if (!this.config.webhookToken || !safeEqual(token, this.config.webhookToken)) {
+    if (!config.webhookToken || !safeEqual(token, config.webhookToken)) {
       throw new UnauthorizedError("Invalid Asaas webhook token");
     }
 
@@ -613,7 +616,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       query?: Record<string, string>;
     } = {},
   ): Promise<T> {
-    const url = new URL(`${this.config.apiUrl}${path}`);
+    const config = await this.getConfig();
+    const url = new URL(`${config.apiUrl}${path}`);
     for (const [key, value] of Object.entries(options.query ?? {})) {
       url.searchParams.set(key, value);
     }
@@ -622,7 +626,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       method: options.method ?? "POST",
       headers: {
         "Content-Type": "application/json",
-        access_token: this.config.apiKey,
+        access_token: config.apiKey,
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       // Read-through / on-demand: never serve a cached provider response from

@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import type { FileStorage } from "../ports/storage.port";
+import type { FileEncryptor } from "../ports/file-encryptor.port";
 import type { PdfGenerator } from "../ports/pdf-generator.port";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
@@ -34,6 +35,11 @@ export interface UpdateDocumentInput {
  * Document use cases. Attaching is polymorphic: any owner (vehicle, customer,
  * rental) uses the same flow. Storage, PDF rendering and persistence are ports.
  */
+// Owner types whose file BYTES are encrypted at rest (contêm segredos: certs,
+// keys, senhas.txt). O read decifra sempre (passthrough p/ o resto), então dá p/
+// ampliar esta lista sem migração.
+const ENCRYPTED_FILE_OWNERS: readonly DocumentOwnerType[] = ["COMPANY"];
+
 export class DocumentService {
   constructor(
     private readonly documents: DocumentRepository,
@@ -42,10 +48,17 @@ export class DocumentService {
     private readonly storage: FileStorage,
     private readonly pdf: PdfGenerator,
     private readonly events: EventBus,
+    private readonly encryptor: FileEncryptor,
   ) {}
 
+  private encryptFor(ownerType: DocumentOwnerType, body: Buffer): Buffer {
+    return ENCRYPTED_FILE_OWNERS.includes(ownerType)
+      ? this.encryptor.encryptBytes(body)
+      : body;
+  }
+
   async attach(input: AttachDocumentInput): Promise<Document> {
-    if (!isAllowedDocumentType(input.contentType)) {
+    if (!isAllowedDocumentType(input.contentType, input.filename)) {
       throw new ValidationError(
         `Tipo de arquivo não suportado: ${input.contentType}`,
       );
@@ -72,7 +85,7 @@ export class DocumentService {
       ),
       filename: input.filename,
       contentType: input.contentType,
-      body: input.body,
+      body: this.encryptFor(input.ownerType, input.body),
     });
 
     return this.documents.create({
@@ -115,7 +128,7 @@ export class DocumentService {
     let contentType = doc.contentType;
     let body: Buffer;
     if (input.file) {
-      if (!isAllowedDocumentType(input.file.contentType)) {
+      if (!isAllowedDocumentType(input.file.contentType, input.file.filename)) {
         throw new ValidationError(
           `Tipo de arquivo não suportado: ${input.file.contentType}`,
         );
@@ -125,8 +138,10 @@ export class DocumentService {
       }
       filename = input.file.filename;
       contentType = input.file.contentType;
-      body = input.file.body;
+      body = this.encryptFor(doc.ownerType, input.file.body);
     } else {
+      // Re-homing only (category change): bytes stay as stored (already encrypted
+      // for sensitive owners) — don't re-encrypt.
       const existing = await this.storage.read(doc.storageKey);
       if (!existing) {
         throw new ValidationError("Arquivo original não encontrado");
@@ -202,8 +217,9 @@ export class DocumentService {
   }
 
   /** Read a stored file's bytes by storage key (for the file-serving route). */
-  readFile(storageKey: string): Promise<Buffer | null> {
-    return this.storage.read(storageKey);
+  async readFile(storageKey: string): Promise<Buffer | null> {
+    const bytes = await this.storage.read(storageKey);
+    return bytes ? this.encryptor.decryptBytes(bytes) : null;
   }
 
   /** Render an on-the-fly vehicle datasheet PDF. Not persisted. */
