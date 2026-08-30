@@ -110,6 +110,10 @@ de pagamento etc. é uma linha. O front usa **Atomic Design + shadcn/ui**
 Integrações ficaram por último (o app roda sozinho hoje):
 
 - **Cobrança Asaas** ligada ao fluxo de locação (gateway e webhook já existem).
+- **Banco Inter** — é o **banco principal** da operação; integrar a API
+  ([developers.inter.co](https://developers.inter.co/docs/category/introdução))
+  **antes** do Clicksign. Os ports de pagamento já isolam o provedor, então um
+  adapter Inter convive com o Asaas.
 - **Clicksign _send-for-signature_** (contrato já é gerado; falta enviar para
   assinatura → o webhook já recebe e o `Contract` tem os campos de assinatura).
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria e cobrança).
@@ -138,4 +142,5 @@ via `${...}` do `.env`/ambiente).
 ## Documentação das integrações
 
 - **Asaas** (pagamentos): https://docs.asaas.com/reference/comece-por-aqui
+- **Banco Inter** (banco principal): https://developers.inter.co/docs/category/introdução
 - **Clicksign** (assinatura): https://developers.clicksign.com/reference/comece-agora

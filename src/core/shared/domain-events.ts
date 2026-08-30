@@ -41,6 +41,14 @@ export type DomainEvent =
       };
     }
   | {
+      type: "invoice.updated";
+      payload: {
+        invoiceId: string;
+        status: string;
+        rentalId: string | null;
+      };
+    }
+  | {
       type: "document.signed";
       payload: { documentId: string; rentalId: string | null };
     };

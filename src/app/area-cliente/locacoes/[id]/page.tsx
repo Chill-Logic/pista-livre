@@ -14,13 +14,13 @@ import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-s
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
+import { CustomerMaintenanceAttachButton } from "@/components/organisms/customer-maintenance-attach-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
-import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { NotFoundError } from "@/core/shared/errors";
-import { FILE_ACCEPT, type Document } from "@/core/documents/document.entity";
+import type { Document } from "@/core/documents/document.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
 import {
@@ -31,13 +31,7 @@ import {
   ratePeriodSuffix,
   weekdayLabel,
 } from "@/lib/labels";
-import {
-  deleteCustomerDocumentAction,
-  deleteCustomerInspectionAction,
-  attachCustomerDocumentsAction,
-} from "@/app/area-cliente/actions";
-
-const CUSTOMER_DOC_SLUGS = ["comprovante-de-pagamento", "outro"];
+import { deleteCustomerInspectionAction } from "@/app/area-cliente/actions";
 
 function isClosed(status: Rental["status"]): boolean {
   return status === "RETURNED" || status === "CANCELLED";
@@ -70,19 +64,19 @@ export default async function CustomerRentalPage({
     personalDocs,
     contracts,
     inspections,
-    categories,
     vehicleDocs,
     reimbursements,
     maintenances,
+    maintenanceCategories,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documents.listByOwner("CUSTOMER", customer.id),
     container.contracts.listByRental(id),
     container.inspections.listByRental(id),
-    container.documentCategories.listForOwner("RENTAL"),
     container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     container.reimbursements.listByRental(id),
     container.maintenances.listByRental(id),
+    container.documentCategories.listForOwner("MAINTENANCE"),
   ]);
 
   // Receipts per maintenance (to view what the customer attached).
@@ -92,12 +86,19 @@ export default async function CustomerRentalPage({
   const docsByMaintenance = new Map<string, Document[]>(
     maintenances.map((m, idx) => [m.id, maintenanceDocs[idx]]),
   );
-  // Maintenances that already have a live (non-rejected) reimbursement.
+  // Maintenances with a live (non-rejected) reimbursement → hide the retry
+  // button. Also keep the LATEST one (any status) to show a rejection reason.
   const reimbByMaintenance = new Map(
     reimbursements
       .filter((r) => r.maintenanceId && r.status !== "REJECTED")
       .map((r) => [r.maintenanceId as string, r]),
   );
+  const latestReimbByMaintenance = new Map<string, (typeof reimbursements)[number]>();
+  for (const r of reimbursements) {
+    if (r.maintenanceId && !latestReimbByMaintenance.has(r.maintenanceId)) {
+      latestReimbByMaintenance.set(r.maintenanceId, r); // newest-first list
+    }
+  }
   // CRLV do veículo — sempre visível para o locatário (somente leitura).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
@@ -118,10 +119,6 @@ export default async function CustomerRentalPage({
   const otherRentalDocs = rentalDocs.filter(
     (d) => !contractPdfIds.has(d.id) && !isContractCategory(d.category?.slug),
   );
-
-  const uploadCategories = categories
-    .filter((c) => CUSTOMER_DOC_SLUGS.includes(c.slug))
-    .map((c) => ({ id: c.id, name: c.name }));
 
   const info: [string, React.ReactNode][] = [
     [
@@ -333,6 +330,9 @@ export default async function CustomerRentalPage({
                 const mine = m.performedByCustomerId === customer.id;
                 const receipts = docsByMaintenance.get(m.id) ?? [];
                 const reimb = reimbByMaintenance.get(m.id);
+                const latest = latestReimbByMaintenance.get(m.id);
+                const wasRejected = latest?.status === "REJECTED";
+                const canRequest = mine && !closed && !!m.cost && m.cost > 0;
                 return (
                   <li key={m.id} className="rounded-lg border p-3">
                     <div className="flex items-center justify-between gap-2">
@@ -360,20 +360,36 @@ export default async function CustomerRentalPage({
                         ))}
                       </div>
                     ) : null}
-                    <div className="mt-2 flex items-center justify-end gap-2">
+                    {wasRejected ? (
+                      <p className="mt-2 text-xs text-destructive">
+                        Reembolso recusado
+                        {latest?.staffNote ? ` — ${latest.staffNote}` : ""}.
+                        Ajuste e peça de novo.
+                      </p>
+                    ) : null}
+                    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+                      {mine && !closed ? (
+                        <CustomerMaintenanceAttachButton
+                          rentalId={id}
+                          maintenanceId={m.id}
+                          categories={maintenanceCategories}
+                        />
+                      ) : null}
                       {reimb ? (
                         <span className="flex items-center gap-2 text-xs text-muted-foreground">
                           Reembolso:
                           <ReimbursementStatusBadge status={reimb.status} />
                         </span>
-                      ) : mine && !closed && m.cost && m.cost > 0 ? (
+                      ) : canRequest ? (
                         <RequestReimbursementDialog
                           rentalId={id}
                           defaultPixKey={rental.customer.document}
                           maintenanceId={m.id}
-                          fixedAmount={m.cost}
+                          fixedAmount={m.cost!}
                           defaultReason={`Reembolso da manutenção: ${m.description ?? ""}`.trim()}
-                          triggerLabel="Pedir reembolso"
+                          triggerLabel={
+                            wasRejected ? "Pedir de novo" : "Pedir reembolso"
+                          }
                         />
                       ) : null}
                     </div>
@@ -429,58 +445,33 @@ export default async function CustomerRentalPage({
         </CardContent>
       </Card>
 
-      {/* Documentos da locação */}
-      <Card>
-        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-base">Documentos da locação</CardTitle>
-          {closed ? null : (
-            <DocumentUploadDialog
-              ownerType="RENTAL"
-              ownerId={id}
-              categories={uploadCategories}
-              accept={FILE_ACCEPT}
-              action={attachCustomerDocumentsAction}
-              buttonLabel="Anexar"
-              description="Envie comprovantes de pagamento ou fotos. Escolha o tipo de cada arquivo."
-            />
-          )}
-        </CardHeader>
-        <CardContent>
-          {otherRentalDocs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nenhum documento anexado.
-            </p>
-          ) : (
+      {/* Documentos da locação — somente leitura (o cliente anexa recibo na
+          manutenção e fotos na vistoria, não avulso aqui). */}
+      {otherRentalDocs.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Documentos da locação</CardTitle>
+          </CardHeader>
+          <CardContent>
             <ul className="divide-y divide-border rounded-lg border">
-              {otherRentalDocs.map((doc) => {
-                const mine = doc.uploadedByCustomerId === customer.id;
-                return (
-                  <li key={doc.id} className="flex items-center gap-3 p-3">
-                    <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {doc.filename}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {doc.category?.name ?? "Documento"}
-                        {mine ? " · enviado por você" : ""}
-                      </p>
-                    </div>
-                    <FileViewDownload url={doc.url} filename={doc.filename} />
-                    {mine && !closed ? (
-                      <ConfirmActionButton
-                        action={deleteCustomerDocumentAction}
-                        hidden={{ documentId: doc.id, ownerId: id }}
-                        title="Excluir documento?"
-                      />
-                    ) : null}
-                  </li>
-                );
-              })}
+              {otherRentalDocs.map((doc) => (
+                <li key={doc.id} className="flex items-center gap-3 p-3">
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {doc.filename}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {doc.category?.name ?? "Documento"}
+                    </p>
+                  </div>
+                  <FileViewDownload url={doc.url} filename={doc.filename} />
+                </li>
+              ))}
             </ul>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Meus documentos (pessoais) */}
       {personalDocs.length > 0 ? (

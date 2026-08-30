@@ -43,9 +43,22 @@ export interface TransferWebhookEvent {
 }
 
 /**
- * An inbound webhook we recognise but do not act on (yet) — e.g. INVOICE_*
- * events, or sub-events we don't process. It is still acknowledged and audited
- * (as IGNORED) so the provider's delivery queue is never interrupted.
+ * Normalised view of a fiscal-invoice (NFS-e) webhook. We don't mirror invoices
+ * (status comes via read-through), so this only drives a live-refresh of the NF
+ * lists. `externalReference` is our rentalId when we emitted it.
+ */
+export interface InvoiceWebhookEvent {
+  eventId: string;
+  eventType: string;
+  externalInvoiceId: string;
+  status: string;
+  externalReference?: string;
+}
+
+/**
+ * An inbound webhook we recognise but do not act on (yet) — sub-events we don't
+ * process. It is still acknowledged and audited (as IGNORED) so the provider's
+ * delivery queue is never interrupted.
  */
 export interface IgnoredWebhookEvent {
   eventId: string;
@@ -60,6 +73,7 @@ export interface IgnoredWebhookEvent {
 export type ParsedWebhook =
   | { kind: "payment"; event: PaymentWebhookEvent }
   | { kind: "transfer"; event: TransferWebhookEvent }
+  | { kind: "invoice"; event: InvoiceWebhookEvent }
   | { kind: "ignored"; event: IgnoredWebhookEvent };
 
 /** Destination pix key kinds accepted by the provider transfer API. */

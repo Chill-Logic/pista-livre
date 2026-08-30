@@ -23,15 +23,19 @@ export async function POST(req: Request) {
       },
       async () => {
         // Payment events drive charge state; transfer events settle
-        // reimbursements (pix out). Everything else (INVOICE_*, ...) is
-        // acknowledged as ignored so Asaas never pauses its delivery queue
-        // over an event we don't handle yet.
+        // reimbursements (pix out); invoice events refresh the NF lists (status
+        // stays read-through). Anything else is acknowledged as ignored so Asaas
+        // never pauses its delivery queue over an event we don't handle yet.
         if (parsed.kind === "payment") {
           await container.payments.syncFromWebhook("asaas", parsed.event);
           return "processed";
         }
         if (parsed.kind === "transfer") {
           await container.reimbursements.syncFromTransferWebhook(parsed.event);
+          return "processed";
+        }
+        if (parsed.kind === "invoice") {
+          await container.billing.syncFromInvoiceWebhook(parsed.event);
           return "processed";
         }
         return "ignored";

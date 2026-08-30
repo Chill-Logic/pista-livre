@@ -161,7 +161,22 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return res.balance ?? 0;
   }
 
-  async listTransactions(limit = 20): Promise<AsaasTransaction[]> {
+  async listTransactions(
+    params: {
+      offset?: number;
+      limit?: number;
+      startDate?: string;
+      finishDate?: string;
+    } = {},
+  ): Promise<{ items: AsaasTransaction[]; hasMore: boolean }> {
+    const query: Record<string, string> = {
+      offset: String(params.offset ?? 0),
+      limit: String(params.limit ?? 20),
+      order: "desc",
+    };
+    if (params.startDate) query.startDate = params.startDate;
+    if (params.finishDate) query.finishDate = params.finishDate;
+
     const res = await this.request<{
       data?: Array<{
         id: string;
@@ -171,11 +186,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         type?: string;
         description?: string;
       }>;
-    }>("/financialTransactions", {
-      method: "GET",
-      query: { limit: String(limit), order: "desc" },
-    });
-    return (res.data ?? []).map((t) => ({
+      hasMore?: boolean;
+    }>("/financialTransactions", { method: "GET", query });
+
+    const items = (res.data ?? []).map((t) => ({
       id: t.id,
       value: t.value,
       balance: t.balance ?? null,
@@ -183,6 +197,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       type: t.type ?? null,
       description: t.description ?? null,
     }));
+    return { items, hasMore: Boolean(res.hasMore) };
   }
 
   async listCustomerInvoices(
@@ -414,6 +429,11 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         id: string;
         status: string;
       };
+      invoice?: {
+        id: string;
+        status: string;
+        externalReference?: string;
+      };
     };
     try {
       body = JSON.parse(rawBody);
@@ -450,6 +470,19 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           eventType,
           externalTransferId: body.transfer.id,
           status: body.transfer.status,
+        },
+      };
+    }
+
+    if (body.invoice?.id) {
+      return {
+        kind: "invoice",
+        event: {
+          eventId: body.id ?? `${eventType}:${body.invoice.id}`,
+          eventType,
+          externalInvoiceId: body.invoice.id,
+          status: body.invoice.status,
+          externalReference: body.invoice.externalReference,
         },
       };
     }

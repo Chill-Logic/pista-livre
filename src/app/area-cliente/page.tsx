@@ -10,6 +10,7 @@ import { Button } from "@/components/atoms/button";
 import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
+import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
@@ -103,6 +104,7 @@ export default async function CustomerHomePage() {
   return (
     <div className="space-y-8">
       <ChargesLiveRefresh />
+      <InvoicesLiveRefresh />
       <div>
         <h1 className="text-2xl font-bold">Olá, {customer.name.split(" ")[0]}</h1>
         <p className="text-sm text-muted-foreground">

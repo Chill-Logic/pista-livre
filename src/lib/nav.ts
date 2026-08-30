@@ -9,6 +9,7 @@ import {
   ScrollText,
   UserRound,
   Users,
+  Wallet,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -36,6 +37,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/vistorias", label: "Vistorias", icon: ClipboardCheck },
   { href: "/gestao/manutencoes", label: "Manutenções", icon: Wrench },
   { href: "/gestao/fornecedores", label: "Fornecedores", icon: Receipt },
+  { href: "/gestao/financeiro", label: "Financeiro", icon: Wallet },
   { href: "/gestao/reembolsos", label: "Reembolsos", icon: HandCoins },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/usuarios", label: "Usuários", icon: Users },

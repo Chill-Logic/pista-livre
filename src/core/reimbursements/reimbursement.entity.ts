@@ -38,6 +38,30 @@ export interface ReimbursementRequest {
   rentalCode?: string | null;
 }
 
+/**
+ * What the staff can flag as missing when rejecting a refund — a fixed checklist
+ * (no DB needed) so the customer knows exactly what to fix before re-requesting.
+ * The chosen items get composed into the rejection note (staffNote).
+ */
+export const REIMBURSEMENT_MISSING_ITEMS = [
+  { code: "RECIBO", label: "Recibo" },
+  { code: "NOTA_FISCAL", label: "Nota fiscal" },
+  { code: "COMPROVANTE", label: "Comprovante de pagamento" },
+  { code: "ORCAMENTO", label: "Orçamento" },
+  { code: "FOTO", label: "Foto do serviço/peça" },
+  { code: "VALOR", label: "Valor não confere com o comprovante" },
+] as const;
+
+export type ReimbursementMissingItem =
+  (typeof REIMBURSEMENT_MISSING_ITEMS)[number]["code"];
+
+/** Labels for a set of missing-item codes, in the canonical order. */
+export function missingItemLabels(codes: string[]): string[] {
+  return REIMBURSEMENT_MISSING_ITEMS.filter((i) => codes.includes(i.code)).map(
+    (i) => i.label,
+  );
+}
+
 /** Only PENDING requests can be approved/rejected. */
 export function isReviewable(status: ReimbursementStatus): boolean {
   return status === "PENDING";
