@@ -12,6 +12,7 @@ import {
   type Customer,
 } from "@/core/customers/customer.entity";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
+import type { PixKeyPreview } from "@/lib/wallet-preview";
 
 /** Fetches a page of customers for the infinite-scroll list. */
 export async function fetchCustomersPage(input: {
@@ -214,6 +215,25 @@ export async function toggleCustomerMetricsAction(
 
   if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
   return result;
+}
+
+export async function previewCustomerWalletPixAction(
+  type: string,
+  key: string,
+): Promise<PixKeyPreview> {
+  const owner = await container.wallet.previewPixKey(type as PixKeyType, key);
+  if (!owner) {
+    return {
+      ok: false,
+      error: "Não encontramos essa chave. Confira o tipo e o número.",
+    };
+  }
+  return {
+    ok: true,
+    ownerName: owner.ownerName,
+    bank: owner.bank ?? undefined,
+    ownerDocument: owner.ownerDocument ?? undefined,
+  };
 }
 
 export async function addCustomerWalletPixAction(
