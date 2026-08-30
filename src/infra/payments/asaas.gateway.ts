@@ -230,10 +230,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         observations: input.observations ?? FISCAL.observations,
         deductions: 0,
         // Asaas requires the municipal service explicitly (it doesn't inherit
-        // from the account default). All three fields are needed together.
-        ...(FISCAL.municipalServiceId
-          ? { municipalServiceId: FISCAL.municipalServiceId }
-          : {}),
+        // from the account default). code + name are enough (id not needed).
         ...(FISCAL.municipalServiceCode
           ? { municipalServiceCode: FISCAL.municipalServiceCode }
           : {}),
