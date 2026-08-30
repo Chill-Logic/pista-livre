@@ -95,6 +95,7 @@ import { LocalFileStorage } from "./storage/local-storage.adapter";
 import { S3FileStorage } from "./storage/s3-storage.adapter";
 import { PdfLibGenerator } from "./pdf/pdf-lib.adapter";
 import { SocketEventBus } from "./events/socket-event-bus.adapter";
+import { fieldCipher } from "./crypto/field-cipher";
 import { getSocketServer } from "./events/socket-registry";
 import { AsaasGateway } from "./payments/asaas.gateway";
 import { ClicksignProvider } from "./signatures/clicksign.provider";
@@ -233,6 +234,7 @@ function build(): Container {
     storage,
     pdf,
     eventBus,
+    fieldCipher, // FileEncryptor — cifra bytes de docs sensíveis (COMPANY) em repouso
   );
 
   // Ports -> use-case services.

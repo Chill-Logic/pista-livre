@@ -24,6 +24,8 @@ import { env } from "@/infra/config/env";
 const PREFIX = "enc:v1:";
 const ALGO = "aes-256-gcm";
 const IV_BYTES = 12;
+// Header marking our encrypted file-byte format (see encryptBytes/decryptBytes).
+const FILE_MAGIC = Buffer.from("PLENC1\0", "utf8");
 
 export class FieldCipher {
   private readonly key: Buffer | null;
@@ -111,6 +113,42 @@ export class FieldCipher {
    */
   blindIndex(value: string): string {
     return createHmac("sha256", this.indexKey).update(value).digest("hex");
+  }
+
+  /**
+   * Encrypt raw file bytes at rest. Output = MAGIC | iv(12) | tag(16) |
+   * ciphertext. Passthrough when no key (dev) — stores plaintext, still readable.
+   */
+  encryptBytes(buf: Buffer): Buffer {
+    if (!this.key) return buf;
+    if (buf.length >= FILE_MAGIC.length && buf.subarray(0, FILE_MAGIC.length).equals(FILE_MAGIC)) {
+      return buf; // already encrypted (idempotent)
+    }
+    const iv = randomBytes(IV_BYTES);
+    const cipher = createCipheriv(ALGO, this.key, iv);
+    const ct = Buffer.concat([cipher.update(buf), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return Buffer.concat([FILE_MAGIC, iv, tag, ct]);
+  }
+
+  /** Decrypt file bytes; passthrough for legacy/plaintext (no MAGIC header). */
+  decryptBytes(buf: Buffer): Buffer {
+    if (
+      buf.length < FILE_MAGIC.length ||
+      !buf.subarray(0, FILE_MAGIC.length).equals(FILE_MAGIC)
+    ) {
+      return buf; // not our format → plaintext, passthrough
+    }
+    if (!this.key) {
+      throw new Error("Found encrypted file but FIELD_ENCRYPTION_KEY is not set");
+    }
+    const start = FILE_MAGIC.length;
+    const iv = buf.subarray(start, start + IV_BYTES);
+    const tag = buf.subarray(start + IV_BYTES, start + IV_BYTES + 16);
+    const ct = buf.subarray(start + IV_BYTES + 16);
+    const decipher = createDecipheriv(ALGO, this.key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]);
   }
 }
 
