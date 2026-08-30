@@ -271,6 +271,13 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         dueDate: input.dueDate,
         description: input.description,
         externalReference: input.externalReference,
+        // Multa (% do valor) e juros (% ao mês) aplicados após o vencimento.
+        ...(input.finePercent != null
+          ? { fine: { value: input.finePercent, type: "PERCENTAGE" } }
+          : {}),
+        ...(input.interestPercent != null
+          ? { interest: { value: input.interestPercent } }
+          : {}),
       },
     });
 
@@ -424,6 +431,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         externalReference?: string;
         value?: number;
         dueDate?: string;
+        paymentDate?: string;
+        clientPaymentDate?: string;
       };
       transfer?: {
         id: string;
@@ -458,6 +467,11 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           status: body.payment.status,
           value: body.payment.value,
           dueDate: body.payment.dueDate ?? null,
+          paidDate:
+            body.payment.paymentDate ??
+            body.payment.clientPaymentDate ??
+            null,
+          paidValue: body.payment.value ?? null,
         },
       };
     }

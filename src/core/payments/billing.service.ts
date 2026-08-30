@@ -15,7 +15,13 @@ import type {
   AsaasTransaction,
   PaymentReadPort,
 } from "../ports/payment-read.port";
-import { mapAsaasStatus, type Payment, type PaymentPurpose } from "./payment.entity";
+import {
+  DEFAULT_FINE_PERCENT,
+  DEFAULT_INTEREST_PERCENT,
+  mapAsaasStatus,
+  type Payment,
+  type PaymentPurpose,
+} from "./payment.entity";
 import type { PaymentRepository } from "./payment.repository";
 
 /** A local customer that matches an Asaas one by CPF but isn't linked yet. */
@@ -50,6 +56,9 @@ export interface CreateChargeCommand {
   purpose: PaymentPurpose;
   label?: string;
   description: string;
+  /** Multa (% do valor) e juros (% ao mês) — default aplicado se ausente. */
+  finePercent?: number;
+  interestPercent?: number;
 }
 
 /**
@@ -152,6 +161,11 @@ export class BillingService {
     const asaasCustomerId = await this.resolveAsaasCustomerId(command.customerId);
     const externalReference = command.rentalId;
 
+    // Apply the house default multa/juros to EVERY charge unless overridden, so
+    // automated flows (rent billing) are covered too — not just the manual form.
+    const finePercent = command.finePercent ?? DEFAULT_FINE_PERCENT;
+    const interestPercent = command.interestPercent ?? DEFAULT_INTEREST_PERCENT;
+
     const result = await this.gateway.createCharge({
       asaasCustomerId,
       method: command.method,
@@ -159,10 +173,13 @@ export class BillingService {
       dueDate: command.dueDate,
       description: command.description,
       externalReference,
+      finePercent,
+      interestPercent,
     });
 
     const payment = await this.payments.create({
       rentalId: command.rentalId,
+      customerId: command.customerId,
       provider: "asaas",
       externalId: result.externalId,
       externalReference,
@@ -173,6 +190,8 @@ export class BillingService {
       amount: command.amount,
       dueDate: command.dueDate ? new Date(command.dueDate) : null,
       invoiceUrl: result.invoiceUrl ?? null,
+      finePercent,
+      interestPercent,
     });
 
     this.events.publish({
@@ -250,6 +269,11 @@ export class BillingService {
   /** Most recent RENT charge dueDate for a rental (null = none). */
   latestRentDueDate(rentalId: string): Promise<Date | null> {
     return this.payments.latestRentDueDate(rentalId);
+  }
+
+  /** Delinquency (inadimplência) metrics over our tracked charges. */
+  getDelinquencyStats() {
+    return this.payments.delinquencyStats();
   }
 
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */

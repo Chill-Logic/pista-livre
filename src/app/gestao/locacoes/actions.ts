@@ -193,11 +193,21 @@ export async function createChargeAction(
       dueDate,
       purpose,
       description,
+      finePercent: percentOrUndef(formData.get("finePercent")),
+      interestPercent: percentOrUndef(formData.get("interestPercent")),
     });
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
+}
+
+/** Parse a percent field: a finite >= 0 number, else undefined (use default). */
+function percentOrUndef(v: FormDataEntryValue | null): number | undefined {
+  const s = String(v ?? "").trim();
+  if (!s) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 // Caução: emits one charge per installment derived from the contract config.
@@ -207,6 +217,8 @@ export async function createCautionChargesAction(
 ): Promise<ActionState> {
   const rentalId = String(formData.get("rentalId") ?? "");
   const method = String(formData.get("method") || "PIX") as PaymentMethod;
+  const finePercent = percentOrUndef(formData.get("finePercent"));
+  const interestPercent = percentOrUndef(formData.get("interestPercent"));
 
   const result = await runAction(async () => {
     const rental = await container.rentals.getById(rentalId); // 404 if missing
@@ -256,6 +268,8 @@ export async function createCautionChargesAction(
         purpose: "CAUTION",
         label: items.length > 1 ? item.label : undefined,
         description,
+        finePercent,
+        interestPercent,
       });
       created++;
     }

@@ -404,9 +404,20 @@ model Payment {
   label          String?
   method         PaymentMethod
   status         PaymentStatus  @default(PENDING)
-  amount         Decimal        @db.Decimal(10, 2)
-  dueDate        DateTime?
+  amount         Decimal        @db.Decimal(10, 2) // valor ORIGINAL da cobrança
+  dueDate        DateTime? // vencimento ORIGINAL
   invoiceUrl     String?
+  // Elo direto com o cliente (deriva da rental, mas guardamos p/ métricas de
+  // inadimplência sem join). null em cobranças antigas.
+  customerId      String?
+  // Multa (%) e juros (% ao mês) enviados ao provedor na criação. Default
+  // 10% / 1% (aplicados a TODO fluxo de geração; editável no form).
+  finePercent     Decimal?      @db.Decimal(5, 2)
+  interestPercent Decimal?      @db.Decimal(5, 2)
+  // Liquidação (preenchido pelo webhook de pagamento): quanto e quando pagou.
+  // Com amount+dueDate (originais) dá pra medir atraso e inadimplência.
+  paidValue       Decimal?      @db.Decimal(10, 2)
+  paidAt          DateTime?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -415,6 +426,7 @@ model Payment {
   @@index([status])
   @@index([rentalId])
   @@index([externalReference])
+  @@index([customerId])
   @@map("payments")
 }
 

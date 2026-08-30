@@ -35,11 +35,24 @@ export class PaymentService {
     }
 
     const status = mapAsaasStatus(event.status);
-    const updated = await this.repo.updateDetails(payment.id, {
-      status,
-      amount: event.value,
-      dueDate: event.dueDate ? new Date(event.dueDate) : undefined,
-    });
+    // On settlement (paid) we RECORD what/when was paid and keep the ORIGINAL
+    // amount/dueDate intact (they feed inadimplência: paidValue vs amount,
+    // paidAt vs dueDate). Other events (edited at the provider) patch the charge.
+    const settled = status === "RECEIVED" || status === "CONFIRMED";
+    const updated = await this.repo.updateDetails(
+      payment.id,
+      settled
+        ? {
+            status,
+            paidValue: event.paidValue ?? event.value ?? undefined,
+            paidAt: event.paidDate ? new Date(event.paidDate) : new Date(),
+          }
+        : {
+            status,
+            amount: event.value,
+            dueDate: event.dueDate ? new Date(event.dueDate) : undefined,
+          },
+    );
 
     this.events.publish({
       type: "payment.updated",

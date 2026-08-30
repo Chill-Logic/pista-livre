@@ -7,6 +7,7 @@ import type {
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import type {
   CreatePaymentData,
+  DelinquencyStats,
   PaymentRepository,
   PaymentSummary,
 } from "@/core/payments/payment.repository";
@@ -25,6 +26,13 @@ function toEntity(row: PaymentRow): Payment {
     amount: row.amount.toNumber(),
     dueDate: row.dueDate,
     invoiceUrl: row.invoiceUrl,
+    customerId: row.customerId,
+    finePercent: row.finePercent ? row.finePercent.toNumber() : null,
+    interestPercent: row.interestPercent
+      ? row.interestPercent.toNumber()
+      : null,
+    paidValue: row.paidValue ? row.paidValue.toNumber() : null,
+    paidAt: row.paidAt,
     createdAt: row.createdAt,
   };
 }
@@ -83,6 +91,67 @@ export class PrismaPaymentRepository implements PaymentRepository {
     await this.db.payment.delete({ where: { id } });
   }
 
+  async delinquencyStats(): Promise<DelinquencyStats> {
+    // Only charges that actually reached the provider count (elo fino rows).
+    const rows = await this.db.payment.findMany({
+      where: { externalId: { not: null } },
+      select: {
+        status: true,
+        purpose: true,
+        amount: true,
+        dueDate: true,
+        paidAt: true,
+      },
+    });
+
+    const overdue = { count: 0, amount: 0 };
+    const pending = { count: 0, amount: 0 };
+    const paid = { count: 0, lateCount: 0, avgDaysLate: 0 };
+    const overdueByPurpose = new Map<PaymentPurpose, { count: number; amount: number }>();
+    let lateDaysTotal = 0;
+
+    const DAY = 24 * 60 * 60 * 1000;
+    for (const r of rows) {
+      const amount = r.amount.toNumber();
+      const purpose = r.purpose as PaymentPurpose;
+      if (r.status === "OVERDUE") {
+        overdue.count++;
+        overdue.amount += amount;
+        const acc = overdueByPurpose.get(purpose) ?? { count: 0, amount: 0 };
+        acc.count++;
+        acc.amount += amount;
+        overdueByPurpose.set(purpose, acc);
+      } else if (r.status === "PENDING") {
+        pending.count++;
+        pending.amount += amount;
+      } else if (r.status === "RECEIVED" || r.status === "CONFIRMED") {
+        paid.count++;
+        if (r.paidAt && r.dueDate) {
+          const days = Math.floor(
+            (r.paidAt.getTime() - r.dueDate.getTime()) / DAY,
+          );
+          if (days > 0) {
+            paid.lateCount++;
+            lateDaysTotal += days;
+          }
+        }
+      }
+    }
+    paid.avgDaysLate = paid.lateCount
+      ? Math.round(lateDaysTotal / paid.lateCount)
+      : 0;
+
+    return {
+      overdue,
+      pending,
+      paid,
+      overdueByPurpose: [...overdueByPurpose.entries()].map(([purpose, v]) => ({
+        purpose,
+        ...v,
+      })),
+    };
+  }
+
   async findByExternalId(
     provider: string,
     externalId: string,
@@ -113,6 +182,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
       dueDate?: Date | null;
       status?: PaymentStatus;
       invoiceUrl?: string | null;
+      paidValue?: number | null;
+      paidAt?: Date | null;
     },
   ): Promise<PaymentSummary> {
     const row = await this.db.payment.update({
@@ -122,6 +193,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
         ...(data.invoiceUrl !== undefined ? { invoiceUrl: data.invoiceUrl } : {}),
+        ...(data.paidValue !== undefined ? { paidValue: data.paidValue } : {}),
+        ...(data.paidAt !== undefined ? { paidAt: data.paidAt } : {}),
       },
       select: { id: true, rentalId: true, status: true },
     });
