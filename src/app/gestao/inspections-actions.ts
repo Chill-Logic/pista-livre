@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import { ValidationError } from "@/core/shared/errors";
 import type {
   InspectionPhotoInput,
@@ -29,6 +30,7 @@ export async function createInspectionAction(
   let inspectionId: string | null = null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const vehicle = await container.vehicles.getById(vehicleId);
     const requirements =
       await container.inspectionRequirements.listByVehicleType(
@@ -96,6 +98,7 @@ export async function deleteInspectionAction(
   const vehicleId = String(formData.get("vehicleId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.inspections.delete(inspectionId);
   });
 

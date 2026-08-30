@@ -177,7 +177,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
   ): Promise<PaymentSummary | null> {
     const row = await this.db.payment.findFirst({
       where: { provider, externalId },
-      select: { id: true, rentalId: true, status: true },
+      select: { id: true, rentalId: true, customerId: true, status: true },
     });
     return row ? { ...row, status: row.status as PaymentStatus } : null;
   }
@@ -189,7 +189,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const row = await this.db.payment.update({
       where: { id },
       data: { status },
-      select: { id: true, rentalId: true, status: true },
+      select: { id: true, rentalId: true, customerId: true, status: true },
     });
     return { ...row, status: row.status as PaymentStatus };
   }
@@ -217,7 +217,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.netValue !== undefined ? { netValue: data.netValue } : {}),
         ...(data.paidAt !== undefined ? { paidAt: data.paidAt } : {}),
       },
-      select: { id: true, rentalId: true, status: true },
+      select: { id: true, rentalId: true, customerId: true, status: true },
     });
     return { ...row, status: row.status as PaymentStatus };
   }

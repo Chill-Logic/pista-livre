@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff, getStaff } from "@/lib/staff-auth";
+import { hitRateLimit } from "@/lib/rate-limit";
 import { ValidationError } from "@/core/shared/errors";
 import type { CreateCustomerInput } from "@/core/customers/customer.dto";
 import {
@@ -55,6 +57,7 @@ export async function createCustomerAction(
   let customerId: string | null = null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const customer = await container.customers.create(
       readCustomerInput(formData),
     );
@@ -82,6 +85,7 @@ export async function updateCustomerAction(
   const id = String(formData.get("customerId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.customers.update(id, readCustomerInput(formData));
   });
 
@@ -109,6 +113,7 @@ export async function saveCustomerCnhAction(
   const id = String(formData.get("customerId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.customers.updateCnh(id, {
       driverLicense: String(formData.get("driverLicense") ?? ""),
       driverLicenseIssuedAt: new Date(
@@ -130,6 +135,7 @@ export async function linkAsaasCustomerAction(
   formData: FormData,
 ): Promise<ActionState> {
   const result = await runAction(async () => {
+    await assertStaff();
     await container.customers.linkAsaasCustomer(
       String(formData.get("customerId") ?? ""),
       String(formData.get("asaasCustomerId") ?? ""),
@@ -148,6 +154,7 @@ export async function importAsaasCustomerAction(
   let customerId: string | null = null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const customer = await container.customers.importFromAsaas({
       name: String(formData.get("name") ?? ""),
       document: String(formData.get("document") ?? ""),
@@ -172,6 +179,7 @@ export async function linkInvoiceToRentalAction(
 ): Promise<ActionState> {
   const customerId = String(formData.get("customerId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     const rentalId = String(formData.get("rentalId") ?? "");
     if (!rentalId) throw new ValidationError("Selecione uma locação");
     await container.billing.linkInvoiceToRental(
@@ -190,6 +198,7 @@ export async function linkChargeToRentalAction(
 ): Promise<ActionState> {
   const customerId = String(formData.get("customerId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     const rentalId = String(formData.get("rentalId") ?? "");
     if (!rentalId) throw new ValidationError("Selecione uma locação");
     await container.billing.linkChargeToRental(
@@ -210,6 +219,7 @@ export async function toggleCustomerMetricsAction(
   const exclude = formData.get("exclude") != null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.customers.setExcludeFromMetrics(id, exclude);
   });
 
@@ -221,6 +231,16 @@ export async function previewCustomerWalletPixAction(
   type: string,
   key: string,
 ): Promise<PixKeyPreview> {
+  const staff = await getStaff();
+  if (!staff) return { ok: false, error: "Apenas usuários da gestão" };
+  // Throttle the DICT lookup (external, per-staff) to prevent key enumeration.
+  const rl = hitRateLimit(`dict:staff:${staff.id}`, {
+    limit: 20,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return { ok: false, error: "Muitas consultas. Aguarde um instante." };
+  }
   const owner = await container.wallet.previewPixKey(type as PixKeyType, key);
   if (!owner) {
     return {
@@ -246,6 +266,15 @@ export async function addCustomerWalletPixAction(
   const label = String(formData.get("label") ?? "");
 
   const result = await runAction(async () => {
+    const staff = await assertStaff();
+    // Adding validates the key via the DICT lookup too — throttle per staff.
+    const rl = hitRateLimit(`dict:staff:${staff.id}`, {
+      limit: 20,
+      windowMs: 60_000,
+    });
+    if (!rl.allowed) {
+      throw new ValidationError("Muitas consultas. Aguarde um instante.");
+    }
     await container.wallet.addPixMethod({ customerId, pixKey, pixKeyType, label });
   });
   if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
@@ -259,6 +288,7 @@ export async function setDefaultCustomerWalletMethodAction(
   const customerId = String(formData.get("customerId") ?? "");
   const methodId = String(formData.get("methodId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     await container.wallet.setDefault(customerId, methodId);
   });
   if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
@@ -272,6 +302,7 @@ export async function removeCustomerWalletMethodAction(
   const customerId = String(formData.get("customerId") ?? "");
   const methodId = String(formData.get("methodId") ?? "");
   const result = await runAction(async () => {
+    await assertStaff();
     await container.wallet.remove(customerId, methodId);
   });
   if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
@@ -285,6 +316,7 @@ export async function deleteCustomerAction(
   const id = String(formData.get("customerId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     // Remove the customer's documents first (files + rows), so nothing is
     // orphaned in the storage bucket.
     const docs = await container.documents.listByOwner("CUSTOMER", id);

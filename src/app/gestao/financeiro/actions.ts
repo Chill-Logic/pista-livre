@@ -1,21 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
-import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
+import { ValidationError } from "@/core/shared/errors";
+import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import type { PaymentPurpose } from "@/core/payments/payment.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { paymentPurposeLabel } from "@/lib/labels";
-
-async function assertStaff() {
-  const session = await auth();
-  if (!session?.user || session.user.kind === "customer") {
-    throw new UnauthorizedError("Apenas staff");
-  }
-}
 
 function percentOrUndef(v: FormDataEntryValue | null): number | undefined {
   const s = String(v ?? "").trim();
@@ -36,10 +29,7 @@ export interface SyncState extends ActionState {
 export async function syncChargesAction(): Promise<SyncState> {
   let summary: string | undefined;
   const result = await runAction(async () => {
-    const session = await auth();
-    if (!session?.user || session.user.kind === "customer") {
-      throw new UnauthorizedError("Apenas staff");
-    }
+    await assertStaff();
     const r = await container.billing.backfillCharges();
     summary = `Importadas ${r.imported} · atualizadas ${r.updated} · ignoradas ${r.skipped}`;
   });

@@ -165,6 +165,11 @@ export class DocumentService {
     return this.documents.findById(id);
   }
 
+  /** Resolve a document by its storage key (for authorizing the file route). */
+  findByStorageKey(storageKey: string): Promise<Document | null> {
+    return this.documents.findByStorageKey(storageKey);
+  }
+
   listByOwner(
     ownerType: DocumentOwnerType,
     ownerId: string,

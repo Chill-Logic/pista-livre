@@ -1,8 +1,10 @@
 import { extname } from "node:path";
-import { auth } from "@/lib/auth";
 import { container } from "@/infra/container";
+import { getStaff } from "@/lib/staff-auth";
+import { getCustomer } from "@/lib/customer-auth";
 import { toErrorResponse } from "@/lib/http";
 import { UnauthorizedError } from "@/core/shared/errors";
+import type { Document } from "@/core/documents/document.entity";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".pdf": "application/pdf",
@@ -12,17 +14,81 @@ const CONTENT_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-// Streams stored files behind auth (never served as public static assets).
+/**
+ * Whether a portal customer may read a document. The bucket is polymorphic, so
+ * we authorize per owner type: their own customer docs, docs on their rentals,
+ * the CRLV of a vehicle they rent, and inspections/maintenances tied to their
+ * rental (or that they performed). Supplier docs are staff-only. Lookups that
+ * 404 (a stale link) resolve to "no access" rather than throwing.
+ */
+async function customerCanRead(
+  doc: Document,
+  customerId: string,
+): Promise<boolean> {
+  const rentalBelongs = async (rentalId: string | null): Promise<boolean> => {
+    if (!rentalId) return false;
+    try {
+      const rental = await container.rentals.getById(rentalId);
+      return rental.customer.id === customerId;
+    } catch {
+      return false;
+    }
+  };
+
+  try {
+    switch (doc.ownerType) {
+      case "CUSTOMER":
+        return doc.ownerId === customerId;
+      case "RENTAL":
+        return rentalBelongs(doc.ownerId);
+      case "VEHICLE": {
+        // CRLV etc. are visible on the customer's rental of that vehicle.
+        const rentals = await container.rentals.listByCustomer(customerId);
+        return rentals.some((r) => r.vehicle.id === doc.ownerId);
+      }
+      case "INSPECTION": {
+        const inspection = await container.inspections.getById(doc.ownerId);
+        if (inspection.performedByCustomerId === customerId) return true;
+        return rentalBelongs(inspection.rentalId);
+      }
+      case "MAINTENANCE": {
+        const maintenance = await container.maintenances.getById(doc.ownerId);
+        if (maintenance.performedByCustomerId === customerId) return true;
+        return rentalBelongs(maintenance.rentalId);
+      }
+      case "SUPPLIER":
+        return false;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+// Streams stored files behind auth (never served as public static assets), and
+// authorizes access: staff read anything; a customer reads only their own docs.
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
   try {
-    const session = await auth();
-    if (!session?.user) throw new UnauthorizedError("Authentication required");
+    const [staff, customer] = await Promise.all([getStaff(), getCustomer()]);
+    if (!staff && !customer) {
+      throw new UnauthorizedError("Authentication required");
+    }
 
     const { key } = await params;
     const storageKey = key.join("/");
+
+    // Customers are restricted to documents they own; staff are not.
+    if (!staff && customer) {
+      const doc = await container.documents.findByStorageKey(storageKey);
+      if (!doc || !(await customerCanRead(doc, customer.id))) {
+        // Don't distinguish "not found" from "not yours".
+        return new Response("Not found", { status: 404 });
+      }
+    }
+
     const bytes = await container.documents.readFile(storageKey);
     if (!bytes) {
       return new Response("Not found", { status: 404 });

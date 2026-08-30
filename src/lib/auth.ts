@@ -4,6 +4,11 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/infra/db/prisma";
 import { container } from "@/infra/container";
+import {
+  clearRateLimit,
+  peekRateLimit,
+  recordFailure,
+} from "@/lib/rate-limit";
 import { authConfig } from "./auth.config";
 
 const credentialsSchema = z.object({
@@ -16,6 +21,10 @@ const customerSchema = z.object({
   password: z.string().min(1),
 });
 
+// Login lockout: 5 wrong attempts per identifier lock it for 15 min. The
+// customer's initial password is their CPF, so brute force must have a brake.
+const LOGIN_LIMIT = { limit: 5, windowMs: 15 * 60_000, blockMs: 15 * 60_000 };
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
@@ -26,17 +35,27 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = credentialsSchema.safeParse(raw);
         if (!parsed.success) return null;
 
+        const rlKey = `login:staff:${parsed.data.email.toLowerCase()}`;
+        if (peekRateLimit(rlKey)) return null; // locked out
+
         const user = await prisma.user.findUnique({
           where: { email: parsed.data.email },
         });
-        if (!user) return null;
+        if (!user) {
+          recordFailure(rlKey, LOGIN_LIMIT);
+          return null;
+        }
 
         const valid = await bcrypt.compare(
           parsed.data.password,
           user.passwordHash,
         );
-        if (!valid) return null;
+        if (!valid) {
+          recordFailure(rlKey, LOGIN_LIMIT);
+          return null;
+        }
 
+        clearRateLimit(rlKey);
         await prisma.user.update({
           where: { id: user.id },
           data: { lastLoginAt: new Date() },
@@ -62,12 +81,19 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = customerSchema.safeParse(raw);
         if (!parsed.success) return null;
 
+        const rlKey = `login:customer:${parsed.data.identifier.toLowerCase()}`;
+        if (peekRateLimit(rlKey)) return null; // locked out
+
         const customer = await container.customers.login(
           parsed.data.identifier,
           parsed.data.password,
         );
-        if (!customer) return null;
+        if (!customer) {
+          recordFailure(rlKey, LOGIN_LIMIT);
+          return null;
+        }
 
+        clearRateLimit(rlKey);
         return {
           id: customer.id,
           name: customer.name,

@@ -65,6 +65,14 @@ export class PrismaDocumentRepository implements DocumentRepository {
     return row ? toEntity(row) : null;
   }
 
+  async findByStorageKey(storageKey: string): Promise<Document | null> {
+    const row = await this.db.document.findFirst({
+      where: { storageKey },
+      include: documentInclude,
+    });
+    return row ? toEntity(row) : null;
+  }
+
   async listAll(): Promise<Document[]> {
     const rows = await this.db.document.findMany({
       include: documentInclude,

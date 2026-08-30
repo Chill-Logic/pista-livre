@@ -17,15 +17,28 @@ export type DomainEvent =
     }
   | {
       type: "payment.created";
-      payload: { rentalId: string | null; paymentId: string };
+      payload: {
+        rentalId: string | null;
+        paymentId: string;
+        customerId: string | null;
+      };
     }
   | {
       type: "payment.updated";
-      payload: { rentalId: string | null; paymentId: string; status: string };
+      payload: {
+        rentalId: string | null;
+        paymentId: string;
+        status: string;
+        customerId: string | null;
+      };
     }
   | {
       type: "payment.deleted";
-      payload: { rentalId: string | null; paymentId: string };
+      payload: {
+        rentalId: string | null;
+        paymentId: string;
+        customerId: string | null;
+      };
     }
   | {
       type: "reimbursement.created";
@@ -46,6 +59,7 @@ export type DomainEvent =
         invoiceId: string;
         status: string;
         rentalId: string | null;
+        customerId: string | null;
       };
     }
   | {

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import { ValidationError } from "@/core/shared/errors";
 import type { PaymentPurpose } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
@@ -112,6 +113,7 @@ export async function createRentalAction(
   };
 
   const result = await runAction(async () => {
+    await assertStaff();
     const rental = await container.rentals.create(input);
     rentalId = rental.id;
   });
@@ -129,6 +131,7 @@ export async function updateRentalAction(
   const id = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.rentals.update(id, readBase(formData));
   });
 
@@ -146,6 +149,7 @@ export async function changeRentalStatusAction(
   const id = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.rentals.changeStatus(id, {
       status: formData.get("status") as never,
     });
@@ -168,6 +172,7 @@ export async function createChargeAction(
   const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
 
   const result = await runAction(async () => {
+    await assertStaff();
     if (!(amount > 0)) {
       throw new ValidationError("Informe um valor maior que zero");
     }
@@ -221,6 +226,7 @@ export async function createCautionChargesAction(
   const interestPercent = percentOrUndef(formData.get("interestPercent"));
 
   const result = await runAction(async () => {
+    await assertStaff();
     const rental = await container.rentals.getById(rentalId); // 404 if missing
 
     // Items come from the dialog (due dates may have been edited); fall back to
@@ -295,6 +301,7 @@ export async function updateChargeAction(
   const dueDate = String(formData.get("dueDate") ?? "").trim();
 
   const result = await runAction(async () => {
+    await assertStaff();
     if (!(amount > 0)) {
       throw new ValidationError("Informe um valor maior que zero");
     }
@@ -323,6 +330,7 @@ export async function issueInvoiceAction(
   ).trim();
 
   const result = await runAction(async () => {
+    await assertStaff();
     if (!(value > 0)) {
       throw new ValidationError("Informe um valor maior que zero");
     }
@@ -352,6 +360,7 @@ export async function cancelInvoiceAction(
   const rentalId = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.billing.cancelInvoice(String(formData.get("invoiceId") ?? ""));
   });
 
@@ -368,6 +377,7 @@ export async function deleteChargeAction(
   const rentalId = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.billing.deleteCharge(String(formData.get("paymentId") ?? ""));
   });
 
@@ -384,6 +394,7 @@ export async function setAutoBillingAction(
   const enabled = formData.get("enabled") === "true";
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.rentals.setAutoBilling(rentalId, enabled);
   });
 
@@ -434,6 +445,7 @@ export async function deleteRentalAction(
   const id = String(formData.get("rentalId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     const docs = await container.documents.listByOwner("RENTAL", id);
     for (const doc of docs) {
       await container.documents.delete(doc.id);

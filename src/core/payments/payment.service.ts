@@ -29,7 +29,11 @@ export class PaymentService {
       await this.repo.deleteById(payment.id);
       this.events.publish({
         type: "payment.deleted",
-        payload: { rentalId: payment.rentalId, paymentId: payment.id },
+        payload: {
+          rentalId: payment.rentalId,
+          paymentId: payment.id,
+          customerId: payment.customerId,
+        },
       });
       return;
     }
@@ -61,6 +65,7 @@ export class PaymentService {
         rentalId: updated.rentalId,
         paymentId: updated.id,
         status: updated.status,
+        customerId: updated.customerId,
       },
     });
   }

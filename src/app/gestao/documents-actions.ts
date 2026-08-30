@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
 import { ValidationError } from "@/core/shared/errors";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import type { DocumentOwnerType } from "@/core/documents/document.entity";
 
 function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
@@ -48,6 +49,7 @@ export async function attachDocumentsAction(
   const categoryIds = formData.getAll("categoryIds");
 
   const result = await runAction(async () => {
+    await assertStaff();
     const hasAny = files.some((f) => f instanceof File && f.size > 0);
     if (!hasAny) {
       throw new ValidationError("Selecione ao menos um arquivo para enviar");
@@ -85,6 +87,7 @@ export async function updateDocumentAction(
   const file = formData.get("file");
 
   const result = await runAction(async () => {
+    await assertStaff();
     const hasFile = file instanceof File && file.size > 0;
     await container.documents.update(documentId, {
       categoryId,
@@ -111,6 +114,7 @@ export async function deleteDocumentAction(
   const ownerId = String(formData.get("ownerId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.documents.delete(documentId);
   });
 
@@ -128,6 +132,7 @@ export async function deleteDocumentsAction(
   const ids = formData.getAll("documentIds").map(String).filter(Boolean);
 
   const result = await runAction(async () => {
+    await assertStaff();
     if (ids.length === 0) {
       throw new ValidationError("Selecione ao menos um documento");
     }

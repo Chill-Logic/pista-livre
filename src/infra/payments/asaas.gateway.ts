@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type {
   AsaasCustomerData,
@@ -30,6 +31,15 @@ const BILLING_TYPE: Record<CreateChargeInput["method"], string> = {
 };
 
 const onlyDigits = (v: string | null): string => (v ?? "").replace(/\D/g, "");
+
+/** Constant-time string compare (avoids leaking the webhook token via timing). */
+function safeEqual(a: string | undefined, b: string): boolean {
+  if (!a) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 /**
  * Extract the human-readable message(s) from an Asaas error body
@@ -501,7 +511,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     headers: Record<string, string | undefined>,
   ): ParsedWebhook {
     const token = headers["asaas-access-token"];
-    if (!this.config.webhookToken || token !== this.config.webhookToken) {
+    if (!this.config.webhookToken || !safeEqual(token, this.config.webhookToken)) {
       throw new UnauthorizedError("Invalid Asaas webhook token");
     }
 

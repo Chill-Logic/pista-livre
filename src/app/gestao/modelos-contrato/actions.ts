@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
+import { assertStaff } from "@/lib/staff-auth";
 import type { CreateContractTemplateInput } from "@/core/contracts/contract-template.dto";
 
 function readTemplateInput(formData: FormData): CreateContractTemplateInput {
@@ -26,6 +27,7 @@ export async function createTemplateAction(
   let templateId: string | null = null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     const tpl = await container.contractTemplates.create(
       readTemplateInput(formData),
     );
@@ -45,6 +47,7 @@ export async function updateTemplateAction(
   const id = String(formData.get("templateId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.contractTemplates.update(id, readTemplateInput(formData));
   });
 
@@ -62,6 +65,7 @@ export async function deleteTemplateAction(
   const id = String(formData.get("templateId") ?? "");
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.contractTemplates.delete(id);
   });
 

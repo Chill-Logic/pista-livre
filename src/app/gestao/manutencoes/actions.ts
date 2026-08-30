@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
-import { auth } from "@/lib/auth";
+import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { safeInternalPath } from "@/lib/safe-redirect";
 import { ValidationError } from "@/core/shared/errors";
@@ -52,8 +52,8 @@ export async function createMaintenanceAction(
   let maintenanceId: string | null = null;
 
   const result = await runAction(async () => {
-    const session = await auth();
-    const performedByUserId = session?.user?.id ?? null;
+    const staff = await assertStaff();
+    const performedByUserId = staff.id;
 
     const maintenance = await container.maintenances.create({
       vehicleId,
@@ -81,6 +81,7 @@ export async function updateMaintenanceAction(
   const rentalId = (formData.get("rentalId") as string) || null;
 
   const result = await runAction(async () => {
+    await assertStaff();
     await container.maintenances.update(
       id,
       readMaintenanceFields(formData) as UpdateMaintenanceInput,
@@ -107,6 +108,7 @@ export async function deleteMaintenanceAction(
   );
 
   const result = await runAction(async () => {
+    await assertStaff();
     // Remove the maintenance's documents (bank + bucket) first, no orphans.
     const docs = await container.documents.listByOwner("MAINTENANCE", id);
     for (const doc of docs) {

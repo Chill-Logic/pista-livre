@@ -128,6 +128,14 @@ Migrations em `prisma/migrations` (escritas à mão como SQL aditivo — ver got
 - Enforcement nas server actions (`src/app/gestao/usuarios/actions.ts`); a UI só espelha. **Ainda não há perfis de permissão além disso** — próximo passo é generalizar.
 - **Cliente (portal)**: só enxerga as **próprias** locações (checagem `rental.customer.id`); readonly nas encerradas; só apaga/edita documentos que ele mesmo anexou e vistorias que ele mesmo fez. Enforcement em `src/app/area-cliente/actions.ts`.
 
+### Segurança (defesa em profundidade, não só o middleware)
+O `middleware.ts` guarda as ROTAS (edge, por `kind`), mas **não cobre `/api/*`** e não deve ser a única barreira. Regras:
+- **Toda server action de gestão chama `assertStaff()`** (`src/lib/staff-auth.ts` — `getStaff`/`requireStaff`/`assertStaff`/`assertAdmin`) como PRIMEIRA linha dentro do `runAction`, mesmo já protegida pelo middleware. Aprovar reembolso (pix out) e emitir/editar/excluir cobrança/NF **nunca** dependem só do gate de rota. Ações do portal usam `getCustomer()`/`ownRental()` e **re-derivam valor/destino no servidor** (nunca confiam no cliente).
+- **Route handlers se defendem sozinhos** (middleware não os cobre): `/api/files/[...key]` autoriza por **dono** (staff lê tudo; cliente só docs dele — resolve `Document` por `storageKey` e checa a cadeia ownerType→dono, ver `customerCanRead`); `/api/vehicles/[id]/datasheet` é **staff-only**; `/api/finance/export` staff-only.
+- **Rate limiting in-process** (`src/lib/rate-limit.ts`, Map no `globalThis` — single-process no Railway, sem Redis): **login** trava 5 tentativas erradas por identificador por 15 min (crítico: senha inicial do cliente = CPF); **lookup DICT de chave pix** limita consultas por cliente/staff (evita enumeração — o lookup é grátis mas rate-limited no Asaas).
+- **Webhooks**: Asaas por **token** (agora `timingSafeEqual`), Clicksign por **HMAC** (`timingSafeEqual`), ambos **fail-closed** + idempotência (`provider+eventId`). Eventos não tratados = **ACK 200 + IGNORED** (nunca travar a fila).
+- **Socket.io autenticado + salas** (`src/lib/socket-auth.ts` decodifica o JWT da sessão no handshake via `next-auth/jwt`; conexão anônima é **rejeitada**): staff entra na sala `staff` (vê tudo); cliente entra em `customer:<id>` e **só recebe eventos dele**. O `SocketEventBus` emite pro `staff` sempre e pra `customer:<id>` quando o payload tem `customerId` (por isso `payment.*`/`invoice.updated` passaram a carregar `customerId`). Sem isso, eventos de todos vazavam pra qualquer socket.
+
 ## Por vir (roadmap)
 
 **Integrações restantes:**
