@@ -49,7 +49,7 @@ export async function seedConfig(
     update: {},
     create: {
       slug: companySlug,
-      document: "66.792.258/0001-86",
+      document: "66792258000186", // normalizado (sem máscara); alfanumérico-ready
       legalName: "PISTA LIVRE LOCACOES LTDA",
       tradeName: "Pista Livre",
       representative: "Leonardo da Silva Neves",

@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
-import { onlyDigits } from "../shared/cpf";
+import { isValidCnpj, normalizeCnpj } from "../shared/cnpj";
 import type { Company, UpdateCompanyInput } from "./company.entity";
 import type { CompanyRepository } from "./company.repository";
 
@@ -25,12 +25,12 @@ export class CompanyService {
   async update(id: string, input: UpdateCompanyInput): Promise<Company> {
     const legalName = input.legalName.trim();
     const tradeName = input.tradeName.trim();
-    const document = input.document.trim();
+    // Aceita CNPJ legado (numérico) e o novo alfanumérico; guarda normalizado
+    // (14 chars, sem máscara) p/ a unicidade ser estável.
+    const document = normalizeCnpj(input.document);
     if (!legalName) throw new ValidationError("Informe a razão social");
     if (!tradeName) throw new ValidationError("Informe o nome fantasia");
-    if (onlyDigits(document).length !== 14) {
-      throw new ValidationError("CNPJ inválido");
-    }
+    if (!isValidCnpj(document)) throw new ValidationError("CNPJ inválido");
     return this.repo.update(id, { ...input, legalName, tradeName, document });
   }
 }

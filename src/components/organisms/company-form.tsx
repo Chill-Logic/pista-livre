@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
+import { formatCnpj } from "@/core/shared/cnpj";
 import type { Company } from "@/core/companies/company.entity";
 import type { ActionState } from "@/lib/action-result";
 
@@ -42,8 +43,8 @@ export function CompanyForm({
           label="CNPJ"
           name="document"
           required
-          defaultValue={company.document}
-          placeholder="00.000.000/0000-00"
+          defaultValue={formatCnpj(company.document)}
+          placeholder="00.000.000/0000-00 (aceita alfanumérico)"
         />
         <InputField
           label="Representante legal"
