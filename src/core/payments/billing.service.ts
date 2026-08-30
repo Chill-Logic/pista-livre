@@ -270,6 +270,7 @@ export class BillingService {
    */
   async issueInvoice(command: {
     customerId: string;
+    rentalId: string;
     serviceDescription: string;
     value: number;
     effectiveDate: string;
@@ -284,6 +285,7 @@ export class BillingService {
       value: command.value,
       effectiveDate: command.effectiveDate,
       observations: command.observations,
+      externalReference: command.rentalId,
     });
   }
 

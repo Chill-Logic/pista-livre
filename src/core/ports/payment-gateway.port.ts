@@ -89,6 +89,7 @@ export interface PaymentGateway {
     value: number;
     effectiveDate: string; // ISO date
     observations?: string;
+    externalReference?: string; // our rentalId — ties the NF to a rental
   }): Promise<{ externalId: string; status: string; pdfUrl: string | null }>;
   /** Cancel an issued invoice (NFS-e) at the provider. */
   cancelInvoice(invoiceId: string): Promise<void>;

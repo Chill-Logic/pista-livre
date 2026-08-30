@@ -152,6 +152,8 @@ export default async function RentalDetailPage({
   } catch {
     // Asaas indisponível — a seção de NF fica vazia.
   }
+  // Only this rental's NFs (tied via externalReference = rentalId).
+  const rentalInvoices = invoices.filter((inv) => inv.externalReference === id);
   const userNameById = new Map(users.map((u) => [u.id, u.name]));
   // The vehicle's CRLV is always surfaced on the rental (lessee needs access).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -482,13 +484,13 @@ export default async function RentalDetailPage({
           />
         </CardHeader>
         <CardContent>
-          {invoices.length === 0 ? (
+          {rentalInvoices.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nenhuma nota fiscal emitida.
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {invoices.map((inv) => (
+              {rentalInvoices.map((inv) => (
                 <li key={inv.id} className="flex items-center gap-3 p-3">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">

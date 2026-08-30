@@ -175,6 +175,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         effectiveDate?: string;
         pdfUrl?: string;
         number?: string;
+        externalReference?: string;
       }>;
     }>("/invoices", {
       method: "GET",
@@ -188,6 +189,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       effectiveDate: i.effectiveDate ?? null,
       pdfUrl: i.pdfUrl ?? null,
       number: i.number ?? null,
+      externalReference: i.externalReference ?? null,
     }));
   }
 
@@ -248,6 +250,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     value: number;
     effectiveDate: string;
     observations?: string;
+    externalReference?: string;
   }): Promise<{ externalId: string; status: string; pdfUrl: string | null }> {
     const invoice = await this.request<{
       id: string;
@@ -260,6 +263,9 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         value: input.value,
         effectiveDate: input.effectiveDate,
         observations: input.observations ?? FISCAL.observations,
+        ...(input.externalReference
+          ? { externalReference: input.externalReference }
+          : {}),
         deductions: 0,
         // Asaas requires the municipal service explicitly (it doesn't inherit
         // from the account default). code + name are enough (id not needed).

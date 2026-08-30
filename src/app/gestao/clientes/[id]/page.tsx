@@ -23,8 +23,15 @@ import {
 } from "@/core/documents/document.entity";
 import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
 import { mapAsaasStatus, type PaymentStatus } from "@/core/payments/payment.entity";
-import type { AsaasChargeRef } from "@/core/ports/payment-read.port";
-import { paymentMethodLabel, paymentStatusLabel } from "@/lib/labels";
+import type {
+  AsaasChargeRef,
+  AsaasInvoiceRef,
+} from "@/core/ports/payment-read.port";
+import {
+  invoiceStatusLabel,
+  paymentMethodLabel,
+  paymentStatusLabel,
+} from "@/lib/labels";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
@@ -75,6 +82,20 @@ export default async function CustomerDetailPage({
     asaasCharges = await container.billing.listAsaasChargesForCustomer(id);
   } catch {
     // Asaas indisponível — segue sem a seção de cobranças.
+  }
+
+  // NFs do cliente (read-through) + mapa rentalId→código, p/ rotular por locação.
+  let invoices: AsaasInvoiceRef[] = [];
+  const rentalCodeById = new Map<string, string>();
+  try {
+    const [inv, rentals] = await Promise.all([
+      container.billing.listInvoicesForCustomer(id),
+      container.rentals.listByCustomer(id),
+    ]);
+    invoices = inv;
+    for (const r of rentals) rentalCodeById.set(r.id, r.code);
+  } catch {
+    // Asaas indisponível — segue sem a seção de NF.
   }
 
   const info: [string, string][] = [
@@ -191,6 +212,70 @@ export default async function CustomerDetailPage({
                       ) : null}
                     </div>
                     {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Notas Fiscais</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!customer.asaasCustomerId ? (
+            <p className="text-sm text-muted-foreground">
+              Cliente ainda não vinculado ao Asaas.
+            </p>
+          ) : invoices.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma nota fiscal.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {invoices.map((inv) => {
+                const rentalCode = inv.externalReference
+                  ? rentalCodeById.get(inv.externalReference)
+                  : null;
+                return (
+                  <li key={inv.id} className="flex items-center gap-3 p-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {formatCurrency(inv.value)}
+                        {inv.number ? ` · NF ${inv.number}` : ""}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {inv.effectiveDate
+                          ? formatCalendarDate(new Date(inv.effectiveDate))
+                          : "—"}
+                        {" · "}
+                        {rentalCode ?? "avulsa"}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        inv.status === "AUTHORIZED"
+                          ? "success"
+                          : inv.status === "ERROR" || inv.status === "CANCELED"
+                            ? "destructive"
+                            : "neutral"
+                      }
+                    >
+                      {invoiceStatusLabel(inv.status)}
+                    </Badge>
+                    {inv.pdfUrl ? (
+                      <Button asChild variant="outline" size="sm">
+                        <a
+                          href={inv.pdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          PDF
+                        </a>
+                      </Button>
+                    ) : null}
                   </li>
                 );
               })}

@@ -39,6 +39,7 @@ export interface AsaasInvoiceRef {
   effectiveDate: string | null;
   pdfUrl: string | null;
   number: string | null;
+  externalReference: string | null; // our rentalId, when emitted by us
 }
 
 /** A line in the provider's financial statement (extrato). Read-through. */

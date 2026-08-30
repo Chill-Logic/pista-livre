@@ -319,6 +319,7 @@ export async function issueInvoiceAction(
     const rental = await container.rentals.getById(rentalId); // 404 if missing
     await container.billing.issueInvoice({
       customerId: rental.customer.id,
+      rentalId,
       serviceDescription,
       value,
       effectiveDate,
