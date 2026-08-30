@@ -45,7 +45,7 @@ export class DocumentService {
   ) {}
 
   async attach(input: AttachDocumentInput): Promise<Document> {
-    if (!isAllowedDocumentType(input.contentType)) {
+    if (!isAllowedDocumentType(input.contentType, input.filename)) {
       throw new ValidationError(
         `Tipo de arquivo não suportado: ${input.contentType}`,
       );
@@ -115,7 +115,7 @@ export class DocumentService {
     let contentType = doc.contentType;
     let body: Buffer;
     if (input.file) {
-      if (!isAllowedDocumentType(input.file.contentType)) {
+      if (!isAllowedDocumentType(input.file.contentType, input.file.filename)) {
         throw new ValidationError(
           `Tipo de arquivo não suportado: ${input.file.contentType}`,
         );
