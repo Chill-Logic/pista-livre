@@ -206,17 +206,33 @@ export async function createCautionChargesAction(
 
   const result = await runAction(async () => {
     const rental = await container.rentals.getById(rentalId); // 404 if missing
-    const plan = planCautionCharges(rental);
-    if (plan.length === 0) {
+
+    // Items come from the dialog (due dates may have been edited); fall back to
+    // the contract plan if absent.
+    let items: { label: string; amount: number; dueDate: string }[];
+    try {
+      items = JSON.parse(String(formData.get("items") ?? "[]"));
+    } catch {
+      items = [];
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      items = planCautionCharges(rental);
+    }
+    if (items.length === 0) {
       throw new ValidationError("Esta locação não tem caução configurada");
     }
+    for (const item of items) {
+      if (!(item.amount > 0) || !item.dueDate) {
+        throw new ValidationError("Parcela de caução inválida");
+      }
+    }
 
-    for (const item of plan) {
+    for (const item of items) {
       const description = buildChargeDescription({
         purpose: "CAUTION",
         vehicle: rental.vehicle,
         code: rental.code,
-        installmentLabel: plan.length > 1 ? item.label : null,
+        installmentLabel: items.length > 1 ? item.label : null,
       });
       await container.billing.createCharge({
         rentalId,
@@ -225,10 +241,34 @@ export async function createCautionChargesAction(
         amount: item.amount,
         dueDate: item.dueDate,
         purpose: "CAUTION",
-        label: plan.length > 1 ? item.label : undefined,
+        label: items.length > 1 ? item.label : undefined,
         description,
       });
     }
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Edit a charge (value/vencimento) on both sides. Only non-paid charges.
+export async function updateChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const amount = Number(formData.get("amount"));
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+
+  const result = await runAction(async () => {
+    if (!(amount > 0)) {
+      throw new ValidationError("Informe um valor maior que zero");
+    }
+    if (!dueDate) throw new ValidationError("Informe o vencimento");
+    await container.billing.updateCharge(
+      String(formData.get("paymentId") ?? ""),
+      { amount, dueDate },
+    );
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

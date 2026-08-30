@@ -35,7 +35,11 @@ export class PaymentService {
     }
 
     const status = mapAsaasStatus(event.status);
-    const updated = await this.repo.updateStatus(payment.id, status);
+    const updated = await this.repo.updateDetails(payment.id, {
+      status,
+      amount: event.value,
+      dueDate: event.dueDate ? new Date(event.dueDate) : undefined,
+    });
 
     this.events.publish({
       type: "payment.updated",

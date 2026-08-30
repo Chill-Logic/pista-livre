@@ -1,4 +1,4 @@
-import { NotFoundError } from "../shared/errors";
+import { NotFoundError, ValidationError } from "../shared/errors";
 import { onlyDigits } from "../shared/cpf";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Customer } from "../customers/customer.entity";
@@ -178,6 +178,38 @@ export class BillingService {
       payload: { rentalId: payment.rentalId, paymentId: payment.id },
     });
     return payment;
+  }
+
+  /**
+   * Edit a charge on both sides (value/vencimento). Only non-paid charges can be
+   * updated at Asaas. Edits coming FROM Asaas arrive via PAYMENT_UPDATED instead.
+   */
+  async updateCharge(
+    paymentId: string,
+    input: { amount: number; dueDate: string },
+  ): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment.externalId) {
+      throw new ValidationError("Cobrança sem vínculo no Asaas");
+    }
+
+    const result = await this.gateway.updateCharge(payment.externalId, {
+      amount: input.amount,
+      dueDate: input.dueDate,
+    });
+    const status = mapAsaasStatus(result.status);
+    await this.payments.updateDetails(paymentId, {
+      amount: input.amount,
+      dueDate: new Date(input.dueDate),
+      status,
+      invoiceUrl: result.invoiceUrl ?? null,
+    });
+
+    this.events.publish({
+      type: "payment.updated",
+      payload: { rentalId: payment.rentalId, paymentId: payment.id, status },
+    });
   }
 
   /**

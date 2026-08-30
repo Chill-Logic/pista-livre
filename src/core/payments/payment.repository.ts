@@ -30,5 +30,15 @@ export interface PaymentRepository {
     externalId: string,
   ): Promise<PaymentSummary | null>;
   updateStatus(id: string, status: PaymentStatus): Promise<PaymentSummary>;
+  /** Patch value/dueDate/status/invoiceUrl (undefined = leave unchanged). */
+  updateDetails(
+    id: string,
+    data: {
+      amount?: number;
+      dueDate?: Date | null;
+      status?: PaymentStatus;
+      invoiceUrl?: string | null;
+    },
+  ): Promise<PaymentSummary>;
   deleteById(id: string): Promise<void>;
 }

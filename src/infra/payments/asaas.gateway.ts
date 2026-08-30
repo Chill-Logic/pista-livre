@@ -111,12 +111,17 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
 
   async getPixQrCode(chargeId: string): Promise<PixQrCode | null> {
     try {
-      const res = await this.request<{ encodedImage?: string; payload?: string }>(
-        `/payments/${chargeId}/pixQrCode`,
-        { method: "GET" },
-      );
+      const res = await this.request<{
+        encodedImage?: string;
+        payload?: string;
+        expirationDate?: string;
+      }>(`/payments/${chargeId}/pixQrCode`, { method: "GET" });
       return res.encodedImage && res.payload
-        ? { encodedImage: res.encodedImage, payload: res.payload }
+        ? {
+            encodedImage: res.encodedImage,
+            payload: res.payload,
+            expirationDate: res.expirationDate ?? null,
+          }
         : null;
     } catch {
       // Not payable by pix (e.g. boleto-only) or transient error — no QR.
@@ -175,6 +180,29 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     };
   }
 
+  async updateCharge(
+    externalId: string,
+    input: { amount: number; dueDate: string; description?: string },
+  ): Promise<CreateChargeResult> {
+    const payment = await this.request<{
+      id: string;
+      status: string;
+      invoiceUrl?: string;
+    }>(`/payments/${externalId}`, {
+      method: "PUT",
+      body: {
+        value: input.amount,
+        dueDate: input.dueDate,
+        description: input.description,
+      },
+    });
+    return {
+      externalId: payment.id,
+      status: payment.status,
+      invoiceUrl: payment.invoiceUrl,
+    };
+  }
+
   async deleteCharge(externalId: string): Promise<void> {
     await this.request(`/payments/${externalId}`, { method: "DELETE" });
   }
@@ -195,6 +223,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         id: string;
         status: string;
         externalReference?: string;
+        value?: number;
+        dueDate?: string;
       };
     };
     try {
@@ -217,6 +247,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           externalPaymentId: body.payment.id,
           externalReference: body.payment.externalReference,
           status: body.payment.status,
+          value: body.payment.value,
+          dueDate: body.payment.dueDate ?? null,
         },
       };
     }

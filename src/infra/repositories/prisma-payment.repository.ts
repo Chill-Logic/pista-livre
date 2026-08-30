@@ -76,4 +76,26 @@ export class PrismaPaymentRepository implements PaymentRepository {
     });
     return { ...row, status: row.status as PaymentStatus };
   }
+
+  async updateDetails(
+    id: string,
+    data: {
+      amount?: number;
+      dueDate?: Date | null;
+      status?: PaymentStatus;
+      invoiceUrl?: string | null;
+    },
+  ): Promise<PaymentSummary> {
+    const row = await this.db.payment.update({
+      where: { id },
+      data: {
+        ...(data.amount !== undefined ? { amount: data.amount } : {}),
+        ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
+        ...(data.status !== undefined ? { status: data.status } : {}),
+        ...(data.invoiceUrl !== undefined ? { invoiceUrl: data.invoiceUrl } : {}),
+      },
+      select: { id: true, rentalId: true, status: true },
+    });
+    return { ...row, status: row.status as PaymentStatus };
+  }
 }

@@ -14,6 +14,7 @@ export interface AsaasCustomerRef {
 export interface PixQrCode {
   encodedImage: string;
   payload: string;
+  expirationDate: string | null; // ISO datetime; null = no explicit expiry
 }
 
 /** A charge as it lives at the provider (Asaas). Read-through, never mirrored. */

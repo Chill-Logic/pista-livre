@@ -18,6 +18,7 @@ import { ChargeFormDialog } from "@/components/organisms/charge-form-dialog";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
+import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import {
   createChargeAction,
   createCautionChargesAction,
@@ -378,7 +379,19 @@ export default async function RentalDetailPage({
                       </Button>
                     ) : null}
                     {c.status === "PENDING" || c.status === "OVERDUE" ? (
-                      <DeleteChargeButton paymentId={c.id} rentalId={id} />
+                      <>
+                        <EditChargeButton
+                          paymentId={c.id}
+                          rentalId={id}
+                          amount={c.amount}
+                          dueDate={
+                            c.dueDate
+                              ? new Date(c.dueDate).toISOString().slice(0, 10)
+                              : ""
+                          }
+                        />
+                        <DeleteChargeButton paymentId={c.id} rentalId={id} />
+                      </>
                     ) : null}
                   </div>
                   {c.pix ? <AsaasChargePix pix={c.pix} /> : null}

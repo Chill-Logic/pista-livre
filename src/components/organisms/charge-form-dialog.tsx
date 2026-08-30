@@ -15,12 +15,13 @@ import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
+import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
 import { PAYMENT_PURPOSES } from "@/core/payments/payment.entity";
 import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
-import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
@@ -54,6 +55,7 @@ export function ChargeFormDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [purpose, setPurpose] = useState("RENT");
+  const [cautionItems, setCautionItems] = useState(cautionPlan);
   const router = useRouter();
 
   const [chargeState, chargeDispatch, chargePending] = useActionState<
@@ -86,7 +88,7 @@ export function ChargeFormDialog({
     [purpose, context],
   );
 
-  const cautionTotal = cautionPlan.reduce((sum, i) => sum + i.amount, 0);
+  const cautionTotal = cautionItems.reduce((sum, i) => sum + i.amount, 0);
 
   const purposeSelect = (
     <SelectField
@@ -120,31 +122,54 @@ export function ChargeFormDialog({
             <input type="hidden" name="rentalId" value={rentalId} />
             {purposeSelect}
 
-            {cautionPlan.length === 0 ? (
+            {cautionItems.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Esta locação não tem caução configurada. Edite a locação para
                 definir o tipo/valor da caução.
               </p>
             ) : (
               <>
+                <input
+                  type="hidden"
+                  name="items"
+                  value={JSON.stringify(cautionItems)}
+                />
                 <SelectField
                   label="Forma"
                   name="method"
                   defaultValue="PIX"
                   options={methodOptions}
                 />
-                <FormField label={`Preview — ${cautionPlan.length} cobrança(s)`}>
+                <FormField
+                  label={`Cobranças que serão criadas (${cautionItems.length})`}
+                >
                   <ul className="divide-y divide-border rounded-lg border">
-                    {cautionPlan.map((item, i) => (
+                    {cautionItems.map((item, i) => (
                       <li
                         key={i}
-                        className="flex items-center justify-between gap-3 p-2.5 text-sm"
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
                       >
-                        <span>{item.label}</span>
-                        <span className="text-muted-foreground">
-                          {formatCurrency(item.amount)} · vence{" "}
-                          {formatCalendarDate(new Date(item.dueDate))}
-                        </span>
+                        <span className="font-medium">{item.label}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-muted-foreground">
+                            {formatCurrency(item.amount)} · vence
+                          </span>
+                          <Input
+                            type="date"
+                            aria-label={`Vencimento de ${item.label}`}
+                            className="h-8 w-auto"
+                            value={item.dueDate}
+                            onChange={(e) =>
+                              setCautionItems((prev) =>
+                                prev.map((it, j) =>
+                                  j === i
+                                    ? { ...it, dueDate: e.target.value }
+                                    : it,
+                                ),
+                              )
+                            }
+                          />
+                        </div>
                       </li>
                     ))}
                   </ul>
@@ -159,7 +184,7 @@ export function ChargeFormDialog({
             <div className="flex justify-end">
               <Button
                 type="submit"
-                disabled={cautionPending || cautionPlan.length === 0}
+                disabled={cautionPending || cautionItems.length === 0}
               >
                 {cautionPending
                   ? "Emitindo…"

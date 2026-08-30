@@ -25,6 +25,9 @@ export interface PaymentWebhookEvent {
   externalPaymentId: string;
   externalReference?: string;
   status: string;
+  /** Present so edits made at the provider (value/vencimento) reflect locally. */
+  value?: number;
+  dueDate?: string | null;
 }
 
 /**
@@ -79,6 +82,11 @@ export interface PaymentGateway {
   /** Push our profile onto an existing provider customer (source of truth = us). */
   updateCustomer(asaasCustomerId: string, data: AsaasCustomerData): Promise<void>;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
+  /** Update a charge at the provider (only non-paid charges can be updated). */
+  updateCharge(
+    externalId: string,
+    input: { amount: number; dueDate: string; description?: string },
+  ): Promise<CreateChargeResult>;
   /** Delete a charge at the provider (only non-paid charges can be deleted). */
   deleteCharge(externalId: string): Promise<void>;
   /** Verify authenticity and classify a raw inbound webhook request. */
