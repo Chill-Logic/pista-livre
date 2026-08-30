@@ -42,6 +42,7 @@ function toEntity(row: CustomerRow): Customer {
     zip: row.zip,
     asaasCustomerId: row.asaasCustomerId,
     lastLoginAt: row.lastLoginAt,
+    excludeFromMetrics: row.excludeFromMetrics,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -192,6 +193,13 @@ export class PrismaCustomerRepository implements CustomerRepository {
   ): Promise<Customer> {
     const row = await this.db.customer.update({ where: { id }, data });
     return toEntity(row);
+  }
+
+  async setExcludeFromMetrics(id: string, value: boolean): Promise<void> {
+    await this.db.customer.update({
+      where: { id },
+      data: { excludeFromMetrics: value },
+    });
   }
 
   async setAsaasCustomerId(id: string, asaasCustomerId: string): Promise<void> {

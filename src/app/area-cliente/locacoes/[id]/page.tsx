@@ -12,6 +12,8 @@ import { Badge } from "@/components/atoms/badge";
 import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
+import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
 import { CustomerMaintenanceAttachButton } from "@/components/organisms/customer-maintenance-attach-button";
@@ -99,6 +101,18 @@ export default async function CustomerRentalPage({
       latestReimbByMaintenance.set(r.maintenanceId, r); // newest-first list
     }
   }
+
+  // NFs desta locação — o cliente só vê as AUTORIZADAS (nunca pendentes/
+  // canceladas). Best-effort: se o Asaas cair, a seção some.
+  let invoices: AsaasInvoiceRef[] = [];
+  try {
+    const all = await container.billing.listInvoicesForCustomer(customer.id);
+    invoices = all.filter(
+      (i) => i.status === "AUTHORIZED" && i.externalReference === id,
+    );
+  } catch {
+    // segue sem a seção de NF
+  }
   // CRLV do veículo — sempre visível para o locatário (somente leitura).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
@@ -150,6 +164,7 @@ export default async function CustomerRentalPage({
   return (
     <div className="space-y-6">
       <ReimbursementsLiveRefresh rentalId={id} />
+      <InvoicesLiveRefresh rentalId={id} />
       <div className="flex items-center gap-3">
         <Button asChild variant="link" className="px-0 text-muted-foreground">
           <Link href="/area-cliente">← Minhas locações</Link>
@@ -243,6 +258,49 @@ export default async function CustomerRentalPage({
           )}
         </CardContent>
       </Card>
+
+      {/* Notas fiscais (só autorizadas desta locação) */}
+      {invoices.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Notas fiscais</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border rounded-lg border">
+              {invoices.map((inv) => (
+                <li
+                  key={inv.id}
+                  className="flex flex-wrap items-center gap-3 p-3"
+                >
+                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {formatCurrency(inv.value)}
+                      {inv.number ? ` · NF ${inv.number}` : ""}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {inv.effectiveDate
+                        ? formatCalendarDate(new Date(inv.effectiveDate))
+                        : "—"}
+                    </p>
+                  </div>
+                  {inv.pdfUrl ? (
+                    <Button asChild variant="outline" size="sm">
+                      <a
+                        href={inv.pdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        PDF
+                      </a>
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Vistorias */}
       <Card>

@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { ExportStatementMenu } from "@/components/molecules/export-statement-menu";
+import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { paymentPurposeLabel } from "@/lib/labels";
@@ -94,8 +95,9 @@ export default async function FinanceiroPage({
 
       {/* Inadimplência — dado local (nossas cobranças) */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Inadimplência</CardTitle>
+          <SyncChargesButton />
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

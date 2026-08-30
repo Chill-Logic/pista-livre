@@ -15,7 +15,6 @@ import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import {
-  invoiceStatusLabel,
   paymentMethodLabel,
   paymentStatusLabel,
   ratePeriodSuffix,
@@ -100,6 +99,9 @@ export default async function CustomerHomePage() {
     const s = mapAsaasStatus(c.status);
     return s === "PENDING" || s === "OVERDUE";
   });
+
+  // O cliente só vê NFs AUTORIZADAS (nunca pendentes/agendadas nem canceladas).
+  const authorizedInvoices = invoices.filter((i) => i.status === "AUTHORIZED");
 
   return (
     <div className="space-y-8">
@@ -189,8 +191,8 @@ export default async function CustomerHomePage() {
         </section>
       ) : null}
 
-      {/* Notas fiscais — tudo que foi emitido pra este cliente */}
-      {invoices.length > 0 ? (
+      {/* Notas fiscais — só as AUTORIZADAS deste cliente */}
+      {authorizedInvoices.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-muted-foreground">
             Notas fiscais
@@ -198,7 +200,7 @@ export default async function CustomerHomePage() {
           <Card>
             <CardContent className="pt-6">
               <ul className="divide-y divide-border rounded-lg border">
-                {invoices.map((inv) => {
+                {authorizedInvoices.map((inv) => {
                   const rentalCode = inv.externalReference
                     ? rentalCodeById.get(inv.externalReference)
                     : null;
@@ -219,17 +221,6 @@ export default async function CustomerHomePage() {
                           {rentalCode ? ` · ${rentalCode}` : ""}
                         </p>
                       </div>
-                      <Badge
-                        variant={
-                          inv.status === "AUTHORIZED"
-                            ? "success"
-                            : inv.status === "ERROR" || inv.status === "CANCELED"
-                              ? "destructive"
-                              : "neutral"
-                        }
-                      >
-                        {invoiceStatusLabel(inv.status)}
-                      </Badge>
                       {inv.pdfUrl ? (
                         <Button asChild variant="outline" size="sm">
                           <a

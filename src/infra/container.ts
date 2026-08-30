@@ -259,6 +259,7 @@ function build(): Container {
       paymentRepo,
       paymentReader,
       eventBus,
+      rentalRepo,
     ),
     reimbursements: new ReimbursementService(
       reimbursementRepo,

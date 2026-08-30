@@ -92,7 +92,16 @@ export class PrismaPaymentRepository implements PaymentRepository {
   }
 
   async delinquencyStats(): Promise<DelinquencyStats> {
+    // Customers flagged out of metrics (e.g. test data) — their charges skip.
+    const excludedRows = await this.db.customer.findMany({
+      where: { excludeFromMetrics: true },
+      select: { id: true },
+    });
+    const excluded = new Set(excludedRows.map((c) => c.id));
+
     // Only charges that actually reached the provider count (elo fino rows).
+    // Pull the rental's customer too, so exclusion still works on older charges
+    // whose customerId column was never filled.
     const rows = await this.db.payment.findMany({
       where: { externalId: { not: null } },
       select: {
@@ -101,6 +110,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
         amount: true,
         dueDate: true,
         paidAt: true,
+        customerId: true,
+        rental: { select: { customerId: true } },
       },
     });
 
@@ -111,17 +122,24 @@ export class PrismaPaymentRepository implements PaymentRepository {
     let lateDaysTotal = 0;
 
     const DAY = 24 * 60 * 60 * 1000;
+    const now = Date.now();
     for (const r of rows) {
+      const owner = r.customerId ?? r.rental?.customerId ?? null;
+      if (owner && excluded.has(owner)) continue;
       const amount = r.amount.toNumber();
       const purpose = r.purpose as PaymentPurpose;
-      if (r.status === "OVERDUE") {
+      // A PENDING charge past its due date is effectively overdue (the provider
+      // only flips to OVERDUE a bit later) — count it as inadimplência now.
+      const isOpen = r.status === "OVERDUE" || r.status === "PENDING";
+      const pastDue = r.dueDate ? r.dueDate.getTime() < now : false;
+      if (isOpen && (r.status === "OVERDUE" || pastDue)) {
         overdue.count++;
         overdue.amount += amount;
         const acc = overdueByPurpose.get(purpose) ?? { count: 0, amount: 0 };
         acc.count++;
         acc.amount += amount;
         overdueByPurpose.set(purpose, acc);
-      } else if (r.status === "PENDING") {
+      } else if (isOpen) {
         pending.count++;
         pending.amount += amount;
       } else if (r.status === "RECEIVED" || r.status === "CONFIRMED") {

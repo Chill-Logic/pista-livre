@@ -27,6 +27,7 @@ export interface AsaasChargeRef {
   billingType: string | null; // PIX/BOLETO/CREDIT_CARD/UNDEFINED
   invoiceUrl: string | null;
   externalReference: string | null; // our rentalId, when linked
+  paidDate: string | null; // settlement date (paymentDate), when paid
   /** Present only for open charges that can be paid by pix (fetched live). */
   pix?: PixQrCode | null;
 }
@@ -65,6 +66,17 @@ export interface PaymentReadPort {
   }): Promise<{ items: AsaasCustomerRef[]; hasMore: boolean }>;
   /** Charges of a provider customer, newest first (read-through). */
   listCustomerCharges(asaasCustomerId: string): Promise<AsaasChargeRef[]>;
+  /**
+   * All charges at the provider, paginated (for reconciliation/backfill). Each
+   * item carries its provider customer id so we can map it locally.
+   */
+  listAllCharges(params?: {
+    offset?: number;
+    limit?: number;
+  }): Promise<{
+    items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
+    hasMore: boolean;
+  }>;
   /** Pix QR for a charge, or null if it can't be paid by pix / on error. */
   getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
   /** Fiscal invoices of a provider customer, newest first (read-through). */

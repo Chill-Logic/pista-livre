@@ -200,6 +200,21 @@ export async function linkChargeToRentalAction(
   return result;
 }
 
+export async function toggleCustomerMetricsAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("customerId") ?? "");
+  const exclude = formData.get("exclude") != null;
+
+  const result = await runAction(async () => {
+    await container.customers.setExcludeFromMetrics(id, exclude);
+  });
+
+  if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
+  return result;
+}
+
 export async function deleteCustomerAction(
   _prev: ActionState,
   formData: FormData,

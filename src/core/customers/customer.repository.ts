@@ -63,5 +63,7 @@ export interface CustomerRepository {
   ): Promise<Customer>;
   /** Link this customer to its Asaas payment identity (unique per customer). */
   setAsaasCustomerId(id: string, asaasCustomerId: string): Promise<void>;
+  /** Toggle whether this customer's charges count in delinquency metrics. */
+  setExcludeFromMetrics(id: string, value: boolean): Promise<void>;
   delete(id: string): Promise<void>;
 }

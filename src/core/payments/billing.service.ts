@@ -3,6 +3,7 @@ import { onlyDigits } from "../shared/cpf";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Customer } from "../customers/customer.entity";
 import type { CustomerRepository } from "../customers/customer.repository";
+import type { RentalRepository } from "../rentals/rental.repository";
 import type {
   AsaasCustomerData,
   PaymentGateway,
@@ -30,6 +31,13 @@ export interface ReconcilableMatch {
   customerName: string;
   document: string;
   asaasCustomerId: string;
+}
+
+/** Provider billingType → our PaymentMethod (defaults to PIX). */
+function billingTypeToMethod(billingType: string | null): PaymentMethod {
+  if (billingType === "BOLETO") return "BOLETO";
+  if (billingType === "CREDIT_CARD") return "CREDIT_CARD";
+  return "PIX";
 }
 
 /** Map our Customer (source of truth) to the provider's customer payload. */
@@ -74,6 +82,7 @@ export class BillingService {
     private readonly payments: PaymentRepository,
     private readonly reader: PaymentReadPort,
     private readonly events: EventBus,
+    private readonly rentals: RentalRepository,
   ) {}
 
   /**
@@ -274,6 +283,90 @@ export class BillingService {
   /** Delinquency (inadimplência) metrics over our tracked charges. */
   getDelinquencyStats() {
     return this.payments.delinquencyStats();
+  }
+
+  /**
+   * Reconcile local charges with the provider: page through ALL Asaas charges
+   * and upsert our Payment rows (status + settlement), so charges created in the
+   * Asaas panel (or before we tracked them, or whose webhook we missed) show up
+   * in the metrics. New charges are only imported when their externalReference
+   * resolves to one of our rentals (Payment requires a rental); the rest are
+   * reported as skipped.
+   */
+  async backfillCharges(): Promise<{
+    imported: number;
+    updated: number;
+    skipped: number;
+  }> {
+    let imported = 0;
+    let updated = 0;
+    let skipped = 0;
+    const PAGE = 100;
+
+    for (let offset = 0; ; offset += PAGE) {
+      const { items, hasMore } = await this.reader.listAllCharges({
+        offset,
+        limit: PAGE,
+      });
+
+      for (const c of items) {
+        const status = mapAsaasStatus(c.status);
+        const settled = status === "RECEIVED" || status === "CONFIRMED";
+        const paidPatch = settled
+          ? {
+              paidValue: c.value,
+              paidAt: c.paidDate ? new Date(c.paidDate) : new Date(),
+            }
+          : {};
+
+        const existing = await this.payments.findByExternalId("asaas", c.id);
+        if (existing) {
+          await this.payments.updateDetails(existing.id, {
+            status,
+            amount: c.value,
+            dueDate: c.dueDate ? new Date(c.dueDate) : undefined,
+            invoiceUrl: c.invoiceUrl ?? undefined,
+            ...paidPatch,
+          });
+          updated++;
+          continue;
+        }
+
+        // New charge → needs a rental (Payment.rentalId is required).
+        const rental = c.externalReference
+          ? await this.rentals.findById(c.externalReference)
+          : null;
+        if (!rental) {
+          skipped++;
+          continue;
+        }
+
+        const created = await this.payments.create({
+          rentalId: rental.id,
+          customerId: rental.customer.id,
+          provider: "asaas",
+          externalId: c.id,
+          externalReference: c.externalReference,
+          purpose: "OTHER", // unknown for backfilled charges
+          label: null,
+          method: billingTypeToMethod(c.billingType),
+          status,
+          amount: c.value,
+          dueDate: c.dueDate ? new Date(c.dueDate) : null,
+          invoiceUrl: c.invoiceUrl ?? null,
+          finePercent: null,
+          interestPercent: null,
+        });
+        if (settled) {
+          await this.payments.updateDetails(created.id, paidPatch);
+        }
+        imported++;
+      }
+
+      if (!hasMore) break;
+    }
+
+    return { imported, updated, skipped };
   }
 
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */

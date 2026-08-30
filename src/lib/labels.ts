@@ -150,6 +150,39 @@ export function pixKeyTypeLabel(type: string): string {
   return PIX_KEY_TYPE_LABELS[type] ?? type;
 }
 
+// Tipos de lançamento do extrato Asaas (financialTransactions). Só os comuns;
+// desconhecidos caem no prettify (troca _ por espaço, Capitaliza).
+export const TRANSACTION_TYPE_LABELS: Record<string, string> = {
+  PAYMENT_RECEIVED: "Cobrança recebida",
+  PAYMENT_FEE: "Taxa da cobrança",
+  PAYMENT_MESSAGING_NOTIFICATION_FEE: "Taxa de notificação",
+  INSTANT_TEXT_MESSAGE_FEE: "Taxa de SMS/WhatsApp",
+  PAYMENT_REFUND: "Estorno de cobrança",
+  PAYMENT_REVERSAL: "Reversão de cobrança",
+  PAYMENT_CHARGEBACK: "Chargeback",
+  TRANSFER: "Transferência enviada",
+  TRANSFER_FEE: "Taxa de transferência",
+  PIX_TRANSACTION_CREDIT: "Pix recebido",
+  PIX_TRANSACTION_DEBIT: "Pix enviado",
+  PIX_TRANSACTION_CREDIT_REFUND: "Estorno de Pix (recebido)",
+  PIX_TRANSACTION_DEBIT_REFUND: "Estorno de Pix (enviado)",
+  BILL_PAYMENT: "Pagamento de conta",
+  BILL_PAYMENT_FEE: "Taxa de pagamento de conta",
+  ASAAS_CARD_TRANSACTION: "Compra no cartão Asaas",
+  ASAAS_CARD_TRANSACTION_FEE: "Taxa do cartão Asaas",
+  CREDIT_CARD_FEE: "Taxa de cartão",
+  RECEIVED_INSTANT_CREDIT: "Antecipação recebida",
+  INTERNAL_TRANSFER_CREDIT: "Transferência interna (crédito)",
+  INTERNAL_TRANSFER_DEBIT: "Transferência interna (débito)",
+};
+
+export function transactionTypeLabel(type: string | null): string {
+  if (!type) return "—";
+  if (TRANSACTION_TYPE_LABELS[type]) return TRANSACTION_TYPE_LABELS[type];
+  const pretty = type.toLowerCase().replace(/_/g, " ");
+  return pretty.charAt(0).toUpperCase() + pretty.slice(1);
+}
+
 export const WEEKDAY_LABELS = [
   "Domingo",
   "Segunda-feira",

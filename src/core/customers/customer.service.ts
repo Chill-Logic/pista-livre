@@ -105,6 +105,12 @@ export class CustomerService {
     await this.repo.setAsaasCustomerId(id, asaasCustomerId);
   }
 
+  /** Toggle whether this customer's charges count in inadimplência metrics. */
+  async setExcludeFromMetrics(id: string, value: boolean): Promise<void> {
+    await this.getById(id); // 404 if missing
+    await this.repo.setExcludeFromMetrics(id, value);
+  }
+
   /**
    * Create a local customer from an Asaas one that only exists there. A stub
    * with the data Asaas has (name/CPF/e-mail/telefone); the rest is filled in by
