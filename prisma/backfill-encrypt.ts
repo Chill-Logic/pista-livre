@@ -14,26 +14,38 @@
  */
 import { prisma } from "../src/infra/db/prisma";
 import { fieldCipher } from "../src/infra/crypto/field-cipher";
+import { onlyDigits } from "../src/core/shared/cpf";
+import { CUSTOMER_PII_FIELDS } from "../src/infra/repositories/prisma-customer.repository";
 
 async function main(): Promise<void> {
-  if (!fieldCipher.enabled) {
-    console.log(
-      "[backfill-encrypt] FIELD_ENCRYPTION_KEY not set — nothing to do.",
-    );
-    return;
-  }
-
+  // NOTE: this runs even without FIELD_ENCRYPTION_KEY, because the CPF blind
+  // index (documentHash) is independent of encryption and MUST be populated for
+  // login-by-CPF / uniqueness to work after the migration. When the key is
+  // absent, `encrypt` is a passthrough (columns stay plaintext) and only the
+  // blind index is filled in.
   let customers = 0;
-  for (const c of await prisma.customer.findMany({
-    select: { id: true, rg: true, driverLicense: true },
-  })) {
-    const rg = fieldCipher.encrypt(c.rg);
-    const driverLicense = fieldCipher.encrypt(c.driverLicense);
-    if (rg !== c.rg || driverLicense !== c.driverLicense) {
-      await prisma.customer.update({
-        where: { id: c.id },
-        data: { rg, driverLicense },
-      });
+  for (const c of await prisma.customer.findMany()) {
+    // Idempotent: encrypt() no-ops on already-`enc:v1:` values (prefix guard),
+    // so re-runs never double-encrypt. The blind index is deterministic, so it
+    // settles to the same value. We only decrypt to DERIVE the CPF digits for
+    // the index — never to re-encrypt.
+    const data: Record<string, string | null> = {
+      document: fieldCipher.encrypt(c.document),
+      documentHash: fieldCipher.blindIndex(
+        onlyDigits(fieldCipher.decrypt(c.document)),
+      ),
+    };
+    for (const field of CUSTOMER_PII_FIELDS) {
+      data[field] = fieldCipher.encrypt(
+        (c as unknown as Record<string, string | null>)[field] ?? null,
+      );
+    }
+
+    const changed = Object.entries(data).some(
+      ([k, v]) => v !== (c as unknown as Record<string, string | null>)[k],
+    );
+    if (changed) {
+      await prisma.customer.update({ where: { id: c.id }, data });
       customers++;
     }
   }

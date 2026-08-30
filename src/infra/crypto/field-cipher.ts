@@ -27,24 +27,31 @@ const IV_BYTES = 12;
 
 export class FieldCipher {
   private readonly key: Buffer | null;
-  private readonly indexKey: Buffer | null;
+  private readonly indexKey: Buffer;
 
-  constructor(keyBase64: string) {
-    if (!keyBase64) {
+  /**
+   * @param keyBase64  encryption key (32 bytes base64); empty = passthrough.
+   * @param indexSecret STABLE secret for blind indexes (we pass AUTH_SECRET) —
+   *   deliberately INDEPENDENT of the encryption key, so a blind index computes
+   *   the same value whether or not field encryption is turned on. That keeps
+   *   CPF lookups/uniqueness working across the on/off transition.
+   */
+  constructor(keyBase64: string, indexSecret: string) {
+    if (keyBase64) {
+      const raw = Buffer.from(keyBase64, "base64");
+      if (raw.length !== 32) {
+        throw new Error(
+          "FIELD_ENCRYPTION_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)",
+        );
+      }
+      this.key = raw;
+    } else {
       this.key = null;
-      this.indexKey = null;
-      return;
     }
-    const raw = Buffer.from(keyBase64, "base64");
-    if (raw.length !== 32) {
-      throw new Error(
-        "FIELD_ENCRYPTION_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)",
-      );
-    }
-    this.key = raw;
-    // Derive a distinct key for blind indexes so the HMAC never reuses the
-    // encryption key material.
-    this.indexKey = createHmac("sha256", raw).update("blind-index").digest();
+    // Blind-index key derived from a stable secret (not the encryption key).
+    this.indexKey = createHmac("sha256", indexSecret || "pista-livre-index")
+      .update("blind-index-v1")
+      .digest();
   }
 
   /** Whether encryption is actually configured (key present). */
@@ -99,10 +106,10 @@ export class FieldCipher {
   /**
    * Deterministic keyed hash for equality lookups / uniqueness on an encrypted
    * column (a "blind index"). Same input → same output, so it can be indexed and
-   * matched, without revealing the plaintext. Returns null when disabled.
+   * matched without revealing the plaintext. Always available (keyed by the
+   * stable index secret), so it works regardless of encryption being on/off.
    */
-  blindIndex(value: string): string | null {
-    if (!this.indexKey) return null;
+  blindIndex(value: string): string {
     return createHmac("sha256", this.indexKey).update(value).digest("hex");
   }
 }
@@ -119,4 +126,5 @@ export const fieldCipher: FieldCipher =
   globalForCipher.__pistaLivreFieldCipher ??
   (globalForCipher.__pistaLivreFieldCipher = new FieldCipher(
     env.FIELD_ENCRYPTION_KEY,
+    env.AUTH_SECRET,
   ));
