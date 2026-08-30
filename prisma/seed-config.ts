@@ -97,6 +97,34 @@ export async function seedConfig(
     webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
   });
 
+  // Multi-tenant Fatia 3: aponta as linhas existentes das tabelas de escopo de
+  // empresa para a empresa única. Idempotente (só onde companyId ainda é NULL).
+  const COMPANY_SCOPED_TABLES = [
+    "users",
+    "customers",
+    "vehicles",
+    "rentals",
+    "contracts",
+    "contract_templates",
+    "payments",
+    "reimbursement_requests",
+    "documents",
+    "inspections",
+    "maintenances",
+    "suppliers",
+    "financings",
+    "inspection_requirements",
+    "inspection_policy",
+  ];
+  let scoped = 0;
+  for (const table of COMPANY_SCOPED_TABLES) {
+    scoped += await prisma.$executeRawUnsafe(
+      `UPDATE "${table}" SET "companyId" = $1 WHERE "companyId" IS NULL`,
+      company.id,
+    );
+  }
+  if (scoped > 0) console.log(`Config: backfilled companyId em ${scoped} linhas`);
+
   const typeIdBySeedId = new Map<number, string>();
   for (const t of vehicleTypes) {
     const slug = slugify(t.name);
