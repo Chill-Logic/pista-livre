@@ -252,6 +252,7 @@ function build(): Container {
       customerRepo,
       paymentRepo,
       paymentReader,
+      eventBus,
     ),
     paymentGateway,
     signatureProvider,

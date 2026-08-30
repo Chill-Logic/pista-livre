@@ -79,6 +79,8 @@ export interface PaymentGateway {
   /** Push our profile onto an existing provider customer (source of truth = us). */
   updateCustomer(asaasCustomerId: string, data: AsaasCustomerData): Promise<void>;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
+  /** Delete a charge at the provider (only non-paid charges can be deleted). */
+  deleteCharge(externalId: string): Promise<void>;
   /** Verify authenticity and classify a raw inbound webhook request. */
   parseWebhook(
     rawBody: string,

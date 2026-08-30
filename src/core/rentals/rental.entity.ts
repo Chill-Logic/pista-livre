@@ -33,6 +33,7 @@ export interface RentalVehicleRef {
   plate: string;
   brand: string;
   model: string;
+  year: number;
 }
 
 /** One line of an installment-based caução (kept for the contract). */

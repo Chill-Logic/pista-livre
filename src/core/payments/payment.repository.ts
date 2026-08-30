@@ -24,9 +24,11 @@ export interface CreatePaymentData {
 export interface PaymentRepository {
   create(data: CreatePaymentData): Promise<Payment>;
   listByRental(rentalId: string): Promise<Payment[]>;
+  findById(id: string): Promise<Payment | null>;
   findByExternalId(
     provider: string,
     externalId: string,
   ): Promise<PaymentSummary | null>;
   updateStatus(id: string, status: PaymentStatus): Promise<PaymentSummary>;
+  deleteById(id: string): Promise<void>;
 }

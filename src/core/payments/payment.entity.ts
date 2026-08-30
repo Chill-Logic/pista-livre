@@ -1,4 +1,5 @@
 import type { PaymentMethod } from "../ports/payment-gateway.port";
+import type { PixQrCode } from "../ports/payment-read.port";
 
 export const PAYMENT_STATUSES = [
   "PENDING",
@@ -31,6 +32,8 @@ export interface Payment {
   dueDate: Date | null;
   invoiceUrl: string | null;
   createdAt: Date;
+  /** Transient (read-through): pix QR for open charges, attached on read. */
+  pix?: PixQrCode | null;
 }
 
 /**

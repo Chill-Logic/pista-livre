@@ -6,7 +6,9 @@ import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { ValidationError } from "@/core/shared/errors";
 import type { PaymentPurpose } from "@/core/payments/payment.entity";
+import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { paymentPurposeLabel } from "@/lib/labels";
+import { buildChargeDescription } from "@/lib/charge-description";
 import type {
   CreateRentalInput,
   UpdateRentalInput,
@@ -149,6 +151,9 @@ export async function changeRentalStatusAction(
   return result;
 }
 
+// Single charge (aluguel/multa/outro). The description follows the standard
+// pattern (built here, presentation layer) and isn't user-editable — except for
+// "outro", which takes a free-text description.
 export async function createChargeAction(
   _prev: ActionState,
   formData: FormData,
@@ -157,8 +162,6 @@ export async function createChargeAction(
   const amount = Number(formData.get("amount"));
   const dueDate = String(formData.get("dueDate") ?? "").trim();
   const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
-  const description =
-    strOrNull(formData.get("description")) ?? paymentPurposeLabel(purpose);
 
   const result = await runAction(async () => {
     if (!(amount > 0)) {
@@ -166,16 +169,82 @@ export async function createChargeAction(
     }
     if (!dueDate) throw new ValidationError("Informe o vencimento");
 
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+    const description =
+      purpose === "OTHER"
+        ? (strOrNull(formData.get("description")) ??
+          paymentPurposeLabel("OTHER"))
+        : buildChargeDescription({
+            purpose,
+            ratePeriod: rental.ratePeriod,
+            vehicle: rental.vehicle,
+            code: rental.code,
+          });
+
     await container.billing.createCharge({
       rentalId,
-      customerId: String(formData.get("customerId") ?? ""),
-      method: (String(formData.get("method") || "PIX") as PaymentMethod),
+      customerId: rental.customer.id,
+      method: String(formData.get("method") || "PIX") as PaymentMethod,
       amount,
       dueDate,
       purpose,
-      label: strOrNull(formData.get("label")) ?? undefined,
       description,
     });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Caução: emits one charge per installment derived from the contract config.
+export async function createCautionChargesAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const method = String(formData.get("method") || "PIX") as PaymentMethod;
+
+  const result = await runAction(async () => {
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+    const plan = planCautionCharges(rental);
+    if (plan.length === 0) {
+      throw new ValidationError("Esta locação não tem caução configurada");
+    }
+
+    for (const item of plan) {
+      const description = buildChargeDescription({
+        purpose: "CAUTION",
+        vehicle: rental.vehicle,
+        code: rental.code,
+        installmentLabel: plan.length > 1 ? item.label : null,
+      });
+      await container.billing.createCharge({
+        rentalId,
+        customerId: rental.customer.id,
+        method,
+        amount: item.amount,
+        dueDate: item.dueDate,
+        purpose: "CAUTION",
+        label: plan.length > 1 ? item.label : undefined,
+        description,
+      });
+    }
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Delete a charge on both sides (provider + local). Only non-paid charges can
+// be deleted at Asaas; a paid one returns a provider error.
+export async function deleteChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.billing.deleteCharge(String(formData.get("paymentId") ?? ""));
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

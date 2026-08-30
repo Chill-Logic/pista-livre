@@ -16,8 +16,16 @@ export type DomainEvent =
       payload: { id: string; code: string; status: string };
     }
   | {
+      type: "payment.created";
+      payload: { rentalId: string; paymentId: string };
+    }
+  | {
       type: "payment.updated";
       payload: { rentalId: string; paymentId: string; status: string };
+    }
+  | {
+      type: "payment.deleted";
+      payload: { rentalId: string; paymentId: string };
     }
   | {
       type: "document.signed";

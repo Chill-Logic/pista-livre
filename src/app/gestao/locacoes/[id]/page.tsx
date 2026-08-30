@@ -16,7 +16,13 @@ import { maintenanceRow } from "@/lib/maintenance-view";
 import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { ChargeFormDialog } from "@/components/organisms/charge-form-dialog";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
-import { createChargeAction } from "@/app/gestao/locacoes/actions";
+import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
+import {
+  createChargeAction,
+  createCautionChargesAction,
+} from "@/app/gestao/locacoes/actions";
+import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
@@ -325,8 +331,15 @@ export default async function RentalDetailPage({
           <CardTitle>Cobranças</CardTitle>
           <ChargeFormDialog
             rentalId={id}
-            customerId={rental.customer.id}
-            action={createChargeAction}
+            context={{
+              code: rental.code,
+              ratePeriod: rental.ratePeriod,
+              rate: rental.rate,
+              vehicle: rental.vehicle,
+            }}
+            cautionPlan={planCautionCharges(rental)}
+            chargeAction={createChargeAction}
+            cautionAction={createCautionChargesAction}
           />
         </CardHeader>
         <CardContent>
@@ -338,30 +351,37 @@ export default async function RentalDetailPage({
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
               {charges.map((c) => (
-                <li key={c.id} className="flex items-center gap-3 p-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">
-                      {paymentPurposeLabel(c.purpose)} ·{" "}
-                      {formatCurrency(c.amount)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {paymentMethodLabel(c.method)} · vence {fmtDate(c.dueDate)}
-                    </p>
+                <li key={c.id} className="p-3">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {paymentPurposeLabel(c.purpose)} ·{" "}
+                        {formatCurrency(c.amount)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {paymentMethodLabel(c.method)} · vence{" "}
+                        {fmtDate(c.dueDate)}
+                      </p>
+                    </div>
+                    <Badge variant={CHARGE_BADGE_VARIANT[c.status]}>
+                      {paymentStatusLabel(c.status)}
+                    </Badge>
+                    {c.invoiceUrl ? (
+                      <Button asChild variant="outline" size="sm">
+                        <a
+                          href={c.invoiceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Abrir fatura
+                        </a>
+                      </Button>
+                    ) : null}
+                    {c.status === "PENDING" || c.status === "OVERDUE" ? (
+                      <DeleteChargeButton paymentId={c.id} rentalId={id} />
+                    ) : null}
                   </div>
-                  <Badge variant={CHARGE_BADGE_VARIANT[c.status]}>
-                    {paymentStatusLabel(c.status)}
-                  </Badge>
-                  {c.invoiceUrl ? (
-                    <Button asChild variant="outline" size="sm">
-                      <a
-                        href={c.invoiceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Abrir fatura
-                      </a>
-                    </Button>
-                  ) : null}
+                  {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
                 </li>
               ))}
             </ul>

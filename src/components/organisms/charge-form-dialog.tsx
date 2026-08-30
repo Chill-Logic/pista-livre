@@ -1,13 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -15,42 +14,96 @@ import {
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
+import { FormField } from "@/components/molecules/form-field";
+import { Textarea } from "@/components/atoms/textarea";
 import { PAYMENT_PURPOSES } from "@/core/payments/payment.entity";
+import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
+import { buildChargeDescription } from "@/lib/charge-description";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
 const METHODS = ["PIX", "BOLETO"] as const;
 
+export interface ChargeContext {
+  code: string;
+  ratePeriod: string;
+  rate: number;
+  vehicle: { brand: string; model: string; year: number; plate: string };
+}
+
 /**
- * Ad-hoc charge on a rental: staff triggers an Asaas charge (pix/boleto) on
- * demand. The customer is find-or-create linked by CPF behind the scenes; the
- * local Payment carries `purpose` + `externalReference` so a webhook can
- * attribute the payment back to this rental.
+ * Emit a charge on a rental. The description follows a fixed, read-only pattern
+ * (ALUGUEL/CAUÇÃO + veículo + placa + código). For caução it previews the charges
+ * derived from the contract config and emits them all at once.
  */
 export function ChargeFormDialog({
   rentalId,
-  customerId,
-  action,
+  context,
+  cautionPlan,
+  chargeAction,
+  cautionAction,
 }: {
   rentalId: string;
-  customerId: string;
-  action: Action;
+  context: ChargeContext;
+  cautionPlan: CautionChargePlanItem[];
+  chargeAction: Action;
+  cautionAction: Action;
 }) {
   const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState<ActionState, FormData>(
-    action,
-    {},
-  );
+  const [purpose, setPurpose] = useState("RENT");
   const router = useRouter();
 
+  const [chargeState, chargeDispatch, chargePending] = useActionState<
+    ActionState,
+    FormData
+  >(chargeAction, {});
+  const [cautionState, cautionDispatch, cautionPending] = useActionState<
+    ActionState,
+    FormData
+  >(cautionAction, {});
+
   useEffect(() => {
-    if (state.ok) {
+    if (chargeState.ok || cautionState.ok) {
       setOpen(false);
       router.refresh();
     }
-  }, [state.ok, router]);
+  }, [chargeState.ok, cautionState.ok, router]);
+
+  const isCaution = purpose === "CAUTION";
+  const isOther = purpose === "OTHER";
+
+  const description = useMemo(
+    () =>
+      buildChargeDescription({
+        purpose,
+        ratePeriod: context.ratePeriod,
+        vehicle: context.vehicle,
+        code: context.code,
+      }),
+    [purpose, context],
+  );
+
+  const cautionTotal = cautionPlan.reduce((sum, i) => sum + i.amount, 0);
+
+  const purposeSelect = (
+    <SelectField
+      label="Finalidade"
+      value={purpose}
+      onValueChange={setPurpose}
+      options={PAYMENT_PURPOSES.map((p) => ({
+        value: p,
+        label: paymentPurposeLabel(p),
+      }))}
+    />
+  );
+
+  const methodOptions = METHODS.map((m) => ({
+    value: m,
+    label: paymentMethodLabel(m),
+  }));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -60,55 +113,110 @@ export function ChargeFormDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Nova cobrança</DialogTitle>
-          <DialogDescription>
-            Emite uma cobrança no Asaas para esta locação. O cliente é vinculado
-            automaticamente pelo CPF.
-          </DialogDescription>
         </DialogHeader>
 
-        <ActionForm action={formAction} className="space-y-4">
-          <input type="hidden" name="rentalId" value={rentalId} />
-          <input type="hidden" name="customerId" value={customerId} />
+        {isCaution ? (
+          <ActionForm action={cautionDispatch} className="space-y-4">
+            <input type="hidden" name="rentalId" value={rentalId} />
+            {purposeSelect}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <SelectField
-              label="Finalidade"
-              name="purpose"
-              defaultValue="RENT"
-              options={PAYMENT_PURPOSES.map((p) => ({
-                value: p,
-                label: paymentPurposeLabel(p),
-              }))}
-            />
-            <SelectField
-              label="Forma"
-              name="method"
-              defaultValue="PIX"
-              options={METHODS.map((m) => ({
-                value: m,
-                label: paymentMethodLabel(m),
-              }))}
-            />
-            <MoneyField label="Valor (R$)" name="amount" required />
-            <InputField label="Vencimento" name="dueDate" type="date" required />
-          </div>
+            {cautionPlan.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Esta locação não tem caução configurada. Edite a locação para
+                definir o tipo/valor da caução.
+              </p>
+            ) : (
+              <>
+                <SelectField
+                  label="Forma"
+                  name="method"
+                  defaultValue="PIX"
+                  options={methodOptions}
+                />
+                <FormField label={`Preview — ${cautionPlan.length} cobrança(s)`}>
+                  <ul className="divide-y divide-border rounded-lg border">
+                    {cautionPlan.map((item, i) => (
+                      <li
+                        key={i}
+                        className="flex items-center justify-between gap-3 p-2.5 text-sm"
+                      >
+                        <span>{item.label}</span>
+                        <span className="text-muted-foreground">
+                          {formatCurrency(item.amount)} · vence{" "}
+                          {formatCalendarDate(new Date(item.dueDate))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </FormField>
+              </>
+            )}
 
-          <InputField
-            label="Descrição (opcional)"
-            name="description"
-            placeholder="Ex.: Aluguel semana 12/03"
-          />
+            {cautionState.error ? (
+              <p className="text-sm text-destructive">{cautionState.error}</p>
+            ) : null}
 
-          {state.error ? (
-            <p className="text-sm text-destructive">{state.error}</p>
-          ) : null}
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                disabled={cautionPending || cautionPlan.length === 0}
+              >
+                {cautionPending
+                  ? "Emitindo…"
+                  : `Emitir caução (${formatCurrency(cautionTotal)})`}
+              </Button>
+            </div>
+          </ActionForm>
+        ) : (
+          <ActionForm action={chargeDispatch} className="space-y-4">
+            <input type="hidden" name="rentalId" value={rentalId} />
+            <input type="hidden" name="purpose" value={purpose} />
+            {purposeSelect}
 
-          <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
-              {pending ? "Emitindo…" : "Emitir cobrança"}
-            </Button>
-          </div>
-        </ActionForm>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <SelectField
+                label="Forma"
+                name="method"
+                defaultValue="PIX"
+                options={methodOptions}
+              />
+              <MoneyField
+                label="Valor (R$)"
+                name="amount"
+                required
+                defaultValue={purpose === "RENT" ? context.rate : undefined}
+              />
+              <InputField
+                label="Vencimento"
+                name="dueDate"
+                type="date"
+                required
+              />
+            </div>
+
+            {isOther ? (
+              <FormField label="Descrição">
+                <Textarea name="description" rows={3} placeholder="Descrição da cobrança" />
+              </FormField>
+            ) : (
+              <FormField label="Descrição (automática)">
+                <pre className="whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans text-sm">
+                  {description}
+                </pre>
+              </FormField>
+            )}
+
+            {chargeState.error ? (
+              <p className="text-sm text-destructive">{chargeState.error}</p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={chargePending}>
+                {chargePending ? "Emitindo…" : "Emitir cobrança"}
+              </Button>
+            </div>
+          </ActionForm>
+        )}
       </DialogContent>
     </Dialog>
   );

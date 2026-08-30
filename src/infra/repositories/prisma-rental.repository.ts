@@ -38,6 +38,7 @@ function toEntity(row: RentalRow): Rental {
       plate: row.vehicle.plate,
       brand: row.vehicle.model.brand.name,
       model: row.vehicle.model.name,
+      year: row.vehicle.year,
     },
     startDate: row.startDate,
     endDate: row.endDate,

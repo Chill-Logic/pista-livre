@@ -12,7 +12,7 @@ const optText = (max = 500) =>
     .string()
     .trim()
     .max(max)
-    .optional()
+    .nullish() // accept null too — the actions send null for blank fields
     .transform((v) => (v && v.length ? v : null));
 
 const blankToNull = (v: unknown) => (v === "" || v == null ? null : v);

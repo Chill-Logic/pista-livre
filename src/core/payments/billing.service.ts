@@ -1,5 +1,6 @@
 import { NotFoundError } from "../shared/errors";
 import { onlyDigits } from "../shared/cpf";
+import type { EventBus } from "../ports/event-bus.port";
 import type { Customer } from "../customers/customer.entity";
 import type { CustomerRepository } from "../customers/customer.repository";
 import type {
@@ -8,6 +9,7 @@ import type {
   PaymentMethod,
 } from "../ports/payment-gateway.port";
 import type {
+  AsaasChargeRef,
   AsaasCustomerRef,
   PaymentReadPort,
 } from "../ports/payment-read.port";
@@ -60,6 +62,7 @@ export class BillingService {
     private readonly customers: CustomerRepository,
     private readonly payments: PaymentRepository,
     private readonly reader: PaymentReadPort,
+    private readonly events: EventBus,
   ) {}
 
   /**
@@ -156,7 +159,7 @@ export class BillingService {
       externalReference,
     });
 
-    return this.payments.create({
+    const payment = await this.payments.create({
       rentalId: command.rentalId,
       provider: "asaas",
       externalId: result.externalId,
@@ -169,10 +172,65 @@ export class BillingService {
       dueDate: command.dueDate ? new Date(command.dueDate) : null,
       invoiceUrl: result.invoiceUrl ?? null,
     });
+
+    this.events.publish({
+      type: "payment.created",
+      payload: { rentalId: payment.rentalId, paymentId: payment.id },
+    });
+    return payment;
   }
 
-  /** Charges of a rental (the elo fino rows), newest first. */
-  listChargesByRental(rentalId: string): Promise<Payment[]> {
-    return this.payments.listByRental(rentalId);
+  /**
+   * Delete a charge on both sides: remove it at the provider (only non-paid
+   * charges can be deleted) and locally, then notify live screens. Deletions
+   * coming FROM Asaas arrive via the PAYMENT_DELETED webhook instead.
+   */
+  async deleteCharge(paymentId: string): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (payment.externalId) {
+      await this.gateway.deleteCharge(payment.externalId);
+    }
+    await this.payments.deleteById(payment.id);
+
+    this.events.publish({
+      type: "payment.deleted",
+      payload: { rentalId: payment.rentalId, paymentId: payment.id },
+    });
+  }
+
+  /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
+  async listChargesByRental(rentalId: string): Promise<Payment[]> {
+    const charges = await this.payments.listByRental(rentalId);
+    return Promise.all(
+      charges.map(async (c) => {
+        const open = c.status === "PENDING" || c.status === "OVERDUE";
+        if (!open || !c.externalId) return c;
+        return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
+      }),
+    );
+  }
+
+  /**
+   * Charges of a customer AT ASAAS (read-through) — includes charges created
+   * outside our system. Empty when the customer isn't linked to Asaas yet.
+   */
+  async listAsaasChargesForCustomer(
+    customerId: string,
+  ): Promise<AsaasChargeRef[]> {
+    const customer = await this.customers.findById(customerId);
+    if (!customer?.asaasCustomerId) return [];
+
+    const charges = await this.reader.listCustomerCharges(
+      customer.asaasCustomerId,
+    );
+    // Attach the pix QR to open charges so it can be shown inline.
+    return Promise.all(
+      charges.map(async (c) => {
+        const status = mapAsaasStatus(c.status);
+        if (status !== "PENDING" && status !== "OVERDUE") return c;
+        return { ...c, pix: await this.reader.getPixQrCode(c.id) };
+      }),
+    );
   }
 }

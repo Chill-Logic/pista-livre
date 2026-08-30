@@ -45,6 +45,15 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return rows.map(toEntity);
   }
 
+  async findById(id: string): Promise<Payment | null> {
+    const row = await this.db.payment.findUnique({ where: { id } });
+    return row ? toEntity(row) : null;
+  }
+
+  async deleteById(id: string): Promise<void> {
+    await this.db.payment.delete({ where: { id } });
+  }
+
   async findByExternalId(
     provider: string,
     externalId: string,

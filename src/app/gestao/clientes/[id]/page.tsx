@@ -8,20 +8,37 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
+import { Badge } from "@/components/atoms/badge";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
+import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { container } from "@/infra/container";
-import { formatCalendarDate, formatDateTime } from "@/lib/format";
+import { formatCalendarDate, formatCurrency, formatDateTime } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import {
   FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
 import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
+import { mapAsaasStatus, type PaymentStatus } from "@/core/payments/payment.entity";
+import type { AsaasChargeRef } from "@/core/ports/payment-read.port";
+import { paymentMethodLabel, paymentStatusLabel } from "@/lib/labels";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
+
+const CHARGE_BADGE_VARIANT: Record<
+  PaymentStatus,
+  "success" | "warning" | "destructive" | "neutral"
+> = {
+  RECEIVED: "success",
+  CONFIRMED: "success",
+  OVERDUE: "warning",
+  FAILED: "destructive",
+  REFUNDED: "neutral",
+  PENDING: "neutral",
+};
 
 function fmtDate(date: Date | null): string {
   return date ? formatCalendarDate(date) : "—";
@@ -50,6 +67,15 @@ export default async function CustomerDetailPage({
       container.documents.listByOwner("CUSTOMER", id),
       container.documentCategories.listForOwner("CUSTOMER"),
     ]);
+
+  // Charges AT ASAAS (read-through) — includes ones created outside our system.
+  // Best-effort: a provider outage must not break the customer page.
+  let asaasCharges: AsaasChargeRef[] = [];
+  try {
+    asaasCharges = await container.billing.listAsaasChargesForCustomer(id);
+  } catch {
+    // Asaas indisponível — segue sem a seção de cobranças.
+  }
 
   const info: [string, string][] = [
     ["E-mail", customer.email],
@@ -110,6 +136,66 @@ export default async function CustomerDetailPage({
               </div>
             ))}
           </dl>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cobranças no Asaas</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {!customer.asaasCustomerId ? (
+            <p className="text-sm text-muted-foreground">
+              Cliente ainda não vinculado ao Asaas.
+            </p>
+          ) : asaasCharges.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma cobrança no Asaas.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {asaasCharges.map((c) => {
+                const status = mapAsaasStatus(c.status);
+                const method =
+                  c.billingType && c.billingType !== "UNDEFINED"
+                    ? paymentMethodLabel(c.billingType)
+                    : "A definir";
+                return (
+                  <li key={c.id} className="p-3">
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">
+                          {formatCurrency(c.value)}
+                          {c.description ? ` · ${c.description}` : ""}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {method}
+                          {c.dueDate
+                            ? ` · vence ${formatCalendarDate(new Date(c.dueDate))}`
+                            : ""}
+                        </p>
+                      </div>
+                      <Badge variant={CHARGE_BADGE_VARIANT[status]}>
+                        {paymentStatusLabel(status)}
+                      </Badge>
+                      {c.invoiceUrl ? (
+                        <Button asChild variant="outline" size="sm">
+                          <a
+                            href={c.invoiceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Abrir fatura
+                          </a>
+                        </Button>
+                      ) : null}
+                    </div>
+                    {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </CardContent>
       </Card>
 

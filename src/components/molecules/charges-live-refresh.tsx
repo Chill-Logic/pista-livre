@@ -3,23 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useRealtimeEvent } from "@/components/use-realtime";
 
-interface PaymentUpdatedPayload {
+interface PaymentEventPayload {
   rentalId: string;
   paymentId: string;
-  status: string;
+  status?: string;
 }
 
 /**
- * Keeps a rental's charges list live: when a payment webhook flips a charge's
- * status (e.g. the customer paid), the server publishes `payment.updated` over
- * Socket.io — we refresh the RSC so the list reflects it without a reload.
+ * Keeps a rental's charges list live: any payment mutation for this rental —
+ * created (job/manual), status change from a webhook (paid/overdue), edited or
+ * deleted (either side) — publishes over Socket.io and we refresh the RSC.
  */
 export function ChargesLiveRefresh({ rentalId }: { rentalId: string }) {
   const router = useRouter();
 
-  useRealtimeEvent<PaymentUpdatedPayload>("payment.updated", (payload) => {
+  const onEvent = (payload: PaymentEventPayload) => {
     if (payload.rentalId === rentalId) router.refresh();
-  });
+  };
+
+  useRealtimeEvent<PaymentEventPayload>("payment.updated", onEvent);
+  useRealtimeEvent<PaymentEventPayload>("payment.created", onEvent);
+  useRealtimeEvent<PaymentEventPayload>("payment.deleted", onEvent);
 
   return null;
 }

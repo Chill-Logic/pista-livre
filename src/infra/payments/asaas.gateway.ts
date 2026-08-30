@@ -7,8 +7,10 @@ import type {
   PaymentGateway,
 } from "@/core/ports/payment-gateway.port";
 import type {
+  AsaasChargeRef,
   AsaasCustomerRef,
   PaymentReadPort,
+  PixQrCode,
 } from "@/core/ports/payment-read.port";
 
 interface AsaasConfig {
@@ -78,6 +80,50 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return { items, hasMore: Boolean(res.hasMore) };
   }
 
+  async listCustomerCharges(
+    asaasCustomerId: string,
+  ): Promise<AsaasChargeRef[]> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        status: string;
+        value: number;
+        dueDate?: string;
+        description?: string;
+        billingType?: string;
+        invoiceUrl?: string;
+      }>;
+    }>("/payments", {
+      method: "GET",
+      query: { customer: asaasCustomerId, limit: "100" },
+    });
+
+    return (res.data ?? []).map((p) => ({
+      id: p.id,
+      status: p.status,
+      value: p.value,
+      dueDate: p.dueDate ?? null,
+      description: p.description ?? null,
+      billingType: p.billingType ?? null,
+      invoiceUrl: p.invoiceUrl ?? null,
+    }));
+  }
+
+  async getPixQrCode(chargeId: string): Promise<PixQrCode | null> {
+    try {
+      const res = await this.request<{ encodedImage?: string; payload?: string }>(
+        `/payments/${chargeId}/pixQrCode`,
+        { method: "GET" },
+      );
+      return res.encodedImage && res.payload
+        ? { encodedImage: res.encodedImage, payload: res.payload }
+        : null;
+    } catch {
+      // Not payable by pix (e.g. boleto-only) or transient error — no QR.
+      return null;
+    }
+  }
+
   async findOrCreateCustomer(data: AsaasCustomerData): Promise<{ id: string }> {
     const cpfCnpj = data.document.replace(/\D/g, "");
 
@@ -127,6 +173,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       status: payment.status,
       invoiceUrl: payment.invoiceUrl,
     };
+  }
+
+  async deleteCharge(externalId: string): Promise<void> {
+    await this.request(`/payments/${externalId}`, { method: "DELETE" });
   }
 
   parseWebhook(
