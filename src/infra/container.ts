@@ -21,6 +21,7 @@ import { DocumentCategoryService } from "@/core/document-categories/document-cat
 import { WebhookService } from "@/core/webhooks/webhook.service";
 import { PaymentService } from "@/core/payments/payment.service";
 import { BillingService } from "@/core/payments/billing.service";
+import { ReimbursementService } from "@/core/reimbursements/reimbursement.service";
 import { UserService } from "@/core/users/user.service";
 import type { EventBus } from "@/core/ports/event-bus.port";
 import type { FileStorage } from "@/core/ports/storage.port";
@@ -51,6 +52,7 @@ import type { DocumentRepository } from "@/core/documents/document.repository";
 import type { DocumentCategoryRepository } from "@/core/document-categories/document-category.repository";
 import type { WebhookRepository } from "@/core/webhooks/webhook.repository";
 import type { PaymentRepository } from "@/core/payments/payment.repository";
+import type { ReimbursementRepository } from "@/core/reimbursements/reimbursement.repository";
 import type { UserRepository } from "@/core/users/user.repository";
 import type { PasswordHasher } from "@/core/ports/password-hasher.port";
 
@@ -80,6 +82,7 @@ import { PrismaDocumentRepository } from "./repositories/prisma-document.reposit
 import { PrismaDocumentCategoryRepository } from "./repositories/prisma-document-category.repository";
 import { PrismaWebhookRepository } from "./repositories/prisma-webhook.repository";
 import { PrismaPaymentRepository } from "./repositories/prisma-payment.repository";
+import { PrismaReimbursementRepository } from "./repositories/prisma-reimbursement.repository";
 import { PrismaUserRepository } from "./repositories/prisma-user.repository";
 import { BcryptHasher } from "./security/bcrypt-hasher";
 import { LocalFileStorage } from "./storage/local-storage.adapter";
@@ -118,6 +121,7 @@ export interface Container {
   webhooks: WebhookService;
   payments: PaymentService;
   billing: BillingService;
+  reimbursements: ReimbursementService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
 }
@@ -170,6 +174,8 @@ function build(): Container {
     new PrismaDocumentCategoryRepository(prisma);
   const webhookRepo: WebhookRepository = new PrismaWebhookRepository(prisma);
   const paymentRepo: PaymentRepository = new PrismaPaymentRepository(prisma);
+  const reimbursementRepo: ReimbursementRepository =
+    new PrismaReimbursementRepository(prisma);
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
   const hasher: PasswordHasher = new BcryptHasher();
 
@@ -252,6 +258,11 @@ function build(): Container {
       customerRepo,
       paymentRepo,
       paymentReader,
+      eventBus,
+    ),
+    reimbursements: new ReimbursementService(
+      reimbursementRepo,
+      paymentGateway,
       eventBus,
     ),
     paymentGateway,

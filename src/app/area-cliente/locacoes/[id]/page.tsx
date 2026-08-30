@@ -10,6 +10,9 @@ import {
 } from "@/components/atoms/card";
 import { Badge } from "@/components/atoms/badge";
 import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
+import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
+import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
@@ -61,15 +64,23 @@ export default async function CustomerRentalPage({
 
   const closed = isClosed(rental.status);
 
-  const [rentalDocs, personalDocs, contracts, inspections, categories, vehicleDocs] =
-    await Promise.all([
-      container.documents.listByOwner("RENTAL", id),
-      container.documents.listByOwner("CUSTOMER", customer.id),
-      container.contracts.listByRental(id),
-      container.inspections.listByRental(id),
-      container.documentCategories.listForOwner("RENTAL"),
-      container.documents.listByOwner("VEHICLE", rental.vehicle.id),
-    ]);
+  const [
+    rentalDocs,
+    personalDocs,
+    contracts,
+    inspections,
+    categories,
+    vehicleDocs,
+    reimbursements,
+  ] = await Promise.all([
+    container.documents.listByOwner("RENTAL", id),
+    container.documents.listByOwner("CUSTOMER", customer.id),
+    container.contracts.listByRental(id),
+    container.inspections.listByRental(id),
+    container.documentCategories.listForOwner("RENTAL"),
+    container.documents.listByOwner("VEHICLE", rental.vehicle.id),
+    container.reimbursements.listByRental(id),
+  ]);
   // CRLV do veículo — sempre visível para o locatário (somente leitura).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
@@ -124,6 +135,7 @@ export default async function CustomerRentalPage({
 
   return (
     <div className="space-y-6">
+      <ReimbursementsLiveRefresh rentalId={id} />
       <div className="flex items-center gap-3">
         <Button asChild variant="link" className="px-0 text-muted-foreground">
           <Link href="/area-cliente">← Minhas locações</Link>
@@ -281,6 +293,50 @@ export default async function CustomerRentalPage({
                   </li>
                 );
               })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Reembolsos */}
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">Reembolsos</CardTitle>
+          {closed ? null : (
+            <RequestReimbursementDialog
+              rentalId={id}
+              defaultPixKey={rental.customer.document}
+            />
+          )}
+        </CardHeader>
+        <CardContent>
+          {reimbursements.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma solicitação de reembolso.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {reimbursements.map((r) => (
+                <li key={r.id} className="p-3">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {formatCurrency(r.amount)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {formatDateTime(r.createdAt)}
+                      </p>
+                    </div>
+                    <ReimbursementStatusBadge status={r.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{r.reason}</p>
+                  {r.status === "REJECTED" && r.staffNote ? (
+                    <p className="mt-1 text-xs text-destructive">
+                      Recusado: {r.staffNote}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
             </ul>
           )}
         </CardContent>

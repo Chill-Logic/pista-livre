@@ -28,6 +28,19 @@ export type DomainEvent =
       payload: { rentalId: string; paymentId: string };
     }
   | {
+      type: "reimbursement.created";
+      payload: { id: string; customerId: string; rentalId: string | null };
+    }
+  | {
+      type: "reimbursement.updated";
+      payload: {
+        id: string;
+        customerId: string;
+        rentalId: string | null;
+        status: string;
+      };
+    }
+  | {
       type: "document.signed";
       payload: { documentId: string; rentalId: string | null };
     };

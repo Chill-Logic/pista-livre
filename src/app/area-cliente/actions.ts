@@ -14,6 +14,7 @@ import {
 import type { Rental } from "@/core/rentals/rental.entity";
 import type { InspectionPhotoInput } from "@/core/inspections/inspection.service";
 import type { InspectionType } from "@/core/inspections/inspection.entity";
+import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 
 // Rental document categories a customer may attach — trivial, lessee-relevant
 // things only (payment proofs, misc). Contracts/fiscal docs stay staff-only.
@@ -202,6 +203,35 @@ export async function deleteCustomerInspectionAction(
       throw new UnauthorizedError("Você só pode excluir vistorias que fez");
     }
     await container.inspections.delete(inspectionId);
+  });
+
+  if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);
+  return result;
+}
+
+export async function requestReimbursementAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const amount = Number(formData.get("amount") ?? 0);
+  const reason = String(formData.get("reason") ?? "");
+  const pixKey = String(formData.get("pixKey") ?? "");
+  const pixKeyType = String(formData.get("pixKeyType") ?? "CPF") as PixKeyType;
+
+  const result = await runAction(async () => {
+    const { customerId, rental } = await ownRental(rentalId);
+    if (isClosed(rental.status)) {
+      throw new ValidationError("Locação encerrada — reembolso indisponível");
+    }
+    await container.reimbursements.request({
+      customerId,
+      rentalId,
+      amount,
+      reason,
+      pixKey,
+      pixKeyType,
+    });
   });
 
   if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);

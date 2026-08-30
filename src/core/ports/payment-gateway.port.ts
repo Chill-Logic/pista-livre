@@ -31,10 +31,21 @@ export interface PaymentWebhookEvent {
 }
 
 /**
- * An inbound webhook we recognise but do not act on (yet) — e.g. TRANSFER_* /
- * INVOICE_* events, or payment sub-events we don't process. It is still
- * acknowledged and audited (as IGNORED) so the provider's delivery queue is
- * never interrupted.
+ * Normalised view of a transfer (pix out) webhook — drives reimbursement state
+ * to PAID/FAILED. The adapter produces it so the domain never parses provider
+ * payloads.
+ */
+export interface TransferWebhookEvent {
+  eventId: string;
+  eventType: string;
+  externalTransferId: string;
+  status: string;
+}
+
+/**
+ * An inbound webhook we recognise but do not act on (yet) — e.g. INVOICE_*
+ * events, or sub-events we don't process. It is still acknowledged and audited
+ * (as IGNORED) so the provider's delivery queue is never interrupted.
  */
 export interface IgnoredWebhookEvent {
   eventId: string;
@@ -48,7 +59,19 @@ export interface IgnoredWebhookEvent {
  */
 export type ParsedWebhook =
   | { kind: "payment"; event: PaymentWebhookEvent }
+  | { kind: "transfer"; event: TransferWebhookEvent }
   | { kind: "ignored"; event: IgnoredWebhookEvent };
+
+/** Destination pix key kinds accepted by the provider transfer API. */
+export type TransferPixKeyType = "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
+
+/** A pix-out transfer request (reimbursement payout). */
+export interface CreateTransferInput {
+  value: number;
+  pixKey: string;
+  pixKeyType: TransferPixKeyType;
+  description?: string;
+}
 
 /**
  * Outbound port for a payment provider (Asaas today).
@@ -105,6 +128,13 @@ export interface PaymentGateway {
   ): Promise<CreateChargeResult>;
   /** Delete a charge at the provider (only non-paid charges can be deleted). */
   deleteCharge(externalId: string): Promise<void>;
+  /**
+   * Fire a pix-out transfer (reimbursement payout) to a pix key. Debits the
+   * provider account balance; the transfer webhook later settles the status.
+   */
+  createTransfer(
+    input: CreateTransferInput,
+  ): Promise<{ id: string; status: string }>;
   /** Verify authenticity and classify a raw inbound webhook request. */
   parseWebhook(
     rawBody: string,

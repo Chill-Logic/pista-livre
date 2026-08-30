@@ -1,0 +1,62 @@
+export const REIMBURSEMENT_STATUSES = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "PAID",
+  "FAILED",
+] as const;
+
+export type ReimbursementStatus = (typeof REIMBURSEMENT_STATUSES)[number];
+
+/** Destination pix key kinds. Mirrors Asaas pixAddressKeyType (EVP = aleatória). */
+export const PIX_KEY_TYPES = ["CPF", "CNPJ", "EMAIL", "PHONE", "EVP"] as const;
+
+export type PixKeyType = (typeof PIX_KEY_TYPES)[number];
+
+/**
+ * A reimbursement request (pix out) as the domain sees it. `amount` is a plain
+ * number. The customer requests it; staff approves (fires a transfer) or rejects.
+ */
+export interface ReimbursementRequest {
+  id: string;
+  customerId: string;
+  rentalId: string | null;
+  amount: number;
+  reason: string;
+  pixKey: string;
+  pixKeyType: PixKeyType;
+  status: ReimbursementStatus;
+  staffNote: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: Date | null;
+  transferId: string | null;
+  createdAt: Date;
+  /** Enriched (read side): customer name + rental code, for the staff list. */
+  customerName?: string;
+  rentalCode?: string | null;
+}
+
+/** Only PENDING requests can be approved/rejected. */
+export function isReviewable(status: ReimbursementStatus): boolean {
+  return status === "PENDING";
+}
+
+/**
+ * Translate an Asaas transfer status into our ReimbursementStatus. A transfer
+ * that is still processing (PENDING/BANK_PROCESSING) keeps the request APPROVED;
+ * DONE settles it as PAID; failure/cancellation as FAILED.
+ */
+export function mapTransferStatus(raw: string): ReimbursementStatus {
+  switch (raw.toUpperCase()) {
+    case "DONE":
+      return "PAID";
+    case "FAILED":
+    case "CANCELLED":
+    case "CANCELED":
+    case "BLOCKED":
+      return "FAILED";
+    default:
+      // PENDING / BANK_PROCESSING / SCHEDULED / …
+      return "APPROVED";
+  }
+}

@@ -132,6 +132,27 @@ enum WebhookStatus {
   IGNORED
 }
 
+// Lifecycle of a customer's reimbursement request (pix out). Requested in the
+// portal, reviewed by staff; on approval a transfer is fired and the provider
+// webhook drives it to PAID/FAILED.
+enum ReimbursementStatus {
+  PENDING // solicitado, aguardando análise
+  APPROVED // aprovado → transferência disparada (em processamento)
+  REJECTED // recusado pelo staff
+  PAID // pix concluído (webhook TRANSFER_DONE)
+  FAILED // transferência falhou/cancelada no provedor
+}
+
+// Type of the destination pix key for a reimbursement. Mirrors Asaas
+// pixAddressKeyType (EVP = chave aleatória).
+enum PixKeyType {
+  CPF
+  CNPJ
+  EMAIL
+  PHONE
+  EVP
+}
+
 model User {
   id           String   @id @default(cuid())
   name         String
@@ -177,7 +198,8 @@ model Customer {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  rentals Rental[]
+  rentals               Rental[]
+  reimbursementRequests ReimbursementRequest[]
 
   @@map("customers")
 }
@@ -312,10 +334,11 @@ model Rental {
 
   customer     Customer      @relation(fields: [customerId], references: [id])
   vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
-  payments     Payment[]
-  contracts    Contract[]
-  inspections  Inspection[]
-  maintenances Maintenance[]
+  payments               Payment[]
+  contracts              Contract[]
+  inspections            Inspection[]
+  maintenances           Maintenance[]
+  reimbursementRequests  ReimbursementRequest[]
 
   @@index([status])
   @@index([customerId])
@@ -393,6 +416,35 @@ model Payment {
   @@index([rentalId])
   @@index([externalReference])
   @@map("payments")
+}
+
+// A reimbursement (pix out) a customer asks for in the portal. Staff reviews it;
+// approval fires a transfer at the provider and the transfer webhook drives the
+// status to PAID/FAILED. The customer NEVER edits/deletes charges — this request
+// is the only refund path. `transferId` is the elo fino with the Asaas transfer.
+model ReimbursementRequest {
+  id               String              @id @default(cuid())
+  customerId       String
+  rentalId         String? // origem (a locação em que foi solicitado), se houver
+  amount           Decimal             @db.Decimal(10, 2)
+  reason           String // justificativa do cliente
+  pixKey           String // chave pix de destino do reembolso
+  pixKeyType       PixKeyType
+  status           ReimbursementStatus @default(PENDING)
+  staffNote        String? // observação do staff (ex.: motivo da recusa)
+  reviewedByUserId String? // quem analisou (staff)
+  reviewedAt       DateTime?
+  transferId       String?             @unique // id da transferência no Asaas
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rental   Rental?  @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([rentalId])
+  @@index([status])
+  @@map("reimbursement_requests")
 }
 
 // Document categories (Foto, Nota Fiscal, CRLV…), scoped per owner type so the

@@ -126,6 +126,30 @@ export function rentBillingTimingLabel(timing: string): string {
   return RENT_BILLING_TIMING_LABELS[timing] ?? timing;
 }
 
+export const REIMBURSEMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Aguardando análise",
+  APPROVED: "Aprovado (processando)",
+  REJECTED: "Recusado",
+  PAID: "Pago",
+  FAILED: "Falhou",
+};
+
+export function reimbursementStatusLabel(status: string): string {
+  return REIMBURSEMENT_STATUS_LABELS[status] ?? status;
+}
+
+export const PIX_KEY_TYPE_LABELS: Record<string, string> = {
+  CPF: "CPF",
+  CNPJ: "CNPJ",
+  EMAIL: "E-mail",
+  PHONE: "Telefone",
+  EVP: "Chave aleatória",
+};
+
+export function pixKeyTypeLabel(type: string): string {
+  return PIX_KEY_TYPE_LABELS[type] ?? type;
+}
+
 export const WEEKDAY_LABELS = [
   "Domingo",
   "Segunda-feira",
