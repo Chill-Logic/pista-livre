@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type User as UserRow } from "@prisma/client";
 import { ConflictError } from "@/core/shared/errors";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type { User, UserRole } from "@/core/users/user.entity";
 import type {
   CreateUserData,
@@ -13,10 +14,18 @@ function toEntity(row: UserRow): User {
     name: row.name,
     email: row.email,
     role: row.role as UserRole,
-    cpf: row.cpf,
+    cpf: fieldCipher.decrypt(row.cpf),
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+  };
+}
+
+/** Encrypt the user's CPF before persisting (idempotent — see cipher). */
+function encryptCpf<T extends { cpf?: string | null }>(data: T): T {
+  return {
+    ...data,
+    ...(data.cpf !== undefined ? { cpf: fieldCipher.encrypt(data.cpf) } : {}),
   };
 }
 
@@ -32,7 +41,7 @@ export class PrismaUserRepository implements UserRepository {
 
   async create(data: CreateUserData): Promise<User> {
     try {
-      const row = await this.db.user.create({ data });
+      const row = await this.db.user.create({ data: encryptCpf(data) });
       return toEntity(row);
     } catch (error) {
       if (isEmailConflict(error)) {
@@ -54,7 +63,10 @@ export class PrismaUserRepository implements UserRepository {
 
   async update(id: string, data: UpdateUserData): Promise<User> {
     try {
-      const row = await this.db.user.update({ where: { id }, data });
+      const row = await this.db.user.update({
+        where: { id },
+        data: encryptCpf(data),
+      });
       return toEntity(row);
     } catch (error) {
       if (isEmailConflict(error)) {

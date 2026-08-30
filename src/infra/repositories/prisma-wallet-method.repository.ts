@@ -1,4 +1,5 @@
 import type { WalletMethod as Row, PrismaClient } from "@prisma/client";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import type { WalletMethod, WalletMethodType } from "@/core/wallet/wallet-method.entity";
 import type {
@@ -14,7 +15,7 @@ function toEntity(row: Row): WalletMethod {
     label: row.label,
     isDefault: row.isDefault,
     active: row.active,
-    pixKey: row.pixKey,
+    pixKey: fieldCipher.decrypt(row.pixKey),
     pixKeyType: row.pixKeyType as PixKeyType | null,
     ownerName: row.ownerName,
     ownerDocument: row.ownerDocument,
@@ -39,7 +40,7 @@ export class PrismaWalletMethodRepository implements WalletMethodRepository {
         type: "PIX",
         label: data.label,
         isDefault: data.isDefault,
-        pixKey: data.pixKey,
+        pixKey: fieldCipher.encrypt(data.pixKey),
         pixKeyType: data.pixKeyType,
         ownerName: data.ownerName,
         ownerDocument: data.ownerDocument,

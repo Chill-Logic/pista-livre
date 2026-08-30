@@ -136,6 +136,12 @@ O `middleware.ts` guarda as ROTAS (edge, por `kind`), mas **não cobre `/api/*`*
 - **Webhooks**: Asaas por **token** (agora `timingSafeEqual`), Clicksign por **HMAC** (`timingSafeEqual`), ambos **fail-closed** + idempotência (`provider+eventId`). Eventos não tratados = **ACK 200 + IGNORED** (nunca travar a fila).
 - **Socket.io autenticado + salas** (`src/lib/socket-auth.ts` decodifica o JWT da sessão no handshake via `next-auth/jwt`; conexão anônima é **rejeitada**): staff entra na sala `staff` (vê tudo); cliente entra em `customer:<id>` e **só recebe eventos dele**. O `SocketEventBus` emite pro `staff` sempre e pra `customer:<id>` quando o payload tem `customerId` (por isso `payment.*`/`invoice.updated` passaram a carregar `customerId`). Sem isso, eventos de todos vazavam pra qualquer socket.
 
+### Criptografia de PII em repouso (nível de aplicação — NÃO é E2EE)
+E2EE não cabe aqui: o servidor é ponta ativa (renderiza RSC, calcula métricas, gera PDF, fala com o Asaas) — precisa ler os dados. O que fazemos é **cifrar colunas sensíveis no app** pra reduzir o estrago de um vazamento de banco/backup. `src/infra/crypto/field-cipher.ts` (`FieldCipher` + singleton `fieldCipher`): **AES-256-GCM**, formato `enc:v1:<iv>:<tag>:<ct>` (base64, versionado p/ rotação). Chave em `FIELD_ENCRYPTION_KEY` (32 bytes base64).
+- **Cifrado hoje** (feito nos repositórios Prisma, no boundary de persistência — o domínio guarda plaintext e não sabe): `Customer.rg`/`driverLicense` (CNH), `WalletMethod.pixKey`, `ReimbursementRequest.pixKey`, `User.cpf`. Só campos que **não entram em WHERE/search** (sem migração de schema — colunas já são `text`).
+- **Retrocompatível/sem downtime**: valor sem o prefixo `enc:v1:` é tratado como **plaintext legado** e passa direto na leitura; `encrypt` é **idempotente** (pula já-cifrado). Sem a chave, o cipher roda em **passthrough** (dev). Ligar em prod: setar `FIELD_ENCRYPTION_KEY` e rodar **`npm run db:backfill:encrypt`** (idempotente) uma vez.
+- **Ainda em plaintext / a fazer (2ª fatia)**: `Customer.document` (CPF) — usado em login por CPF, unicidade e match no Asaas, então exige **blind index** (HMAC determinístico, já tem `fieldCipher.blindIndex`) numa coluna `documentHash` + migração + troca dos lookups. Não incluído aqui por ser mudança no core de clientes.
+
 ## Por vir (roadmap)
 
 **Integrações restantes:**

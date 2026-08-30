@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type {
   PixKeyType,
   ReimbursementRequest,
@@ -28,7 +29,7 @@ function toEntity(row: Row): ReimbursementRequest {
     pixOwnerName: row.pixOwnerName,
     amount: row.amount.toNumber(),
     reason: row.reason,
-    pixKey: row.pixKey,
+    pixKey: fieldCipher.decrypt(row.pixKey),
     pixKeyType: row.pixKeyType as PixKeyType,
     status: row.status as ReimbursementStatus,
     staffNote: row.staffNote,
@@ -54,7 +55,7 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
         pixOwnerName: data.pixOwnerName,
         amount: data.amount,
         reason: data.reason,
-        pixKey: data.pixKey,
+        pixKey: fieldCipher.encrypt(data.pixKey),
         pixKeyType: data.pixKeyType,
       },
       include: withRefs,
@@ -140,7 +141,9 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
         ...(data.transferId !== undefined
           ? { transferId: data.transferId }
           : {}),
-        ...(data.pixKey !== undefined ? { pixKey: data.pixKey } : {}),
+        ...(data.pixKey !== undefined
+          ? { pixKey: fieldCipher.encrypt(data.pixKey) }
+          : {}),
         ...(data.pixKeyType !== undefined
           ? { pixKeyType: data.pixKeyType }
           : {}),

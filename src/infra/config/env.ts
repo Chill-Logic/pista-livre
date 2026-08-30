@@ -50,6 +50,11 @@ const envSchema = z.object({
 
   AUTH_SECRET: z.string().min(1, "AUTH_SECRET is required"),
 
+  // Application-level field encryption (PII at rest: CPF/RG/CNH/pix key).
+  // 32 bytes base64 (`openssl rand -base64 32`). Empty = passthrough (dev): the
+  // FieldCipher stores plaintext, and reads accept both. Set it in prod.
+  FIELD_ENCRYPTION_KEY: z.string().default(""),
+
   STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default("uploads"),
   STORAGE_PUBLIC_BASE_URL: z.string().default("/api/files"),
