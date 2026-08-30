@@ -36,6 +36,7 @@ export function WalletMethodsManager({
   setDefaultAction,
   removeAction,
   previewAction,
+  prefill,
 }: {
   methods: WalletMethod[];
   customerId?: string;
@@ -43,11 +44,13 @@ export function WalletMethodsManager({
   setDefaultAction: Action;
   removeAction: Action;
   previewAction: (type: string, key: string) => Promise<PixKeyPreview>;
+  /** Known customer values by key type (CPF/EMAIL/PHONE) to pre-fill the field. */
+  prefill?: Record<string, string | undefined>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pixKeyType, setPixKeyType] = useState("CPF");
-  const [pixKey, setPixKey] = useState("");
+  const [pixKey, setPixKey] = useState(prefill?.CPF ?? "");
   const [preview, setPreview] = useState<PixKeyPreview | null>(null);
   const [verifying, startVerify] = useTransition();
 
@@ -65,15 +68,14 @@ export function WalletMethodsManager({
   );
 
   const reset = () => {
-    setPixKey("");
     setPixKeyType("CPF");
+    setPixKey(prefill?.CPF ?? "");
     setPreview(null);
   };
 
   useEffect(() => {
     if (addState.ok) {
       setOpen(false);
-      reset();
       router.refresh();
     }
   }, [addState.ok, router]);
@@ -153,7 +155,7 @@ export function WalletMethodsManager({
         open={open}
         onOpenChange={(v) => {
           setOpen(v);
-          if (!v) reset();
+          reset(); // fresh fields each time it opens/closes
         }}
       >
         <DialogTrigger asChild>
@@ -173,6 +175,9 @@ export function WalletMethodsManager({
               value={pixKeyType}
               onValueChange={(v) => {
                 setPixKeyType(v);
+                // Pré-preenche com o dado do cliente (editável); some p/ tipos
+                // sem valor conhecido (CNPJ/aleatória).
+                setPixKey(prefill?.[v] ?? "");
                 setPreview(null);
               }}
               options={PIX_KEY_TYPES.map((t) => ({
