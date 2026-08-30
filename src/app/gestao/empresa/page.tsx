@@ -1,0 +1,61 @@
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/atoms/card";
+import { CompanyForm } from "@/components/organisms/company-form";
+import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
+import { DocumentsList } from "@/components/organisms/documents-list";
+import { container } from "@/infra/container";
+import { FILE_ACCEPT } from "@/core/documents/document.entity";
+import { updateCompanyAction } from "./actions";
+
+export default async function CompanyPage() {
+  const company = await container.company.getCurrent();
+  const [docs, docCategories] = await Promise.all([
+    container.documents.listByOwner("COMPANY", company.id),
+    container.documentCategories.listForOwner("COMPANY"),
+  ]);
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold">Empresa</h1>
+        <p className="text-sm text-muted-foreground">
+          Dados cadastrais da locadora e documentos da empresa.
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Dados cadastrais</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <CompanyForm action={updateCompanyAction} company={company} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle>Documentos (contrato social, CNPJ…)</CardTitle>
+          <DocumentUploadDialog
+            ownerType="COMPANY"
+            ownerId={company.id}
+            categories={docCategories}
+            accept={FILE_ACCEPT}
+            buttonLabel="Anexar documentos"
+          />
+        </CardHeader>
+        <CardContent>
+          <DocumentsList
+            documents={docs}
+            ownerType="COMPANY"
+            ownerId={company.id}
+            categories={docCategories}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

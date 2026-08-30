@@ -153,6 +153,12 @@ E2EE não cabe aqui: o servidor é ponta ativa (renderiza RSC, calcula métricas
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
 - Categorizar NF por caução/aluguel exigiria tabela local (deferido — hoje o read-through mostra tudo do cliente).
 
+**Multi-tenant (Company) — em andamento, "single-tenant hoje, multi-tenant-ready":**
+- **Fatia 1 (FEITO)**: model **`Company`** (CNPJ/razão social/nome fantasia/endereço/representante + `slug`), seedado em prod (idempotente, 1 empresa "pista-livre"). Tela **`/gestao/empresa`** (dados cadastrais + **documentos da empresa** via `Document.ownerType=COMPANY` — contrato social, cartão CNPJ…). Espelha por ora o hardcode de `src/infra/config/company.ts` (contratos) — migrar o contrato pra ler do DB é follow-up.
+- **Fatia 2 (a fazer)**: tabela **`Integration`** por company (N integrações; hoje só Asaas), config **cifrada com `fieldCipher`**. Cada provider é um **catálogo** que declara os campos que precisa → form dinâmico por provider (Asaas: apiKey+webhookToken; Inter/C6: clientId+secret+cert mTLS; Clicksign: token+secret). **Bootstrap do Asaas a partir do env atual** (sem re-digitar, sem downtime). Implica o `container` virar **`getContainer(companyId)`** (resolve config do DB por empresa) — hoje é singleton global do env. Só bootstrap fica no env (DATABASE_URL, AUTH_SECRET, FIELD_ENCRYPTION_KEY, STORAGE_*). Ganho: config self-service, sem depender de deploy/env do dono.
+- **Fatia 3 (a fazer)**: `companyId` nas tabelas (nullable→default à company única + backfill) — coluna só, **sem enforcement estrito** ainda. Barato agora com pouco dado.
+- **Fatia 4 (adiada até tenant #2 real)**: URL `/gestao/<slug>/*` + `/area-cliente/<slug>/*`, session/middleware resolvendo company, e **scoping estrito por company em toda query** (classe de bug de vazamento cross-tenant — só compensa com 2ª empresa).
+
 Fora integrações:
 - **Perfis de permissão** generalizados (hoje só a regra de usuários + portal acima).
 - Categorias de documento gerenciáveis via UI; reset de senha por admin (sem exigir a atual).

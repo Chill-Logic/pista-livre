@@ -1,4 +1,5 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
+import { CompanyService } from "@/core/companies/company.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
@@ -60,6 +61,7 @@ import type { PasswordHasher } from "@/core/ports/password-hasher.port";
 import { env } from "./config/env";
 import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
+import { PrismaCompanyRepository } from "./repositories/prisma-company.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
@@ -102,6 +104,7 @@ import { ClicksignProvider } from "./signatures/clicksign.provider";
  */
 export interface Container {
   vehicles: VehicleService;
+  company: CompanyService;
   customers: CustomerService;
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
@@ -149,6 +152,7 @@ function build(): Container {
   const htmlPdf: HtmlPdfRenderer = new PuppeteerHtmlPdf();
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
+  const companyRepo = new PrismaCompanyRepository(prisma);
   const customerRepo: CustomerRepository = new PrismaCustomerRepository(prisma);
   const rentalRepo: RentalRepository = new PrismaRentalRepository(prisma);
   const contractTemplateRepo: ContractTemplateRepository =
@@ -216,6 +220,7 @@ function build(): Container {
       modelRepo,
       eventBus,
     ),
+    company: new CompanyService(companyRepo),
     customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),

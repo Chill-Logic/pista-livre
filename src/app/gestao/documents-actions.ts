@@ -22,6 +22,8 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
       return `/gestao/manutencoes/${ownerId}`;
     case "SUPPLIER":
       return `/gestao/fornecedores/${ownerId}`;
+    case "COMPANY":
+      return "/gestao/empresa";
   }
 }
 

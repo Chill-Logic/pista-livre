@@ -95,6 +95,7 @@ enum DocumentOwnerType {
   INSPECTION
   MAINTENANCE
   SUPPLIER
+  COMPANY
 }
 
 enum InspectionType {
@@ -172,6 +173,31 @@ model User {
   updatedAt    DateTime @updatedAt
 
   @@map("users")
+}
+
+// A empresa (locadora) dona da operação. Hoje há UMA só, mas tudo já nasce
+// modelado por Company para permitir multi-tenant (ERP) no futuro sem retrofit.
+// Substitui gradualmente o hardcode em src/infra/config/company.ts (contratos).
+model Company {
+  id            String   @id @default(cuid())
+  slug          String   @unique // gerado; base p/ futura URL /gestao/<slug>/*
+  document      String   @unique // CNPJ (dado público de registro — plaintext)
+  legalName     String // razão social
+  tradeName     String // nome fantasia
+  representative String? // representante legal (usado em contratos)
+  email         String?
+  phone         String?
+  addressLine   String?
+  addressNumber String?
+  neighborhood  String?
+  complement    String?
+  city          String?
+  state         String?
+  zip           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("companies")
 }
 
 model Customer {
