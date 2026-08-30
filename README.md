@@ -110,10 +110,13 @@ de pagamento etc. é uma linha. O front usa **Atomic Design + shadcn/ui**
 Integrações ficaram por último (o app roda sozinho hoje):
 
 - **Cobrança Asaas** ligada ao fluxo de locação (gateway e webhook já existem).
-- **Banco Inter** — é o **banco principal** da operação; integrar a API
+- **Integração bancária — deferida.** Bancos da operação (C6 + Inter) ficam
+  manuais por ora; cobrança e reembolso seguem 100% Asaas (o pix de reembolso
+  já sai pelo Asaas). Reavaliar depois: **Inter API**
   ([developers.inter.co](https://developers.inter.co/docs/category/introdução))
-  **antes** do Clicksign. Os ports de pagamento já isolam o provedor, então um
-  adapter Inter convive com o Asaas.
+  como executor de pix de reembolso (grátis), e **Pluggy/Open Finance**
+  ([pluggy](https://docs.pluggy.ai/docs/quick-pluggy-introduction)) só-leitura
+  para a visão consolidada do C6 (que não tem API própria). Tudo atrás de port.
 - **Clicksign _send-for-signature_** (contrato já é gerado; falta enviar para
   assinatura → o webhook já recebe e o `Contract` tem os campos de assinatura).
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria e cobrança).
@@ -142,5 +145,6 @@ via `${...}` do `.env`/ambiente).
 ## Documentação das integrações
 
 - **Asaas** (pagamentos): https://docs.asaas.com/reference/comece-por-aqui
-- **Banco Inter** (banco principal): https://developers.inter.co/docs/category/introdução
+- **Banco Inter** (API direta — candidata a pix de reembolso; deferido): https://developers.inter.co/docs/category/introdução
+- **Pluggy** (agregação Open Finance — leitura C6/Inter; deferido): https://docs.pluggy.ai/docs/quick-pluggy-introduction
 - **Clicksign** (assinatura): https://developers.clicksign.com/reference/comece-agora
