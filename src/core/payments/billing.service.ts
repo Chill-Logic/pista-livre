@@ -12,6 +12,7 @@ import type {
   AsaasChargeRef,
   AsaasCustomerRef,
   AsaasInvoiceRef,
+  AsaasTransaction,
   PaymentReadPort,
 } from "../ports/payment-read.port";
 import { mapAsaasStatus, type Payment, type PaymentPurpose } from "./payment.entity";
@@ -289,6 +290,16 @@ export class BillingService {
   /** Cancel an issued invoice at the provider (read-through reflects the status). */
   cancelInvoice(invoiceId: string): Promise<void> {
     return this.gateway.cancelInvoice(invoiceId);
+  }
+
+  /** Current Asaas account balance (read-through). */
+  getBalance(): Promise<number> {
+    return this.reader.getBalance();
+  }
+
+  /** Recent Asaas financial statement lines (read-through). */
+  listTransactions(limit?: number): Promise<AsaasTransaction[]> {
+    return this.reader.listTransactions(limit);
   }
 
   /** Fiscal invoices of a customer AT ASAAS (read-through). */

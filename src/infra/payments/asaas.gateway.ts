@@ -10,6 +10,7 @@ import type {
   AsaasChargeRef,
   AsaasCustomerRef,
   AsaasInvoiceRef,
+  AsaasTransaction,
   PaymentReadPort,
   PixQrCode,
 } from "@/core/ports/payment-read.port";
@@ -129,6 +130,37 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // Not payable by pix (e.g. boleto-only) or transient error — no QR.
       return null;
     }
+  }
+
+  async getBalance(): Promise<number> {
+    const res = await this.request<{ balance?: number }>("/finance/balance", {
+      method: "GET",
+    });
+    return res.balance ?? 0;
+  }
+
+  async listTransactions(limit = 20): Promise<AsaasTransaction[]> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        value: number;
+        balance?: number;
+        date?: string;
+        type?: string;
+        description?: string;
+      }>;
+    }>("/financialTransactions", {
+      method: "GET",
+      query: { limit: String(limit), order: "desc" },
+    });
+    return (res.data ?? []).map((t) => ({
+      id: t.id,
+      value: t.value,
+      balance: t.balance ?? null,
+      date: t.date ?? null,
+      type: t.type ?? null,
+      description: t.description ?? null,
+    }));
   }
 
   async listCustomerInvoices(

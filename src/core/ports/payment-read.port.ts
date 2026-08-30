@@ -41,6 +41,16 @@ export interface AsaasInvoiceRef {
   number: string | null;
 }
 
+/** A line in the provider's financial statement (extrato). Read-through. */
+export interface AsaasTransaction {
+  id: string;
+  value: number;
+  balance: number | null;
+  date: string | null;
+  type: string | null;
+  description: string | null;
+}
+
 /**
  * Read-through port for the payment provider. Separate from PaymentGateway
  * (write, on-demand) so the composition root makes explicit what is queried
@@ -57,4 +67,8 @@ export interface PaymentReadPort {
   getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
   /** Fiscal invoices of a provider customer, newest first (read-through). */
   listCustomerInvoices(asaasCustomerId: string): Promise<AsaasInvoiceRef[]>;
+  /** Current account balance at the provider. */
+  getBalance(): Promise<number>;
+  /** Recent financial statement lines (extrato), newest first. */
+  listTransactions(limit?: number): Promise<AsaasTransaction[]>;
 }
