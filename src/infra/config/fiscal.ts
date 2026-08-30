@@ -13,6 +13,8 @@ export const FISCAL = {
   observations: "",
   /** ISS rate (%). Locação de bem móvel é isenta (STF SV 31) → 0. */
   issRate: 0,
+  /** Código NBS (Nomenclatura Brasileira de Serviços) — nacional, fixo. */
+  nbsCode: "1.1101.12.00",
   municipalServiceCode: env.ASAAS_MUNICIPAL_SERVICE_CODE,
   municipalServiceName: env.ASAAS_MUNICIPAL_SERVICE_NAME,
 } as const;

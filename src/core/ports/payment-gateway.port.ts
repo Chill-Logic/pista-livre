@@ -90,6 +90,8 @@ export interface PaymentGateway {
     effectiveDate: string; // ISO date
     observations?: string;
   }): Promise<{ externalId: string; status: string; pdfUrl: string | null }>;
+  /** Cancel an issued invoice (NFS-e) at the provider. */
+  cancelInvoice(invoiceId: string): Promise<void>;
   /** Update a charge at the provider (only non-paid charges can be updated). */
   updateCharge(
     externalId: string,

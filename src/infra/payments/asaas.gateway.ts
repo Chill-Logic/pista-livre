@@ -245,6 +245,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           inss: 0,
           ir: 0,
           pis: 0,
+          nbsCode: FISCAL.nbsCode,
         },
       },
     });
@@ -253,6 +254,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       status: invoice.status,
       pdfUrl: invoice.pdfUrl ?? null,
     };
+  }
+
+  async cancelInvoice(invoiceId: string): Promise<void> {
+    await this.request(`/invoices/${invoiceId}/cancel`, { method: "POST" });
   }
 
   async updateCharge(

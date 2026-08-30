@@ -28,6 +28,7 @@ import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
+import { CancelInvoiceButton } from "@/components/molecules/cancel-invoice-button";
 import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
@@ -521,6 +522,11 @@ export default async function RentalDetailPage({
                         PDF
                       </a>
                     </Button>
+                  ) : null}
+                  {["AUTHORIZED", "SCHEDULED", "SYNCHRONIZED"].includes(
+                    inv.status,
+                  ) ? (
+                    <CancelInvoiceButton invoiceId={inv.id} rentalId={id} />
                   ) : null}
                 </li>
               ))}

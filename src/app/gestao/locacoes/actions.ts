@@ -329,6 +329,21 @@ export async function issueInvoiceAction(
   return result;
 }
 
+// Cancel an issued invoice (NFS-e) at the provider.
+export async function cancelInvoiceAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await container.billing.cancelInvoice(String(formData.get("invoiceId") ?? ""));
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
 // Delete a charge on both sides (provider + local). Only non-paid charges can
 // be deleted at Asaas; a paid one returns a provider error.
 export async function deleteChargeAction(

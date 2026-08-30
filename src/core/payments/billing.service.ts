@@ -286,6 +286,11 @@ export class BillingService {
     });
   }
 
+  /** Cancel an issued invoice at the provider (read-through reflects the status). */
+  cancelInvoice(invoiceId: string): Promise<void> {
+    return this.gateway.cancelInvoice(invoiceId);
+  }
+
   /** Fiscal invoices of a customer AT ASAAS (read-through). */
   async listInvoicesForCustomer(customerId: string): Promise<AsaasInvoiceRef[]> {
     const customer = await this.customers.findById(customerId);
