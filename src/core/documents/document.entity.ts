@@ -7,6 +7,7 @@ export const DOCUMENT_OWNER_TYPES = [
   "SUPPLIER",
   "COMPANY",
   "LEAD",
+  "LEAD_ACTIVITY",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

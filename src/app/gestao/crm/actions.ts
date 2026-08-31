@@ -119,14 +119,28 @@ export async function addLeadActivityAction(
   formData: FormData,
 ): Promise<ActionState> {
   const leadId = String(formData.get("leadId") ?? "");
+  const files = formData.getAll("files");
   const result = await runAction(async () => {
     const staff = await assertStaff();
-    await container.crm.addActivity(
+    const activity = await container.crm.addActivity(
       leadId,
       String(formData.get("type") ?? "NOTE") as LeadActivityType,
       String(formData.get("note") ?? ""),
       staff.id,
     );
+    // Anexos da atividade → Document(ownerType=LEAD_ACTIVITY, ownerId=activity).
+    for (const file of files) {
+      if (!(file instanceof File) || file.size === 0) continue;
+      const body = Buffer.from(await file.arrayBuffer());
+      await container.documents.attach({
+        ownerType: "LEAD_ACTIVITY",
+        ownerId: activity.id,
+        categoryId: null,
+        filename: file.name,
+        contentType: file.type,
+        body,
+      });
+    }
   });
   if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
   return result;

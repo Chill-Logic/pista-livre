@@ -27,6 +27,7 @@ export function LeadActivityForm({
   );
   const [type, setType] = useState("CALL");
   const [note, setNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
   // Detecta CADA sucesso pela troca de referência do state (state.ok fica true
   // entre submits, então não serve como dep p/ resetar toda vez).
   const seen = useRef(state);
@@ -37,6 +38,7 @@ export function LeadActivityForm({
       if (state.ok) {
         setType("CALL");
         setNote("");
+        if (fileRef.current) fileRef.current.value = "";
         router.refresh();
       }
     }
@@ -62,6 +64,19 @@ export function LeadActivityForm({
         placeholder="O que rolou? (ex.: ligou, não atendeu; combinou de mandar docs)"
         rows={2}
       />
+      <div>
+        <label className="text-xs text-muted-foreground">
+          Anexos (opcional)
+        </label>
+        <input
+          ref={fileRef}
+          type="file"
+          name="files"
+          multiple
+          accept="image/*,application/pdf"
+          className="mt-1 block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-muted/70"
+        />
+      </div>
       {state.error ? (
         <p className="text-sm text-destructive">{state.error}</p>
       ) : null}

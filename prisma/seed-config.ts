@@ -183,6 +183,7 @@ export async function seedConfig(
       "Outro",
     ],
     LEAD: ["Proposta", "Outro"],
+    LEAD_ACTIVITY: ["Anexo"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

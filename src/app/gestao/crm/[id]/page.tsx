@@ -78,6 +78,14 @@ export default async function LeadDetailPage({
     throw error;
   }
   const activities = await container.crm.listActivities(id);
+  const activityDocs = await Promise.all(
+    activities.map((a) =>
+      container.documents.listByOwner("LEAD_ACTIVITY", a.id),
+    ),
+  );
+  const attachmentsByActivity = new Map(
+    activities.map((a, i) => [a.id, activityDocs[i]]),
+  );
   const proposals = await container.proposals.listByLead(id);
   const leadDocs = await container.documents.listByOwner("LEAD", id);
   const docById = new Map(leadDocs.map((d) => [d.id, d]));
@@ -325,23 +333,42 @@ export default async function LeadDetailPage({
               </p>
             ) : (
               <ol className="space-y-3 border-l pl-4">
-                {activities.map((a) => (
-                  <li key={a.id} className="relative">
-                    <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary" />
-                    <p className="text-sm font-medium">
-                      {leadActivityTypeLabel(a.type)}
-                      {a.type === "STATUS_CHANGE" && a.note
-                        ? ` → ${leadStatusLabel(a.note)}`
-                        : ""}
-                    </p>
-                    {a.type !== "STATUS_CHANGE" && a.note ? (
-                      <p className="text-sm text-muted-foreground">{a.note}</p>
-                    ) : null}
-                    <p className="text-xs text-muted-foreground">
-                      {formatDateTime(a.createdAt)}
-                    </p>
-                  </li>
-                ))}
+                {activities.map((a) => {
+                  const atts = attachmentsByActivity.get(a.id) ?? [];
+                  return (
+                    <li key={a.id} className="relative">
+                      <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary" />
+                      <p className="text-sm font-medium">
+                        {leadActivityTypeLabel(a.type)}
+                        {a.type === "STATUS_CHANGE" && a.note
+                          ? ` → ${leadStatusLabel(a.note)}`
+                          : ""}
+                      </p>
+                      {a.type !== "STATUS_CHANGE" && a.note ? (
+                        <p className="text-sm text-muted-foreground">{a.note}</p>
+                      ) : null}
+                      {atts.length > 0 ? (
+                        <ul className="mt-1 space-y-1">
+                          {atts.map((d) => (
+                            <li key={d.id} className="flex items-center gap-2">
+                              <span className="truncate text-xs text-muted-foreground">
+                                {d.filename}
+                              </span>
+                              <FileViewDownload
+                                url={d.url}
+                                filename={d.filename}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        {formatDateTime(a.createdAt)}
+                        {a.createdByName ? ` · ${a.createdByName}` : ""}
+                      </p>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </CardContent>

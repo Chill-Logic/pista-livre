@@ -60,6 +60,7 @@ export interface LeadActivity {
   type: LeadActivityType;
   note: string | null;
   createdByUserId: string | null;
+  createdByName: string | null; // nome do staff que registrou (resolvido)
   createdAt: Date;
 }
 

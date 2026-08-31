@@ -5,13 +5,14 @@ import type {
 } from "@/core/crm/lead.entity";
 import type { LeadActivityRepository } from "@/core/crm/crm.repository";
 
-function toEntity(row: Row): LeadActivity {
+function toEntity(row: Row, createdByName: string | null = null): LeadActivity {
   return {
     id: row.id,
     leadId: row.leadId,
     type: row.type as LeadActivityType,
     note: row.note,
     createdByUserId: row.createdByUserId,
+    createdByName,
     createdAt: row.createdAt,
   };
 }
@@ -34,6 +35,19 @@ export class PrismaLeadActivityRepository implements LeadActivityRepository {
       where: { leadId },
       orderBy: { createdAt: "desc" },
     });
-    return rows.map(toEntity);
+    // Resolve o nome do staff (elo fino — sem @relation) numa consulta só.
+    const userIds = [
+      ...new Set(rows.map((r) => r.createdByUserId).filter(Boolean)),
+    ] as string[];
+    const users = userIds.length
+      ? await this.db.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const nameById = new Map(users.map((u) => [u.id, u.name]));
+    return rows.map((r) =>
+      toEntity(r, r.createdByUserId ? (nameById.get(r.createdByUserId) ?? null) : null),
+    );
   }
 }

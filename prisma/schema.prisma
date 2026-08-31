@@ -217,6 +217,7 @@ enum DocumentOwnerType {
   SUPPLIER
   COMPANY
   LEAD
+  LEAD_ACTIVITY
 }
 
 enum ProposalStatus {

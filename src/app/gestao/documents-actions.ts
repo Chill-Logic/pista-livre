@@ -26,6 +26,9 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
       return "/gestao/empresa";
     case "LEAD":
       return `/gestao/crm/${ownerId}`;
+    case "LEAD_ACTIVITY":
+      // Anexos de atividade são gerenciados na tela do lead, não no browser.
+      return "/gestao/crm";
   }
 }
 
