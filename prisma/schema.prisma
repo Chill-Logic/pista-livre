@@ -144,6 +144,9 @@ model Lead {
   desiredVehicle String? // texto livre (sugestão) → mapa de desejo
   status         LeadStatus @default(NEW)
   isTest         Boolean    @default(false) // lead de sandbox (fora das métricas)
+  lostReason     String? // motivo da perda — NUNCA limpo (registro histórico)
+  reopenReason   String? // motivo da retomada (quando esta é uma cópia reaberta)
+  reopenedFromId String? // lead de origem desta retomada (cadeia de tentativas)
   notes          String?
   campaignLinkId String? // link de campanha que originou (se veio de um)
   customerId     String? // preenchido na conversão (FK no DB; scalar aqui)
@@ -151,6 +154,9 @@ model Lead {
   desiredModel Model?         @relation(fields: [desiredModelId], references: [id])
   campaignLink CampaignLink?  @relation(fields: [campaignLinkId], references: [id])
   activities   LeadActivity[]
+  // Cadeia de retomadas: uma cópia aponta pro lead de origem.
+  reopenedFrom Lead?          @relation("LeadReopen", fields: [reopenedFromId], references: [id])
+  reopenings   Lead[]         @relation("LeadReopen")
 
   // Atribuição — primeiro toque (captado no 1º acesso, via cookie).
   firstUtmSource   String?

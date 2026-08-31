@@ -4,7 +4,8 @@ import { useActionState, useEffect, useState } from "react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
-import { SelectField } from "@/components/molecules/select-field";
+import { CreatableCombobox } from "@/components/molecules/creatable-combobox";
+import { maskPhone } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
@@ -54,7 +55,8 @@ export function LeadCaptureForm({
   const [first, setFirst] = useState<Touch>(EMPTY);
   const [last, setLast] = useState<Touch>(EMPTY);
   const [ref, setRef] = useState("");
-  const [model, setModel] = useState("outro");
+  const [phone, setPhone] = useState("");
+  const [vehicle, setVehicle] = useState("");
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -72,7 +74,6 @@ export function LeadCaptureForm({
     setLast(current);
     setRef(q("ref"));
 
-    // First-touch: persist on the very first visit; reuse afterwards.
     const stored = readCookie(FT_COOKIE);
     if (stored) {
       try {
@@ -116,6 +117,9 @@ export function LeadCaptureForm({
       <input key={prefix + k} type="hidden" name={`${prefix}${k}`} value={v} />
     ));
 
+  // Se o veículo escolhido bate com um do estoque → manda o id; senão é sugestão.
+  const matched = models.find((m) => m.label === vehicle);
+
   return (
     <ActionForm action={dispatch} className="space-y-4">
       {/* honeypot (escondido de humanos) */}
@@ -130,33 +134,35 @@ export function LeadCaptureForm({
       {hidden("first", first)}
       {hidden("last", last)}
       <input type="hidden" name="ref" value={ref} />
+      <input type="hidden" name="desiredModelId" value={matched?.id ?? ""} />
+      <input
+        type="hidden"
+        name="desiredVehicle"
+        value={matched ? "" : vehicle}
+      />
 
       <InputField label="Seu nome" name="name" required placeholder="Nome completo" />
       <InputField
         label="WhatsApp / telefone"
         name="phone"
         required
+        inputMode="tel"
+        value={phone}
+        onChange={(e) => setPhone(maskPhone(e.target.value))}
         placeholder="(21) 99999-9999"
       />
       <InputField label="E-mail (opcional)" name="email" type="email" />
 
-      <SelectField
+      <CreatableCombobox
         label="Qual veículo você quer alugar?"
-        name="desiredModelId"
-        value={model}
-        onValueChange={setModel}
-        options={[
-          ...models.map((m) => ({ value: m.id, label: m.label })),
-          { value: "outro", label: "Outro / não sei ainda" },
-        ]}
+        name="vehicleChoice"
+        options={models.map((m) => m.label)}
+        value={vehicle}
+        onChange={setVehicle}
+        placeholder="Escolha ou sugira um veículo"
+        searchPlaceholder="Buscar ou sugerir…"
+        createLabel="Sugerir"
       />
-      {model === "outro" ? (
-        <InputField
-          label="Conta pra gente qual (ou o que procura)"
-          name="desiredVehicle"
-          placeholder="Ex.: Honda Biz, uma moto econômica…"
-        />
-      ) : null}
 
       {state.error ? (
         <p className="text-sm text-destructive">{state.error}</p>

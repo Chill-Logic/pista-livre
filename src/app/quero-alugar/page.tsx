@@ -16,14 +16,21 @@ export const metadata = {
 // Página PÚBLICA (fora do gate do middleware) — captação de lead.
 export default async function QueroAlugarPage() {
   let companyName = "Pista Livre";
-  let models: { id: string; label: string }[] = [];
+  const models: { id: string; label: string }[] = [];
   try {
-    const [company, list] = await Promise.all([
+    const [company, vehicles] = await Promise.all([
       container.company.getCurrent(),
-      container.models.list(),
+      container.vehicles.listAll(),
     ]);
     companyName = company.tradeName || companyName;
-    models = list.map((m) => ({ id: m.id, label: `${m.brand.name} ${m.name}` }));
+    // Modelos DISTINTOS que temos em estoque (não o catálogo inteiro).
+    const seen = new Set<string>();
+    for (const v of vehicles) {
+      if (seen.has(v.model.id)) continue;
+      seen.add(v.model.id);
+      models.push({ id: v.model.id, label: `${v.brand.name} ${v.model.name}` });
+    }
+    models.sort((a, b) => a.label.localeCompare(b.label));
   } catch {
     // best-effort: form ainda funciona sem a lista de modelos
   }

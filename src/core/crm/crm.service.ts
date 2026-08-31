@@ -119,20 +119,84 @@ export class CrmService {
     return lead;
   }
 
+  /**
+   * Muda o estágio. LOST captura o motivo (NUNCA é limpo — é registro histórico).
+   * Retomada NÃO passa por aqui: um lead perdido/ganho é terminal; reabrir cria
+   * uma CÓPIA (ver `reopenLead`).
+   */
   async moveStatus(
     id: string,
     status: LeadStatus,
     userId?: string | null,
+    reason?: string | null,
   ): Promise<Lead> {
-    const lead = await this.leads.updateStatus(id, status);
-    // Auto-registra na trilha (note = código do estágio; a UI traduz).
+    await this.leads.updateStatus(id, status);
     await this.activities.create({
       leadId: id,
       type: "STATUS_CHANGE",
-      note: status,
+      note: status, // a UI traduz o código
       createdByUserId: userId ?? null,
     });
-    return lead;
+
+    if (status === "LOST") {
+      const r = reason?.trim() || null;
+      await this.leads.update(id, { lostReason: r });
+      if (r) {
+        await this.activities.create({
+          leadId: id,
+          type: "NOTE",
+          note: `Motivo da perda: ${r}`,
+          createdByUserId: userId ?? null,
+        });
+      }
+    }
+    return this.getLead(id);
+  }
+
+  /**
+   * Retomar um lead perdido/ganho: cria uma CÓPIA (nova tentativa), linkada à
+   * origem (`reopenedFromId`) com o motivo da retomada. O lead original fica
+   * INTACTO (status e `lostReason` preservados) — é assim que se faz em SDR:
+   * cada tentativa é um registro, e a cadeia guarda todos os motivos de perda e
+   * retomada. Retorna a nova cópia.
+   */
+  async reopenLead(
+    id: string,
+    reason: string,
+    userId?: string | null,
+  ): Promise<Lead> {
+    const origin = await this.getLead(id);
+    const r = reason.trim();
+    if (!r) throw new ValidationError("Informe o motivo da retomada");
+
+    const copy = await this.leads.create({
+      name: origin.name,
+      phone: origin.phone,
+      email: origin.email,
+      desiredModelId: origin.desiredModelId,
+      desiredVehicle: origin.desiredVehicle,
+      campaignLinkId: origin.campaignLinkId,
+      isTest: origin.isTest,
+      reopenedFromId: origin.id,
+      reopenReason: r,
+      first: origin.first,
+      last: origin.last,
+      companyId: await this.companyId(),
+    });
+
+    await this.activities.create({
+      leadId: copy.id,
+      type: "NOTE",
+      note: `Lead retomado (origem estava ${origin.status}). Motivo: ${r}`,
+      createdByUserId: userId ?? null,
+    });
+    await this.activities.create({
+      leadId: origin.id,
+      type: "NOTE",
+      note: "Retomado em uma nova tentativa (cópia)",
+      createdByUserId: userId ?? null,
+    });
+    return copy;
   }
 
   updateNotes(id: string, notes: string): Promise<Lead> {

@@ -13,6 +13,7 @@ import type {
 const withRefs = {
   desiredModel: { select: { name: true, brand: { select: { name: true } } } },
   campaignLink: { select: { label: true } },
+  reopenedFrom: { select: { name: true } },
 } satisfies Prisma.LeadInclude;
 
 type Row = Prisma.LeadGetPayload<{ include: typeof withRefs }>;
@@ -27,6 +28,9 @@ function toEntity(row: Row): Lead {
     desiredVehicle: row.desiredVehicle,
     status: row.status as LeadStatus,
     isTest: row.isTest,
+    lostReason: row.lostReason,
+    reopenedFromId: row.reopenedFromId,
+    reopenReason: row.reopenReason,
     notes: row.notes,
     campaignLinkId: row.campaignLinkId,
     customerId: row.customerId,
@@ -56,6 +60,7 @@ function toEntity(row: Row): Lead {
       ? `${row.desiredModel.brand.name} ${row.desiredModel.name}`
       : null,
     campaignLabel: row.campaignLink?.label ?? null,
+    reopenedFromName: row.reopenedFrom?.name ?? null,
   };
 }
 
@@ -75,6 +80,8 @@ export class PrismaLeadRepository implements LeadRepository {
         desiredVehicle: data.desiredVehicle ?? null,
         campaignLinkId: data.campaignLinkId ?? null,
         isTest: data.isTest ?? false,
+        reopenedFromId: data.reopenedFromId ?? null,
+        reopenReason: data.reopenReason ?? null,
         firstUtmSource: data.first.utmSource ?? null,
         firstUtmMedium: data.first.utmMedium ?? null,
         firstUtmCampaign: data.first.utmCampaign ?? null,
@@ -124,13 +131,18 @@ export class PrismaLeadRepository implements LeadRepository {
 
   async update(
     id: string,
-    data: { notes?: string | null; customerId?: string | null },
+    data: {
+      notes?: string | null;
+      customerId?: string | null;
+      lostReason?: string | null;
+    },
   ): Promise<Lead> {
     const row = await this.db.lead.update({
       where: { id },
       data: {
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
         ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
+        ...(data.lostReason !== undefined ? { lostReason: data.lostReason } : {}),
       },
       include: withRefs,
     });

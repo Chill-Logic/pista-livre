@@ -32,6 +32,7 @@ export function CreatableCombobox({
   onChange,
   placeholder = "Selecione",
   searchPlaceholder = "Buscar ou criar…",
+  createLabel = "Criar",
   numeric = false,
   error,
 }: {
@@ -42,6 +43,8 @@ export function CreatableCombobox({
   onChange: (value: string) => void;
   placeholder?: string;
   searchPlaceholder?: string;
+  /** Rótulo da ação de adicionar um valor novo (ex.: "Criar", "Sugerir"). */
+  createLabel?: string;
   numeric?: boolean;
   error?: string;
 }) {
@@ -110,7 +113,7 @@ export function CreatableCombobox({
                     className="text-primary"
                   >
                     <Plus className="h-4 w-4" />
-                    Criar “{q}”
+                    {createLabel} “{q}”
                   </CommandItem>
                 ) : null}
               </CommandGroup>

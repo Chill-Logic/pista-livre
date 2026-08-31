@@ -11,16 +11,18 @@ import { Button } from "@/components/atoms/button";
 import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
 import { LeadActivityForm } from "@/components/organisms/lead-activity-form";
 import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
+import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import { formatDateTime } from "@/lib/format";
 import { leadStatusLabel, leadActivityTypeLabel } from "@/lib/labels";
-import type { Lead, LeadTouch } from "@/core/crm/lead.entity";
+import { isTerminalLeadStatus, type Lead, type LeadTouch } from "@/core/crm/lead.entity";
 import {
   moveLeadStatusAction,
   addLeadActivityAction,
   updateLeadNotesAction,
+  reopenLeadAction,
   deleteLeadAction,
 } from "../actions";
 
@@ -101,14 +103,63 @@ export default async function LeadDetailPage({
                 <span className="text-muted-foreground">Interesse:</span>{" "}
                 {lead.desiredModelName ?? lead.desiredVehicle ?? "—"}
               </p>
-              <div className="flex items-center gap-2">
-                <span className="text-muted-foreground">Estágio:</span>
-                <LeadStatusSelect
-                  leadId={lead.id}
-                  status={lead.status}
-                  action={moveLeadStatusAction}
-                />
-              </div>
+              {lead.reopenedFromId ? (
+                <p className="text-xs text-muted-foreground">
+                  Retomada de{" "}
+                  <Link
+                    href={`/gestao/crm/${lead.reopenedFromId}`}
+                    className="text-primary underline"
+                  >
+                    {lead.reopenedFromName ?? "lead anterior"}
+                  </Link>
+                  {lead.reopenReason ? ` — motivo: ${lead.reopenReason}` : ""}
+                </p>
+              ) : null}
+
+              {isTerminalLeadStatus(lead.status) ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Estágio:</span>
+                    <Badge
+                      variant={lead.status === "WON" ? "success" : "destructive"}
+                    >
+                      {leadStatusLabel(lead.status)}
+                    </Badge>
+                  </div>
+                  {lead.status === "LOST" && lead.lostReason ? (
+                    <p className="text-xs text-muted-foreground">
+                      Motivo da perda: {lead.lostReason}
+                    </p>
+                  ) : null}
+                  <LeadReasonDialog
+                    triggerLabel="Retomar lead"
+                    title="Retomar lead"
+                    description="Cria uma nova tentativa (cópia). O lead atual fica intacto como histórico."
+                    reasonPlaceholder="Por que está retomando? (ex.: cliente voltou a responder)"
+                    action={reopenLeadAction}
+                    hidden={{ leadId: lead.id }}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Estágio:</span>
+                    <LeadStatusSelect
+                      leadId={lead.id}
+                      status={lead.status}
+                      action={moveLeadStatusAction}
+                    />
+                  </div>
+                  <LeadReasonDialog
+                    triggerLabel="Marcar como perdido"
+                    triggerVariant="destructive"
+                    title="Marcar como perdido"
+                    reasonPlaceholder="Motivo da perda (ex.: sem CNH, achou caro, sumiu)"
+                    action={moveLeadStatusAction}
+                    hidden={{ leadId: lead.id, status: "LOST" }}
+                  />
+                </div>
+              )}
             </CardContent>
           </Card>
 
@@ -143,7 +194,7 @@ export default async function LeadDetailPage({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Atividades (SDR)</CardTitle>
+            <CardTitle className="text-base">Atividades</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <LeadActivityForm leadId={lead.id} action={addLeadActivityAction} />
