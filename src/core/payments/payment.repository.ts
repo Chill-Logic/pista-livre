@@ -15,6 +15,20 @@ export interface DelinquencyStats {
   paid: { count: number; lateCount: number; avgDaysLate: number };
   /** Overdue amount broken down by what the charge is for. */
   overdueByPurpose: { purpose: PaymentPurpose; count: number; amount: number }[];
+  /** WHO is currently overdue (name + total + count), highest amount first. */
+  delinquentCustomers: {
+    customerId: string;
+    name: string;
+    amount: number;
+    count: number;
+  }[];
+  /** Top late payers by how often they pay late (+ their average days late). */
+  topLatePayers: {
+    customerId: string;
+    name: string;
+    lateCount: number;
+    avgDaysLate: number;
+  }[];
 }
 
 export interface CreatePaymentData {

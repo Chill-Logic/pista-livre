@@ -228,6 +228,25 @@ export class ReimbursementService {
     return updated;
   }
 
+  /**
+   * Auto-settle still-processing (APPROVED) reimbursements by read-back — called
+   * on page load so settlement doesn't depend on the provider webhook arriving.
+   * Capped + best-effort.
+   */
+  async reconcilePending(limit = 10): Promise<void> {
+    const approved = await this.repo.listAll("APPROVED");
+    const pending = approved
+      .filter((r) => r.transferId)
+      .slice(0, limit);
+    for (const r of pending) {
+      try {
+        await this.reconcileTransfer(r.transferId as string);
+      } catch {
+        // provider hiccup — leave it for the next load/sync
+      }
+    }
+  }
+
   private async mustFind(id: string): Promise<ReimbursementRequest> {
     const request = await this.repo.findById(id);
     if (!request) throw new NotFoundError("Solicitação de reembolso", id);

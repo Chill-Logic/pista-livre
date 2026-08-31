@@ -121,6 +121,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const paid = { count: 0, lateCount: 0, avgDaysLate: 0 };
     const overdueByPurpose = new Map<PaymentPurpose, { count: number; amount: number }>();
     let lateDaysTotal = 0;
+    // Per-customer breakdowns (WHO): currently overdue + late-payment history.
+    const overdueByCustomer = new Map<string, { amount: number; count: number }>();
+    const lateByCustomer = new Map<string, { lateDays: number; lateCount: number }>();
 
     const DAY = 24 * 60 * 60 * 1000;
     const now = Date.now();
@@ -140,6 +143,12 @@ export class PrismaPaymentRepository implements PaymentRepository {
         acc.count++;
         acc.amount += amount;
         overdueByPurpose.set(purpose, acc);
+        if (owner) {
+          const c = overdueByCustomer.get(owner) ?? { amount: 0, count: 0 };
+          c.amount += amount;
+          c.count++;
+          overdueByCustomer.set(owner, c);
+        }
       } else if (isOpen) {
         pending.count++;
         pending.amount += amount;
@@ -152,6 +161,12 @@ export class PrismaPaymentRepository implements PaymentRepository {
           if (days > 0) {
             paid.lateCount++;
             lateDaysTotal += days;
+            if (owner) {
+              const c = lateByCustomer.get(owner) ?? { lateDays: 0, lateCount: 0 };
+              c.lateDays += days;
+              c.lateCount++;
+              lateByCustomer.set(owner, c);
+            }
           }
         }
       }
@@ -159,6 +174,39 @@ export class PrismaPaymentRepository implements PaymentRepository {
     paid.avgDaysLate = paid.lateCount
       ? Math.round(lateDaysTotal / paid.lateCount)
       : 0;
+
+    // Resolve names for the customers appearing in either breakdown.
+    const ids = new Set<string>([
+      ...overdueByCustomer.keys(),
+      ...lateByCustomer.keys(),
+    ]);
+    const names = new Map<string, string>();
+    if (ids.size > 0) {
+      const custs = await this.db.customer.findMany({
+        where: { id: { in: [...ids] } },
+        select: { id: true, name: true },
+      });
+      for (const c of custs) names.set(c.id, c.name);
+    }
+
+    const delinquentCustomers = [...overdueByCustomer.entries()]
+      .map(([customerId, v]) => ({
+        customerId,
+        name: names.get(customerId) ?? "Cliente",
+        amount: v.amount,
+        count: v.count,
+      }))
+      .sort((a, b) => b.amount - a.amount);
+
+    const topLatePayers = [...lateByCustomer.entries()]
+      .map(([customerId, v]) => ({
+        customerId,
+        name: names.get(customerId) ?? "Cliente",
+        lateCount: v.lateCount,
+        avgDaysLate: Math.round(v.lateDays / v.lateCount),
+      }))
+      .sort((a, b) => b.lateCount - a.lateCount || b.avgDaysLate - a.avgDaysLate)
+      .slice(0, 5);
 
     return {
       overdue,
@@ -168,6 +216,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
         purpose,
         ...v,
       })),
+      delinquentCustomers,
+      topLatePayers,
     };
   }
 

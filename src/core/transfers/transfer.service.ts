@@ -187,6 +187,25 @@ export class TransferService {
     }
   }
 
+  /**
+   * Auto-settle the still-processing transfers by read-back (called on page load,
+   * so settlement doesn't depend on the provider webhook arriving). Capped +
+   * best-effort: a provider hiccup on one never breaks the page.
+   */
+  async reconcilePending(limit = 10): Promise<void> {
+    const all = await this.repo.listAll();
+    const pending = all
+      .filter((t) => t.status === "PROCESSING" && t.externalTransferId)
+      .slice(0, limit);
+    for (const t of pending) {
+      try {
+        await this.reconcileRecord(t);
+      } catch {
+        // provider hiccup (rate limit/5xx) — leave it for the next load/sync
+      }
+    }
+  }
+
   /** Settle a transfer by read-back (from a "sync" click). */
   async reconcile(id: string): Promise<Transfer> {
     const transfer = await this.repo.findById(id);
