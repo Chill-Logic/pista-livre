@@ -9,8 +9,14 @@ import { IntegrationsManager } from "@/components/organisms/integrations-manager
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { container } from "@/infra/container";
+import { env } from "@/infra/config/env";
 import { FILE_ACCEPT } from "@/core/documents/document.entity";
-import { updateCompanyAction, saveIntegrationAction } from "./actions";
+import {
+  updateCompanyAction,
+  saveIntegrationAction,
+  testIntegrationAction,
+  registerInterWebhookAction,
+} from "./actions";
 
 export default async function CompanyPage() {
   const company = await container.company.getCurrent();
@@ -50,6 +56,9 @@ export default async function CompanyPage() {
           <IntegrationsManager
             integrations={integrations}
             saveAction={saveIntegrationAction}
+            testAction={testIntegrationAction}
+            registerWebhookAction={registerInterWebhookAction}
+            webhookUrl={`${env.APP_URL}/api/webhooks/inter`}
           />
         </CardContent>
       </Card>

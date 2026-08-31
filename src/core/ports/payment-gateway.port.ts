@@ -93,6 +93,12 @@ export interface CreateTransferInput {
   pixKey: string;
   pixKeyType: TransferPixKeyType;
   description?: string;
+  /**
+   * Stable key to make the payout idempotent at the provider (Inter's
+   * `x-id-idempotente`), so a retry never double-sends. We pass the
+   * reimbursement id. Providers that don't support it (Asaas) ignore it.
+   */
+  idempotencyKey?: string;
 }
 
 /**

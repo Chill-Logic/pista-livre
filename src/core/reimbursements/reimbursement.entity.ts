@@ -71,21 +71,37 @@ export function isReviewable(status: ReimbursementStatus): boolean {
 }
 
 /**
- * Translate an Asaas transfer status into our ReimbursementStatus. A transfer
- * that is still processing (PENDING/BANK_PROCESSING) keeps the request APPROVED;
- * DONE settles it as PAID; failure/cancellation as FAILED.
+ * Translate a provider transfer status into our ReimbursementStatus, covering
+ * both Asaas (DONE/FAILED/…) and Banco Inter (pix payment `tipoRetorno` +
+ * settlement statuses). A transfer still processing keeps the request APPROVED;
+ * a settled one becomes PAID; a failure/cancellation becomes FAILED.
  */
 export function mapTransferStatus(raw: string): ReimbursementStatus {
   switch (raw.toUpperCase()) {
-    case "DONE":
+    // Settled (paid out).
+    case "DONE": // Asaas
+    case "PAGO": // Inter (transacaoPix.status)
+    case "PIX_PAGO": // Inter (historico)
+    case "REALIZADO":
+    case "PIX_ENVIADO":
+    case "ENVIADO":
+    case "EFETIVADO":
       return "PAID";
-    case "FAILED":
+    // Failed / cancelled / rejected.
+    case "FAILED": // Asaas
     case "CANCELLED":
     case "CANCELED":
     case "BLOCKED":
+    case "NAO_REALIZADO": // Inter
+    case "PIX_CANCELADO":
+    case "CANCELADO":
+    case "FALHA":
+    case "REJEITADO":
+    case "ERRO":
       return "FAILED";
     default:
-      // PENDING / BANK_PROCESSING / SCHEDULED / …
+      // Still processing — Asaas PENDING/BANK_PROCESSING/SCHEDULED; Inter
+      // PROCESSADO/APROVADO/REQUER_APROVACAO/AGUARDANDO/EM_PROCESSAMENTO.
       return "APPROVED";
   }
 }

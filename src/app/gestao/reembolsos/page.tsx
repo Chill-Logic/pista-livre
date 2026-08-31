@@ -9,7 +9,9 @@ import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-s
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ReimbursementReviewActions } from "@/components/organisms/reimbursement-review-actions";
+import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sync-button";
 import { container } from "@/infra/container";
+import { syncReimbursementStatusAction } from "./actions";
 import { formatCurrency, formatDateTime } from "@/lib/format";
 import { pixKeyTypeLabel } from "@/lib/labels";
 import type { ReimbursementRequest } from "@/core/reimbursements/reimbursement.entity";
@@ -65,7 +67,15 @@ function RequestRow({
             attachments={attachments}
           />
         ) : (
-          <ReimbursementStatusBadge status={r.status} />
+          <div className="flex flex-col items-end gap-1">
+            <ReimbursementStatusBadge status={r.status} />
+            {r.status === "APPROVED" && r.transferId ? (
+              <ReimbursementSyncButton
+                id={r.id}
+                action={syncReimbursementStatusAction}
+              />
+            ) : null}
+          </div>
         )}
       </div>
 

@@ -1,6 +1,9 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
-import type { PaymentGateway } from "../ports/payment-gateway.port";
+import type {
+  TransferGateway,
+  TransferStatusReader,
+} from "../ports/transfer-gateway.port";
 import type { TransferWebhookEvent } from "../ports/payment-gateway.port";
 import {
   isReviewable,
@@ -33,8 +36,10 @@ export interface RequestReimbursementCommand {
 export class ReimbursementService {
   constructor(
     private readonly repo: ReimbursementRepository,
-    private readonly gateway: PaymentGateway,
+    private readonly gateway: TransferGateway,
     private readonly events: EventBus,
+    /** Optional read-back reader (Inter) used to settle by authoritative status. */
+    private readonly statusReader?: TransferStatusReader,
   ) {}
 
   /** Customer creates a PENDING request. Validated here (domain owns the rules). */
@@ -138,6 +143,8 @@ export class ReimbursementService {
       pixKey,
       pixKeyType,
       description: `Reembolso ${request.rentalCode ?? ""}`.trim(),
+      // Idempotent at the provider: a retried approval never double-pays.
+      idempotencyKey: request.id,
     });
 
     const updated = await this.repo.update(id, {
@@ -194,6 +201,31 @@ export class ReimbursementService {
 
     const updated = await this.repo.update(request.id, { status });
     this.publishUpdated(updated);
+  }
+
+  /**
+   * Settle a transfer by READ-BACK: given a provider transfer id (e.g. from an
+   * Inter webhook or a manual "sync" click), find OUR request, fetch the real
+   * status from the provider and apply it. Unknown ids and no-op statuses are
+   * silently ignored (safe to call from an untrusted webhook). Returns the
+   * (possibly updated) request, or null when the id isn't one of ours.
+   */
+  async reconcileTransfer(
+    transferId: string,
+  ): Promise<ReimbursementRequest | null> {
+    const request = await this.repo.findByTransferId(transferId);
+    if (!request) return null;
+    if (!this.statusReader) return request;
+
+    const remote = await this.statusReader.getTransferStatus(transferId);
+    if (!remote) return request;
+
+    const status = mapTransferStatus(remote.status);
+    if (status === request.status) return request; // nothing changed
+
+    const updated = await this.repo.update(request.id, { status });
+    this.publishUpdated(updated);
+    return updated;
   }
 
   private async mustFind(id: string): Promise<ReimbursementRequest> {

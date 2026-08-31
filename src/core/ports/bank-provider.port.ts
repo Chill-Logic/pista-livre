@@ -1,0 +1,41 @@
+/**
+ * Bank provider port — a bank the operation talks to directly (as opposed to
+ * the payment gateway / Asaas). First use: Banco Inter, candidate to execute the
+ * pix of reimbursements and to read the account statement (see roadmap).
+ *
+ * This first slice covers only AUTHENTICATION: acquiring the OAuth token over
+ * mTLS and reporting the connection status back to staff. Pix/extrato methods
+ * land on this port as the next slices, keeping the domain unaware of Inter's
+ * HTTP shapes (DIP) and letting the executor be swapped (Inter ↔ another bank)
+ * behind the same interface.
+ */
+export interface BankConnectionInfo {
+  /** Scopes actually granted by the provider for the issued token. */
+  scopes: string[];
+  /** Token lifetime in seconds (Inter: ~3600). */
+  expiresIn: number;
+  tokenType: string;
+}
+
+export interface BankProvider {
+  /**
+   * Acquire (or reuse a cached) access token and report the granted scopes and
+   * lifetime. Throws a domain error (ValidationError/UnauthorizedError) when the
+   * provider rejects the credentials or is not configured.
+   */
+  testConnection(): Promise<BankConnectionInfo>;
+
+  /**
+   * Extract the transfer ids referenced by an inbound webhook payload. The
+   * status is NOT taken from the payload — the caller re-reads each transfer's
+   * authoritative status (read-back), so a spoofed webhook can't lie. Never
+   * throws; a malformed body yields an empty list.
+   */
+  parseTransferWebhook(rawBody: string): Promise<{ transferIds: string[] }>;
+
+  /**
+   * Register the callback URL the bank will POST transfer/pix events to. The URL
+   * must be publicly reachable (prod). Throws a domain error on failure.
+   */
+  registerTransferWebhook(callbackUrl: string): Promise<{ url: string }>;
+}

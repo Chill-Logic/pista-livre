@@ -1,0 +1,60 @@
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
+import { container } from "@/infra/container";
+import { toErrorResponse } from "@/lib/http";
+
+/**
+ * Banco Inter banking webhook (pix-pagamento). Inter has no shared secret/HMAC
+ * on the callback, so we DON'T trust the payload for the status: it only tells us
+ * which transfers changed, and `reconcileTransfer` re-reads the authoritative
+ * status from Inter (mTLS + token) for transfers that are actually OURS. That
+ * makes a spoofed callback harmless (worst case: a legit re-check of our own
+ * transfer). Idempotency + audit go through the WebhookService, keyed by a hash
+ * of the body so a repeat delivery is a no-op but a real change reprocesses.
+ */
+export async function POST(req: Request) {
+  const rawBody = await req.text();
+  // Log the raw callback so we can confirm its shape on first real delivery
+  // (codigoSolicitacao vs endToEnd) and diagnose non-settlement.
+  console.log("[inter] webhook recebido", rawBody.slice(0, 2000));
+
+  try {
+    const { transferIds } =
+      await container.bankProvider.parseTransferWebhook(rawBody);
+
+    const eventId = `inter:${createHash("sha256").update(rawBody).digest("hex")}`;
+
+    const outcome = await container.webhooks.ingest(
+      {
+        provider: "inter",
+        eventId,
+        eventType: "BANKING_WEBHOOK",
+        payload: safeJson(rawBody),
+      },
+      async () => {
+        if (!transferIds.length) return "ignored";
+        // Settle each referenced transfer by read-back. Unknown ids (not ours)
+        // return null and are skipped.
+        const results = await Promise.all(
+          transferIds.map((id) =>
+            container.reimbursements.reconcileTransfer(id),
+          ),
+        );
+        return results.some(Boolean) ? "processed" : "ignored";
+      },
+    );
+
+    const status = outcome === "failed" ? 500 : 200;
+    return NextResponse.json({ received: true, outcome }, { status });
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+function safeJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return { raw };
+  }
+}

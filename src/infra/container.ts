@@ -33,6 +33,7 @@ import type { PdfGenerator } from "@/core/ports/pdf-generator.port";
 import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
 import type { PaymentReadPort } from "@/core/ports/payment-read.port";
 import type { SignatureProvider } from "@/core/ports/signature-provider.port";
+import type { BankProvider } from "@/core/ports/bank-provider.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
 import type { CustomerRepository } from "@/core/customers/customer.repository";
 import type { RentalRepository } from "@/core/rentals/rental.repository";
@@ -103,6 +104,9 @@ import { fieldCipher } from "./crypto/field-cipher";
 import { getSocketServer } from "./events/socket-registry";
 import { AsaasGateway } from "./payments/asaas.gateway";
 import { ClicksignProvider } from "./signatures/clicksign.provider";
+import { InterBankProvider } from "./banking/inter.provider";
+import { RoutingTransferGateway } from "./payments/routing-transfer-gateway";
+import type { TransferGateway } from "@/core/ports/transfer-gateway.port";
 
 /**
  * Composition root. This is the ONLY place that knows about concrete adapters;
@@ -139,6 +143,7 @@ export interface Container {
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
+  bankProvider: BankProvider;
 }
 
 function build(): Container {
@@ -235,6 +240,36 @@ function build(): Container {
     resolveClicksignConfig,
   );
 
+  const resolveInterConfig = async () => {
+    const company = await companyRepo.getCurrent();
+    const cfg = company
+      ? await integrationRepo.findConfig(company.id, "inter")
+      : null;
+    // Scopes come from the checkbox group (`scopes`) plus a free-text escape
+    // (`scopesExtra`); union them (dedup), falling back to the env scalar.
+    const dbScopes = [cfg?.scopes, cfg?.scopesExtra].filter(Boolean).join(" ");
+    const scopes = Array.from(
+      new Set((dbScopes || env.INTER_SCOPES).split(/\s+/).filter(Boolean)),
+    ).join(" ");
+    return {
+      baseUrl: cfg?.baseUrl || env.INTER_BASE_URL,
+      clientId: cfg?.clientId || env.INTER_CLIENT_ID,
+      clientSecret: cfg?.clientSecret || env.INTER_CLIENT_SECRET,
+      scopes,
+      certificate: cfg?.certificate || env.INTER_CERTIFICATE,
+      privateKey: cfg?.privateKey || env.INTER_PRIVATE_KEY,
+      contaCorrente: cfg?.contaCorrente || env.INTER_CONTA_CORRENTE,
+    };
+  };
+  const inter = new InterBankProvider(resolveInterConfig);
+  const bankProvider: BankProvider = inter;
+  // Reimbursement pix-out routes to the Inter when configured (free pix), else
+  // falls back to Asaas — swapping the executor without touching the domain.
+  const transferGateway: TransferGateway = new RoutingTransferGateway(
+    inter,
+    asaas,
+  );
+
   const documentService = new DocumentService(
     documentRepo,
     documentCategoryRepo,
@@ -308,12 +343,14 @@ function build(): Container {
     ),
     reimbursements: new ReimbursementService(
       reimbursementRepo,
-      paymentGateway,
+      transferGateway,
       eventBus,
+      inter, // read-back reader (settles Inter pix by authoritative status)
     ),
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,
     signatureProvider,
+    bankProvider,
   };
 }
 

@@ -20,7 +20,7 @@ function loadLiteralProviderSecrets(): void {
     }
     for (const line of content.split(/\r?\n/)) {
       const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-      if (!match || !/^(ASAAS_|CLICKSIGN_)/.test(match[1])) continue;
+      if (!match || !/^(ASAAS_|CLICKSIGN_|INTER_)/.test(match[1])) continue;
       let value = match[2].trim();
       if (
         (value.startsWith('"') && value.endsWith('"')) ||
@@ -86,6 +86,20 @@ const envSchema = z.object({
   CLICKSIGN_API_URL: z.string().url().default("https://sandbox.clicksign.com"),
   CLICKSIGN_API_TOKEN: z.string().default(""),
   CLICKSIGN_WEBHOOK_SECRET: z.string().default(""),
+
+  // Banco Inter (CDPJ) — mTLS + OAuth. The real config path is the DB Integration
+  // (cifrado), since the PEM cert/key are multi-line and awkward in env vars; the
+  // env fallbacks below cover only the scalar fields for a bootstrap/dev setup.
+  INTER_BASE_URL: z
+    .string()
+    .url()
+    .default("https://cdpj-sandbox.partners.uatinter.co"),
+  INTER_CLIENT_ID: z.string().default(""),
+  INTER_CLIENT_SECRET: z.string().default(""),
+  INTER_SCOPES: z.string().default(""),
+  INTER_CERTIFICATE: z.string().default(""),
+  INTER_PRIVATE_KEY: z.string().default(""),
+  INTER_CONTA_CORRENTE: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

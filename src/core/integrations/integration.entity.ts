@@ -5,7 +5,7 @@
  * dynamic form. Adding a new provider (Inter/C6) = a new catalog entry + its
  * adapter reading the config.
  */
-export type IntegrationProvider = "asaas" | "clicksign";
+export type IntegrationProvider = "asaas" | "clicksign" | "inter";
 
 export interface IntegrationFieldDef {
   key: string;
@@ -14,6 +14,16 @@ export interface IntegrationFieldDef {
   secret: boolean;
   required: boolean;
   placeholder?: string;
+  /** Render as a textarea (multi-line values, e.g. pasted PEM). */
+  multiline?: boolean;
+  /** Render as a checkbox group. Stored value = checked options, space-joined. */
+  options?: { value: string; label: string }[];
+  /** Render as a file upload; the file content is read as text and stored. */
+  file?: boolean;
+  /** `accept` attribute for a file field (e.g. ".crt,.pem"). */
+  accept?: string;
+  /** Small helper shown under the field (e.g. where to find it in the IB). */
+  help?: string;
 }
 
 export interface IntegrationProviderDef {
@@ -65,6 +75,117 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
       },
     ],
   },
+  {
+    provider: "inter",
+    label: "Banco Inter — pix e extrato (mTLS + OAuth)",
+    hint: "Autenticação por mTLS (certificado + chave) + OAuth client_credentials. Candidato a executar o pix de reembolso.",
+    fields: [
+      {
+        key: "baseUrl",
+        label: "Base URL",
+        secret: false,
+        required: true,
+        placeholder:
+          "https://cdpj.partners.bancointer.com.br (prod) · https://cdpj-sandbox.partners.uatinter.co (sandbox)",
+      },
+      {
+        key: "clientId",
+        label: "Client Id",
+        secret: false,
+        required: true,
+        help: "No detalhe da aplicação no Internet Banking Empresas (não vem junto do certificado).",
+      },
+      {
+        key: "clientSecret",
+        label: "Client Secret",
+        secret: true,
+        required: true,
+        help: "No mesmo detalhe da aplicação no IB.",
+      },
+      {
+        key: "scopes",
+        label: "Scopes",
+        secret: false,
+        required: false,
+        help: "Marque exatamente os escopos habilitados na aplicação do IB.",
+        options: [
+          { value: "extrato.read", label: "Extrato e saldo (extrato.read)" },
+          {
+            value: "pagamento-pix.write",
+            label: "Enviar pix / pagamento (pagamento-pix.write)",
+          },
+          {
+            value: "pagamento-pix.read",
+            label: "Consultar pix enviados (pagamento-pix.read)",
+          },
+          {
+            value: "pagamento-boleto.write",
+            label: "Pagar boletos (pagamento-boleto.write)",
+          },
+          {
+            value: "pagamento-boleto.read",
+            label: "Consultar pagamentos (pagamento-boleto.read)",
+          },
+          {
+            value: "boleto-cobranca.write",
+            label: "Cobrança — emitir (boleto-cobranca.write)",
+          },
+          {
+            value: "boleto-cobranca.read",
+            label: "Cobrança — consultar (boleto-cobranca.read)",
+          },
+          { value: "cob.write", label: "Pix cobrança imediata — criar (cob.write)" },
+          {
+            value: "cob.read",
+            label: "Pix cobrança imediata — consultar (cob.read)",
+          },
+          { value: "pix.write", label: "Pix — devolução/gerência (pix.write)" },
+          { value: "pix.read", label: "Pix — consulta (pix.read)" },
+          {
+            value: "webhook-banking.write",
+            label: "Webhook banking — configurar (webhook-banking.write)",
+          },
+          {
+            value: "webhook.write",
+            label: "Webhook pix — configurar (webhook.write)",
+          },
+        ],
+      },
+      {
+        key: "scopesExtra",
+        label: "Outros escopos",
+        secret: false,
+        required: false,
+        placeholder: "algum.escopo outro.escopo",
+        help: "Opcional — escopos não listados acima, separados por espaço.",
+      },
+      {
+        key: "certificate",
+        label: "Certificado (.crt / .pem)",
+        secret: true,
+        required: true,
+        file: true,
+        accept: ".crt,.pem,.cer",
+        help: "Arquivo do certificado gerado no IB.",
+      },
+      {
+        key: "privateKey",
+        label: "Chave privada (.key / .pem)",
+        secret: true,
+        required: true,
+        file: true,
+        accept: ".key,.pem",
+        help: "Arquivo da chave privada. Fica cifrada no banco; nunca é reexibida.",
+      },
+      {
+        key: "contaCorrente",
+        label: "Conta-corrente (x-conta-corrente)",
+        secret: false,
+        required: false,
+        help: "Só necessário se a aplicação tem mais de uma conta. Usado nos endpoints de pix/extrato.",
+      },
+    ],
+  },
 ];
 
 export function catalogFor(
@@ -95,6 +216,11 @@ export interface IntegrationView {
     secret: boolean;
     required: boolean;
     placeholder?: string;
+    multiline?: boolean;
+    options?: { value: string; label: string }[];
+    file?: boolean;
+    accept?: string;
+    help?: string;
     /** Non-secret value (prefilled); empty for secrets. */
     value: string;
     /** Whether a value is stored (so the UI can show "configurado" for secrets). */
