@@ -111,6 +111,11 @@ export class CustomerService {
     await this.repo.setExcludeFromMetrics(id, value);
   }
 
+  async setTest(id: string, value: boolean): Promise<void> {
+    await this.getById(id); // 404 if missing
+    await this.repo.setTest(id, value);
+  }
+
   /**
    * Create a local customer from an Asaas one that only exists there. A stub
    * with the data Asaas has (name/CPF/e-mail/telefone); the rest is filled in by

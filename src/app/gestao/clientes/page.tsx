@@ -10,15 +10,24 @@ import type { AsaasCustomerRef } from "@/core/ports/payment-read.port";
 import type { ReconcilableMatch } from "@/core/payments/billing.service";
 import { onlyDigits } from "@/lib/masks";
 
+const TEST_FILTERS = [
+  { value: "real", label: "Reais" },
+  { value: "all", label: "Todos" },
+  { value: "test", label: "Teste" },
+] as const;
+
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string }>;
+  searchParams: Promise<{ search?: string; filter?: string }>;
 }) {
-  const { search } = await searchParams;
+  const { search, filter } = await searchParams;
+  const testFilter: "all" | "real" | "test" =
+    filter === "all" || filter === "test" ? filter : "real";
 
   const page = await container.customers.list({
     search: search || undefined,
+    testFilter,
     page: 1,
     pageSize: CUSTOMERS_PAGE_SIZE,
   });
@@ -55,20 +64,42 @@ export default async function CustomersPage({
           placeholder="Buscar por nome, documento, e-mail…"
           className="max-w-sm"
         />
+        {filter ? <input type="hidden" name="filter" value={filter} /> : null}
         <Button type="submit" variant="outline">
           Buscar
         </Button>
       </form>
+
+      <div className="flex gap-1">
+        {TEST_FILTERS.map((f) => {
+          const qs = new URLSearchParams();
+          if (search) qs.set("search", search);
+          if (f.value !== "real") qs.set("filter", f.value);
+          const href = qs.toString()
+            ? `/gestao/clientes?${qs.toString()}`
+            : "/gestao/clientes";
+          return (
+            <Button
+              key={f.value}
+              asChild
+              size="sm"
+              variant={testFilter === f.value ? "default" : "outline"}
+            >
+              <Link href={href}>{f.label}</Link>
+            </Button>
+          );
+        })}
+      </div>
 
       <ReconcilableCustomersAlert matches={reconcilable} />
 
       <AsaasOnlyCustomers customers={asaasOnly} />
 
       <CustomersInfiniteList
-        key={search ?? ""}
+        key={`${search ?? ""}:${testFilter}`}
         initialItems={page.items}
         initialHasMore={page.page < page.totalPages}
-        filters={{ search }}
+        filters={{ search, testFilter }}
         asaasById={asaasById}
       />
     </div>

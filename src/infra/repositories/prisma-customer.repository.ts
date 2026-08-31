@@ -47,6 +47,7 @@ function toEntity(row: CustomerRow): Customer {
     asaasCustomerId: row.asaasCustomerId,
     lastLoginAt: row.lastLoginAt,
     excludeFromMetrics: row.excludeFromMetrics,
+    isTest: row.isTest,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -213,7 +214,7 @@ export class PrismaCustomerRepository implements CustomerRepository {
     // the term is a full CPF (11 digits) we match its blind index exactly;
     // partial-CPF search is dropped (name/email/phone still search normally).
     const searchDigits = filter.search ? onlyDigits(filter.search) : "";
-    const where: Prisma.CustomerWhereInput = filter.search
+    const searchWhere: Prisma.CustomerWhereInput = filter.search
       ? {
           OR: [
             { name: { contains: filter.search, mode: "insensitive" } },
@@ -225,6 +226,14 @@ export class PrismaCustomerRepository implements CustomerRepository {
           ],
         }
       : {};
+    // Reais (padrão) esconde teste; Teste mostra só eles; Todos, ambos.
+    const testWhere: Prisma.CustomerWhereInput =
+      filter.testFilter === "test"
+        ? { isTest: true }
+        : filter.testFilter === "all"
+          ? {}
+          : { isTest: false };
+    const where: Prisma.CustomerWhereInput = { ...searchWhere, ...testWhere };
 
     const [rows, total] = await Promise.all([
       this.db.customer.findMany({
@@ -270,6 +279,13 @@ export class PrismaCustomerRepository implements CustomerRepository {
     await this.db.customer.update({
       where: { id },
       data: { excludeFromMetrics: value },
+    });
+  }
+
+  async setTest(id: string, value: boolean): Promise<void> {
+    await this.db.customer.update({
+      where: { id },
+      data: { isTest: value },
     });
   }
 

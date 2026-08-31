@@ -447,6 +447,9 @@ model Customer {
   // Quando true, as cobranças deste cliente NÃO entram nas métricas de
   // inadimplência (ex.: clientes de teste que sujaram a base).
   excludeFromMetrics Boolean @default(false)
+  // Cliente de teste (ex.: criado no Asaas p/ testar) — escondido por padrão
+  // na lista de clientes (filtro Reais/Todos/Teste). Visibilidade, não métrica.
+  isTest        Boolean  @default(false)
   nationality   String?
   maritalStatus String?
   profession    String?

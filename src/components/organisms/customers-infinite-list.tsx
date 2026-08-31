@@ -25,6 +25,7 @@ import {
 
 interface Filters {
   search?: string;
+  testFilter?: "all" | "real" | "test";
 }
 
 /** Whether a customer is linked to Asaas (can be billed there). */
@@ -108,7 +109,10 @@ export function CustomersInfiniteList({
               className="block rounded-lg border bg-card p-4 transition-colors hover:border-primary/40"
             >
               <div className="flex items-start justify-between gap-2">
-                <p className="font-medium">{c.name}</p>
+                <p className="flex items-center gap-2 font-medium">
+                  {c.name}
+                  {c.isTest ? <Badge variant="warning">Teste</Badge> : null}
+                </p>
                 <Badge variant={p.variant}>{p.label}</Badge>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -160,7 +164,14 @@ export function CustomersInfiniteList({
                   onClick={() => router.push(href)}
                   className="cursor-pointer"
                 >
-                  <TableCell className="font-medium">{c.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <span className="flex items-center gap-2">
+                      {c.name}
+                      {c.isTest ? (
+                        <Badge variant="warning">Teste</Badge>
+                      ) : null}
+                    </span>
+                  </TableCell>
                   <TableCell>{c.document}</TableCell>
                   <TableCell>
                     {c.email}

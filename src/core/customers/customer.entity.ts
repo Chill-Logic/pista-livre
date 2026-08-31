@@ -60,6 +60,8 @@ export interface Customer {
   lastLoginAt: Date | null;
   /** When true, this customer's charges are ignored in delinquency metrics. */
   excludeFromMetrics: boolean;
+  /** Test customer (hidden by default in the list; visibility, not metrics). */
+  isTest: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

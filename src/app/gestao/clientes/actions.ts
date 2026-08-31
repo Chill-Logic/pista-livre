@@ -20,9 +20,11 @@ import type { PixKeyPreview } from "@/lib/wallet-preview";
 export async function fetchCustomersPage(input: {
   page: number;
   search?: string;
+  testFilter?: "all" | "real" | "test";
 }): Promise<{ items: Customer[]; hasMore: boolean }> {
   const page = await container.customers.list({
     search: input.search || undefined,
+    testFilter: input.testFilter,
     page: input.page,
     pageSize: CUSTOMERS_PAGE_SIZE,
   });
@@ -233,6 +235,25 @@ export async function toggleCustomerMetricsAction(
   });
 
   if (result.ok) revalidatePath(`/gestao/clientes/${id}`);
+  return result;
+}
+
+export async function toggleCustomerTestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("customerId") ?? "");
+  const isTest = formData.get("isTest") != null;
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.customers.setTest(id, isTest);
+  });
+
+  if (result.ok) {
+    revalidatePath(`/gestao/clientes/${id}`);
+    revalidatePath("/gestao/clientes");
+  }
   return result;
 }
 

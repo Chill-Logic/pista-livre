@@ -17,6 +17,7 @@ import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { LinkChargeButton } from "@/components/molecules/link-charge-button";
 import { CustomerMetricsToggle } from "@/components/molecules/customer-metrics-toggle";
+import { CustomerTestToggle } from "@/components/molecules/customer-test-toggle";
 import { WalletMethodsManager } from "@/components/organisms/wallet-methods-manager";
 import {
   addCustomerWalletPixAction,
@@ -175,11 +176,12 @@ export default async function CustomerDetailPage({
               </div>
             ))}
           </dl>
-          <div className="mt-4 border-t pt-4">
+          <div className="mt-4 space-y-2 border-t pt-4">
             <CustomerMetricsToggle
               customerId={id}
               excluded={customer.excludeFromMetrics}
             />
+            <CustomerTestToggle customerId={id} isTest={customer.isTest} />
           </div>
         </CardContent>
       </Card>

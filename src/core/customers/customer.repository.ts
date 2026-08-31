@@ -23,6 +23,7 @@ export interface CreateCustomerData {
 
 export interface ListCustomersFilter extends PageQuery {
   search?: string;
+  testFilter?: "all" | "real" | "test";
 }
 
 /** Auth material for the customer portal (never leaves the auth layer). */
@@ -65,5 +66,6 @@ export interface CustomerRepository {
   setAsaasCustomerId(id: string, asaasCustomerId: string): Promise<void>;
   /** Toggle whether this customer's charges count in delinquency metrics. */
   setExcludeFromMetrics(id: string, value: boolean): Promise<void>;
+  setTest(id: string, value: boolean): Promise<void>;
   delete(id: string): Promise<void>;
 }

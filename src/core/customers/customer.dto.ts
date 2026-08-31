@@ -57,6 +57,8 @@ export type UpdateCnhInput = z.infer<typeof updateCnhSchema>;
 
 export const listCustomersSchema = z.object({
   search: z.string().trim().max(80).optional(),
+  // Reais (padrão) esconde clientes de teste; Teste mostra só eles; Todos, ambos.
+  testFilter: z.enum(["all", "real", "test"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
