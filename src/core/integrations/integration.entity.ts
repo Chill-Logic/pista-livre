@@ -188,6 +188,13 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
         required: false,
         help: "Só necessário se a aplicação tem mais de uma conta. Usado nos endpoints de pix/extrato.",
       },
+      {
+        key: "pixReceivingKey",
+        label: "Chave pix de recebimento",
+        secret: false,
+        required: false,
+        help: "Chave da conta Inter que RECEBE pix. Só necessária para o webhook de pix recebido (saldo vivo ao receber). Exige o escopo webhook.write.",
+      },
     ],
   },
 ];

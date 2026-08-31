@@ -31,6 +31,8 @@ export interface InterConfig {
   privateKey: string;
   /** x-conta-corrente — only for accounts with more than one current account. */
   contaCorrente?: string;
+  /** Receiving pix key (for the pix-received webhook, Pix API). */
+  pixReceivingKey?: string;
 }
 
 interface InterTokenResponse {
@@ -289,6 +291,45 @@ export class InterBankProvider
   /** Port method: register the transfer/pix callback (banking `pix-pagamento`). */
   registerTransferWebhook(callbackUrl: string): Promise<{ url: string }> {
     return this.registerWebhook(callbackUrl, "pix-pagamento");
+  }
+
+  /**
+   * Register the pix-RECEIVED callback (Pix API `PUT /pix/v2/webhook/{chave}`,
+   * scope `webhook.write`). Per receiving key — skipped (null) when none is set.
+   */
+  async registerPixInWebhook(
+    callbackUrl: string,
+  ): Promise<{ url: string | null }> {
+    const config = await this.requireConfig();
+    const chave = config.pixReceivingKey?.trim();
+    if (!chave) return { url: null };
+    const res = await this.authedRequest(config, {
+      method: "PUT",
+      path: `/pix/v2/webhook/${encodeURIComponent(chave)}`,
+      body: { webhookUrl: callbackUrl },
+    });
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao registrar o webhook de pix recebido (${res.status}).`,
+      );
+    }
+    return { url: callbackUrl };
+  }
+
+  /**
+   * Count pix received in a pix-recebimento callback (BACEN shape `{pix:[…]}`).
+   * Never throws — a malformed body yields 0.
+   */
+  async parsePixReceivedWebhook(
+    rawBody: string,
+  ): Promise<{ received: number }> {
+    try {
+      const b = JSON.parse(rawBody) as { pix?: unknown[] };
+      return { received: Array.isArray(b.pix) ? b.pix.length : 0 };
+    } catch {
+      return { received: 0 };
+    }
   }
 
   /**

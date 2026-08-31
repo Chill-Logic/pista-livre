@@ -25,6 +25,7 @@ export function FinanceLiveRefresh() {
   useRealtimeEvent("transfer.updated", refresh);
   useRealtimeEvent("reimbursement.updated", refresh);
   useRealtimeEvent("invoice.updated", refresh);
+  useRealtimeEvent("bank.updated", refresh); // pix recebido no Inter
 
   return null;
 }

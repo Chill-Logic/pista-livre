@@ -97,8 +97,15 @@ export async function registerInterWebhookAction(
     const WEBHOOK_PATH = "/api/webhooks/inter";
     const base = raw.replace(/\/+$/, "");
     const url = base.endsWith(WEBHOOK_PATH) ? base : `${base}${WEBHOOK_PATH}`;
-    const res = await container.bankProvider.registerTransferWebhook(url);
-    return { ok: true, message: `Webhook registrado no Inter: ${res.url}` };
+    // Banking (pix-pagamento) — sempre; Pix recebido — só se houver chave.
+    const out = await container.bankProvider.registerTransferWebhook(url);
+    const pixIn = await container.bankProvider.registerPixInWebhook(`${url}/pix`);
+    const message =
+      `Webhook de pagamento registrado: ${out.url}` +
+      (pixIn.url
+        ? ` · recebimento: ${pixIn.url}`
+        : " · recebimento: pulado (sem chave pix de recebimento configurada, ou escopo webhook.write)");
+    return { ok: true, message };
   } catch (error) {
     if (isDomainError(error)) return { error: error.message };
     throw error;

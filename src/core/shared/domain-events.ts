@@ -67,6 +67,11 @@ export type DomainEvent =
       payload: { id: string; customerId: string | null; status: string };
     }
   | {
+      // A bank account's balance likely changed (e.g. pix received on the Inter).
+      type: "bank.updated";
+      payload: { account: string };
+    }
+  | {
       type: "document.signed";
       payload: { documentId: string; rentalId: string | null };
     };
