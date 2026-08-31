@@ -4,23 +4,36 @@ import { container } from "@/infra/container";
 import { PuppeteerHtmlPdf } from "@/infra/pdf/puppeteer-html-pdf.adapter";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import { transactionTypeLabel } from "@/lib/labels";
+import { mergeStatements } from "@/lib/statement";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 
 const MAX_PAGES = 50; // safety cap: 50 × 100 = 5000 lines
 const PAGE = 100;
 
 type Format = "csv" | "pdf" | "xlsx";
+type Source = "asaas" | "inter" | "consolidado";
 
-const HEADERS = ["Data", "Descrição", "Tipo", "Valor", "Saldo"] as const;
-
-function fmtDate(t: AsaasTransaction): string {
-  return t.date ? formatCalendarDate(new Date(t.date)) : "";
+/** YYYY-MM-DD (server runs UTC). */
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }
 
-/** Pull the whole statement for the period, paging up to the safety cap. */
-async function fetchAll(
-  startDate?: string,
-  finishDate?: string,
+// Generic table model, so one set of generators serves every source.
+interface Column {
+  header: string;
+  width: number;
+  money?: boolean;
+}
+type Cell = string | number | null;
+
+function fmtDate(date: string | null): string {
+  return date ? formatCalendarDate(new Date(date)) : "";
+}
+
+/** Pull the whole Asaas statement for the period, paging up to the safety cap. */
+async function fetchAllAsaas(
+  startDate: string,
+  finishDate: string,
 ): Promise<AsaasTransaction[]> {
   const all: AsaasTransaction[] = [];
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -44,44 +57,36 @@ function brMoney(n: number): string {
   return n.toFixed(2).replace(".", ",");
 }
 
-function toCsv(rows: AsaasTransaction[]): string {
-  const lines = [HEADERS.map(csvField).join(";")];
-  for (const t of rows) {
+function toCsv(cols: Column[], rows: Cell[][]): string {
+  const lines = [cols.map((c) => csvField(c.header)).join(";")];
+  for (const r of rows) {
     lines.push(
-      [
-        csvField(fmtDate(t)),
-        csvField(t.description ?? ""),
-        csvField(transactionTypeLabel(t.type)),
-        csvField(brMoney(t.value)),
-        csvField(t.balance != null ? brMoney(t.balance) : ""),
-      ].join(";"),
+      cols
+        .map((c, i) => {
+          const v = r[i];
+          if (c.money) return csvField(typeof v === "number" ? brMoney(v) : "");
+          return csvField(v == null ? "" : String(v));
+        })
+        .join(";"),
     );
   }
   return "﻿" + lines.join("\r\n"); // BOM for Excel (pt-BR)
 }
 
-async function toXlsx(rows: AsaasTransaction[]): Promise<ArrayBuffer> {
+async function toXlsx(cols: Column[], rows: Cell[][]): Promise<ArrayBuffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Pista Livre";
   const ws = wb.addWorksheet("Extrato");
-  ws.columns = [
-    { header: "Data", key: "data", width: 14 },
-    { header: "Descrição", key: "descricao", width: 55 },
-    { header: "Tipo", key: "tipo", width: 22 },
-    { header: "Valor", key: "valor", width: 16, style: { numFmt: 'R$ #,##0.00' } },
-    { header: "Saldo", key: "saldo", width: 16, style: { numFmt: 'R$ #,##0.00' } },
-  ];
+  ws.columns = cols.map((c) => ({
+    header: c.header,
+    key: c.header,
+    width: c.width,
+    style: c.money ? { numFmt: "R$ #,##0.00" } : {},
+  }));
   ws.getRow(1).font = { bold: true };
-  for (const t of rows) {
-    ws.addRow({
-      data: fmtDate(t),
-      descricao: t.description ?? "",
-      tipo: transactionTypeLabel(t.type),
-      valor: t.value,
-      saldo: t.balance ?? null,
-    });
-  }
-  ws.autoFilter = { from: "A1", to: "E1" };
+  for (const r of rows) ws.addRow(r);
+  const lastCol = String.fromCharCode(64 + cols.length);
+  ws.autoFilter = { from: "A1", to: `${lastCol}1` };
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
@@ -91,17 +96,27 @@ function escapeHtml(s: string): string {
   );
 }
 
-function toHtml(rows: AsaasTransaction[], period: string): string {
+function toHtml(
+  title: string,
+  cols: Column[],
+  rows: Cell[][],
+  period: string,
+): string {
+  const head = cols.map((c) => `<th>${escapeHtml(c.header)}</th>`).join("");
   const body = rows
-    .map((t) => {
-      const neg = t.value < 0;
-      return `<tr>
-        <td>${escapeHtml(fmtDate(t))}</td>
-        <td>${escapeHtml(t.description ?? "")}</td>
-        <td>${escapeHtml(transactionTypeLabel(t.type))}</td>
-        <td class="num ${neg ? "neg" : "pos"}">${escapeHtml(formatCurrency(t.value))}</td>
-        <td class="num">${t.balance != null ? escapeHtml(formatCurrency(t.balance)) : "—"}</td>
-      </tr>`;
+    .map((r) => {
+      const tds = cols
+        .map((c, i) => {
+          const v = r[i];
+          if (c.money) {
+            if (typeof v !== "number") return `<td class="num">—</td>`;
+            const cls = v < 0 ? "neg" : "pos";
+            return `<td class="num ${cls}">${escapeHtml(formatCurrency(v))}</td>`;
+          }
+          return `<td>${escapeHtml(v == null ? "" : String(v))}</td>`;
+        })
+        .join("");
+      return `<tr>${tds}</tr>`;
     })
     .join("");
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -115,17 +130,67 @@ function toHtml(rows: AsaasTransaction[], period: string): string {
     .neg { color: #b00020; }
     .pos { color: #0a7a3b; }
   </style></head><body>
-    <h1>Extrato — Pista Livre</h1>
+    <h1>${escapeHtml(title)}</h1>
     <p class="sub">${period ? `Período: ${escapeHtml(period)} · ` : ""}Gerado em ${escapeHtml(formatCalendarDate(new Date()))} · ${rows.length} lançamento(s)</p>
-    <table><thead><tr>${HEADERS.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
-    <tbody>${body || `<tr><td colspan="5">Nenhuma movimentação no período.</td></tr>`}</tbody></table>
+    <table><thead><tr>${head}</tr></thead>
+    <tbody>${body || `<tr><td colspan="${cols.length}">Nenhuma movimentação no período.</td></tr>`}</tbody></table>
   </body></html>`;
 }
 
+/** Build the (columns, rows) table for a source. */
+async function buildTable(
+  source: Source,
+  start: string,
+  end: string,
+): Promise<{ title: string; cols: Column[]; rows: Cell[][] }> {
+  if (source === "asaas") {
+    const items = await fetchAllAsaas(start, end);
+    const cols: Column[] = [
+      { header: "Data", width: 14 },
+      { header: "Descrição", width: 55 },
+      { header: "Tipo", width: 22 },
+      { header: "Valor", width: 16, money: true },
+      { header: "Saldo", width: 16, money: true },
+    ];
+    const rows: Cell[][] = items.map((t) => [
+      fmtDate(t.date),
+      t.description ?? "",
+      transactionTypeLabel(t.type),
+      t.value,
+      t.balance ?? null,
+    ]);
+    return { title: "Extrato — Asaas", cols, rows };
+  }
+
+  // consolidado: Asaas + Inter, tagging internal transfers.
+  const [asaas, inter, company] = await Promise.all([
+    fetchAllAsaas(start, end),
+    container.bankReader.getStatement({ start, end }).then((s) => s.items),
+    container.company.getCurrent(),
+  ]);
+  const merged = mergeStatements(asaas, inter, company);
+  const cols: Column[] = [
+    { header: "Origem", width: 12 },
+    { header: "Data", width: 14 },
+    { header: "Descrição", width: 55 },
+    { header: "Valor", width: 16, money: true },
+    { header: "Interna", width: 10 },
+  ];
+  const rows: Cell[][] = merged.map((r) => [
+    r.source,
+    fmtDate(r.date),
+    r.description,
+    r.amount,
+    r.internal ? "Sim" : "",
+  ]);
+  return { title: "Extrato consolidado (gerencial)", cols, rows };
+}
+
 /**
- * Export the Asaas financial statement (extrato) for a period as CSV, PDF or
- * XLSX. Staff-only; pages through the provider up to a safety cap. Read-through —
- * nothing stored.
+ * Export the financial statement for a period. `fonte` selects the source:
+ * `asaas` / `consolidado` support csv|pdf|xlsx; `inter` returns the bank's
+ * OFFICIAL PDF (for the accountant, reconciles per account). Staff-only;
+ * read-through — nothing stored.
  */
 export async function GET(req: Request) {
   const session = await auth();
@@ -134,24 +199,49 @@ export async function GET(req: Request) {
   }
 
   const url = new URL(req.url);
-  const startDate = url.searchParams.get("inicio") || undefined;
-  const finishDate = url.searchParams.get("fim") || undefined;
+  const today = new Date();
+  const start =
+    url.searchParams.get("inicio") ||
+    isoDate(new Date(today.getTime() - 30 * 86400000));
+  const end = url.searchParams.get("fim") || isoDate(today);
+  const fonteParam = url.searchParams.get("fonte");
+  const source: Source =
+    fonteParam === "asaas" || fonteParam === "inter" ? fonteParam : "consolidado";
   const formatParam = url.searchParams.get("formato");
   const format: Format =
     formatParam === "pdf" || formatParam === "xlsx" ? formatParam : "csv";
 
-  let rows: AsaasTransaction[];
+  const period = `${start}_a_${end}`;
+
+  // Inter: the bank's own PDF (format is always PDF).
+  if (source === "inter") {
+    try {
+      const pdf = await container.bankReader.exportStatementPdf({ start, end });
+      return new Response(new Uint8Array(pdf), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="extrato-inter-${period}.pdf"`,
+        },
+      });
+    } catch (e) {
+      const msg =
+        e instanceof Error ? e.message : "Falha ao exportar o extrato do Inter";
+      return new Response(msg, { status: 502 });
+    }
+  }
+
+  let table: { title: string; cols: Column[]; rows: Cell[][] };
   try {
-    rows = await fetchAll(startDate, finishDate);
+    table = await buildTable(source, start, end);
   } catch {
     return new Response("Falha ao gerar o extrato", { status: 502 });
   }
 
-  const period = [startDate, finishDate].filter(Boolean).join("_");
-  const base = `extrato-asaas${period ? `-${period}` : ""}`;
+  const base = `extrato-${source}-${period}`;
 
   if (format === "xlsx") {
-    const buffer = await toXlsx(rows);
+    const buffer = await toXlsx(table.cols, table.rows);
     return new Response(new Uint8Array(buffer), {
       status: 200,
       headers: {
@@ -165,7 +255,7 @@ export async function GET(req: Request) {
   if (format === "pdf") {
     try {
       const pdf = await new PuppeteerHtmlPdf().fromHtml(
-        toHtml(rows, [startDate, finishDate].filter(Boolean).join(" a ")),
+        toHtml(table.title, table.cols, table.rows, `${start} a ${end}`),
         { title: "Extrato" },
       );
       return new Response(new Uint8Array(pdf), {
@@ -180,7 +270,7 @@ export async function GET(req: Request) {
     }
   }
 
-  return new Response(toCsv(rows), {
+  return new Response(toCsv(table.cols, table.rows), {
     status: 200,
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

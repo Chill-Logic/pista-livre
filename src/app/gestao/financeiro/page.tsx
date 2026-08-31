@@ -1,14 +1,8 @@
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/card";
 import { Button } from "@/components/atoms/button";
+import { Badge } from "@/components/atoms/badge";
 import { Input } from "@/components/atoms/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/atoms/select";
 import {
   Table,
   TableBody,
@@ -17,65 +11,82 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/atoms/table";
-import { ExportStatementMenu } from "@/components/molecules/export-statement-menu";
+import { ExportStatementDialog } from "@/components/organisms/export-statement-dialog";
 import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { paymentPurposeLabel } from "@/lib/labels";
+import { mergeStatements } from "@/lib/statement";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
+import type { BankTransaction } from "@/core/ports/bank-read.port";
 
 export const dynamic = "force-dynamic";
 
-const LIMITS = [10, 20, 30, 50, 100];
-const DEFAULT_LIMIT = 20;
-
-function buildQuery(params: Record<string, string | number | undefined>): string {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== "") q.set(k, String(v));
-  }
-  const s = q.toString();
-  return s ? `?${s}` : "";
+/** YYYY-MM-DD (server runs UTC). */
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }
 
 export default async function FinanceiroPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    inicio?: string;
-    fim?: string;
-    offset?: string;
-    limit?: string;
-  }>;
+  searchParams: Promise<{ inicio?: string; fim?: string }>;
 }) {
-  const { inicio, fim, offset: offsetRaw, limit: limitRaw } = await searchParams;
-  const offset = Math.max(0, Number(offsetRaw) || 0);
-  const limit = LIMITS.includes(Number(limitRaw))
-    ? Number(limitRaw)
-    : DEFAULT_LIMIT;
+  const { inicio, fim } = await searchParams;
+  const today = new Date();
+  // Same range applied to both banks so the merged feed is coherent.
+  const start = inicio || isoDate(new Date(today.getTime() - 30 * 86400000));
+  const end = fim || isoDate(today);
 
-  let balance: number | null = null;
-  let items: AsaasTransaction[] = [];
-  let hasMore = false;
-  let failed = false;
+  // Asaas (read-through). Cap at 100/req (Asaas max page); truncation is flagged.
+  let asaasBalance: number | null = null;
+  let asaasItems: AsaasTransaction[] = [];
+  let asaasTruncated = false;
+  let asaasFailed = false;
   try {
     const [bal, statement] = await Promise.all([
       container.billing.getBalance(),
       container.billing.listTransactions({
-        offset,
-        limit,
-        startDate: inicio || undefined,
-        finishDate: fim || undefined,
+        offset: 0,
+        limit: 100,
+        startDate: start,
+        finishDate: end,
       }),
     ]);
-    balance = bal;
-    items = statement.items;
-    hasMore = statement.hasMore;
+    asaasBalance = bal;
+    asaasItems = statement.items;
+    asaasTruncated = statement.hasMore;
   } catch {
-    failed = true;
+    asaasFailed = true;
   }
+
+  // Inter (read-through). Independent of Asaas: null/empty when not configured.
+  let interBalance: number | null = null;
+  let interItems: BankTransaction[] = [];
+  try {
+    const [bal, statement] = await Promise.all([
+      container.bankReader.getBalance(),
+      container.bankReader.getStatement({ start, end }),
+    ]);
+    interBalance = bal?.available ?? null;
+    interItems = statement.items;
+  } catch {
+    interBalance = null;
+    interItems = [];
+  }
+
+  const totalBalance =
+    asaasBalance == null && interBalance == null
+      ? null
+      : (asaasBalance ?? 0) + (interBalance ?? 0);
+
+  // Company (to tag transfers between our own accounts).
+  const company = await container.company.getCurrent();
+
+  // Merge both statements into one feed, newest first (internals tagged).
+  const rows = mergeStatements(asaasItems, interItems, company);
 
   // Clientes + locações p/ os diálogos de emitir cobrança/NF (cliente por busca,
   // locação opcional). Cobre todos com locação + os primeiros 100 clientes.
@@ -106,7 +117,7 @@ export default async function FinanceiroPage({
         <div>
           <h1 className="text-2xl font-bold">Financeiro</h1>
           <p className="text-sm text-muted-foreground">
-            Saldo e extrato da conta Asaas (ao vivo).
+            Saldos consolidados (Asaas + Inter) e extrato ao vivo.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +129,7 @@ export default async function FinanceiroPage({
             customers={customers}
             rentalsByCustomer={rentalsByCustomer}
           />
-          <ExportStatementMenu inicio={inicio} fim={fim} />
+          <ExportStatementDialog inicio={start} fim={end} />
         </div>
       </div>
 
@@ -159,9 +170,7 @@ export default async function FinanceiroPage({
               <p className="text-xs text-muted-foreground">
                 Taxa de inadimplência
               </p>
-              <p className="text-xl font-bold">
-                {delinquencyRate.toFixed(1)}%
-              </p>
+              <p className="text-xl font-bold">{delinquencyRate.toFixed(1)}%</p>
               <p className="text-xs text-muted-foreground">
                 vencido ÷ (vencido + a vencer)
               </p>
@@ -169,12 +178,11 @@ export default async function FinanceiroPage({
           </div>
           {stats.overdueByPurpose.length > 0 ? (
             <div className="flex flex-wrap gap-2 text-xs">
-              <span className="text-muted-foreground">Vencido por finalidade:</span>
+              <span className="text-muted-foreground">
+                Vencido por finalidade:
+              </span>
               {stats.overdueByPurpose.map((p) => (
-                <span
-                  key={p.purpose}
-                  className="rounded-full border px-2 py-0.5"
-                >
+                <span key={p.purpose} className="rounded-full border px-2 py-0.5">
                   {paymentPurposeLabel(p.purpose)}: {formatCurrency(p.amount)}
                 </span>
               ))}
@@ -183,167 +191,150 @@ export default async function FinanceiroPage({
         </CardContent>
       </Card>
 
-      {failed ? (
-        <Card>
-          <CardContent className="pt-6">
-            <p className="text-sm text-muted-foreground">
-              Não foi possível carregar o financeiro do Asaas agora. Tente
-              novamente em instantes.
-            </p>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Saldo disponível</CardTitle>
-            </CardHeader>
-            <CardContent>
+      {/* Saldos consolidados (Asaas + Inter) com total */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Saldos</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="sm:border-r sm:pr-4">
+              <p className="text-xs text-muted-foreground">Total consolidado</p>
               <p className="text-3xl font-bold">
-                {balance != null ? formatCurrency(balance) : "—"}
+                {totalBalance != null ? formatCurrency(totalBalance) : "—"}
               </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Extrato</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Filtro por período + tamanho da página (GET) */}
-              <form className="flex flex-wrap items-end gap-3">
-                <label className="space-y-1 text-sm">
-                  <span className="text-xs text-muted-foreground">De</span>
-                  <Input
-                    type="date"
-                    name="inicio"
-                    defaultValue={inicio}
-                    className="w-auto"
-                  />
-                </label>
-                <label className="space-y-1 text-sm">
-                  <span className="text-xs text-muted-foreground">Até</span>
-                  <Input
-                    type="date"
-                    name="fim"
-                    defaultValue={fim}
-                    className="w-auto"
-                  />
-                </label>
-                <div className="space-y-1 text-sm">
-                  <span className="text-xs text-muted-foreground">Por página</span>
-                  <Select name="limit" defaultValue={String(limit)}>
-                    <SelectTrigger className="h-9 w-24">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {LIMITS.map((n) => (
-                        <SelectItem key={n} value={String(n)}>
-                          {n}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Button type="submit" variant="outline">
-                  Filtrar
-                </Button>
-                {inicio || fim ? (
-                  <Button asChild variant="ghost">
-                    <Link href="/gestao/financeiro">Limpar</Link>
-                  </Button>
-                ) : null}
-              </form>
-
-              {items.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma movimentação no período.
+            </div>
+            <div>
+              <Badge variant="neutral">Asaas</Badge>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {asaasBalance != null ? formatCurrency(asaasBalance) : "—"}
+              </p>
+            </div>
+            <div>
+              <Badge variant="neutral">Banco Inter</Badge>
+              <p className="mt-1 text-2xl font-bold tabular-nums">
+                {interBalance != null ? formatCurrency(interBalance) : "—"}
+              </p>
+              {interBalance == null ? (
+                <p className="text-xs text-muted-foreground">
+                  Indisponível (confira em Empresa → Integrações).
                 </p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Data</TableHead>
-                        <TableHead>Descrição</TableHead>
-                        <TableHead className="text-right">Valor</TableHead>
-                        <TableHead className="text-right">Saldo</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {items.map((t) => (
-                        <TableRow key={t.id}>
-                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
-                            {t.date ? formatCalendarDate(new Date(t.date)) : "—"}
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            {t.description ?? "—"}
-                          </TableCell>
-                          <TableCell
-                            className={`whitespace-nowrap text-right font-medium tabular-nums ${
-                              t.value < 0
-                                ? "text-destructive"
-                                : "text-success-foreground"
-                            }`}
-                          >
-                            {formatCurrency(t.value)}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-right text-sm text-muted-foreground tabular-nums">
-                            {t.balance != null ? formatCurrency(t.balance) : "—"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
+              ) : null}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
-              {/* Paginação */}
-              <div className="flex items-center justify-between">
-                {offset === 0 ? (
-                  <Button variant="outline" size="sm" disabled>
-                    ← Anteriores
-                  </Button>
-                ) : (
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      href={`/gestao/financeiro${buildQuery({
-                        inicio,
-                        fim,
-                        limit: limit === DEFAULT_LIMIT ? undefined : limit,
-                        offset: Math.max(0, offset - limit) || undefined,
-                      })}`}
-                    >
-                      ← Anteriores
-                    </Link>
-                  </Button>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {items.length > 0 ? `${offset + 1}–${offset + items.length}` : "—"}
-                </span>
-                {hasMore ? (
-                  <Button asChild variant="outline" size="sm">
-                    <Link
-                      href={`/gestao/financeiro${buildQuery({
-                        inicio,
-                        fim,
-                        limit: limit === DEFAULT_LIMIT ? undefined : limit,
-                        offset: offset + limit,
-                      })}`}
-                    >
-                      Próximas →
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button variant="outline" size="sm" disabled>
-                    Próximas →
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
+      {/* Extrato consolidado (Asaas + Inter) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            Extrato consolidado
+            <Badge variant="neutral">Asaas</Badge>
+            <Badge variant="neutral">Inter</Badge>
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Visão gerencial de caixa (não contábil). Transferências entre as
+            contas da empresa aparecem marcadas como{" "}
+            <strong>internas</strong>. Para a contabilidade, envie o extrato{" "}
+            <strong>por conta</strong> (botões de exportar acima).
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {/* Filtro por período (GET) — aplicado aos dois bancos */}
+          <form className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1 text-sm">
+              <span className="text-xs text-muted-foreground">De</span>
+              <Input
+                type="date"
+                name="inicio"
+                defaultValue={start}
+                className="w-auto"
+              />
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="text-xs text-muted-foreground">Até</span>
+              <Input
+                type="date"
+                name="fim"
+                defaultValue={end}
+                className="w-auto"
+              />
+            </label>
+            <Button type="submit" variant="outline">
+              Filtrar
+            </Button>
+            {inicio || fim ? (
+              <Button asChild variant="ghost">
+                <Link href="/gestao/financeiro">Últimos 30 dias</Link>
+              </Button>
+            ) : null}
+          </form>
+
+          {asaasFailed ? (
+            <p className="text-sm text-destructive">
+              Não foi possível carregar o extrato do Asaas agora — mostrando só o
+              Inter (se disponível).
+            </p>
+          ) : null}
+          {asaasTruncated ? (
+            <p className="text-xs text-muted-foreground">
+              Muitas movimentações no Asaas neste período — mostrando as 100 mais
+              recentes. Refine o período para ver o restante.
+            </p>
+          ) : null}
+
+          {rows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma movimentação no período.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Origem</TableHead>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((t) => (
+                    <TableRow key={t.key}>
+                      <TableCell>
+                        <Badge variant="neutral">{t.source}</Badge>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        {t.date ? formatCalendarDate(new Date(t.date)) : "—"}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {t.description}
+                          {t.internal ? (
+                            <Badge variant="neutral">interna</Badge>
+                          ) : null}
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className={`whitespace-nowrap text-right font-medium tabular-nums ${
+                          t.internal
+                            ? "text-muted-foreground"
+                            : t.amount < 0
+                              ? "text-destructive"
+                              : "text-success-foreground"
+                        }`}
+                      >
+                        {formatCurrency(t.amount)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -11,6 +11,10 @@ import type {
   TransferStatusReader,
 } from "@/core/ports/transfer-gateway.port";
 import type {
+  BankReadPort,
+  BankTransaction,
+} from "@/core/ports/bank-read.port";
+import type {
   CreateTransferInput,
   TransferPixKeyType,
 } from "@/core/ports/payment-gateway.port";
@@ -68,7 +72,7 @@ function normalizePem(value: string): string {
  * and only re-issue when it's near expiry or the config changed.
  */
 export class InterBankProvider
-  implements BankProvider, TransferGateway, TransferStatusReader
+  implements BankProvider, TransferGateway, TransferStatusReader, BankReadPort
 {
   // Config resolves lazily (per call) from the DB Integration with env fallback.
   constructor(private readonly getConfig: () => Promise<InterConfig>) {}
@@ -154,15 +158,10 @@ export class InterBankProvider
     providerTransferId: string,
   ): Promise<{ status: string } | null> {
     const config = await this.requireConfig();
-    const path = `/banking/v2/pix/${encodeURIComponent(providerTransferId)}`;
-
-    // Inter's sandbox 500s intermittently ("Erro desconhecido"). The GET is
-    // idempotent, so retry a few times on 5xx before giving up.
-    let res = await this.authedRequest(config, { method: "GET", path });
-    for (let attempt = 1; attempt < 3 && res.status >= 500; attempt++) {
-      await new Promise((r) => setTimeout(r, 600 * attempt));
-      res = await this.authedRequest(config, { method: "GET", path });
-    }
+    const res = await this.authedGetRetry(
+      config,
+      `/banking/v2/pix/${encodeURIComponent(providerTransferId)}`,
+    );
 
     if (res.status === 404) return null;
     if (res.status < 200 || res.status >= 300) {
@@ -181,6 +180,110 @@ export class InterBankProvider
     } catch {
       return null;
     }
+  }
+
+  /** Current available balance (`GET /banking/v2/saldo`, scope `extrato.read`). */
+  async getBalance(): Promise<{ available: number } | null> {
+    const config = await this.requireConfig();
+    const res = await this.authedGetRetry(config, "/banking/v2/saldo");
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao consultar o saldo no Inter (${res.status}).`,
+      );
+    }
+    try {
+      const b = JSON.parse(res.body) as { disponivel?: number | string };
+      return { available: toNumber(b.disponivel) };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Statement in a date range (`GET /banking/v2/extrato`, scope `extrato.read`). */
+  async getStatement(range: {
+    start: string;
+    end: string;
+  }): Promise<{ items: BankTransaction[] }> {
+    const config = await this.requireConfig();
+    const query = `?dataInicio=${encodeURIComponent(range.start)}&dataFim=${encodeURIComponent(range.end)}`;
+    const res = await this.authedGetRetry(config, `/banking/v2/extrato${query}`);
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao consultar o extrato no Inter (${res.status}).`,
+      );
+    }
+    try {
+      const b = JSON.parse(res.body) as {
+        transacoes?: Array<{
+          dataEntrada?: string;
+          tipoTransacao?: string;
+          tipoOperacao?: string;
+          valor?: number | string;
+          titulo?: string;
+          descricao?: string;
+        }>;
+      };
+      const items: BankTransaction[] = (b.transacoes ?? []).map((t) => ({
+        date: t.dataEntrada ?? null,
+        type: t.tipoTransacao ?? null,
+        operation: t.tipoOperacao === "C" || t.tipoOperacao === "D" ? t.tipoOperacao : null,
+        amount: toNumber(t.valor),
+        title: t.titulo ?? null,
+        description: t.descricao ?? null,
+      }));
+      return { items };
+    } catch {
+      return { items: [] };
+    }
+  }
+
+  /**
+   * Official statement PDF (`GET /banking/v2/extrato/exportar`, scope
+   * `extrato.read`). Inter returns `{ pdf: base64 }`; we decode to bytes so the
+   * route can serve it as a download for the accountant.
+   */
+  async exportStatementPdf(range: {
+    start: string;
+    end: string;
+  }): Promise<Uint8Array> {
+    const config = await this.requireConfig();
+    const query = `?dataInicio=${encodeURIComponent(range.start)}&dataFim=${encodeURIComponent(range.end)}`;
+    const res = await this.authedGetRetry(
+      config,
+      `/banking/v2/extrato/exportar${query}`,
+    );
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao exportar o extrato do Inter (${res.status}).`,
+      );
+    }
+    let base64: string;
+    try {
+      base64 = (JSON.parse(res.body) as { pdf?: string }).pdf ?? "";
+    } catch {
+      throw new ValidationError("Resposta de export do Inter em formato inesperado.");
+    }
+    if (!base64) throw new ValidationError("Inter não retornou o PDF do extrato.");
+    return new Uint8Array(Buffer.from(base64, "base64"));
+  }
+
+  /**
+   * Authenticated GET with retry on the Inter sandbox's intermittent 5xx
+   * ("Erro desconhecido"). GETs are idempotent, so retrying is safe.
+   */
+  private async authedGetRetry(
+    config: InterConfig,
+    path: string,
+  ): Promise<{ status: number; body: string }> {
+    let res = await this.authedRequest(config, { method: "GET", path });
+    for (let attempt = 1; attempt < 3 && res.status >= 500; attempt++) {
+      await new Promise((r) => setTimeout(r, 600 * attempt));
+      res = await this.authedRequest(config, { method: "GET", path });
+    }
+    return res;
   }
 
   /** Port method: register the transfer/pix callback (banking `pix-pagamento`). */
@@ -466,6 +569,17 @@ function deterministicUuid(seed: string): string {
   b[8] = (b[8] & 0x3f) | 0x80; // variant
   const hex = b.toString("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Parse an Inter money field that may arrive as a number or a string. */
+function toNumber(v: number | string | undefined | null): number {
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    // Accept "10.00" and (defensively) "10,00".
+    const n = Number(v.replace(/\./g, (m, i, s) => (s.includes(",") ? "" : m)).replace(",", "."));
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
 }
 
 /**

@@ -34,6 +34,7 @@ import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
 import type { PaymentReadPort } from "@/core/ports/payment-read.port";
 import type { SignatureProvider } from "@/core/ports/signature-provider.port";
 import type { BankProvider } from "@/core/ports/bank-provider.port";
+import type { BankReadPort } from "@/core/ports/bank-read.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
 import type { CustomerRepository } from "@/core/customers/customer.repository";
 import type { RentalRepository } from "@/core/rentals/rental.repository";
@@ -144,6 +145,7 @@ export interface Container {
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
   bankProvider: BankProvider;
+  bankReader: BankReadPort;
 }
 
 function build(): Container {
@@ -351,6 +353,7 @@ function build(): Container {
     paymentGateway,
     signatureProvider,
     bankProvider,
+    bankReader: inter,
   };
 }
 

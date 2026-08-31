@@ -14,13 +14,13 @@ import { toErrorResponse } from "@/lib/http";
  */
 export async function POST(req: Request) {
   const rawBody = await req.text();
-  // Log the raw callback so we can confirm its shape on first real delivery
-  // (codigoSolicitacao vs endToEnd) and diagnose non-settlement.
-  console.log("[inter] webhook recebido", rawBody.slice(0, 2000));
 
   try {
     const { transferIds } =
       await container.bankProvider.parseTransferWebhook(rawBody);
+    // Non-PII diagnostic: how many transfers the callback referenced (never the
+    // body — it carries pix keys / endToEnd).
+    console.log("[inter] webhook recebido:", transferIds.length, "transferência(s)");
 
     const eventId = `inter:${createHash("sha256").update(rawBody).digest("hex")}`;
 
