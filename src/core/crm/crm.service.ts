@@ -1,0 +1,219 @@
+import { NotFoundError, ValidationError } from "../shared/errors";
+import { slugify } from "../shared/slug";
+import type { CompanyRepository } from "../companies/company.repository";
+import { channelPreset } from "./channel-presets";
+import type {
+  CampaignLink,
+  CreateCampaignLinkInput,
+} from "./campaign-link.entity";
+import type {
+  CreateLeadInput,
+  Lead,
+  LeadActivity,
+  LeadActivityType,
+  LeadStatus,
+} from "./lead.entity";
+import type {
+  CampaignLinkRepository,
+  LeadActivityRepository,
+  LeadRepository,
+  LeadSourceStat,
+} from "./crm.repository";
+
+/**
+ * CRM use-cases: campaign links (tracked per channel, reusable) and leads
+ * (captured on the public landing, first/last-touch attribution). Kept thin and
+ * coupled to the rental lifecycle — não é CRM genérico.
+ */
+export class CrmService {
+  constructor(
+    private readonly links: CampaignLinkRepository,
+    private readonly leads: LeadRepository,
+    private readonly activities: LeadActivityRepository,
+    private readonly companies: CompanyRepository,
+  ) {}
+
+  private async companyId(): Promise<string | null> {
+    const company = await this.companies.getCurrent();
+    return company?.id ?? null;
+  }
+
+  // ---- Campaign links ----
+
+  async createCampaignLink(
+    input: CreateCampaignLinkInput,
+  ): Promise<CampaignLink> {
+    const label = input.label.trim();
+    const campaign = input.utmCampaign.trim();
+    if (!label) throw new ValidationError("Dê um nome ao link");
+    if (!input.channel) throw new ValidationError("Escolha o canal");
+    // Preset resolve source/medium; "outro" exige preencher manualmente.
+    const preset = channelPreset(input.channel);
+    const utmSource = (input.utmSource || preset?.utmSource || "").trim();
+    const utmMedium = (input.utmMedium || preset?.utmMedium || "").trim();
+    if (!utmSource || !utmMedium) {
+      throw new ValidationError("Informe origem e mídia (utm source/medium)");
+    }
+    if (!campaign) throw new ValidationError("Informe o nome da campanha");
+
+    const code = `${slugify(label).slice(0, 24) || "link"}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}`;
+
+    return this.links.create({
+      label,
+      channel: input.channel,
+      utmSource,
+      utmMedium,
+      utmCampaign: campaign,
+      utmTerm: input.utmTerm?.trim() || null,
+      utmContent: input.utmContent?.trim() || null,
+      isTest: input.isTest ?? false,
+      code,
+      companyId: await this.companyId(),
+    });
+  }
+
+  listCampaignLinks(): Promise<CampaignLink[]> {
+    return this.links.listAll();
+  }
+
+  resolveLink(code: string): Promise<CampaignLink | null> {
+    return this.links.findByCode(code);
+  }
+
+  // ---- Leads ----
+
+  /** Public capture. Validates the essentials; attribution is trusted as-is. */
+  async createLead(input: CreateLeadInput): Promise<Lead> {
+    const name = input.name.trim();
+    const phone = input.phone.trim();
+    if (name.length < 2) throw new ValidationError("Informe seu nome");
+    if (phone.replace(/\D/g, "").length < 10) {
+      throw new ValidationError("Informe um telefone válido com DDD");
+    }
+    // Lead herda isTest da campanha (campanha de teste → lead de teste).
+    let isTest = input.isTest ?? false;
+    if (!isTest && input.campaignLinkId) {
+      const link = await this.links.findById(input.campaignLinkId);
+      if (link?.isTest) isTest = true;
+    }
+    return this.leads.create({
+      ...input,
+      name,
+      phone,
+      email: input.email?.trim() || null,
+      desiredVehicle: input.desiredVehicle?.trim() || null,
+      isTest,
+      companyId: await this.companyId(),
+    });
+  }
+
+  listLeads(): Promise<Lead[]> {
+    return this.leads.listAll();
+  }
+
+  async getLead(id: string): Promise<Lead> {
+    const lead = await this.leads.findById(id);
+    if (!lead) throw new NotFoundError("Lead", id);
+    return lead;
+  }
+
+  async moveStatus(
+    id: string,
+    status: LeadStatus,
+    userId?: string | null,
+  ): Promise<Lead> {
+    const lead = await this.leads.updateStatus(id, status);
+    // Auto-registra na trilha (note = código do estágio; a UI traduz).
+    await this.activities.create({
+      leadId: id,
+      type: "STATUS_CHANGE",
+      note: status,
+      createdByUserId: userId ?? null,
+    });
+    return lead;
+  }
+
+  updateNotes(id: string, notes: string): Promise<Lead> {
+    return this.leads.update(id, { notes: notes.trim() || null });
+  }
+
+  async addActivity(
+    leadId: string,
+    type: LeadActivityType,
+    note: string,
+    userId?: string | null,
+  ): Promise<LeadActivity> {
+    await this.getLead(leadId); // 404 se não existe
+    return this.activities.create({
+      leadId,
+      type,
+      note: note.trim() || null,
+      createdByUserId: userId ?? null,
+    });
+  }
+
+  listActivities(leadId: string): Promise<LeadActivity[]> {
+    return this.activities.listByLead(leadId);
+  }
+
+  deleteLead(id: string): Promise<void> {
+    return this.leads.delete(id);
+  }
+
+  /**
+   * SANDBOX: gera um lead de teste a partir de um link de campanha (usa os UTMs
+   * do link como atribuição), pra validar link + funil ponta a ponta sem tráfego
+   * real. Marcado isTest → fora das métricas; pode ser apagado depois.
+   */
+  async createTestLead(
+    campaignLinkId: string,
+    userId?: string | null,
+  ): Promise<Lead> {
+    const link = await this.links.findById(campaignLinkId);
+    if (!link) throw new ValidationError("Link de campanha não encontrado");
+    const now = new Date();
+    const touch = {
+      utmSource: link.utmSource,
+      utmMedium: link.utmMedium,
+      utmCampaign: link.utmCampaign,
+      utmTerm: link.utmTerm,
+      utmContent: link.utmContent,
+      referrer: "sandbox",
+      landing: "/quero-alugar",
+      touchAt: now,
+    };
+    const lead = await this.leads.create({
+      name: `Lead de teste — ${link.label}`,
+      phone: "21999990000",
+      email: null,
+      desiredModelId: null,
+      desiredVehicle: "Sandbox",
+      campaignLinkId: link.id,
+      isTest: true,
+      first: touch,
+      last: touch,
+      companyId: await this.companyId(),
+    });
+    await this.activities.create({
+      leadId: lead.id,
+      type: "NOTE",
+      note: "Lead de teste gerado (sandbox)",
+      createdByUserId: userId ?? null,
+    });
+    return lead;
+  }
+
+  /** Funnel + attribution summary for the CRM dashboard. */
+  async funnel(): Promise<{
+    byStatus: Record<LeadStatus, number>;
+    bySource: LeadSourceStat[];
+  }> {
+    const [byStatus, bySource] = await Promise.all([
+      this.leads.countByStatus(),
+      this.leads.statsBySource(),
+    ]);
+    return { byStatus, bySource };
+  }
+}

@@ -1,6 +1,7 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { CompanyService } from "@/core/companies/company.service";
 import { IntegrationService } from "@/core/integrations/integration.service";
+import { CrmService } from "@/core/crm/crm.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
@@ -64,6 +65,9 @@ import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
 import { PrismaCompanyRepository } from "./repositories/prisma-company.repository";
 import { PrismaIntegrationRepository } from "./repositories/prisma-integration.repository";
+import { PrismaCampaignLinkRepository } from "./repositories/prisma-campaign-link.repository";
+import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
+import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
@@ -109,6 +113,7 @@ export interface Container {
   vehicles: VehicleService;
   company: CompanyService;
   integrations: IntegrationService;
+  crm: CrmService;
   customers: CustomerService;
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
@@ -158,6 +163,9 @@ function build(): Container {
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const companyRepo = new PrismaCompanyRepository(prisma);
   const integrationRepo = new PrismaIntegrationRepository(prisma);
+  const campaignLinkRepo = new PrismaCampaignLinkRepository(prisma);
+  const leadRepo = new PrismaLeadRepository(prisma);
+  const leadActivityRepo = new PrismaLeadActivityRepository(prisma);
   const customerRepo: CustomerRepository = new PrismaCustomerRepository(prisma);
   const rentalRepo: RentalRepository = new PrismaRentalRepository(prisma);
   const contractTemplateRepo: ContractTemplateRepository =
@@ -248,6 +256,7 @@ function build(): Container {
     ),
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),
+    crm: new CrmService(campaignLinkRepo, leadRepo, leadActivityRepo, companyRepo),
     customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),

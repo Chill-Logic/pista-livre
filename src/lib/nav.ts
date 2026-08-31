@@ -4,6 +4,7 @@ import {
   FileSignature,
   FileText,
   HandCoins,
+  Megaphone,
   LayoutDashboard,
   Receipt,
   ScrollText,
@@ -27,6 +28,12 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao", label: "Painel", icon: LayoutDashboard },
   { href: "/gestao/veiculos", label: "Veículos", icon: Car },
   { href: "/gestao/clientes", label: "Clientes", icon: UserRound },
+  {
+    href: "/gestao/crm",
+    label: "CRM",
+    icon: Megaphone,
+    match: ["/gestao/crm"],
+  },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
   {
     href: "/gestao/modelos",
