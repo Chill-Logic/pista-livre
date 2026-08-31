@@ -13,7 +13,11 @@ import { ConfirmActionButton } from "@/components/molecules/confirm-action-butto
 import { container } from "@/infra/container";
 import { env } from "@/infra/config/env";
 import { channelLabel } from "@/core/crm/channel-presets";
-import { createCampaignLinkAction, createTestLeadAction } from "../actions";
+import {
+  createCampaignLinkAction,
+  createTestLeadAction,
+  deleteCampaignLinkAction,
+} from "../actions";
 
 export default async function CampaignLinksPage() {
   const links = await container.crm.listCampaignLinks();
@@ -67,13 +71,19 @@ export default async function CampaignLinksPage() {
                   <div className="mt-2">
                     <CopyField value={`${env.APP_URL}/l/${l.code}`} />
                   </div>
-                  <div className="mt-2 flex justify-end">
+                  <div className="mt-2 flex items-center justify-end gap-2">
                     <ConfirmActionButton
                       action={createTestLeadAction}
                       hidden={{ campaignLinkId: l.id }}
                       title="Gerar lead de teste?"
                       description="Cria um lead de sandbox por este link (fora das métricas) pra você validar o funil."
                       triggerLabel="Simular lead"
+                    />
+                    <ConfirmActionButton
+                      action={deleteCampaignLinkAction}
+                      hidden={{ linkId: l.id }}
+                      title="Apagar link de campanha?"
+                      description="Remove o link. Os leads que vieram por ele continuam no funil (a atribuição por origem é preservada), só perdem o vínculo com este link."
                     />
                   </div>
                 </li>

@@ -27,10 +27,13 @@ interface ViaCepResponse {
 export function CustomerForm({
   action,
   customer,
+  defaults,
   submitLabel = "Salvar",
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   customer?: Customer;
+  /** Pré-preenchimento no modo criação (ex.: conversão de lead). Ignorado em edição. */
+  defaults?: { name?: string; email?: string; phone?: string; leadId?: string };
   submitLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -41,7 +44,9 @@ export function CustomerForm({
   // Masked / CEP-autofilled fields are controlled.
   const [cpf, setCpf] = useState(maskCpf(customer?.document ?? ""));
   const [rg, setRg] = useState(maskRg(customer?.rg ?? ""));
-  const [phone, setPhone] = useState(maskPhone(customer?.phone ?? ""));
+  const [phone, setPhone] = useState(
+    maskPhone(customer?.phone ?? defaults?.phone ?? ""),
+  );
   const [zip, setZip] = useState(maskCep(customer?.zip ?? ""));
   const [addressLine, setAddressLine] = useState(customer?.addressLine ?? "");
   const [neighborhood, setNeighborhood] = useState(
@@ -86,6 +91,9 @@ export function CustomerForm({
       {customer ? (
         <input type="hidden" name="customerId" value={customer.id} />
       ) : null}
+      {!customer && defaults?.leadId ? (
+        <input type="hidden" name="leadId" value={defaults.leadId} />
+      ) : null}
 
       <section className="space-y-4">
         <h2 className="text-sm font-semibold text-muted-foreground">
@@ -96,7 +104,7 @@ export function CustomerForm({
             label="Nome"
             name="name"
             required
-            defaultValue={customer?.name}
+            defaultValue={customer?.name ?? defaults?.name}
           />
           <InputField
             label="CPF"
@@ -112,7 +120,7 @@ export function CustomerForm({
             name="email"
             type="email"
             required
-            defaultValue={customer?.email}
+            defaultValue={customer?.email ?? defaults?.email}
           />
           <InputField
             label="Telefone"

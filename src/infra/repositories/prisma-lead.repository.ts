@@ -156,6 +156,15 @@ export class PrismaLeadRepository implements LeadRepository {
     await this.db.lead.delete({ where: { id } });
   }
 
+  async deleteAllTest(): Promise<number> {
+    // Activities cascatam (onDelete: Cascade no schema). Cópias reabertas de um
+    // lead de teste herdam isTest, então caem juntas — sem FK órfão.
+    const { count } = await this.db.lead.deleteMany({
+      where: { isTest: true },
+    });
+    return count;
+  }
+
   async countByStatus(): Promise<Record<LeadStatus, number>> {
     const grouped = await this.db.lead.groupBy({
       by: ["status"],

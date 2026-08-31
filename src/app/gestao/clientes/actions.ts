@@ -55,13 +55,18 @@ export async function createCustomerAction(
   formData: FormData,
 ): Promise<ActionState> {
   let customerId: string | null = null;
+  const leadId = String(formData.get("leadId") ?? "").trim();
 
   const result = await runAction(async () => {
-    await assertStaff();
+    const staff = await assertStaff();
     const customer = await container.customers.create(
       readCustomerInput(formData),
     );
     customerId = customer.id;
+    // Conversão de lead: liga ao cliente + marca WON (só quando veio de um lead).
+    if (leadId) {
+      await container.crm.linkLeadToCustomer(leadId, customer.id, staff.id);
+    }
   });
 
   if (!result.ok) return result;
@@ -75,6 +80,10 @@ export async function createCustomerAction(
   }
 
   revalidatePath("/gestao/clientes");
+  if (leadId) {
+    revalidatePath("/gestao/crm");
+    revalidatePath(`/gestao/crm/${leadId}`);
+  }
   redirect(`/gestao/clientes/${customerId}`);
 }
 

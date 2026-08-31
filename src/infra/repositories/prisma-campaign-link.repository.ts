@@ -74,4 +74,17 @@ export class PrismaCampaignLinkRepository implements CampaignLinkRepository {
     const row = await this.db.campaignLink.findUnique({ where: { id } });
     return row ? toEntity(row) : null;
   }
+
+  async delete(id: string): Promise<void> {
+    // Desvincula os leads antes de apagar (o FK impediria o delete). A
+    // atribuição por origem mora no próprio lead (firstUtm*), então nada de
+    // métrica se perde — só o vínculo direto com o link.
+    await this.db.$transaction([
+      this.db.lead.updateMany({
+        where: { campaignLinkId: id },
+        data: { campaignLinkId: null },
+      }),
+      this.db.campaignLink.delete({ where: { id } }),
+    ]);
+  }
 }

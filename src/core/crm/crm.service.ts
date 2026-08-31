@@ -83,6 +83,12 @@ export class CrmService {
     return this.links.findByCode(code);
   }
 
+  async deleteCampaignLink(id: string): Promise<void> {
+    const link = await this.links.findById(id);
+    if (!link) throw new NotFoundError("Link de campanha", id);
+    await this.links.delete(id);
+  }
+
   // ---- Leads ----
 
   /** Public capture. Validates the essentials; attribution is trusted as-is. */
@@ -299,6 +305,42 @@ export class CrmService {
 
   deleteLead(id: string): Promise<void> {
     return this.leads.delete(id);
+  }
+
+  /** Limpa TODOS os leads de teste (sandbox) de uma vez — eles poluem o funil.
+   *  Retorna quantos foram removidos. */
+  deleteTestLeads(): Promise<number> {
+    return this.leads.deleteAllTest();
+  }
+
+  /**
+   * Conversão: liga o lead ao cliente recém-criado e marca WON (efetivado).
+   * Chamado pela criação de cliente quando ela partiu de um lead (prefill).
+   * Idempotente: se já está ligado a esse cliente, não faz nada.
+   */
+  async linkLeadToCustomer(
+    leadId: string,
+    customerId: string,
+    userId?: string | null,
+  ): Promise<void> {
+    const lead = await this.leads.findById(leadId);
+    if (!lead || lead.customerId === customerId) return; // some/já convertido
+    await this.leads.update(leadId, { customerId });
+    if (lead.status !== "WON") {
+      await this.leads.updateStatus(leadId, "WON");
+      await this.activities.create({
+        leadId,
+        type: "STATUS_CHANGE",
+        note: "WON",
+        createdByUserId: userId ?? null,
+      });
+    }
+    await this.activities.create({
+      leadId,
+      type: "NOTE",
+      note: "Convertido em cliente",
+      createdByUserId: userId ?? null,
+    });
   }
 
   /**

@@ -28,6 +28,29 @@ export async function createCampaignLinkAction(
   return result;
 }
 
+export async function deleteCampaignLinkAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.crm.deleteCampaignLink(String(formData.get("linkId") ?? ""));
+  });
+  if (result.ok) revalidatePath("/gestao/crm/links");
+  return result;
+}
+
+/** Limpa os leads de teste (sandbox) que poluem o funil. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function deleteTestLeadsAction(_prev: ActionState, _formData: FormData): Promise<ActionState> {
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.crm.deleteTestLeads();
+  });
+  if (result.ok) revalidatePath("/gestao/crm");
+  return result;
+}
+
 export async function moveLeadStatusAction(
   _prev: ActionState,
   formData: FormData,

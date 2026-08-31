@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
+import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { container } from "@/infra/container";
 import { formatDateTime } from "@/lib/format";
 import { leadStatusLabel } from "@/lib/labels";
@@ -24,13 +25,18 @@ import {
   isTerminalLeadStatus,
   lostReasonLabel,
 } from "@/core/crm/lead.entity";
-import { moveLeadStatusAction, markLeadLostAction } from "./actions";
+import {
+  moveLeadStatusAction,
+  markLeadLostAction,
+  deleteTestLeadsAction,
+} from "./actions";
 
 export default async function CrmPage() {
   const [leads, funnel] = await Promise.all([
     container.crm.listLeads(),
     container.crm.funnel(),
   ]);
+  const testLeadCount = leads.filter((l) => l.isTest).length;
 
   return (
     <div className="space-y-6">
@@ -42,7 +48,17 @@ export default async function CrmPage() {
             contrato.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {testLeadCount > 0 ? (
+            <ConfirmActionButton
+              action={deleteTestLeadsAction}
+              hidden={{}}
+              title={`Apagar ${testLeadCount} lead${testLeadCount === 1 ? "" : "s"} de teste?`}
+              description="Remove todos os leads de sandbox (isTest) e suas atividades. Não afeta leads reais nem as métricas. Não pode ser desfeito."
+              confirmLabel="Apagar leads de teste"
+              triggerLabel={`Apagar leads de teste (${testLeadCount})`}
+            />
+          ) : null}
           <Button asChild variant="outline">
             <Link href="/gestao/crm/links">Links de campanha</Link>
           </Button>

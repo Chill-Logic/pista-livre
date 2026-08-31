@@ -69,6 +69,17 @@ export default async function LeadDetailPage({
   }
   const activities = await container.crm.listActivities(id);
 
+  // Converter = ir pro cadastro de cliente com nome/telefone/e-mail pré-preenchidos
+  // (o vínculo lead→cliente + WON é fechado ao criar o cliente).
+  const convertHref =
+    "/gestao/clientes/novo?" +
+    new URLSearchParams({
+      leadId: lead.id,
+      name: lead.name,
+      phone: lead.phone,
+      ...(lead.email ? { email: lead.email } : {}),
+    }).toString();
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,13 +90,26 @@ export default async function LeadDetailPage({
           <h1 className="text-2xl font-bold">{lead.name}</h1>
           {lead.isTest ? <Badge variant="warning">Teste</Badge> : null}
         </div>
-        <ConfirmActionButton
-          action={deleteLeadAction}
-          hidden={{ leadId: lead.id }}
-          title="Excluir lead?"
-          description="Remove o lead e sua trilha de atividades. Não pode ser desfeito."
-          triggerLabel="Excluir"
-        />
+        <div className="flex items-center gap-2">
+          {lead.customerId ? (
+            <Button asChild variant="outline">
+              <Link href={`/gestao/clientes/${lead.customerId}`}>
+                Ver cliente
+              </Link>
+            </Button>
+          ) : lead.status !== "LOST" ? (
+            <Button asChild>
+              <Link href={convertHref}>Converter em cliente</Link>
+            </Button>
+          ) : null}
+          <ConfirmActionButton
+            action={deleteLeadAction}
+            hidden={{ leadId: lead.id }}
+            title="Excluir lead?"
+            description="Remove o lead e sua trilha de atividades. Não pode ser desfeito."
+            triggerLabel="Excluir"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

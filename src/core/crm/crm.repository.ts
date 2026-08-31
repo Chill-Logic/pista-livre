@@ -14,6 +14,9 @@ export interface CampaignLinkRepository {
   listAll(): Promise<CampaignLink[]>;
   findByCode(code: string): Promise<CampaignLink | null>;
   findById(id: string): Promise<CampaignLink | null>;
+  /** Apaga o link; os leads que vieram dele são desvinculados (atribuição
+   *  por origem, gravada no próprio lead, é preservada). */
+  delete(id: string): Promise<void>;
 }
 
 /** Aggregate counts for the funnel/attribution dashboard. */
@@ -38,6 +41,9 @@ export interface LeadRepository {
     },
   ): Promise<Lead>;
   delete(id: string): Promise<void>;
+  /** Apaga todos os leads de teste (isTest) — limpa a poluição do funil.
+   *  Retorna quantos foram removidos. */
+  deleteAllTest(): Promise<number>;
   /** Métricas EXCLUEM leads de teste (isTest). */
   countByStatus(): Promise<Record<LeadStatus, number>>;
   statsBySource(): Promise<LeadSourceStat[]>;
