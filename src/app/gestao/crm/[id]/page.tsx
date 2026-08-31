@@ -13,10 +13,15 @@ import { LeadActivityForm } from "@/components/organisms/lead-activity-form";
 import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
 import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
+import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import { formatDateTime } from "@/lib/format";
-import { leadStatusLabel, leadActivityTypeLabel } from "@/lib/labels";
+import {
+  leadStatusLabel,
+  leadActivityTypeLabel,
+  proposalStatusLabel,
+} from "@/lib/labels";
 import {
   isTerminalLeadStatus,
   lostReasonLabel,
@@ -31,6 +36,11 @@ import {
   markLeadLostAction,
   deleteLeadAction,
 } from "../actions";
+import {
+  acceptProposalAction,
+  rejectProposalAction,
+  deleteProposalAction,
+} from "../proposals-actions";
 
 function TouchInfo({ label, t }: { label: string; t: LeadTouch }) {
   const has = t.utmSource || t.utmCampaign || t.referrer || t.landing;
@@ -68,6 +78,9 @@ export default async function LeadDetailPage({
     throw error;
   }
   const activities = await container.crm.listActivities(id);
+  const proposals = await container.proposals.listByLead(id);
+  const leadDocs = await container.documents.listByOwner("LEAD", id);
+  const docById = new Map(leadDocs.map((d) => [d.id, d]));
 
   // Converter = ir pro cadastro de cliente com nome/telefone/e-mail pré-preenchidos
   // (o vínculo lead→cliente + WON é fechado ao criar o cliente).
@@ -111,6 +124,90 @@ export default async function LeadDetailPage({
           />
         </div>
       </div>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">Propostas de locação</CardTitle>
+          <Button asChild size="sm">
+            <Link href={`/gestao/crm/${lead.id}/proposta/nova`}>
+              Emitir proposta
+            </Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {proposals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma proposta emitida ainda. Emita uma minuta enxuta para
+              apresentar ao lead antes do contrato.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border">
+              {proposals.map((p) => {
+                const doc = p.documentId ? docById.get(p.documentId) : null;
+                const variant =
+                  p.status === "ACCEPTED"
+                    ? "success"
+                    : p.status === "REJECTED"
+                      ? "destructive"
+                      : "neutral";
+                return (
+                  <li
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-3"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <Badge variant={variant}>
+                          {proposalStatusLabel(p.status)}
+                        </Badge>
+                        <span className="text-sm text-muted-foreground">
+                          {formatDateTime(p.createdAt)}
+                        </span>
+                      </div>
+                      {p.status === "REJECTED" && p.rejectionReason ? (
+                        <p className="text-xs text-muted-foreground">
+                          Motivo: {p.rejectionReason}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {doc ? (
+                        <FileViewDownload url={doc.url} filename={doc.filename} />
+                      ) : null}
+                      {p.status === "SENT" ? (
+                        <>
+                          <ConfirmActionButton
+                            action={acceptProposalAction}
+                            hidden={{ proposalId: p.id, leadId: lead.id }}
+                            title="Marcar proposta como aceita?"
+                            description="Registra que o lead aceitou esta proposta. Depois é só converter em cliente."
+                            confirmLabel="Marcar aceita"
+                            triggerLabel="Aceita"
+                          />
+                          <LeadReasonDialog
+                            triggerLabel="Recusar"
+                            title="Recusar proposta"
+                            description="Registra a recusa. Você pode ajustar e emitir outra proposta."
+                            reasonPlaceholder="Por que recusou? (ex.: valor acima do esperado)"
+                            action={rejectProposalAction}
+                            hidden={{ proposalId: p.id, leadId: lead.id }}
+                          />
+                        </>
+                      ) : null}
+                      <ConfirmActionButton
+                        action={deleteProposalAction}
+                        hidden={{ proposalId: p.id, leadId: lead.id }}
+                        title="Excluir proposta?"
+                        description="Remove a proposta e o PDF. Não pode ser desfeito."
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-6">

@@ -6,6 +6,11 @@ import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
 import { ContractService } from "@/core/contracts/contract.service";
+import { ProposalTemplateService } from "@/core/proposals/proposal-template.service";
+import { ProposalService } from "@/core/proposals/proposal.service";
+import { PrismaProposalTemplateRepository } from "./repositories/prisma-proposal-template.repository";
+import { PrismaProposalRepository } from "./repositories/prisma-proposal.repository";
+import { pickLatestMileage } from "@/lib/maintenance-view";
 import {
   InspectionRequirementService,
   InspectionService,
@@ -125,6 +130,8 @@ export interface Container {
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
   contracts: ContractService;
+  proposalTemplates: ProposalTemplateService;
+  proposals: ProposalService;
   inspectionRequirements: InspectionRequirementService;
   inspections: InspectionService;
   inspectionPolicy: InspectionPolicyService;
@@ -289,6 +296,18 @@ function build(): Container {
     fieldCipher, // FileEncryptor — cifra bytes de docs sensíveis (COMPANY) em repouso
   );
 
+  const proposalTemplateRepo = new PrismaProposalTemplateRepository(prisma);
+  const proposalRepo = new PrismaProposalRepository(prisma);
+  // Km do veículo = leitura mais recente entre vistoria e manutenção (mesmo
+  // critério da ficha do veículo) — injetado na proposta para constar no PDF.
+  const mileageReader = async (vehicleId: string): Promise<number | null> => {
+    const [insp, maint] = await Promise.all([
+      inspectionRepo.latestMileageReading(vehicleId),
+      maintenanceRepo.latestMileageReading(vehicleId),
+    ]);
+    return pickLatestMileage(insp, maint);
+  };
+
   // Ports -> use-case services.
   return {
     vehicles: new VehicleService(
@@ -304,6 +323,19 @@ function build(): Container {
     customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),
+    proposalTemplates: new ProposalTemplateService(proposalTemplateRepo),
+    proposals: new ProposalService(
+      proposalRepo,
+      proposalTemplateRepo,
+      leadRepo,
+      vehicleRepo,
+      mileageReader,
+      documentService,
+      documentCategoryRepo,
+      templateRenderer,
+      htmlPdf,
+      COMPANY,
+    ),
     contracts: new ContractService(
       contractRepo,
       contractTemplateRepo,

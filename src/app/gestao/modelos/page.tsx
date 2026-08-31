@@ -17,8 +17,9 @@ import { container } from "@/infra/container";
  * /gestao/modelos-vistoria/*.
  */
 export default async function ModelosPage() {
-  const [templates, types, policy] = await Promise.all([
+  const [templates, proposalTemplates, types, policy] = await Promise.all([
     container.contractTemplates.list(),
+    container.proposalTemplates.list(),
     container.vehicleTypes.list(),
     container.inspectionPolicy.get(),
   ]);
@@ -50,6 +51,42 @@ export default async function ModelosPage() {
                     <span className="flex-1 font-medium">{t.name}</span>
                     <span className="text-xs text-muted-foreground">
                       v{t.version}
+                    </span>
+                    <Badge variant={t.active ? "success" : "neutral"}>
+                      {t.active ? "Ativo" : "Inativo"}
+                    </Badge>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardTitle>Modelos de proposta (minuta)</CardTitle>
+          <Button asChild size="sm">
+            <Link href="/gestao/modelos-proposta/novo">+ Novo modelo</Link>
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {proposalTemplates.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum modelo de proposta ainda.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-lg border">
+              {proposalTemplates.map((t) => (
+                <li key={t.id}>
+                  <Link
+                    href={`/gestao/modelos-proposta/${t.id}`}
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                  >
+                    <span className="flex-1 font-medium">{t.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t.clauses.length} cláusula
+                      {t.clauses.length === 1 ? "" : "s"} · v{t.version}
                     </span>
                     <Badge variant={t.active ? "success" : "neutral"}>
                       {t.active ? "Ativo" : "Inativo"}

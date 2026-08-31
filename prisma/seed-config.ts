@@ -182,6 +182,7 @@ export async function seedConfig(
       "Procuração",
       "Outro",
     ],
+    LEAD: ["Proposta", "Outro"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;
@@ -235,6 +236,61 @@ export async function seedConfig(
     },
   });
   console.log("Config: base contract template");
+
+  // Base proposal template ("Proposta de locação" / minuta) — versão enxuta,
+  // com cláusulas OPCIONAIS (viram checkbox na emissão).
+  const proposalBody = [
+    "<h1>Proposta de locação</h1>",
+    "<p>{{lead.name}}, segue o resumo da nossa proposta de locação. Este é um documento de apresentação — os termos completos (seguro, obrigações e demais cláusulas) ficam no contrato de locação.</p>",
+    "<h2>Veículo</h2>",
+    "<p><strong>{{vehicle.brandModel}} {{vehicle.year}}</strong> — cor {{vehicle.color}}, placa {{vehicle.plate}}.</p>",
+    "{{#if vehicle.km}}<p>Quilometragem atual: {{vehicle.km}}.</p>{{/if}}",
+    "<h2>Condições</h2>",
+    "<ul>",
+    "<li>Valor do aluguel: <strong>{{proposal.rate}}</strong> ({{proposal.ratePeriod}}).</li>",
+    "{{#if proposal.cautionTotal}}<li>Caução: {{proposal.cautionTotal}}.</li>{{/if}}",
+    "{{#if proposal.startDate}}<li>Início previsto: {{proposal.startDate}}.</li>{{/if}}",
+    "</ul>",
+    "{{#if proposal.notes}}<p>{{proposal.notes}}</p>{{/if}}",
+    "{{{clauses}}}",
+    "<p style=\"margin-top:2rem\">{{company.legalName}} — {{proposal.place}}.</p>",
+  ].join("\n");
+  const proposalClauses = [
+    {
+      key: "manutencao",
+      label: "Manutenção e conservação",
+      html: "<h3>Manutenção e conservação</h3><p>A manutenção preventiva e a conservação do veículo são de responsabilidade do locatário, conforme detalhado no contrato de locação.</p>",
+    },
+    {
+      key: "documentacao",
+      label: "Documentação necessária",
+      html: "<h3>Documentação</h3><p>Para efetivar a locação são necessários CNH válida, comprovante de residência e os demais documentos solicitados pela equipe.</p>",
+    },
+    {
+      key: "pagamento",
+      label: "Forma de pagamento",
+      html: "<h3>Pagamento</h3><p>As cobranças são recorrentes ({{proposal.ratePeriod}}), emitidas por PIX ou boleto, com vencimento combinado com a equipe.</p>",
+    },
+    {
+      key: "devolucao",
+      label: "Devolução e vistoria",
+      html: "<h3>Devolução</h3><p>A devolução do veículo segue as condições do contrato, incluindo vistoria de entrega para conferência do estado e da quilometragem.</p>",
+    },
+  ];
+  const proposalName = "Proposta de locação (padrão)";
+  await prisma.proposalTemplate.upsert({
+    where: { slug: slugify(proposalName) },
+    update: { name: proposalName, bodyHtml: proposalBody, clauses: proposalClauses },
+    create: {
+      name: proposalName,
+      slug: slugify(proposalName),
+      bodyHtml: proposalBody,
+      clauses: proposalClauses,
+      version: 1,
+      active: true,
+    },
+  });
+  console.log("Config: base proposal template");
 
   // Inspection requirements per vehicle type (photo slots; km is built-in).
   const inspectionPhotosBySeedId: Record<number, string[]> = {

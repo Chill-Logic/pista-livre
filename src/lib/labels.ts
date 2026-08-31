@@ -79,6 +79,15 @@ export function paymentMethodLabel(method: string): string {
   return PAYMENT_METHOD_LABELS[method] ?? method;
 }
 
+export const PROPOSAL_STATUS_LABELS: Record<string, string> = {
+  SENT: "Enviada",
+  ACCEPTED: "Aceita",
+  REJECTED: "Recusada",
+};
+export function proposalStatusLabel(status: string): string {
+  return PROPOSAL_STATUS_LABELS[status] ?? status;
+}
+
 export const PAYMENT_PURPOSE_LABELS: Record<string, string> = {
   CAUTION: "Caução",
   RENT: "Aluguel",
