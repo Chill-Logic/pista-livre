@@ -28,6 +28,7 @@ function toEntity(row: Row): Lead {
     desiredVehicle: row.desiredVehicle,
     status: row.status as LeadStatus,
     isTest: row.isTest,
+    lostReasons: row.lostReasons,
     lostReason: row.lostReason,
     reopenedFromId: row.reopenedFromId,
     reopenReason: row.reopenReason,
@@ -135,6 +136,7 @@ export class PrismaLeadRepository implements LeadRepository {
       notes?: string | null;
       customerId?: string | null;
       lostReason?: string | null;
+      lostReasons?: string[];
     },
   ): Promise<Lead> {
     const row = await this.db.lead.update({
@@ -143,6 +145,7 @@ export class PrismaLeadRepository implements LeadRepository {
         ...(data.notes !== undefined ? { notes: data.notes } : {}),
         ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
         ...(data.lostReason !== undefined ? { lostReason: data.lostReason } : {}),
+        ...(data.lostReasons !== undefined ? { lostReasons: data.lostReasons } : {}),
       },
       include: withRefs,
     });
@@ -183,5 +186,21 @@ export class PrismaLeadRepository implements LeadRepository {
     return [...map.entries()]
       .map(([source, v]) => ({ source, ...v }))
       .sort((a, b) => b.total - a.total);
+  }
+
+  async lostReasonStats(): Promise<{ code: string; count: number }[]> {
+    const rows = await this.db.lead.findMany({
+      where: { status: "LOST", isTest: false },
+      select: { lostReasons: true },
+    });
+    const map = new Map<string, number>();
+    for (const r of rows) {
+      for (const code of r.lostReasons) {
+        map.set(code, (map.get(code) ?? 0) + 1);
+      }
+    }
+    return [...map.entries()]
+      .map(([code, count]) => ({ code, count }))
+      .sort((a, b) => b.count - a.count);
   }
 }

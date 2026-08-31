@@ -6,6 +6,7 @@ import type {
   CampaignLink,
   CreateCampaignLinkInput,
 } from "./campaign-link.entity";
+import { lostReasonLabel } from "./lead.entity";
 import type {
   CreateLeadInput,
   Lead,
@@ -183,7 +184,6 @@ export class CrmService {
     id: string,
     status: LeadStatus,
     userId?: string | null,
-    reason?: string | null,
   ): Promise<Lead> {
     await this.leads.updateStatus(id, status);
     await this.activities.create({
@@ -192,19 +192,39 @@ export class CrmService {
       note: status, // a UI traduz o código
       createdByUserId: userId ?? null,
     });
+    return this.getLead(id);
+  }
 
-    if (status === "LOST") {
-      const r = reason?.trim() || null;
-      await this.leads.update(id, { lostReason: r });
-      if (r) {
-        await this.activities.create({
-          leadId: id,
-          type: "NOTE",
-          note: `Motivo da perda: ${r}`,
-          createdByUserId: userId ?? null,
-        });
-      }
+  /**
+   * Marca como perdido com motivos MAPEADOS (checkboxes → `lostReasons`) + uma
+   * observação livre opcional. Nunca é limpo (histórico); retomar cria cópia.
+   */
+  async markLost(
+    id: string,
+    reasons: string[],
+    note: string | undefined,
+    userId?: string | null,
+  ): Promise<Lead> {
+    const codes = reasons.filter(Boolean);
+    if (codes.length === 0) {
+      throw new ValidationError("Selecione ao menos um motivo da perda");
     }
+    const detail = note?.trim() || null;
+    await this.leads.updateStatus(id, "LOST");
+    await this.leads.update(id, { lostReasons: codes, lostReason: detail });
+    await this.activities.create({
+      leadId: id,
+      type: "STATUS_CHANGE",
+      note: "LOST",
+      createdByUserId: userId ?? null,
+    });
+    const labels = codes.map(lostReasonLabel).join(", ");
+    await this.activities.create({
+      leadId: id,
+      type: "NOTE",
+      note: `Motivo da perda: ${labels}${detail ? ` · ${detail}` : ""}`,
+      createdByUserId: userId ?? null,
+    });
     return this.getLead(id);
   }
 
@@ -328,11 +348,13 @@ export class CrmService {
   async funnel(): Promise<{
     byStatus: Record<LeadStatus, number>;
     bySource: LeadSourceStat[];
+    lostReasons: { code: string; count: number }[];
   }> {
-    const [byStatus, bySource] = await Promise.all([
+    const [byStatus, bySource, lostReasons] = await Promise.all([
       this.leads.countByStatus(),
       this.leads.statsBySource(),
+      this.leads.lostReasonStats(),
     ]);
-    return { byStatus, bySource };
+    return { byStatus, bySource, lostReasons };
   }
 }

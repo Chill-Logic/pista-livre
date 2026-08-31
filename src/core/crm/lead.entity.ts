@@ -20,6 +20,23 @@ export function isTerminalLeadStatus(status: LeadStatus): boolean {
   return status === "LOST" || status === "WON";
 }
 
+/** Motivos de perda MAPEADOS (checkboxes) — código estável p/ relatório. */
+export const LEAD_LOST_REASONS = [
+  { code: "PRICE", label: "Achou caro" },
+  { code: "NO_CNH", label: "Sem CNH / documentação" },
+  { code: "NO_PROFILE", label: "Perfil não aprovado" },
+  { code: "GHOSTED", label: "Sumiu / não respondeu" },
+  { code: "COMPETITOR", label: "Foi na concorrência" },
+  { code: "NO_STOCK", label: "Sem veículo disponível" },
+  { code: "GAVE_UP", label: "Desistiu" },
+  { code: "DUPLICATE", label: "Lead duplicado" },
+  { code: "OTHER", label: "Outro" },
+] as const;
+
+export function lostReasonLabel(code: string): string {
+  return LEAD_LOST_REASONS.find((r) => r.code === code)?.label ?? code;
+}
+
 export const LEAD_ACTIVITY_TYPES = [
   "NOTE",
   "FIRST_CONTACT",
@@ -67,7 +84,8 @@ export interface Lead {
   desiredVehicle: string | null;
   status: LeadStatus;
   isTest: boolean;
-  lostReason: string | null;
+  lostReasons: string[]; // motivos mapeados (checkboxes) — p/ relatório
+  lostReason: string | null; // detalhe/observação livre da perda
   reopenedFromId: string | null; // lead de origem, quando esta é uma retomada
   reopenReason: string | null; // motivo da retomada (nesta cópia)
   notes: string | null;

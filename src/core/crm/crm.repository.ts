@@ -34,12 +34,15 @@ export interface LeadRepository {
       notes?: string | null;
       customerId?: string | null;
       lostReason?: string | null;
+      lostReasons?: string[];
     },
   ): Promise<Lead>;
   delete(id: string): Promise<void>;
   /** Métricas EXCLUEM leads de teste (isTest). */
   countByStatus(): Promise<Record<LeadStatus, number>>;
   statsBySource(): Promise<LeadSourceStat[]>;
+  /** Perdas por motivo mapeado (relatório). */
+  lostReasonStats(): Promise<{ code: string; count: number }[]>;
 }
 
 export interface LeadActivityRepository {
