@@ -1,7 +1,7 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { slugify } from "../shared/slug";
 import type { CompanyRepository } from "../companies/company.repository";
-import { channelPreset } from "./channel-presets";
+import { channelPreset, staffLeadOrigin } from "./channel-presets";
 import type {
   CampaignLink,
   CreateCampaignLinkInput,
@@ -107,6 +107,61 @@ export class CrmService {
       isTest,
       companyId: await this.companyId(),
     });
+  }
+
+  /**
+   * OUTBOUND: lead criado pelo staff (prospecção/indicação/balcão…). A origem
+   * escolhida vira a atribuição (first=last touch), então entra no funil "por
+   * origem" junto com os inbound. Registra na trilha quem/como criou.
+   */
+  async createStaffLead(
+    input: {
+      name: string;
+      phone: string;
+      email?: string | null;
+      desiredModelId?: string | null;
+      desiredVehicle?: string | null;
+      origin: string;
+      note?: string | null;
+    },
+    userId?: string | null,
+  ): Promise<Lead> {
+    const name = input.name.trim();
+    const phone = input.phone.trim();
+    if (name.length < 2) throw new ValidationError("Informe o nome");
+    if (phone.replace(/\D/g, "").length < 10) {
+      throw new ValidationError("Informe um telefone válido com DDD");
+    }
+    const preset = staffLeadOrigin(input.origin);
+    if (!preset) throw new ValidationError("Escolha a origem do lead");
+
+    const touch = {
+      utmSource: preset.utmSource,
+      utmMedium: preset.utmMedium,
+      utmCampaign: null,
+      utmTerm: null,
+      utmContent: null,
+      referrer: "manual",
+      landing: null,
+      touchAt: new Date(),
+    };
+    const lead = await this.leads.create({
+      name,
+      phone,
+      email: input.email?.trim() || null,
+      desiredModelId: input.desiredModelId ?? null,
+      desiredVehicle: input.desiredVehicle?.trim() || null,
+      first: touch,
+      last: touch,
+      companyId: await this.companyId(),
+    });
+    await this.activities.create({
+      leadId: lead.id,
+      type: "NOTE",
+      note: `Lead criado manualmente — origem: ${preset.label}${input.note?.trim() ? ` · ${input.note.trim()}` : ""}`,
+      createdByUserId: userId ?? null,
+    });
+    return lead;
   }
 
   listLeads(): Promise<Lead[]> {

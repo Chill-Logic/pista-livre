@@ -30,3 +30,20 @@ export function channelPreset(key: string): ChannelPreset | undefined {
 export function channelLabel(key: string): string {
   return channelPreset(key)?.label ?? key;
 }
+
+/**
+ * Origens de lead criado pelo STAFF (outbound). Vira a atribuição (source/medium)
+ * do lead manual, então o funil "por origem" mistura inbound (landing) e outbound.
+ */
+export const STAFF_LEAD_ORIGINS: ChannelPreset[] = [
+  { key: "prospeccao", label: "Prospecção ativa", utmSource: "prospeccao", utmMedium: "outbound" },
+  { key: "indicacao", label: "Indicação", utmSource: "indicacao", utmMedium: "referral" },
+  { key: "telefone", label: "Ligação recebida", utmSource: "telefone", utmMedium: "inbound" },
+  { key: "balcao", label: "Balcão / presencial", utmSource: "balcao", utmMedium: "offline" },
+  { key: "whatsapp", label: "WhatsApp direto", utmSource: "whatsapp", utmMedium: "message" },
+  { key: "outro", label: "Outro", utmSource: "outro", utmMedium: "manual" },
+];
+
+export function staffLeadOrigin(key: string): ChannelPreset | undefined {
+  return STAFF_LEAD_ORIGINS.find((o) => o.key === key);
+}
