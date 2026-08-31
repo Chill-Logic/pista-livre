@@ -70,6 +70,9 @@ export function TransferDialog({
   const [customerId, setCustomerId] = useState("");
   const [reimbursementId, setReimbursementId] = useState("");
   const [validatedFor, setValidatedFor] = useState<string | null>(null);
+  // A saved destination picked from the "livro de destinos": locks type+key.
+  const [destValue, setDestValue] = useState("");
+  const locked = destValue !== "";
 
   const [validState, validateDispatch, validating] = useActionState<
     ValidateKeyState,
@@ -112,15 +115,32 @@ export function TransferDialog({
   };
 
   const pickDestination = (value: string) => {
-    if (value === "__new__") {
-      setPixKey("");
-      setValidatedFor(null);
-      return;
-    }
     const [type, ...rest] = value.split("|");
     setPixKeyType(type as PixKeyType);
     setPixKey(rest.join("|"));
+    setDestValue(value); // locks type+key; Limpar unlocks
     setValidatedFor(null);
+  };
+
+  const clearKey = () => {
+    setDestValue("");
+    setPixKey("");
+    setValidatedFor(null);
+  };
+
+  const handleOpenChange = (o: boolean) => {
+    setOpen(o);
+    if (o) {
+      // Fresh form every time it opens (React keeps this component mounted).
+      setMode("avulso");
+      setSourceAccount("INTER");
+      setPixKeyType("CPF");
+      setPixKey("");
+      setCustomerId("");
+      setReimbursementId("");
+      setValidatedFor(null);
+      setDestValue("");
+    }
   };
 
   const canSubmit =
@@ -131,7 +151,7 @@ export function TransferDialog({
         : isValidated;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button variant="outline">Fazer transferência</Button>
       </DialogTrigger>
@@ -252,15 +272,13 @@ export function TransferDialog({
               {destinations.length > 0 ? (
                 <SelectField
                   label="Destinos usados (opcional)"
-                  value=""
+                  value={destValue}
                   onValueChange={pickDestination}
-                  options={[
-                    { value: "__new__", label: "— nova chave —" },
-                    ...destinations.map((d) => ({
-                      value: `${d.pixKeyType}|${d.pixKey}`,
-                      label: `${d.ownerName ?? d.pixKey} · ${pixKeyTypeLabel(d.pixKeyType)}`,
-                    })),
-                  ]}
+                  placeholder="Selecionar chave salva…"
+                  options={destinations.map((d) => ({
+                    value: `${d.pixKeyType}|${d.pixKey}`,
+                    label: `${d.ownerName ?? d.pixKey} · ${pixKeyTypeLabel(d.pixKeyType)}`,
+                  }))}
                 />
               ) : null}
 
@@ -272,6 +290,7 @@ export function TransferDialog({
                     setPixKeyType(v as PixKeyType);
                     setValidatedFor(null);
                   }}
+                  disabled={locked}
                   options={PIX_KEY_TYPES.map((t) => ({
                     value: t,
                     label: pixKeyTypeLabel(t),
@@ -282,12 +301,13 @@ export function TransferDialog({
                     <input
                       id="pixKeyInput"
                       value={pixKey}
+                      disabled={locked}
                       onChange={(e) => {
                         setPixKey(e.target.value);
                         setValidatedFor(null);
                       }}
                       autoComplete="off"
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
                     />
                     <Button
                       type="button"
@@ -298,6 +318,16 @@ export function TransferDialog({
                     >
                       {validating ? "Validando…" : "Validar"}
                     </Button>
+                    {locked || pixKey ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={clearKey}
+                      >
+                        Limpar
+                      </Button>
+                    ) : null}
                   </div>
                 </FormField>
               </div>
