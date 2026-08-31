@@ -250,3 +250,31 @@ export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
 export function maintenanceServiceLabel(service: string): string {
   return MAINTENANCE_SERVICE_LABELS[service] ?? service;
 }
+
+export const LEAD_STATUS_LABELS: Record<string, string> = {
+  NEW: "Novo",
+  CONTACTED: "Contatado",
+  QUALIFYING: "Qualificando",
+  DOCUMENTS: "Documentos",
+  CONTRACT: "Contrato",
+  WON: "Efetivado",
+  LOST: "Perdido",
+};
+
+export function leadStatusLabel(status: string): string {
+  return LEAD_STATUS_LABELS[status] ?? status;
+}
+
+export const LEAD_ACTIVITY_LABELS: Record<string, string> = {
+  NOTE: "Anotação",
+  FIRST_CONTACT: "Primeiro contato",
+  CALL: "Ligação",
+  CONTACT_ATTEMPT: "Tentativa de contato",
+  WHATSAPP: "WhatsApp",
+  MEETING: "Reunião / visita",
+  STATUS_CHANGE: "Mudança de estágio",
+};
+
+export function leadActivityTypeLabel(type: string): string {
+  return LEAD_ACTIVITY_LABELS[type] ?? type;
+}

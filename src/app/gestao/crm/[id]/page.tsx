@@ -1,0 +1,180 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/atoms/card";
+import { Badge } from "@/components/atoms/badge";
+import { Button } from "@/components/atoms/button";
+import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
+import { LeadActivityForm } from "@/components/organisms/lead-activity-form";
+import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
+import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
+import { container } from "@/infra/container";
+import { NotFoundError } from "@/core/shared/errors";
+import { formatDateTime } from "@/lib/format";
+import { leadStatusLabel, leadActivityTypeLabel } from "@/lib/labels";
+import type { Lead, LeadTouch } from "@/core/crm/lead.entity";
+import {
+  moveLeadStatusAction,
+  addLeadActivityAction,
+  updateLeadNotesAction,
+  deleteLeadAction,
+} from "../actions";
+
+function TouchInfo({ label, t }: { label: string; t: LeadTouch }) {
+  const has = t.utmSource || t.utmCampaign || t.referrer || t.landing;
+  return (
+    <div>
+      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+      {has ? (
+        <ul className="mt-1 space-y-0.5 text-xs">
+          <li>origem: {t.utmSource ?? "—"} · {t.utmMedium ?? "—"}</li>
+          <li>campanha: {t.utmCampaign ?? "—"}</li>
+          {t.utmContent ? <li>conteúdo: {t.utmContent}</li> : null}
+          {t.referrer ? <li className="truncate">ref: {t.referrer}</li> : null}
+          {t.landing ? <li className="truncate">landing: {t.landing}</li> : null}
+          {t.touchAt ? <li>em: {formatDateTime(t.touchAt)}</li> : null}
+        </ul>
+      ) : (
+        <p className="mt-1 text-xs text-muted-foreground">Sem dados (direto).</p>
+      )}
+    </div>
+  );
+}
+
+export default async function LeadDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  let lead: Lead;
+  try {
+    lead = await container.crm.getLead(id);
+  } catch (error) {
+    if (error instanceof NotFoundError) notFound();
+    throw error;
+  }
+  const activities = await container.crm.listActivities(id);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button asChild variant="link" className="px-0 text-muted-foreground">
+            <Link href="/gestao/crm">← CRM</Link>
+          </Button>
+          <h1 className="text-2xl font-bold">{lead.name}</h1>
+          {lead.isTest ? <Badge variant="warning">Teste</Badge> : null}
+        </div>
+        <ConfirmActionButton
+          action={deleteLeadAction}
+          hidden={{ leadId: lead.id }}
+          title="Excluir lead?"
+          description="Remove o lead e sua trilha de atividades. Não pode ser desfeito."
+          triggerLabel="Excluir"
+        />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Contato</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <p>
+                <span className="text-muted-foreground">Telefone:</span>{" "}
+                {lead.phone}
+              </p>
+              {lead.email ? (
+                <p>
+                  <span className="text-muted-foreground">E-mail:</span>{" "}
+                  {lead.email}
+                </p>
+              ) : null}
+              <p>
+                <span className="text-muted-foreground">Interesse:</span>{" "}
+                {lead.desiredModelName ?? lead.desiredVehicle ?? "—"}
+              </p>
+              <div className="flex items-center gap-2">
+                <span className="text-muted-foreground">Estágio:</span>
+                <LeadStatusSelect
+                  leadId={lead.id}
+                  status={lead.status}
+                  action={moveLeadStatusAction}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Observação</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <LeadNotesForm
+                leadId={lead.id}
+                notes={lead.notes}
+                action={updateLeadNotesAction}
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Atribuição</CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <TouchInfo label="Primeiro toque" t={lead.first} />
+              <TouchInfo label="Último toque" t={lead.last} />
+              {lead.campaignLabel ? (
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Link: {lead.campaignLabel}
+                </p>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Atividades (SDR)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <LeadActivityForm leadId={lead.id} action={addLeadActivityAction} />
+            {activities.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhuma atividade ainda.
+              </p>
+            ) : (
+              <ol className="space-y-3 border-l pl-4">
+                {activities.map((a) => (
+                  <li key={a.id} className="relative">
+                    <span className="absolute -left-[21px] top-1 h-2 w-2 rounded-full bg-primary" />
+                    <p className="text-sm font-medium">
+                      {leadActivityTypeLabel(a.type)}
+                      {a.type === "STATUS_CHANGE" && a.note
+                        ? ` → ${leadStatusLabel(a.note)}`
+                        : ""}
+                    </p>
+                    {a.type !== "STATUS_CHANGE" && a.note ? (
+                      <p className="text-sm text-muted-foreground">{a.note}</p>
+                    ) : null}
+                    <p className="text-xs text-muted-foreground">
+                      {formatDateTime(a.createdAt)}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

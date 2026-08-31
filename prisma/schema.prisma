@@ -86,6 +86,115 @@ enum PaymentPurpose {
   OTHER // outro
 }
 
+// Tipos de atividade do SDR na trilha do lead.
+enum LeadActivityType {
+  NOTE // anotação livre
+  FIRST_CONTACT // primeiro contato
+  CALL // ligação
+  CONTACT_ATTEMPT // tentativa de contato (sem sucesso)
+  WHATSAPP // mensagem
+  MEETING // reunião/visita
+  STATUS_CHANGE // mudança de estágio (auto)
+}
+
+// Estágios do funil comercial (CRM). Anda conforme a efetivação do contrato.
+enum LeadStatus {
+  NEW // recém-captado
+  CONTACTED // SDR fez o primeiro contato
+  QUALIFYING // qualificando (interesse/renda/perfil)
+  DOCUMENTS // coletando documentos
+  CONTRACT // em fechamento de contrato
+  WON // efetivado (virou locação)
+  LOST // perdido
+}
+
+// Link rastreável por canal (CRM). Staff cria uma vez por canal, reusa; os UTMs
+// pré-preenchidos pelo canal escolhido alimentam a atribuição do lead.
+model CampaignLink {
+  id          String   @id @default(cuid())
+  companyId   String? // escopo de empresa (Fatia 3)
+  code        String   @unique // usado em /l/<code>
+  label       String // rótulo interno ("Instagram bio julho")
+  channel     String // preset escolhido (instagram_bio, whatsapp, ...)
+  utmSource   String
+  utmMedium   String
+  utmCampaign String
+  utmTerm     String?
+  utmContent  String?
+  active      Boolean  @default(true)
+  isTest      Boolean  @default(false) // campanha de teste → leads dela são isTest
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  leads       Lead[]
+
+  @@index([companyId])
+  @@map("campaign_links")
+}
+
+// Lead do funil comercial. Captado na landing pública; atribuição first/last
+// touch obrigatória (ver "Modelo de negócio" no CLAUDE.md). Vira Customer+Rental
+// ao efetivar (conversão é follow-up).
+model Lead {
+  id             String     @id @default(cuid())
+  companyId      String? // escopo de empresa
+  name           String
+  phone          String
+  email          String?
+  desiredModelId String? // modelo que trabalhamos (opcional)
+  desiredVehicle String? // texto livre (sugestão) → mapa de desejo
+  status         LeadStatus @default(NEW)
+  isTest         Boolean    @default(false) // lead de sandbox (fora das métricas)
+  notes          String?
+  campaignLinkId String? // link de campanha que originou (se veio de um)
+  customerId     String? // preenchido na conversão (FK no DB; scalar aqui)
+
+  desiredModel Model?         @relation(fields: [desiredModelId], references: [id])
+  campaignLink CampaignLink?  @relation(fields: [campaignLinkId], references: [id])
+  activities   LeadActivity[]
+
+  // Atribuição — primeiro toque (captado no 1º acesso, via cookie).
+  firstUtmSource   String?
+  firstUtmMedium   String?
+  firstUtmCampaign String?
+  firstUtmTerm     String?
+  firstUtmContent  String?
+  firstReferrer    String?
+  firstLanding     String?
+  firstTouchAt     DateTime?
+  // Atribuição — último toque (sessão da conversão).
+  lastUtmSource   String?
+  lastUtmMedium   String?
+  lastUtmCampaign String?
+  lastUtmTerm     String?
+  lastUtmContent  String?
+  lastReferrer    String?
+  lastLanding     String?
+  lastTouchAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([status])
+  @@index([campaignLinkId])
+  @@map("leads")
+}
+
+// Trilha de atividades do SDR num lead (timeline até efetivar ou perder).
+model LeadActivity {
+  id              String           @id @default(cuid())
+  leadId          String
+  type            LeadActivityType
+  note            String?
+  createdByUserId String? // staff que registrou (elo fino)
+  createdAt       DateTime         @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@map("lead_activities")
+}
+
 // What a document is attached to. Kept small and stable; documents themselves
 // are polymorphic (ownerType + ownerId) so no per-entity document tables.
 enum DocumentOwnerType {
@@ -364,6 +473,7 @@ model Model {
 
   brand    Brand     @relation(fields: [brandId], references: [id])
   vehicles Vehicle[]
+  leads    Lead[]
 
   @@unique([brandId, slug])
   @@index([brandId])

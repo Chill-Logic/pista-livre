@@ -1,0 +1,109 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { container } from "@/infra/container";
+import { assertStaff } from "@/lib/staff-auth";
+import { runAction, type ActionState } from "@/lib/action-result";
+import type { LeadStatus, LeadActivityType } from "@/core/crm/lead.entity";
+
+export async function createCampaignLinkAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.crm.createCampaignLink({
+      label: String(formData.get("label") ?? ""),
+      channel: String(formData.get("channel") ?? ""),
+      utmSource: String(formData.get("utmSource") ?? ""),
+      utmMedium: String(formData.get("utmMedium") ?? ""),
+      utmCampaign: String(formData.get("utmCampaign") ?? ""),
+      utmTerm: String(formData.get("utmTerm") ?? ""),
+      utmContent: String(formData.get("utmContent") ?? ""),
+      isTest: formData.get("isTest") != null,
+    });
+  });
+  if (result.ok) revalidatePath("/gestao/crm/links");
+  return result;
+}
+
+export async function moveLeadStatusAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("leadId") ?? "");
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.crm.moveStatus(
+      id,
+      String(formData.get("status") ?? "") as LeadStatus,
+      staff.id,
+    );
+  });
+  if (result.ok) {
+    revalidatePath("/gestao/crm");
+    revalidatePath(`/gestao/crm/${id}`);
+  }
+  return result;
+}
+
+export async function addLeadActivityAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const leadId = String(formData.get("leadId") ?? "");
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.crm.addActivity(
+      leadId,
+      String(formData.get("type") ?? "NOTE") as LeadActivityType,
+      String(formData.get("note") ?? ""),
+      staff.id,
+    );
+  });
+  if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
+  return result;
+}
+
+export async function updateLeadNotesAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("leadId") ?? "");
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.crm.updateNotes(id, String(formData.get("notes") ?? ""));
+  });
+  if (result.ok) revalidatePath(`/gestao/crm/${id}`);
+  return result;
+}
+
+/** Sandbox: gera um lead de teste a partir de um link (valida link + funil). */
+export async function createTestLeadAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.crm.createTestLead(
+      String(formData.get("campaignLinkId") ?? ""),
+      staff.id,
+    );
+  });
+  if (result.ok) revalidatePath("/gestao/crm");
+  return result;
+}
+
+export async function deleteLeadAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.crm.deleteLead(String(formData.get("leadId") ?? ""));
+  });
+  if (!result.ok) return result;
+  revalidatePath("/gestao/crm");
+  redirect("/gestao/crm");
+}

@@ -1,0 +1,175 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import {
+  LEAD_STATUSES,
+  type CreateLeadInput,
+  type Lead,
+  type LeadStatus,
+} from "@/core/crm/lead.entity";
+import type {
+  LeadRepository,
+  LeadSourceStat,
+} from "@/core/crm/crm.repository";
+
+const withRefs = {
+  desiredModel: { select: { name: true, brand: { select: { name: true } } } },
+  campaignLink: { select: { label: true } },
+} satisfies Prisma.LeadInclude;
+
+type Row = Prisma.LeadGetPayload<{ include: typeof withRefs }>;
+
+function toEntity(row: Row): Lead {
+  return {
+    id: row.id,
+    name: row.name,
+    phone: row.phone,
+    email: row.email,
+    desiredModelId: row.desiredModelId,
+    desiredVehicle: row.desiredVehicle,
+    status: row.status as LeadStatus,
+    isTest: row.isTest,
+    notes: row.notes,
+    campaignLinkId: row.campaignLinkId,
+    customerId: row.customerId,
+    first: {
+      utmSource: row.firstUtmSource,
+      utmMedium: row.firstUtmMedium,
+      utmCampaign: row.firstUtmCampaign,
+      utmTerm: row.firstUtmTerm,
+      utmContent: row.firstUtmContent,
+      referrer: row.firstReferrer,
+      landing: row.firstLanding,
+      touchAt: row.firstTouchAt,
+    },
+    last: {
+      utmSource: row.lastUtmSource,
+      utmMedium: row.lastUtmMedium,
+      utmCampaign: row.lastUtmCampaign,
+      utmTerm: row.lastUtmTerm,
+      utmContent: row.lastUtmContent,
+      referrer: row.lastReferrer,
+      landing: row.lastLanding,
+      touchAt: row.lastTouchAt,
+    },
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+    desiredModelName: row.desiredModel
+      ? `${row.desiredModel.brand.name} ${row.desiredModel.name}`
+      : null,
+    campaignLabel: row.campaignLink?.label ?? null,
+  };
+}
+
+export class PrismaLeadRepository implements LeadRepository {
+  constructor(private readonly db: PrismaClient) {}
+
+  async create(
+    data: CreateLeadInput & { companyId: string | null },
+  ): Promise<Lead> {
+    const row = await this.db.lead.create({
+      data: {
+        companyId: data.companyId,
+        name: data.name,
+        phone: data.phone,
+        email: data.email ?? null,
+        desiredModelId: data.desiredModelId ?? null,
+        desiredVehicle: data.desiredVehicle ?? null,
+        campaignLinkId: data.campaignLinkId ?? null,
+        isTest: data.isTest ?? false,
+        firstUtmSource: data.first.utmSource ?? null,
+        firstUtmMedium: data.first.utmMedium ?? null,
+        firstUtmCampaign: data.first.utmCampaign ?? null,
+        firstUtmTerm: data.first.utmTerm ?? null,
+        firstUtmContent: data.first.utmContent ?? null,
+        firstReferrer: data.first.referrer ?? null,
+        firstLanding: data.first.landing ?? null,
+        firstTouchAt: data.first.touchAt ?? null,
+        lastUtmSource: data.last.utmSource ?? null,
+        lastUtmMedium: data.last.utmMedium ?? null,
+        lastUtmCampaign: data.last.utmCampaign ?? null,
+        lastUtmTerm: data.last.utmTerm ?? null,
+        lastUtmContent: data.last.utmContent ?? null,
+        lastReferrer: data.last.referrer ?? null,
+        lastLanding: data.last.landing ?? null,
+        lastTouchAt: data.last.touchAt ?? null,
+      },
+      include: withRefs,
+    });
+    return toEntity(row);
+  }
+
+  async listAll(): Promise<Lead[]> {
+    const rows = await this.db.lead.findMany({
+      include: withRefs,
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
+
+  async findById(id: string): Promise<Lead | null> {
+    const row = await this.db.lead.findUnique({
+      where: { id },
+      include: withRefs,
+    });
+    return row ? toEntity(row) : null;
+  }
+
+  async updateStatus(id: string, status: LeadStatus): Promise<Lead> {
+    const row = await this.db.lead.update({
+      where: { id },
+      data: { status },
+      include: withRefs,
+    });
+    return toEntity(row);
+  }
+
+  async update(
+    id: string,
+    data: { notes?: string | null; customerId?: string | null },
+  ): Promise<Lead> {
+    const row = await this.db.lead.update({
+      where: { id },
+      data: {
+        ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
+      },
+      include: withRefs,
+    });
+    return toEntity(row);
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.lead.delete({ where: { id } });
+  }
+
+  async countByStatus(): Promise<Record<LeadStatus, number>> {
+    const grouped = await this.db.lead.groupBy({
+      by: ["status"],
+      where: { isTest: false }, // métricas excluem sandbox
+      _count: { _all: true },
+    });
+    const out = Object.fromEntries(
+      LEAD_STATUSES.map((s) => [s, 0]),
+    ) as Record<LeadStatus, number>;
+    for (const g of grouped) out[g.status as LeadStatus] = g._count._all;
+    return out;
+  }
+
+  async statsBySource(): Promise<LeadSourceStat[]> {
+    // Volume modesto no início — agrega em memória por first-touch source.
+    const rows = await this.db.lead.findMany({
+      where: { isTest: false }, // métricas excluem sandbox
+      select: { firstUtmSource: true, status: true },
+    });
+    const map = new Map<string, { total: number; won: number }>();
+    for (const r of rows) {
+      const source = r.firstUtmSource || "direto";
+      const acc = map.get(source) ?? { total: 0, won: 0 };
+      acc.total += 1;
+      if (r.status === "WON") acc.won += 1;
+      map.set(source, acc);
+    }
+    return [...map.entries()]
+      .map(([source, v]) => ({ source, ...v }))
+      .sort((a, b) => b.total - a.total);
+  }
+}
