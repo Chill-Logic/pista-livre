@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Select,
@@ -19,7 +19,8 @@ import type { ActionState } from "@/lib/action-result";
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
 /** Inline stage change (estágios ativos + ganho; LOST tem botão próprio).
- * Controlado + sincroniza com o servidor após o refresh (mostra o atual). */
+ * Dispara a action UMA vez via dispatch(FormData) — sem form/requestSubmit
+ * (que causava submit duplo). Otimista + sincroniza com o servidor no refresh. */
 export function LeadStatusSelect({
   leadId,
   status,
@@ -35,39 +36,34 @@ export function LeadStatusSelect({
     {},
   );
   const [value, setValue] = useState<LeadStatus>(status);
-  const formRef = useRef<HTMLFormElement>(null);
 
-  // Sincroniza com o valor vindo do servidor (após refresh/re-render).
+  // Sincroniza com o valor do servidor após o refresh.
   useEffect(() => setValue(status), [status]);
-
   useEffect(() => {
     if (state.ok) router.refresh();
   }, [state.ok, router]);
 
+  function onChange(v: string) {
+    if (v === value) return;
+    setValue(v as LeadStatus); // otimista
+    const fd = new FormData();
+    fd.set("leadId", leadId);
+    fd.set("status", v);
+    dispatch(fd);
+  }
+
   return (
-    <form ref={formRef} action={dispatch}>
-      <input type="hidden" name="leadId" value={leadId} />
-      <input type="hidden" name="status" value={value} />
-      <Select
-        value={value}
-        disabled={pending}
-        onValueChange={(v) => {
-          setValue(v as LeadStatus);
-          // deixa o hidden atualizar antes de submeter
-          requestAnimationFrame(() => formRef.current?.requestSubmit());
-        }}
-      >
-        <SelectTrigger className="h-8 w-[150px]">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SELECTABLE_LEAD_STATUSES.map((s) => (
-            <SelectItem key={s} value={s}>
-              {leadStatusLabel(s)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </form>
+    <Select value={value} onValueChange={onChange} disabled={pending}>
+      <SelectTrigger className="h-8 w-[150px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {SELECTABLE_LEAD_STATUSES.map((s) => (
+          <SelectItem key={s} value={s}>
+            {leadStatusLabel(s)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

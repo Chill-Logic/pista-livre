@@ -144,7 +144,8 @@ model Lead {
   desiredVehicle String? // texto livre (sugestão) → mapa de desejo
   status         LeadStatus @default(NEW)
   isTest         Boolean    @default(false) // lead de sandbox (fora das métricas)
-  lostReason     String? // motivo da perda — NUNCA limpo (registro histórico)
+  lostReasons    String[] // motivos mapeados (checkboxes) — p/ relatório
+  lostReason     String? // observação livre da perda — NUNCA limpo (histórico)
   reopenReason   String? // motivo da retomada (quando esta é uma cópia reaberta)
   reopenedFromId String? // lead de origem desta retomada (cadeia de tentativas)
   notes          String?

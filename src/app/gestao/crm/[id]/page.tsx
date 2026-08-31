@@ -12,17 +12,24 @@ import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
 import { LeadActivityForm } from "@/components/organisms/lead-activity-form";
 import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
 import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
+import { LeadLostDialog } from "@/components/organisms/lead-lost-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import { formatDateTime } from "@/lib/format";
 import { leadStatusLabel, leadActivityTypeLabel } from "@/lib/labels";
-import { isTerminalLeadStatus, type Lead, type LeadTouch } from "@/core/crm/lead.entity";
+import {
+  isTerminalLeadStatus,
+  lostReasonLabel,
+  type Lead,
+  type LeadTouch,
+} from "@/core/crm/lead.entity";
 import {
   moveLeadStatusAction,
   addLeadActivityAction,
   updateLeadNotesAction,
   reopenLeadAction,
+  markLeadLostAction,
   deleteLeadAction,
 } from "../actions";
 
@@ -126,9 +133,12 @@ export default async function LeadDetailPage({
                       {leadStatusLabel(lead.status)}
                     </Badge>
                   </div>
-                  {lead.status === "LOST" && lead.lostReason ? (
+                  {lead.status === "LOST" &&
+                  (lead.lostReasons.length > 0 || lead.lostReason) ? (
                     <p className="text-xs text-muted-foreground">
-                      Motivo da perda: {lead.lostReason}
+                      Motivo da perda:{" "}
+                      {lead.lostReasons.map(lostReasonLabel).join(", ")}
+                      {lead.lostReason ? ` · ${lead.lostReason}` : ""}
                     </p>
                   ) : null}
                   <LeadReasonDialog
@@ -150,13 +160,9 @@ export default async function LeadDetailPage({
                       action={moveLeadStatusAction}
                     />
                   </div>
-                  <LeadReasonDialog
-                    triggerLabel="Marcar como perdido"
-                    triggerVariant="destructive"
-                    title="Marcar como perdido"
-                    reasonPlaceholder="Motivo da perda (ex.: sem CNH, achou caro, sumiu)"
-                    action={moveLeadStatusAction}
-                    hidden={{ leadId: lead.id, status: "LOST" }}
+                  <LeadLostDialog
+                    leadId={lead.id}
+                    action={markLeadLostAction}
                   />
                 </div>
               )}

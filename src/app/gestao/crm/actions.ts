@@ -39,7 +39,29 @@ export async function moveLeadStatusAction(
       id,
       String(formData.get("status") ?? "") as LeadStatus,
       staff.id,
-      String(formData.get("reason") ?? ""),
+    );
+  });
+  if (result.ok) {
+    revalidatePath("/gestao/crm");
+    revalidatePath(`/gestao/crm/${id}`);
+  }
+  return result;
+}
+
+/** Marca como perdido com motivos mapeados (checkboxes) + observação. */
+export async function markLeadLostAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("leadId") ?? "");
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    const reasons = formData.getAll("reasons").map(String);
+    await container.crm.markLost(
+      id,
+      reasons,
+      String(formData.get("note") ?? ""),
+      staff.id,
     );
   });
   if (result.ok) {

@@ -19,7 +19,11 @@ import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
 import { container } from "@/infra/container";
 import { formatDateTime } from "@/lib/format";
 import { leadStatusLabel } from "@/lib/labels";
-import { LEAD_STATUSES, isTerminalLeadStatus } from "@/core/crm/lead.entity";
+import {
+  LEAD_STATUSES,
+  isTerminalLeadStatus,
+  lostReasonLabel,
+} from "@/core/crm/lead.entity";
 import { moveLeadStatusAction } from "./actions";
 
 export default async function CrmPage() {
@@ -93,6 +97,28 @@ export default async function CrmPage() {
                 </TableBody>
               </Table>
             </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* Perdas por motivo (relatório) */}
+      {funnel.lostReasons.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Perdas por motivo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-wrap gap-2">
+              {funnel.lostReasons.map((r) => (
+                <li
+                  key={r.code}
+                  className="rounded-full border px-3 py-1 text-sm"
+                >
+                  {lostReasonLabel(r.code)}{" "}
+                  <span className="font-semibold">{r.count}</span>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       ) : null}
