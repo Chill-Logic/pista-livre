@@ -17,6 +17,7 @@ import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sy
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
+import { PollingRefresh } from "@/components/molecules/polling-refresh";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
 import { paymentPurposeLabel, pixKeyTypeLabel } from "@/lib/labels";
@@ -124,6 +125,9 @@ export default async function FinanceiroPage({
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Auto-liquida os pix ainda processando (readback) — sem depender do webhook.
+  await container.transfers.reconcilePending();
+
   // Transferências emitidas + livro de destinos + reembolsos (aberto + histórico).
   const [emittedTransfers, destinations, allReimbursements] = await Promise.all([
     container.transfers.listAll(),
@@ -167,8 +171,13 @@ export default async function FinanceiroPage({
   const delinquencyRate =
     overdueTotal > 0 ? (stats.overdue.amount / overdueTotal) * 100 : 0;
 
+  const hasProcessingTransfers = emittedTransfers.some(
+    (t) => t.status === "PROCESSING",
+  );
+
   return (
     <div className="space-y-6">
+      <PollingRefresh active={hasProcessingTransfers} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">Financeiro</h1>
@@ -249,6 +258,63 @@ export default async function FinanceiroPage({
               ))}
             </div>
           ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Quem está inadimplente agora */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                Inadimplentes agora
+              </p>
+              {stats.delinquentCustomers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Ninguém em atraso. 🎉
+                </p>
+              ) : (
+                <ul className="divide-y divide-border rounded-md border">
+                  {stats.delinquentCustomers.map((c) => (
+                    <li
+                      key={c.customerId}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                    >
+                      <span className="truncate">{c.name}</span>
+                      <span className="whitespace-nowrap font-medium text-destructive tabular-nums">
+                        {formatCurrency(c.amount)}
+                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                          ({c.count})
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {/* Top 5 que mais atrasam (histórico) */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-muted-foreground">
+                Top 5 que mais atrasam
+              </p>
+              {stats.topLatePayers.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Ninguém com histórico de atraso ainda.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border rounded-md border">
+                  {stats.topLatePayers.map((c) => (
+                    <li
+                      key={c.customerId}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                    >
+                      <span className="truncate">{c.name}</span>
+                      <span className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
+                        {c.lateCount}x · ~{c.avgDaysLate} dia(s)
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -295,7 +361,7 @@ export default async function FinanceiroPage({
               <Badge variant="neutral">pix enviado</Badge>
             </CardTitle>
             <p className="text-xs text-muted-foreground">
-              Pix que saíram pelo sistema, com a descrição que vai pro contador.
+              Pix que saíram pelo sistema.
             </p>
           </CardHeader>
           <CardContent>

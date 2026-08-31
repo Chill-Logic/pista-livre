@@ -7,6 +7,7 @@ import {
 } from "@/components/atoms/card";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { PollingRefresh } from "@/components/molecules/polling-refresh";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ReimbursementReviewActions } from "@/components/organisms/reimbursement-review-actions";
 import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sync-button";
@@ -108,6 +109,8 @@ function RequestRow({
 }
 
 export default async function ReimbursementsPage() {
+  // Auto-liquida reembolsos ainda processando (readback) — sem depender do webhook.
+  await container.reimbursements.reconcilePending();
   const all = await container.reimbursements.listAll();
   const pending = all.filter((r) => r.status === "PENDING");
   const history = all.filter((r) => r.status !== "PENDING");
@@ -133,9 +136,12 @@ export default async function ReimbursementsPage() {
       ? (attachmentsByMaintenance.get(r.maintenanceId) ?? [])
       : [];
 
+  const hasProcessing = all.some((r) => r.status === "APPROVED");
+
   return (
     <div className="space-y-6">
       <ReimbursementsLiveRefresh />
+      <PollingRefresh active={hasProcessing} />
 
       <div>
         <h1 className="text-2xl font-bold">Reembolsos</h1>
