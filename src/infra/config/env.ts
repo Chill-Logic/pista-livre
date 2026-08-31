@@ -100,6 +100,8 @@ const envSchema = z.object({
   INTER_CERTIFICATE: z.string().default(""),
   INTER_PRIVATE_KEY: z.string().default(""),
   INTER_CONTA_CORRENTE: z.string().default(""),
+  // Chave pix da conta Inter que recebe (p/ o webhook de pix RECEBIDO).
+  INTER_PIX_RECEIVING_KEY: z.string().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

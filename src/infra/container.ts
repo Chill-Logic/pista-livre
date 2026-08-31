@@ -149,6 +149,7 @@ export interface Container {
   signatureProvider: SignatureProvider;
   bankProvider: BankProvider;
   bankReader: BankReadPort;
+  eventBus: EventBus;
 }
 
 function build(): Container {
@@ -265,6 +266,8 @@ function build(): Container {
       certificate: cfg?.certificate || env.INTER_CERTIFICATE,
       privateKey: cfg?.privateKey || env.INTER_PRIVATE_KEY,
       contaCorrente: cfg?.contaCorrente || env.INTER_CONTA_CORRENTE,
+      pixReceivingKey:
+        cfg?.pixReceivingKey || env.INTER_PIX_RECEIVING_KEY,
     };
   };
   const inter = new InterBankProvider(resolveInterConfig);
@@ -371,6 +374,7 @@ function build(): Container {
     signatureProvider,
     bankProvider,
     bankReader: inter,
+    eventBus,
   };
 }
 

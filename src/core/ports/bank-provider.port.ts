@@ -41,4 +41,16 @@ export interface BankProvider {
 
   /** The callback URL currently registered at the bank (null when none). */
   getRegisteredWebhook(): Promise<{ url: string | null }>;
+
+  /**
+   * Register the callback for pix RECEIVED (Pix API, per receiving key). Returns
+   * `{url:null}` when no receiving key is configured (skipped, not an error).
+   */
+  registerPixInWebhook(callbackUrl: string): Promise<{ url: string | null }>;
+
+  /**
+   * Extract how many pix were received from an inbound pix-recebimento callback.
+   * Never throws; a malformed body yields 0.
+   */
+  parsePixReceivedWebhook(rawBody: string): Promise<{ received: number }>;
 }
