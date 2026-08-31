@@ -244,7 +244,7 @@ export async function seedConfig(
     "<h1>Proposta de locação</h1>",
     "<p>{{lead.name}}, segue o resumo da nossa proposta de locação. Este é um documento de apresentação — os termos completos (seguro, obrigações e demais cláusulas) ficam no contrato de locação.</p>",
     "<h2>Veículo</h2>",
-    "<p><strong>{{vehicle.brandModel}} {{vehicle.year}}</strong> — cor {{vehicle.color}}, placa {{vehicle.plate}}.</p>",
+    "<p><strong>{{vehicle.brandModel}} {{vehicle.year}}</strong> — cor {{vehicle.color}}.</p>",
     "{{#if vehicle.km}}<p>Quilometragem atual: {{vehicle.km}}.</p>{{/if}}",
     "<h2>Condições</h2>",
     "<ul>",

@@ -176,6 +176,19 @@ export class DocumentService {
     await this.documents.delete(id);
   }
 
+  /** Remove TODOS os documentos de um dono (storage + banco) — usado ao apagar
+   *  o dono (ex.: lead) para não deixar arquivo órfão. */
+  async deleteByOwner(
+    ownerType: DocumentOwnerType,
+    ownerId: string,
+  ): Promise<void> {
+    const docs = await this.documents.listByOwner(ownerType, ownerId);
+    for (const doc of docs) {
+      await this.storage.delete(doc.storageKey);
+      await this.documents.delete(doc.id);
+    }
+  }
+
   findById(id: string): Promise<Document | null> {
     return this.documents.findById(id);
   }

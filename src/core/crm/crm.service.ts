@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { slugify } from "../shared/slug";
 import type { CompanyRepository } from "../companies/company.repository";
+import type { DocumentService } from "../documents/document.service";
 import { channelPreset, staffLeadOrigin } from "./channel-presets";
 import type {
   CampaignLink,
@@ -32,6 +33,7 @@ export class CrmService {
     private readonly leads: LeadRepository,
     private readonly activities: LeadActivityRepository,
     private readonly companies: CompanyRepository,
+    private readonly documents: DocumentService,
   ) {}
 
   private async companyId(): Promise<string | null> {
@@ -303,13 +305,26 @@ export class CrmService {
     return this.activities.listByLead(leadId);
   }
 
-  deleteLead(id: string): Promise<void> {
-    return this.leads.delete(id);
+  /** Apaga os documentos do lead (proposta PDF + anexos de atividade) para não
+   *  deixar arquivo órfão no storage quando o lead é removido. */
+  private async cleanupLeadDocuments(leadId: string): Promise<void> {
+    const activities = await this.activities.listByLead(leadId);
+    await this.documents.deleteByOwner("LEAD", leadId);
+    for (const a of activities) {
+      await this.documents.deleteByOwner("LEAD_ACTIVITY", a.id);
+    }
+  }
+
+  async deleteLead(id: string): Promise<void> {
+    await this.cleanupLeadDocuments(id);
+    await this.leads.delete(id);
   }
 
   /** Limpa TODOS os leads de teste (sandbox) de uma vez — eles poluem o funil.
    *  Retorna quantos foram removidos. */
-  deleteTestLeads(): Promise<number> {
+  async deleteTestLeads(): Promise<number> {
+    const test = (await this.leads.listAll()).filter((l) => l.isTest);
+    for (const lead of test) await this.cleanupLeadDocuments(lead.id);
     return this.leads.deleteAllTest();
   }
 
