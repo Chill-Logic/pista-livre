@@ -32,7 +32,7 @@ import {
 } from "@/core/payments/installment-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
-import { formatCurrency } from "@/lib/format";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
@@ -193,7 +193,7 @@ export function ChargeFormDialog({
       <DialogTrigger asChild>
         <Button>Nova cobrança</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Nova cobrança</DialogTitle>
         </DialogHeader>
@@ -340,24 +340,31 @@ export function ChargeFormDialog({
                 {descriptionField}
 
                 {instItems.length > 0 ? (
-                  <FormField
-                    label={`Parcelas que serão criadas (${instItems.length})`}
-                  >
-                    <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border">
+                  <FormField label={`Parcelas que serão criadas (${instItems.length})`}>
+                    <p className="mb-1.5 text-xs text-muted-foreground">
+                      {instItems.length}× de{" "}
+                      {formatCurrency(instItems[0].amount)} ·{" "}
+                      {PERIODICITY_LABELS[periodicity].toLowerCase()} ·{" "}
+                      {formatCalendarDate(instItems[0].dueDate)} a{" "}
+                      {formatCalendarDate(instItems[instItems.length - 1].dueDate)}
+                    </p>
+                    <ul className="max-h-44 divide-y divide-border overflow-y-auto rounded-lg border">
                       {instItems.map((item, i) => (
                         <li
                           key={i}
-                          className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
+                          className="flex items-center justify-between gap-2 px-2.5 py-1 text-sm"
                         >
-                          <span className="font-medium">{item.label}</span>
+                          <span className="font-medium tabular-nums">
+                            {item.label}
+                          </span>
                           <div className="flex items-center gap-2">
-                            <span className="text-muted-foreground">
-                              {formatCurrency(item.amount)} · vence
+                            <span className="text-xs tabular-nums text-muted-foreground">
+                              {formatCurrency(item.amount)}
                             </span>
                             <Input
                               type="date"
                               aria-label={`Vencimento de ${item.label}`}
-                              className="h-8 w-auto"
+                              className="h-7 w-[8.75rem]"
                               value={item.dueDate}
                               onChange={(e) =>
                                 setInstItems((prev) =>
