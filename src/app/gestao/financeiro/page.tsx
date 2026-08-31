@@ -18,6 +18,7 @@ import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { PollingRefresh } from "@/components/molecules/polling-refresh";
+import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
 import { paymentPurposeLabel, pixKeyTypeLabel } from "@/lib/labels";
@@ -177,6 +178,7 @@ export default async function FinanceiroPage({
 
   return (
     <div className="space-y-6">
+      <FinanceLiveRefresh />
       <PollingRefresh active={hasProcessingTransfers} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
