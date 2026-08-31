@@ -38,9 +38,14 @@ export default async function CrmPage() {
             contrato.
           </p>
         </div>
-        <Button asChild variant="outline">
-          <Link href="/gestao/crm/links">Links de campanha</Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <Link href="/gestao/crm/links">Links de campanha</Link>
+          </Button>
+          <Button asChild>
+            <Link href="/gestao/crm/novo">+ Novo lead</Link>
+          </Button>
+        </div>
       </div>
 
       {/* Funil por estágio */}

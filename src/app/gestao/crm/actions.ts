@@ -100,6 +100,33 @@ export async function updateLeadNotesAction(
   return result;
 }
 
+/** Outbound: staff cria um lead manualmente (prospecção/indicação/balcão…). */
+export async function createStaffLeadAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  let newId: string | null = null;
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    const lead = await container.crm.createStaffLead(
+      {
+        name: String(formData.get("name") ?? ""),
+        phone: String(formData.get("phone") ?? ""),
+        email: String(formData.get("email") ?? ""),
+        desiredModelId: String(formData.get("desiredModelId") ?? "") || null,
+        desiredVehicle: String(formData.get("desiredVehicle") ?? "") || null,
+        origin: String(formData.get("origin") ?? ""),
+        note: String(formData.get("note") ?? ""),
+      },
+      staff.id,
+    );
+    newId = lead.id;
+  });
+  if (!result.ok) return result;
+  revalidatePath("/gestao/crm");
+  redirect(`/gestao/crm/${newId}`);
+}
+
 /** Sandbox: gera um lead de teste a partir de um link (valida link + funil). */
 export async function createTestLeadAction(
   _prev: ActionState,
