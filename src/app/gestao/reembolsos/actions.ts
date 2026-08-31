@@ -35,6 +35,29 @@ export async function approveReimbursementAction(
   return result;
 }
 
+/**
+ * Re-check a transfer's real status at the provider (read-back) and settle the
+ * request. Lets staff confirm a pix reached PAID/FAILED without waiting for the
+ * webhook (useful in sandbox / when the callback URL isn't public yet).
+ */
+export async function syncReimbursementStatusAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    const request = await container.reimbursements.getById(id);
+    if (request?.transferId) {
+      await container.reimbursements.reconcileTransfer(request.transferId);
+    }
+  });
+
+  if (result.ok) revalidatePath("/gestao/reembolsos");
+  return result;
+}
+
 export async function rejectReimbursementAction(
   _prev: ActionState,
   formData: FormData,
