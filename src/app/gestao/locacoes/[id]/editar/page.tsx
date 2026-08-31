@@ -26,7 +26,9 @@ export default async function EditRentalPage({
 
   const [customers, vehicles] = await Promise.all([
     container.customers.list({ page: 1, pageSize: 100 }),
-    container.vehicles.list({ page: 1, pageSize: 100 }),
+    // Só veículos disponíveis, mas o já vinculado à locação precisa continuar
+    // selecionável (senão o form perde a seleção atual) — garantido abaixo.
+    container.vehicles.list({ status: "AVAILABLE", page: 1, pageSize: 100 }),
   ]);
 
   const customerOptions: SelectOption[] = customers.items.map((c) => ({
@@ -37,6 +39,14 @@ export default async function EditRentalPage({
     value: v.id,
     label: `${v.brand.name} ${v.model.name} · ${v.plate}`,
   }));
+  // O veículo atual da locação costuma estar RENTED (fora do filtro AVAILABLE);
+  // inclui-o no topo para não sumir da seleção.
+  if (!vehicleOptions.some((o) => o.value === rental.vehicle.id)) {
+    vehicleOptions.unshift({
+      value: rental.vehicle.id,
+      label: `${rental.vehicle.brand} ${rental.vehicle.model} · ${rental.vehicle.plate}`,
+    });
+  }
 
   return (
     <div className="space-y-6">

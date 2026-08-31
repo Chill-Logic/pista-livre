@@ -12,7 +12,8 @@ async function loadOptions(): Promise<{
 }> {
   const [customers, vehicles] = await Promise.all([
     container.customers.list({ page: 1, pageSize: 100 }),
-    container.vehicles.list({ page: 1, pageSize: 100 }),
+    // Só veículos disponíveis podem entrar numa nova locação.
+    container.vehicles.list({ status: "AVAILABLE", page: 1, pageSize: 100 }),
   ]);
   return {
     customers: customers.items.map((c) => ({
