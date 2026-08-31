@@ -53,43 +53,82 @@ export async function createStandaloneChargeAction(
   const rentalId = String(formData.get("rentalId") ?? "").trim() || null;
   const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
   const method = String(formData.get("method") || "PIX") as PaymentMethod;
-  const amount = Number(formData.get("amount"));
-  const dueDate = String(formData.get("dueDate") ?? "").trim();
   const customText = String(formData.get("description") ?? "").trim();
+  const parcelado = Boolean(String(formData.get("parcelado") ?? "").trim());
+  const finePercent = percentOrUndef(formData.get("finePercent"));
+  const interestPercent = percentOrUndef(formData.get("interestPercent"));
 
   const result = await runAction(async () => {
     await assertStaff();
     if (!customerId) throw new ValidationError("Selecione um cliente");
-    if (!(amount > 0)) throw new ValidationError("Informe um valor maior que zero");
-    if (!dueDate) throw new ValidationError("Informe o vencimento");
 
-    let description: string;
-    if (purpose !== "OTHER" && rentalId) {
-      const rental = await container.rentals.getById(rentalId);
-      description = buildChargeDescription({
-        purpose,
-        ratePeriod: rental.ratePeriod,
-        vehicle: rental.vehicle,
-        code: rental.code,
-      });
-    } else if (customText) {
-      description = customText;
+    // Descrição base: padrão da locação (finalidade != outro e há locação),
+    // senão texto livre / genérico. `installmentLabel` acrescenta "— Parcela i/N".
+    const rental =
+      purpose !== "OTHER" && rentalId
+        ? await container.rentals.getById(rentalId)
+        : null;
+    const describe = (installmentLabel?: string): string => {
+      if (rental) {
+        return buildChargeDescription({
+          purpose,
+          ratePeriod: rental.ratePeriod,
+          vehicle: rental.vehicle,
+          code: rental.code,
+          installmentLabel,
+        });
+      }
+      const base =
+        customText || (purpose === "OTHER" ? "Cobrança avulsa" : paymentPurposeLabel(purpose));
+      return installmentLabel ? `${base} — ${installmentLabel}` : base;
+    };
+
+    if (parcelado) {
+      let items: { label: string; amount: number; dueDate: string }[];
+      try {
+        items = JSON.parse(String(formData.get("items") ?? "[]"));
+      } catch {
+        items = [];
+      }
+      if (!Array.isArray(items) || items.length === 0) {
+        throw new ValidationError("Nenhuma parcela para emitir");
+      }
+      for (const item of items) {
+        if (!(item.amount > 0) || !item.dueDate) {
+          throw new ValidationError("Parcela inválida");
+        }
+      }
+      for (const item of items) {
+        await container.billing.createCharge({
+          rentalId,
+          customerId,
+          method,
+          amount: item.amount,
+          dueDate: item.dueDate,
+          purpose,
+          label: item.label,
+          description: describe(item.label),
+          finePercent,
+          interestPercent,
+        });
+      }
     } else {
-      description =
-        purpose === "OTHER" ? "Cobrança avulsa" : paymentPurposeLabel(purpose);
+      const amount = Number(formData.get("amount"));
+      const dueDate = String(formData.get("dueDate") ?? "").trim();
+      if (!(amount > 0)) throw new ValidationError("Informe um valor maior que zero");
+      if (!dueDate) throw new ValidationError("Informe o vencimento");
+      await container.billing.createCharge({
+        rentalId,
+        customerId,
+        method,
+        amount,
+        dueDate,
+        purpose,
+        description: describe(),
+        finePercent,
+        interestPercent,
+      });
     }
-
-    await container.billing.createCharge({
-      rentalId,
-      customerId,
-      method,
-      amount,
-      dueDate,
-      purpose,
-      description,
-      finePercent: percentOrUndef(formData.get("finePercent")),
-      interestPercent: percentOrUndef(formData.get("interestPercent")),
-    });
   });
 
   if (result.ok) revalidatePath("/gestao/financeiro");

@@ -18,32 +18,22 @@ import { FormField } from "@/components/molecules/form-field";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
+import { InstallmentComposer } from "@/components/organisms/installment-composer";
 import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
   PAYMENT_PURPOSES,
 } from "@/core/payments/payment.entity";
 import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
-import {
-  INSTALLMENT_PERIODICITIES,
-  planInstallments,
-  type InstallmentPeriodicity,
-  type InstallmentPlanItem,
-} from "@/core/payments/installment-plan";
+import type { InstallmentPlanItem } from "@/core/payments/installment-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
-import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
 const METHODS = ["PIX", "BOLETO"] as const;
-
-const PERIODICITY_LABELS: Record<InstallmentPeriodicity, string> = {
-  WEEKLY: "Semanal",
-  BIWEEKLY: "Quinzenal",
-  MONTHLY: "Mensal",
-};
 
 export interface ChargeContext {
   code: string;
@@ -56,8 +46,7 @@ export interface ChargeContext {
  * Emit a charge on a rental. The description follows a fixed, read-only pattern
  * (ALUGUEL/CAUÇÃO/… + veículo + placa + código). For caução it previews the
  * charges derived from the contract config and emits them all at once. Any
- * non-caução purpose can also be PARCELADA (N cobranças, uma por parcela) com
- * periodicidade semanal/quinzenal/mensal — ver installment-plan.ts.
+ * non-caução purpose can also be PARCELADA (N cobranças) via o InstallmentComposer.
  */
 export function ChargeFormDialog({
   rentalId,
@@ -77,16 +66,9 @@ export function ChargeFormDialog({
   const [open, setOpen] = useState(false);
   const [purpose, setPurpose] = useState("RENT");
   const [cautionItems, setCautionItems] = useState(cautionPlan);
-  const router = useRouter();
-
-  // Parcelamento (finalidades não-caução).
   const [parcelado, setParcelado] = useState(false);
-  const [count, setCount] = useState(2);
-  const [periodicity, setPeriodicity] =
-    useState<InstallmentPeriodicity>("WEEKLY");
-  const [totalAmount, setTotalAmount] = useState(0);
-  const [firstDue, setFirstDue] = useState("");
   const [instItems, setInstItems] = useState<InstallmentPlanItem[]>([]);
+  const router = useRouter();
 
   const [chargeState, chargeDispatch, chargePending] = useActionState<
     ActionState,
@@ -107,18 +89,6 @@ export function ChargeFormDialog({
       router.refresh();
     }
   }, [chargeState.ok, cautionState.ok, instState.ok, router]);
-
-  // Recomputa as parcelas quando os campos mudam (edições manuais de data são
-  // descartadas ao mexer num dos drivers — comportamento previsível).
-  useEffect(() => {
-    if (!parcelado || !(totalAmount > 0) || !firstDue || count < 1) {
-      setInstItems([]);
-      return;
-    }
-    setInstItems(
-      planInstallments({ total: totalAmount, count, periodicity, firstDueDate: firstDue }),
-    );
-  }, [parcelado, totalAmount, count, periodicity, firstDue]);
 
   const isCaution = purpose === "CAUTION";
   const isOther = purpose === "OTHER";
@@ -289,99 +259,16 @@ export function ChargeFormDialog({
               <ActionForm action={instDispatch} className="space-y-4">
                 <input type="hidden" name="rentalId" value={rentalId} />
                 <input type="hidden" name="purpose" value={purpose} />
-                <input
-                  type="hidden"
-                  name="items"
-                  value={JSON.stringify(instItems)}
+
+                <SelectField
+                  label="Forma"
+                  name="method"
+                  defaultValue="PIX"
+                  options={methodOptions}
                 />
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <SelectField
-                    label="Forma"
-                    name="method"
-                    defaultValue="PIX"
-                    options={methodOptions}
-                  />
-                  <MoneyField
-                    label="Valor total (R$)"
-                    name="totalAmount"
-                    required
-                    onValueChange={setTotalAmount}
-                  />
-                  <InputField
-                    label="Nº de parcelas"
-                    type="number"
-                    min={2}
-                    step={1}
-                    value={count}
-                    onChange={(e) => setCount(Number(e.target.value) || 0)}
-                  />
-                  <SelectField
-                    label="Periodicidade"
-                    value={periodicity}
-                    onValueChange={(v) =>
-                      setPeriodicity(v as InstallmentPeriodicity)
-                    }
-                    options={INSTALLMENT_PERIODICITIES.map((p) => ({
-                      value: p,
-                      label: PERIODICITY_LABELS[p],
-                    }))}
-                  />
-                  <InputField
-                    label="1º vencimento"
-                    type="date"
-                    required
-                    value={firstDue}
-                    onChange={(e) => setFirstDue(e.target.value)}
-                  />
-                </div>
-
+                <InstallmentComposer onItemsChange={setInstItems} />
                 {fineInterestFields}
                 {descriptionField}
-
-                {instItems.length > 0 ? (
-                  <FormField label={`Parcelas que serão criadas (${instItems.length})`}>
-                    <p className="mb-1.5 text-xs text-muted-foreground">
-                      {instItems.length}× de{" "}
-                      {formatCurrency(instItems[0].amount)} ·{" "}
-                      {PERIODICITY_LABELS[periodicity].toLowerCase()} ·{" "}
-                      {formatCalendarDate(instItems[0].dueDate)} a{" "}
-                      {formatCalendarDate(instItems[instItems.length - 1].dueDate)}
-                    </p>
-                    <ul className="max-h-44 divide-y divide-border overflow-y-auto rounded-lg border">
-                      {instItems.map((item, i) => (
-                        <li
-                          key={i}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1 text-sm"
-                        >
-                          <span className="font-medium tabular-nums">
-                            {item.label}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs tabular-nums text-muted-foreground">
-                              {formatCurrency(item.amount)}
-                            </span>
-                            <Input
-                              type="date"
-                              aria-label={`Vencimento de ${item.label}`}
-                              className="h-7 w-[8.75rem]"
-                              value={item.dueDate}
-                              onChange={(e) =>
-                                setInstItems((prev) =>
-                                  prev.map((it, j) =>
-                                    j === i
-                                      ? { ...it, dueDate: e.target.value }
-                                      : it,
-                                  ),
-                                )
-                              }
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </FormField>
-                ) : null}
 
                 {instState.error ? (
                   <p className="text-sm text-destructive">{instState.error}</p>

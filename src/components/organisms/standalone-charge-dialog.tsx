@@ -19,18 +19,25 @@ import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
+import { Checkbox } from "@/components/atoms/checkbox";
 import { Textarea } from "@/components/atoms/textarea";
+import { InstallmentComposer } from "@/components/organisms/installment-composer";
 import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
 } from "@/core/payments/payment.entity";
+import type { InstallmentPlanItem } from "@/core/payments/installment-plan";
 import { paymentMethodLabel } from "@/lib/labels";
+import { formatCurrency } from "@/lib/format";
 import { createStandaloneChargeAction } from "@/app/gestao/financeiro/actions";
 import type { ActionState } from "@/lib/action-result";
 
 const PURPOSES = [
   { value: "RENT", label: "Aluguel" },
   { value: "CAUTION", label: "Caução" },
+  { value: "DAMAGES", label: "Avarias e danos" },
+  { value: "SETTLEMENT", label: "Acerto de contas" },
+  { value: "CLAIM", label: "Sinistro" },
   { value: "OTHER", label: "Outro" },
 ];
 const METHODS = ["PIX", "BOLETO"] as const;
@@ -48,6 +55,8 @@ export function StandaloneChargeDialog({
   const [customerId, setCustomerId] = useState("");
   const [rentalId, setRentalId] = useState(NO_RENTAL);
   const [purpose, setPurpose] = useState("OTHER");
+  const [parcelado, setParcelado] = useState(false);
+  const [instItems, setInstItems] = useState<InstallmentPlanItem[]>([]);
   const router = useRouter();
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
     createStandaloneChargeAction,
@@ -66,12 +75,14 @@ export function StandaloneChargeDialog({
     [customerId, rentalsByCustomer],
   );
 
+  const instTotal = instItems.reduce((sum, i) => sum + i.amount, 0);
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button>Emitir cobrança</Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Emitir cobrança</DialogTitle>
         </DialogHeader>
@@ -84,6 +95,11 @@ export function StandaloneChargeDialog({
             value={rentalId === NO_RENTAL ? "" : rentalId}
           />
           <input type="hidden" name="purpose" value={purpose} />
+          <input
+            type="hidden"
+            name="parcelado"
+            value={parcelado ? "1" : ""}
+          />
 
           <CustomerCombobox
             label="Cliente"
@@ -121,9 +137,24 @@ export function StandaloneChargeDialog({
                 label: paymentMethodLabel(m),
               }))}
             />
-            <MoneyField label="Valor (R$)" name="amount" required />
-            <InputField label="Vencimento" name="dueDate" type="date" required />
           </div>
+
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
+              checked={parcelado}
+              onChange={(e) => setParcelado(e.target.checked)}
+            />
+            Parcelar em várias vezes
+          </label>
+
+          {parcelado ? (
+            <InstallmentComposer onItemsChange={setInstItems} />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <MoneyField label="Valor (R$)" name="amount" required />
+              <InputField label="Vencimento" name="dueDate" type="date" required />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <InputField
@@ -167,8 +198,15 @@ export function StandaloneChargeDialog({
           ) : null}
 
           <div className="flex justify-end">
-            <Button type="submit" disabled={pending}>
-              {pending ? "Emitindo…" : "Emitir cobrança"}
+            <Button
+              type="submit"
+              disabled={pending || (parcelado && instItems.length === 0)}
+            >
+              {pending
+                ? "Emitindo…"
+                : parcelado
+                  ? `Emitir ${instItems.length} parcela${instItems.length === 1 ? "" : "s"} (${formatCurrency(instTotal)})`
+                  : "Emitir cobrança"}
             </Button>
           </div>
         </ActionForm>
