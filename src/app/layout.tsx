@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     title: "Pista Livre",
     description: "Plataforma de gestão de locação de veículos",
     siteName: "Pista Livre",
-    images: ["/logo.png"],
+    images: ["/og.png"],
     type: "website",
   },
 };
