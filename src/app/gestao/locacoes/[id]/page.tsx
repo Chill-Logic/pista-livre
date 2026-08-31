@@ -23,6 +23,7 @@ import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import {
   createChargeAction,
   createCautionChargesAction,
+  createInstallmentChargesAction,
   issueInvoiceAction,
 } from "@/app/gestao/locacoes/actions";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
@@ -391,6 +392,7 @@ export default async function RentalDetailPage({
             cautionPlan={planCautionCharges(rental)}
             chargeAction={createChargeAction}
             cautionAction={createCautionChargesAction}
+            installmentAction={createInstallmentChargesAction}
           />
         </CardHeader>
         <CardContent>

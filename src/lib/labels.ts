@@ -83,6 +83,9 @@ export const PAYMENT_PURPOSE_LABELS: Record<string, string> = {
   CAUTION: "Caução",
   RENT: "Aluguel",
   FINE: "Multa",
+  DAMAGES: "Avarias e danos",
+  SETTLEMENT: "Acerto de contas",
+  CLAIM: "Sinistro",
   OTHER: "Outro",
 };
 

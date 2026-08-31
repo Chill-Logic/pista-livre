@@ -13,7 +13,15 @@ export const PAYMENT_STATUSES = [
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 /** What a charge is for. Mirrors the Prisma enum; kept in the domain too. */
-export const PAYMENT_PURPOSES = ["CAUTION", "RENT", "FINE", "OTHER"] as const;
+export const PAYMENT_PURPOSES = [
+  "CAUTION",
+  "RENT",
+  "FINE",
+  "DAMAGES",
+  "SETTLEMENT",
+  "CLAIM",
+  "OTHER",
+] as const;
 
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 

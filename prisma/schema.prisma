@@ -83,6 +83,9 @@ enum PaymentPurpose {
   CAUTION // caução (depósito/garantia)
   RENT // aluguel
   FINE // multa
+  DAMAGES // avarias e danos (recuperação de dano causado pelo locatário)
+  SETTLEMENT // acerto de contas (débitos finais/reconciliação)
+  CLAIM // sinistro
   OTHER // outro
 }
 

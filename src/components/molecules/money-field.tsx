@@ -22,12 +22,15 @@ export function MoneyField({
   defaultValue,
   required,
   error,
+  onValueChange,
 }: {
   label: string;
   name: string;
   defaultValue?: number | string | null;
   required?: boolean;
   error?: string;
+  /** Notifies the parent of the numeric value (reais) as the user types. */
+  onValueChange?: (value: number) => void;
 }) {
   const [cents, setCents] = useState(() => toCents(defaultValue));
 
@@ -42,7 +45,11 @@ export function MoneyField({
         placeholder="R$ 0,00"
         required={required}
         value={display}
-        onChange={(e) => setCents(Number(onlyDigits(e.target.value) || "0"))}
+        onChange={(e) => {
+          const c = Number(onlyDigits(e.target.value) || "0");
+          setCents(c);
+          onValueChange?.(c / 100);
+        }}
       />
     </FormField>
   );

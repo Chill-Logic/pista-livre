@@ -291,6 +291,86 @@ export async function createCautionChargesAction(
   return result;
 }
 
+// Parcelamento genérico: emite N cobranças (uma por parcela) para qualquer
+// finalidade não-caução. As parcelas vêm do diálogo (label/valor/vencimento,
+// datas editáveis) — NÃO usamos o parcelamento nativo do Asaas (mensal fixo);
+// ver src/core/payments/installment-plan.ts.
+export async function createInstallmentChargesAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
+  const method = String(formData.get("method") || "PIX") as PaymentMethod;
+  const finePercent = percentOrUndef(formData.get("finePercent"));
+  const interestPercent = percentOrUndef(formData.get("interestPercent"));
+  const otherText = strOrNull(formData.get("description"));
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    const rental = await container.rentals.getById(rentalId); // 404 if missing
+
+    let items: { label: string; amount: number; dueDate: string }[];
+    try {
+      items = JSON.parse(String(formData.get("items") ?? "[]"));
+    } catch {
+      items = [];
+    }
+    if (!Array.isArray(items) || items.length === 0) {
+      throw new ValidationError("Nenhuma parcela para emitir");
+    }
+    for (const item of items) {
+      if (!(item.amount > 0) || !item.dueDate) {
+        throw new ValidationError("Parcela inválida");
+      }
+    }
+
+    let created = 0;
+    for (const item of items) {
+      // Dedup por (finalidade, vencimento): protege contra duplo submit; parcelas
+      // de uma mesma série nunca compartilham vencimento.
+      const exists = await container.billing.hasChargeOn(
+        rentalId,
+        purpose,
+        new Date(item.dueDate),
+      );
+      if (exists) continue;
+
+      const description =
+        purpose === "OTHER"
+          ? `${otherText ?? paymentPurposeLabel("OTHER")} — ${item.label}`
+          : buildChargeDescription({
+              purpose,
+              ratePeriod: rental.ratePeriod,
+              vehicle: rental.vehicle,
+              code: rental.code,
+              installmentLabel: item.label,
+            });
+
+      await container.billing.createCharge({
+        rentalId,
+        customerId: rental.customer.id,
+        method,
+        amount: item.amount,
+        dueDate: item.dueDate,
+        purpose,
+        label: item.label,
+        description,
+        finePercent,
+        interestPercent,
+      });
+      created++;
+    }
+
+    if (created === 0) {
+      throw new ValidationError("Essas parcelas já foram emitidas");
+    }
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
 // Edit a charge (value/vencimento) on both sides. Only non-paid charges.
 export async function updateChargeAction(
   _prev: ActionState,

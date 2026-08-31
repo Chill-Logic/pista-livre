@@ -15,6 +15,7 @@ import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
+import { Checkbox } from "@/components/atoms/checkbox";
 import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
 import {
@@ -23,6 +24,12 @@ import {
   PAYMENT_PURPOSES,
 } from "@/core/payments/payment.entity";
 import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
+import {
+  INSTALLMENT_PERIODICITIES,
+  planInstallments,
+  type InstallmentPeriodicity,
+  type InstallmentPlanItem,
+} from "@/core/payments/installment-plan";
 import { paymentMethodLabel, paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { formatCurrency } from "@/lib/format";
@@ -31,6 +38,12 @@ import type { ActionState } from "@/lib/action-result";
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
 const METHODS = ["PIX", "BOLETO"] as const;
+
+const PERIODICITY_LABELS: Record<InstallmentPeriodicity, string> = {
+  WEEKLY: "Semanal",
+  BIWEEKLY: "Quinzenal",
+  MONTHLY: "Mensal",
+};
 
 export interface ChargeContext {
   code: string;
@@ -41,8 +54,10 @@ export interface ChargeContext {
 
 /**
  * Emit a charge on a rental. The description follows a fixed, read-only pattern
- * (ALUGUEL/CAUÇÃO + veículo + placa + código). For caução it previews the charges
- * derived from the contract config and emits them all at once.
+ * (ALUGUEL/CAUÇÃO/… + veículo + placa + código). For caução it previews the
+ * charges derived from the contract config and emits them all at once. Any
+ * non-caução purpose can also be PARCELADA (N cobranças, uma por parcela) com
+ * periodicidade semanal/quinzenal/mensal — ver installment-plan.ts.
  */
 export function ChargeFormDialog({
   rentalId,
@@ -50,17 +65,28 @@ export function ChargeFormDialog({
   cautionPlan,
   chargeAction,
   cautionAction,
+  installmentAction,
 }: {
   rentalId: string;
   context: ChargeContext;
   cautionPlan: CautionChargePlanItem[];
   chargeAction: Action;
   cautionAction: Action;
+  installmentAction: Action;
 }) {
   const [open, setOpen] = useState(false);
   const [purpose, setPurpose] = useState("RENT");
   const [cautionItems, setCautionItems] = useState(cautionPlan);
   const router = useRouter();
+
+  // Parcelamento (finalidades não-caução).
+  const [parcelado, setParcelado] = useState(false);
+  const [count, setCount] = useState(2);
+  const [periodicity, setPeriodicity] =
+    useState<InstallmentPeriodicity>("WEEKLY");
+  const [totalAmount, setTotalAmount] = useState(0);
+  const [firstDue, setFirstDue] = useState("");
+  const [instItems, setInstItems] = useState<InstallmentPlanItem[]>([]);
 
   const [chargeState, chargeDispatch, chargePending] = useActionState<
     ActionState,
@@ -70,13 +96,29 @@ export function ChargeFormDialog({
     ActionState,
     FormData
   >(cautionAction, {});
+  const [instState, instDispatch, instPending] = useActionState<
+    ActionState,
+    FormData
+  >(installmentAction, {});
 
   useEffect(() => {
-    if (chargeState.ok || cautionState.ok) {
+    if (chargeState.ok || cautionState.ok || instState.ok) {
       setOpen(false);
       router.refresh();
     }
-  }, [chargeState.ok, cautionState.ok, router]);
+  }, [chargeState.ok, cautionState.ok, instState.ok, router]);
+
+  // Recomputa as parcelas quando os campos mudam (edições manuais de data são
+  // descartadas ao mexer num dos drivers — comportamento previsível).
+  useEffect(() => {
+    if (!parcelado || !(totalAmount > 0) || !firstDue || count < 1) {
+      setInstItems([]);
+      return;
+    }
+    setInstItems(
+      planInstallments({ total: totalAmount, count, periodicity, firstDueDate: firstDue }),
+    );
+  }, [parcelado, totalAmount, count, periodicity, firstDue]);
 
   const isCaution = purpose === "CAUTION";
   const isOther = purpose === "OTHER";
@@ -93,6 +135,7 @@ export function ChargeFormDialog({
   );
 
   const cautionTotal = cautionItems.reduce((sum, i) => sum + i.amount, 0);
+  const instTotal = instItems.reduce((sum, i) => sum + i.amount, 0);
 
   const purposeSelect = (
     <SelectField
@@ -133,6 +176,18 @@ export function ChargeFormDialog({
     </div>
   );
 
+  const descriptionField = isOther ? (
+    <FormField label="Descrição">
+      <Textarea name="description" rows={3} placeholder="Descrição da cobrança" />
+    </FormField>
+  ) : (
+    <FormField label="Descrição (automática)">
+      <pre className="whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans text-sm">
+        {description}
+      </pre>
+    </FormField>
+  );
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -143,10 +198,11 @@ export function ChargeFormDialog({
           <DialogTitle>Nova cobrança</DialogTitle>
         </DialogHeader>
 
+        {purposeSelect}
+
         {isCaution ? (
           <ActionForm action={cautionDispatch} className="space-y-4">
             <input type="hidden" name="rentalId" value={rentalId} />
-            {purposeSelect}
 
             {cautionItems.length === 0 ? (
               <p className="text-sm text-muted-foreground">
@@ -220,56 +276,162 @@ export function ChargeFormDialog({
             </div>
           </ActionForm>
         ) : (
-          <ActionForm action={chargeDispatch} className="space-y-4">
-            <input type="hidden" name="rentalId" value={rentalId} />
-            <input type="hidden" name="purpose" value={purpose} />
-            {purposeSelect}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <SelectField
-                label="Forma"
-                name="method"
-                defaultValue="PIX"
-                options={methodOptions}
+          <div className="space-y-4">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={parcelado}
+                onChange={(e) => setParcelado(e.target.checked)}
               />
-              <MoneyField
-                label="Valor (R$)"
-                name="amount"
-                required
-                defaultValue={purpose === "RENT" ? context.rate : undefined}
-              />
-              <InputField
-                label="Vencimento"
-                name="dueDate"
-                type="date"
-                required
-              />
-            </div>
+              Parcelar em várias vezes
+            </label>
 
-            {fineInterestFields}
+            {parcelado ? (
+              <ActionForm action={instDispatch} className="space-y-4">
+                <input type="hidden" name="rentalId" value={rentalId} />
+                <input type="hidden" name="purpose" value={purpose} />
+                <input
+                  type="hidden"
+                  name="items"
+                  value={JSON.stringify(instItems)}
+                />
 
-            {isOther ? (
-              <FormField label="Descrição">
-                <Textarea name="description" rows={3} placeholder="Descrição da cobrança" />
-              </FormField>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <SelectField
+                    label="Forma"
+                    name="method"
+                    defaultValue="PIX"
+                    options={methodOptions}
+                  />
+                  <MoneyField
+                    label="Valor total (R$)"
+                    name="totalAmount"
+                    required
+                    onValueChange={setTotalAmount}
+                  />
+                  <InputField
+                    label="Nº de parcelas"
+                    type="number"
+                    min={2}
+                    step={1}
+                    value={count}
+                    onChange={(e) => setCount(Number(e.target.value) || 0)}
+                  />
+                  <SelectField
+                    label="Periodicidade"
+                    value={periodicity}
+                    onValueChange={(v) =>
+                      setPeriodicity(v as InstallmentPeriodicity)
+                    }
+                    options={INSTALLMENT_PERIODICITIES.map((p) => ({
+                      value: p,
+                      label: PERIODICITY_LABELS[p],
+                    }))}
+                  />
+                  <InputField
+                    label="1º vencimento"
+                    type="date"
+                    required
+                    value={firstDue}
+                    onChange={(e) => setFirstDue(e.target.value)}
+                  />
+                </div>
+
+                {fineInterestFields}
+                {descriptionField}
+
+                {instItems.length > 0 ? (
+                  <FormField
+                    label={`Parcelas que serão criadas (${instItems.length})`}
+                  >
+                    <ul className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border">
+                      {instItems.map((item, i) => (
+                        <li
+                          key={i}
+                          className="flex flex-wrap items-center justify-between gap-2 p-2.5 text-sm"
+                        >
+                          <span className="font-medium">{item.label}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-muted-foreground">
+                              {formatCurrency(item.amount)} · vence
+                            </span>
+                            <Input
+                              type="date"
+                              aria-label={`Vencimento de ${item.label}`}
+                              className="h-8 w-auto"
+                              value={item.dueDate}
+                              onChange={(e) =>
+                                setInstItems((prev) =>
+                                  prev.map((it, j) =>
+                                    j === i
+                                      ? { ...it, dueDate: e.target.value }
+                                      : it,
+                                  ),
+                                )
+                              }
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </FormField>
+                ) : null}
+
+                {instState.error ? (
+                  <p className="text-sm text-destructive">{instState.error}</p>
+                ) : null}
+
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    disabled={instPending || instItems.length === 0}
+                  >
+                    {instPending
+                      ? "Emitindo…"
+                      : `Emitir ${instItems.length} parcela${instItems.length === 1 ? "" : "s"} (${formatCurrency(instTotal)})`}
+                  </Button>
+                </div>
+              </ActionForm>
             ) : (
-              <FormField label="Descrição (automática)">
-                <pre className="whitespace-pre-line rounded-md border bg-muted/30 p-3 font-sans text-sm">
-                  {description}
-                </pre>
-              </FormField>
+              <ActionForm action={chargeDispatch} className="space-y-4">
+                <input type="hidden" name="rentalId" value={rentalId} />
+                <input type="hidden" name="purpose" value={purpose} />
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <SelectField
+                    label="Forma"
+                    name="method"
+                    defaultValue="PIX"
+                    options={methodOptions}
+                  />
+                  <MoneyField
+                    label="Valor (R$)"
+                    name="amount"
+                    required
+                    defaultValue={purpose === "RENT" ? context.rate : undefined}
+                  />
+                  <InputField
+                    label="Vencimento"
+                    name="dueDate"
+                    type="date"
+                    required
+                  />
+                </div>
+
+                {fineInterestFields}
+                {descriptionField}
+
+                {chargeState.error ? (
+                  <p className="text-sm text-destructive">{chargeState.error}</p>
+                ) : null}
+
+                <div className="flex justify-end">
+                  <Button type="submit" disabled={chargePending}>
+                    {chargePending ? "Emitindo…" : "Emitir cobrança"}
+                  </Button>
+                </div>
+              </ActionForm>
             )}
-
-            {chargeState.error ? (
-              <p className="text-sm text-destructive">{chargeState.error}</p>
-            ) : null}
-
-            <div className="flex justify-end">
-              <Button type="submit" disabled={chargePending}>
-                {chargePending ? "Emitindo…" : "Emitir cobrança"}
-              </Button>
-            </div>
-          </ActionForm>
+          </div>
         )}
       </DialogContent>
     </Dialog>
