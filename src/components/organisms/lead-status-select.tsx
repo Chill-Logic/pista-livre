@@ -9,26 +9,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/atoms/select";
-import {
-  SELECTABLE_LEAD_STATUSES,
-  type LeadStatus,
-} from "@/core/crm/lead.entity";
+import { LeadLostDialog } from "@/components/organisms/lead-lost-dialog";
+import { LEAD_STATUSES, type LeadStatus } from "@/core/crm/lead.entity";
 import { leadStatusLabel } from "@/lib/labels";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
-/** Inline stage change (estágios ativos + ganho; LOST tem botão próprio).
- * Dispara a action UMA vez via dispatch(FormData) — sem form/requestSubmit
- * (que causava submit duplo). Otimista + sincroniza com o servidor no refresh. */
+/**
+ * Mudança de estágio inline. "Perdido" fica no próprio dropdown (padrão de CRM)
+ * e abre o dialog de motivos; os demais estágios disparam a action uma vez via
+ * dispatch(FormData) — otimista, sincroniza no refresh.
+ */
 export function LeadStatusSelect({
   leadId,
   status,
   action,
+  lostAction,
 }: {
   leadId: string;
   status: LeadStatus;
   action: Action;
+  lostAction: Action;
 }) {
   const router = useRouter();
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
@@ -36,8 +38,8 @@ export function LeadStatusSelect({
     {},
   );
   const [value, setValue] = useState<LeadStatus>(status);
+  const [lostOpen, setLostOpen] = useState(false);
 
-  // Sincroniza com o valor do servidor após o refresh.
   useEffect(() => setValue(status), [status]);
   useEffect(() => {
     if (state.ok) router.refresh();
@@ -45,6 +47,10 @@ export function LeadStatusSelect({
 
   function onChange(v: string) {
     if (v === value) return;
+    if (v === "LOST") {
+      setLostOpen(true); // não muda o valor até confirmar o motivo
+      return;
+    }
     setValue(v as LeadStatus); // otimista
     const fd = new FormData();
     fd.set("leadId", leadId);
@@ -53,17 +59,25 @@ export function LeadStatusSelect({
   }
 
   return (
-    <Select value={value} onValueChange={onChange} disabled={pending}>
-      <SelectTrigger className="h-8 w-[150px]">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {SELECTABLE_LEAD_STATUSES.map((s) => (
-          <SelectItem key={s} value={s}>
-            {leadStatusLabel(s)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <>
+      <Select value={value} onValueChange={onChange} disabled={pending}>
+        <SelectTrigger className="h-8 w-[150px]">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {LEAD_STATUSES.map((s) => (
+            <SelectItem key={s} value={s}>
+              {leadStatusLabel(s)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <LeadLostDialog
+        leadId={leadId}
+        action={lostAction}
+        open={lostOpen}
+        onOpenChange={setLostOpen}
+      />
+    </>
   );
 }

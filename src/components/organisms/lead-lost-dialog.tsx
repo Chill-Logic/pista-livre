@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
@@ -11,51 +11,53 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/atoms/dialog";
 import { LEAD_LOST_REASONS } from "@/core/crm/lead.entity";
 import type { ActionState } from "@/lib/action-result";
 
 type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
 
-/** Marcar lead como perdido com motivos MAPEADOS (checkboxes) + observação. */
+/**
+ * Dialog CONTROLADO de "marcar como perdido" com motivos MAPEADOS (checkboxes)
+ * + observação. Aberto pelo select de estágio (opção "Perdido"), padrão de CRM.
+ */
 export function LeadLostDialog({
   leadId,
   action,
+  open,
+  onOpenChange,
 }: {
   leadId: string;
   action: Action;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
     action,
     {},
   );
+  const seen = useRef(state);
 
   useEffect(() => {
-    if (state.ok) {
-      setOpen(false);
-      router.refresh();
+    if (state !== seen.current) {
+      seen.current = state;
+      if (state.ok) {
+        onOpenChange(false);
+        router.refresh();
+      }
     }
-  }, [state.ok, router]);
+  }, [state, router, onOpenChange]);
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="destructive" size="sm">
-          Marcar como perdido
-        </Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Marcar como perdido</DialogTitle>
         </DialogHeader>
         <ActionForm action={dispatch} className="space-y-3">
           <input type="hidden" name="leadId" value={leadId} />
-          <p className="text-sm text-muted-foreground">
-            Motivo(s) da perda:
-          </p>
+          <p className="text-sm text-muted-foreground">Motivo(s) da perda:</p>
           <div className="grid grid-cols-1 gap-2">
             {LEAD_LOST_REASONS.map((r) => (
               <label key={r.code} className="flex items-center gap-2 text-sm">
@@ -64,11 +66,7 @@ export function LeadLostDialog({
               </label>
             ))}
           </div>
-          <Textarea
-            name="note"
-            rows={2}
-            placeholder="Observação (opcional)"
-          />
+          <Textarea name="note" rows={2} placeholder="Observação (opcional)" />
           {state.error ? (
             <p className="text-sm text-destructive">{state.error}</p>
           ) : null}
