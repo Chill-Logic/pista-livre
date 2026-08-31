@@ -2,8 +2,16 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Pista Livre",
+  title: { default: "Pista Livre", template: "%s · Pista Livre" },
   description: "Plataforma de gestão de locação de veículos",
+  applicationName: "Pista Livre",
+  openGraph: {
+    title: "Pista Livre",
+    description: "Plataforma de gestão de locação de veículos",
+    siteName: "Pista Livre",
+    images: ["/logo.png"],
+    type: "website",
+  },
 };
 
 // Applies the saved theme before paint to avoid a flash of the wrong theme.

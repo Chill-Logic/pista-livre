@@ -1,5 +1,21 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import puppeteer from "puppeteer";
 import type { HtmlPdfRenderer } from "@/core/ports/html-pdf.port";
+
+// Logo (data URI, memoizado) — embutido no topo de todo PDF. Se o arquivo não
+// existir, segue sem logo (fail-soft).
+let logoDataUri: string | null = null;
+function getLogo(): string {
+  if (logoDataUri !== null) return logoDataUri;
+  try {
+    const buf = readFileSync(join(process.cwd(), "public", "logo-pdf.png"));
+    logoDataUri = `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    logoDataUri = "";
+  }
+  return logoDataUri;
+}
 
 // Print stylesheet for contracts. Kept neutral and legible; A4 margins come
 // from page.pdf() below.
@@ -19,10 +35,16 @@ const PAGE_CSS = `
   .signatures { margin-top: 72pt; display: flex; gap: 24pt; flex-wrap: wrap; }
   .signatures p { flex: 1; min-width: 200px; }
   .place-date { margin-top: 24pt; }
+  .pl-logo { text-align: center; margin: 0 0 14pt; }
+  .pl-logo img { height: 46px; }
 `;
 
 function wrap(html: string, title: string): string {
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${title}</title><style>${PAGE_CSS}</style></head><body>${html}</body></html>`;
+  const logo = getLogo();
+  const header = logo
+    ? `<div class="pl-logo"><img src="${logo}" alt="Pista Livre"></div>`
+    : "";
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${title}</title><style>${PAGE_CSS}</style></head><body>${header}${html}</body></html>`;
 }
 
 /** HTML → PDF via headless Chromium. Launches per call (low volume admin use). */
