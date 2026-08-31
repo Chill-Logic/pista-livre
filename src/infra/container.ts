@@ -25,6 +25,7 @@ import { WebhookService } from "@/core/webhooks/webhook.service";
 import { PaymentService } from "@/core/payments/payment.service";
 import { BillingService } from "@/core/payments/billing.service";
 import { ReimbursementService } from "@/core/reimbursements/reimbursement.service";
+import { TransferService } from "@/core/transfers/transfer.service";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
 import type { EventBus } from "@/core/ports/event-bus.port";
@@ -94,6 +95,7 @@ import { PrismaDocumentCategoryRepository } from "./repositories/prisma-document
 import { PrismaWebhookRepository } from "./repositories/prisma-webhook.repository";
 import { PrismaPaymentRepository } from "./repositories/prisma-payment.repository";
 import { PrismaReimbursementRepository } from "./repositories/prisma-reimbursement.repository";
+import { PrismaTransferRepository } from "./repositories/prisma-transfer.repository";
 import { PrismaWalletMethodRepository } from "./repositories/prisma-wallet-method.repository";
 import { PrismaUserRepository } from "./repositories/prisma-user.repository";
 import { BcryptHasher } from "./security/bcrypt-hasher";
@@ -141,6 +143,7 @@ export interface Container {
   payments: PaymentService;
   billing: BillingService;
   reimbursements: ReimbursementService;
+  transfers: TransferService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -203,6 +206,7 @@ function build(): Container {
   const paymentRepo: PaymentRepository = new PrismaPaymentRepository(prisma);
   const reimbursementRepo: ReimbursementRepository =
     new PrismaReimbursementRepository(prisma);
+  const transferRepo = new PrismaTransferRepository(prisma);
   const walletMethodRepo = new PrismaWalletMethodRepository(prisma);
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
   const hasher: PasswordHasher = new BcryptHasher();
@@ -348,6 +352,19 @@ function build(): Container {
       transferGateway,
       eventBus,
       inter, // read-back reader (settles Inter pix by authoritative status)
+    ),
+    transfers: new TransferService(
+      transferRepo,
+      // Executors: Inter pays third parties; Asaas only sweeps to own Inter/C6.
+      { INTER: inter, ASAAS: asaas },
+      {
+        INTER: async () => (await inter.getBalance())?.available ?? null,
+        ASAAS: async () => asaas.getBalance(),
+      },
+      paymentReader, // DICT lookup (Asaas)
+      inter, // read-back reader
+      companyRepo, // enforces the Asaas sweep rule (own accounts only)
+      eventBus,
     ),
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,

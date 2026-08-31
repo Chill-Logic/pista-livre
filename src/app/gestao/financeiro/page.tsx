@@ -13,14 +13,24 @@ import {
 } from "@/components/atoms/table";
 import { ExportStatementDialog } from "@/components/organisms/export-statement-dialog";
 import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
+import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sync-button";
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
+import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { container } from "@/infra/container";
-import { formatCurrency, formatCalendarDate } from "@/lib/format";
-import { paymentPurposeLabel } from "@/lib/labels";
-import { mergeStatements } from "@/lib/statement";
+import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
+import { paymentPurposeLabel, pixKeyTypeLabel } from "@/lib/labels";
+import {
+  mergeStatements,
+  applyOwnDescriptions,
+  type EmittedPix,
+  type StatementSource,
+} from "@/lib/statement";
+import { transferSourceLabel } from "@/core/transfers/transfer.entity";
+import { syncTransferAction } from "./actions";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 import type { BankTransaction } from "@/core/ports/bank-read.port";
+import type { TransferStatus } from "@/core/transfers/transfer.entity";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +38,15 @@ export const dynamic = "force-dynamic";
 function isoDate(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
+
+const TRANSFER_STATUS: Record<
+  TransferStatus,
+  { label: string; variant: "success" | "neutral" | "destructive" }
+> = {
+  DONE: { label: "Pago", variant: "success" },
+  PROCESSING: { label: "Processando", variant: "neutral" },
+  FAILED: { label: "Falhou", variant: "destructive" },
+};
 
 export default async function FinanceiroPage({
   searchParams,
@@ -86,7 +105,7 @@ export default async function FinanceiroPage({
   const company = await container.company.getCurrent();
 
   // Merge both statements into one feed, newest first (internals tagged).
-  const rows = mergeStatements(asaasItems, interItems, company);
+  const mergedRows = mergeStatements(asaasItems, interItems, company);
 
   // Clientes + locações p/ os diálogos de emitir cobrança/NF (cliente por busca,
   // locação opcional). Cobre todos com locação + os primeiros 100 clientes.
@@ -104,6 +123,43 @@ export default async function FinanceiroPage({
   const customers = [...custMap.entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // Transferências emitidas + livro de destinos + reembolsos (aberto + histórico).
+  const [emittedTransfers, destinations, allReimbursements] = await Promise.all([
+    container.transfers.listAll(),
+    container.transfers.recentDestinations(),
+    container.reimbursements.listAll(),
+  ]);
+  const openReimbursementOptions = allReimbursements
+    .filter((r) => r.status === "PENDING")
+    .map((r) => ({
+      id: r.id,
+      customerName: r.customerName ?? "Cliente",
+      amount: r.amount,
+      ownerName: r.pixOwnerName,
+    }));
+
+  // Overlay OUR descriptions (com "· por <usuário>") sobre as saídas do banco,
+  // pro extrato consolidado ficar legível (contador). Só sobrescreve match único.
+  const emittedPix: EmittedPix[] = [
+    ...emittedTransfers
+      .filter((t) => t.externalTransferId)
+      .map((t) => ({
+        source: (t.sourceAccount === "ASAAS" ? "Asaas" : "Inter") as StatementSource,
+        date: isoDate(t.createdAt),
+        amount: t.amount,
+        description: t.description,
+      })),
+    ...allReimbursements
+      .filter((r) => r.status === "APPROVED" || r.status === "PAID")
+      .map((r) => ({
+        source: "Inter" as StatementSource,
+        date: isoDate(r.reviewedAt ?? r.createdAt),
+        amount: r.amount,
+        description: `Reembolso: ${r.reason}`,
+      })),
+  ];
+  const rows = applyOwnDescriptions(mergedRows, emittedPix);
 
   // Inadimplência é dado LOCAL (nossos Payment) — independe do Asaas.
   const stats = await container.billing.getDelinquencyStats();
@@ -124,6 +180,11 @@ export default async function FinanceiroPage({
           <StandaloneChargeDialog
             customers={customers}
             rentalsByCustomer={rentalsByCustomer}
+          />
+          <TransferDialog
+            customers={customers}
+            destinations={destinations}
+            openReimbursements={openReimbursementOptions}
           />
           <StandaloneInvoiceDialog
             customers={customers}
@@ -224,6 +285,73 @@ export default async function FinanceiroPage({
           </div>
         </CardContent>
       </Card>
+
+      {/* Transferências emitidas pela plataforma (pix-out) */}
+      {emittedTransfers.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              Transferências emitidas
+              <Badge variant="neutral">pix enviado</Badge>
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Pix que saíram pelo sistema, com a descrição que vai pro contador.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>De</TableHead>
+                    <TableHead>Destino</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {emittedTransfers.map((t) => (
+                    <TableRow key={t.id}>
+                      <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                        {formatDateTime(t.createdAt)}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {transferSourceLabel(t.sourceAccount)}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {t.pixOwnerName ?? t.pixKey}
+                        <span className="block text-xs text-muted-foreground">
+                          {pixKeyTypeLabel(t.pixKeyType)}
+                          {t.customerName ? ` · ${t.customerName}` : ""}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-sm">{t.description}</TableCell>
+                      <TableCell className="whitespace-nowrap text-right font-medium tabular-nums text-destructive">
+                        {formatCurrency(-t.amount)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-1">
+                          <Badge variant={TRANSFER_STATUS[t.status].variant}>
+                            {TRANSFER_STATUS[t.status].label}
+                          </Badge>
+                          {t.status === "PROCESSING" && t.externalTransferId ? (
+                            <ReimbursementSyncButton
+                              id={t.id}
+                              action={syncTransferAction}
+                            />
+                          ) : null}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Extrato consolidado (Asaas + Inter) */}
       <Card>

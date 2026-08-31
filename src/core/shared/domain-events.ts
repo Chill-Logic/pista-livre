@@ -63,6 +63,10 @@ export type DomainEvent =
       };
     }
   | {
+      type: "transfer.updated";
+      payload: { id: string; customerId: string | null; status: string };
+    }
+  | {
       type: "document.signed";
       payload: { documentId: string; rentalId: string | null };
     };

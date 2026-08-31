@@ -4,7 +4,12 @@ import { container } from "@/infra/container";
 import { PuppeteerHtmlPdf } from "@/infra/pdf/puppeteer-html-pdf.adapter";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import { transactionTypeLabel } from "@/lib/labels";
-import { mergeStatements } from "@/lib/statement";
+import {
+  mergeStatements,
+  applyOwnDescriptions,
+  type EmittedPix,
+  type StatementSource,
+} from "@/lib/statement";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 
 const MAX_PAGES = 50; // safety cap: 50 × 100 = 5000 lines
@@ -162,13 +167,36 @@ async function buildTable(
     return { title: "Extrato — Asaas", cols, rows };
   }
 
-  // consolidado: Asaas + Inter, tagging internal transfers.
-  const [asaas, inter, company] = await Promise.all([
+  // consolidado: Asaas + Inter, tagging internal transfers + OUR descriptions.
+  const [asaas, inter, company, transfers, reimbursements] = await Promise.all([
     fetchAllAsaas(start, end),
     container.bankReader.getStatement({ start, end }).then((s) => s.items),
     container.company.getCurrent(),
+    container.transfers.listAll(),
+    container.reimbursements.listAll(),
   ]);
-  const merged = mergeStatements(asaas, inter, company);
+  const emitted: EmittedPix[] = [
+    ...transfers
+      .filter((t) => t.externalTransferId)
+      .map((t) => ({
+        source: (t.sourceAccount === "ASAAS" ? "Asaas" : "Inter") as StatementSource,
+        date: isoDate(t.createdAt),
+        amount: t.amount,
+        description: t.description,
+      })),
+    ...reimbursements
+      .filter((r) => r.status === "APPROVED" || r.status === "PAID")
+      .map((r) => ({
+        source: "Inter" as StatementSource,
+        date: isoDate(r.reviewedAt ?? r.createdAt),
+        amount: r.amount,
+        description: `Reembolso: ${r.reason}`,
+      })),
+  ];
+  const merged = applyOwnDescriptions(
+    mergeStatements(asaas, inter, company),
+    emitted,
+  );
   const cols: Column[] = [
     { header: "Origem", width: 12 },
     { header: "Data", width: 14 },
