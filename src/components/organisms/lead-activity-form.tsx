@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
@@ -25,22 +25,31 @@ export function LeadActivityForm({
     action,
     {},
   );
-  const [key, setKey] = useState(0);
+  const [type, setType] = useState("CALL");
+  const [note, setNote] = useState("");
+  // Detecta CADA sucesso pela troca de referência do state (state.ok fica true
+  // entre submits, então não serve como dep p/ resetar toda vez).
+  const seen = useRef(state);
 
   useEffect(() => {
-    if (state.ok) {
-      setKey((k) => k + 1); // remonta p/ limpar os campos
-      router.refresh();
+    if (state !== seen.current) {
+      seen.current = state;
+      if (state.ok) {
+        setType("CALL");
+        setNote("");
+        router.refresh();
+      }
     }
-  }, [state.ok, router]);
+  }, [state, router]);
 
   return (
-    <ActionForm key={key} action={dispatch} className="space-y-3">
+    <ActionForm action={dispatch} className="space-y-3">
       <input type="hidden" name="leadId" value={leadId} />
       <SelectField
         label="Tipo"
         name="type"
-        defaultValue="CALL"
+        value={type}
+        onValueChange={setType}
         options={SDR_ACTIVITY_TYPES.map((t) => ({
           value: t,
           label: leadActivityTypeLabel(t),
@@ -48,6 +57,8 @@ export function LeadActivityForm({
       />
       <Textarea
         name="note"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
         placeholder="O que rolou? (ex.: ligou, não atendeu; combinou de mandar docs)"
         rows={2}
       />

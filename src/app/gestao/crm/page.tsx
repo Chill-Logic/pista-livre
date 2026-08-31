@@ -24,7 +24,7 @@ import {
   isTerminalLeadStatus,
   lostReasonLabel,
 } from "@/core/crm/lead.entity";
-import { moveLeadStatusAction } from "./actions";
+import { moveLeadStatusAction, markLeadLostAction } from "./actions";
 
 export default async function CrmPage() {
   const [leads, funnel] = await Promise.all([
@@ -196,6 +196,7 @@ export default async function CrmPage() {
                             leadId={l.id}
                             status={l.status}
                             action={moveLeadStatusAction}
+                            lostAction={markLeadLostAction}
                           />
                         )}
                       </TableCell>

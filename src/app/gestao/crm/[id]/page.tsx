@@ -12,7 +12,6 @@ import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
 import { LeadActivityForm } from "@/components/organisms/lead-activity-form";
 import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
 import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
-import { LeadLostDialog } from "@/components/organisms/lead-lost-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
@@ -151,18 +150,13 @@ export default async function LeadDetailPage({
                   />
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">Estágio:</span>
-                    <LeadStatusSelect
-                      leadId={lead.id}
-                      status={lead.status}
-                      action={moveLeadStatusAction}
-                    />
-                  </div>
-                  <LeadLostDialog
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Estágio:</span>
+                  <LeadStatusSelect
                     leadId={lead.id}
-                    action={markLeadLostAction}
+                    status={lead.status}
+                    action={moveLeadStatusAction}
+                    lostAction={markLeadLostAction}
                   />
                 </div>
               )}
