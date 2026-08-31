@@ -21,13 +21,13 @@ function htmlToText(html: string, omitLegalName: string): string {
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">");
   const legal = omitLegalName.trim().toLowerCase();
+  // Numa mensagem, linha em branco entre cada item fica esquisito — quebra
+  // simples e SEM linhas vazias (diferente do PDF, onde o espaçamento faz sentido).
   return raw
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => !(legal && l.toLowerCase().startsWith(legal)))
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .filter((l) => l.length > 0 && !(legal && l.toLowerCase().startsWith(legal)))
+    .join("\n");
 }
 
 export function CopyProposalButton({
