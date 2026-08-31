@@ -14,7 +14,9 @@ import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
 import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
+import { CopyProposalButton } from "@/components/molecules/copy-proposal-button";
 import { container } from "@/infra/container";
+import { COMPANY } from "@/infra/config/company";
 import { NotFoundError } from "@/core/shared/errors";
 import { formatDateTime } from "@/lib/format";
 import {
@@ -182,6 +184,11 @@ export default async function LeadDetailPage({
                       {doc ? (
                         <FileViewDownload url={doc.url} filename={doc.filename} />
                       ) : null}
+                      <CopyProposalButton
+                        html={p.renderedHtml}
+                        companyLegalName={COMPANY.legalName}
+                        size="sm"
+                      />
                       {p.status === "SENT" ? (
                         <>
                           <ConfirmActionButton

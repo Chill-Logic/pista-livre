@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/car
 import { ProposalComposer } from "@/components/organisms/proposal-composer";
 import type { SelectOption } from "@/components/molecules/select-field";
 import { container } from "@/infra/container";
+import { COMPANY } from "@/infra/config/company";
 import { NotFoundError } from "@/core/shared/errors";
 
 export default async function NewProposalPage({
@@ -93,6 +94,7 @@ export default async function NewProposalPage({
             templateId={template.id}
             clauses={template.clauses}
             vehicleOptions={vehicleOptions}
+            companyLegalName={COMPANY.legalName}
           />
         </CardContent>
       </Card>

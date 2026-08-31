@@ -11,6 +11,7 @@ import { FormField } from "@/components/molecules/form-field";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { Textarea } from "@/components/atoms/textarea";
 import { RichTextEditor } from "@/components/molecules/rich-text-editor";
+import { CopyProposalButton } from "@/components/molecules/copy-proposal-button";
 import type { SelectOption } from "@/components/molecules/select-field";
 import type { ProposalClause } from "@/core/proposals/proposal.entity";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
@@ -31,11 +32,13 @@ export function ProposalComposer({
   templateId,
   clauses,
   vehicleOptions,
+  companyLegalName,
 }: {
   leadId: string;
   templateId: string;
   clauses: ProposalClause[];
   vehicleOptions: SelectOption[];
+  companyLegalName: string;
 }) {
   const [vehicleId, setVehicleId] = useState("");
   const [rate, setRate] = useState(0);
@@ -181,12 +184,16 @@ export function ProposalComposer({
             {finalState.error ? (
               <p className="text-sm text-destructive">{finalState.error}</p>
             ) : null}
-            <div className="flex justify-end gap-2">
-              <Button asChild variant="outline">
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button asChild variant="ghost">
                 <Link href={`/gestao/crm/${leadId}`}>Cancelar</Link>
               </Button>
+              <CopyProposalButton
+                html={editedHtml}
+                companyLegalName={companyLegalName}
+              />
               <Button type="submit" disabled={finalPending}>
-                {finalPending ? "Emitindo…" : "Emitir proposta"}
+                {finalPending ? "Gerando PDF…" : "Emitir (gerar PDF)"}
               </Button>
             </div>
           </ActionForm>

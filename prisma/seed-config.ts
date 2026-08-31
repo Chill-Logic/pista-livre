@@ -242,14 +242,12 @@ export async function seedConfig(
   // com cláusulas OPCIONAIS (viram checkbox na emissão).
   const proposalBody = [
     "<h1>Proposta de locação</h1>",
-    "<p>{{lead.name}}, segue o resumo da nossa proposta de locação. Este é um documento de apresentação — os termos completos (seguro, obrigações e demais cláusulas) ficam no contrato de locação.</p>",
-    "<h2>Veículo</h2>",
-    "<p><strong>{{vehicle.brandModel}} {{vehicle.year}}</strong> — cor {{vehicle.color}}.</p>",
-    "{{#if vehicle.km}}<p>Quilometragem atual: {{vehicle.km}}.</p>{{/if}}",
+    "<p>{{lead.name}}, muito obrigado pelo preenchimento! Temos disponível uma <strong>{{vehicle.brandModel}} {{vehicle.year}}</strong>{{#if vehicle.color}}, cor {{vehicle.color}}{{/if}} — é do seu interesse?</p>",
+    "<p>Segue um resumo da proposta. É um documento de apresentação; os termos completos ficam no contrato de locação.</p>",
     "<h2>Condições</h2>",
     "<ul>",
-    "<li>Valor do aluguel: <strong>{{proposal.rate}}</strong> ({{proposal.ratePeriod}}).</li>",
-    "{{#if proposal.cautionTotal}}<li>Caução: {{proposal.cautionTotal}}.</li>{{/if}}",
+    "{{#if proposal.cautionTotal}}<li>Caução de <strong>{{proposal.cautionTotal}}</strong> para retirar a moto.</li>{{/if}}",
+    "<li>Aluguel {{proposal.ratePeriod}} de <strong>{{proposal.rate}}</strong>.</li>",
     "{{#if proposal.startDate}}<li>Início previsto: {{proposal.startDate}}.</li>{{/if}}",
     "</ul>",
     "{{#if proposal.notes}}<p>{{proposal.notes}}</p>{{/if}}",
@@ -258,24 +256,39 @@ export async function seedConfig(
   ].join("\n");
   const proposalClauses = [
     {
+      key: "pagamento",
+      label: "Forma de pagamento (pós-pago)",
+      html: "<p>O aluguel é <strong>pós-pago</strong> — você usa e depois paga, cobrado por PIX ou boleto com vencimento combinado.</p>",
+    },
+    {
       key: "manutencao",
-      label: "Manutenção e conservação",
-      html: "<h3>Manutenção e conservação</h3><p>A manutenção preventiva e a conservação do veículo são de responsabilidade do locatário, conforme detalhado no contrato de locação.</p>",
+      label: "Manutenção (por nossa conta via reembolso)",
+      html: "<p><strong>Manutenção por nossa conta:</strong> você realiza o serviço, registra no sistema com o comprovante e solicita o reembolso.</p>",
+    },
+    {
+      key: "vistoria",
+      label: "Vistoria periódica",
+      html: "<p>Vistoria obrigatória pelo sistema a cada <strong>15 dias ou 1.000 km</strong> rodados (o que ocorrer primeiro).</p>",
+    },
+    {
+      key: "seguro",
+      label: "Seguro + rastreador",
+      html: "<p>Moto com <strong>seguro + rastreador</strong> inclusos.</p>",
+    },
+    {
+      key: "franquia",
+      label: "Franquia (por conta do locatário)",
+      html: "<p>Em caso de sinistro, o <strong>locatário é responsável pela franquia</strong> do seguro, conforme as condições da apólice.</p>",
+    },
+    {
+      key: "devolucao",
+      label: "Devolução e vistoria de entrega",
+      html: "<p>A devolução segue as condições do contrato, com vistoria de entrega para conferência do estado e da quilometragem.</p>",
     },
     {
       key: "documentacao",
       label: "Documentação necessária",
-      html: "<h3>Documentação</h3><p>Para efetivar a locação são necessários CNH válida, comprovante de residência e os demais documentos solicitados pela equipe.</p>",
-    },
-    {
-      key: "pagamento",
-      label: "Forma de pagamento",
-      html: "<h3>Pagamento</h3><p>As cobranças são recorrentes ({{proposal.ratePeriod}}), emitidas por PIX ou boleto, com vencimento combinado com a equipe.</p>",
-    },
-    {
-      key: "devolucao",
-      label: "Devolução e vistoria",
-      html: "<h3>Devolução</h3><p>A devolução do veículo segue as condições do contrato, incluindo vistoria de entrega para conferência do estado e da quilometragem.</p>",
+      html: "<p>Para efetivar: CNH válida, comprovante de residência e os demais documentos solicitados pela equipe.</p>",
     },
   ];
   const proposalName = "Proposta de locação (padrão)";
