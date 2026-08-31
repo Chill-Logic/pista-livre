@@ -13,6 +13,10 @@ export const metadata = {
   description: "Deixe seus dados e escolha o veículo que você quer alugar.",
 };
 
+// Lê o estoque ao vivo a cada acesso — senão o Next pré-renderiza no build
+// (estático) e a lista de veículos fica congelada/vazia em produção.
+export const dynamic = "force-dynamic";
+
 // Página PÚBLICA (fora do gate do middleware) — captação de lead.
 export default async function QueroAlugarPage() {
   let companyName = "Pista Livre";
