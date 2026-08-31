@@ -10,6 +10,16 @@ export const LEAD_STATUSES = [
 
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
+/** Estágios ativos/ganho selecionáveis no dropdown. LOST vai por botão próprio
+ * (exige motivo); LOST/WON são terminais → retomar cria uma cópia. */
+export const SELECTABLE_LEAD_STATUSES = LEAD_STATUSES.filter(
+  (s) => s !== "LOST",
+);
+
+export function isTerminalLeadStatus(status: LeadStatus): boolean {
+  return status === "LOST" || status === "WON";
+}
+
 export const LEAD_ACTIVITY_TYPES = [
   "NOTE",
   "FIRST_CONTACT",
@@ -57,6 +67,9 @@ export interface Lead {
   desiredVehicle: string | null;
   status: LeadStatus;
   isTest: boolean;
+  lostReason: string | null;
+  reopenedFromId: string | null; // lead de origem, quando esta é uma retomada
+  reopenReason: string | null; // motivo da retomada (nesta cópia)
   notes: string | null;
   campaignLinkId: string | null;
   customerId: string | null;
@@ -67,6 +80,7 @@ export interface Lead {
   // Enriquecidos p/ a lista (evita N+1 na apresentação).
   desiredModelName?: string | null;
   campaignLabel?: string | null;
+  reopenedFromName?: string | null;
 }
 
 export interface CreateLeadInput {
@@ -77,6 +91,8 @@ export interface CreateLeadInput {
   desiredVehicle?: string | null;
   campaignLinkId?: string | null;
   isTest?: boolean;
+  reopenedFromId?: string | null;
+  reopenReason?: string | null;
   first: LeadTouch;
   last: LeadTouch;
 }

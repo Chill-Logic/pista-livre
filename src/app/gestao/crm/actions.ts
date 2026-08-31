@@ -39,6 +39,7 @@ export async function moveLeadStatusAction(
       id,
       String(formData.get("status") ?? "") as LeadStatus,
       staff.id,
+      String(formData.get("reason") ?? ""),
     );
   });
   if (result.ok) {
@@ -46,6 +47,26 @@ export async function moveLeadStatusAction(
     revalidatePath(`/gestao/crm/${id}`);
   }
   return result;
+}
+
+/** Retomar um lead perdido/ganho: cria uma cópia (nova tentativa) e vai pra ela. */
+export async function reopenLeadAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  let newId: string | null = null;
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    const copy = await container.crm.reopenLead(
+      String(formData.get("leadId") ?? ""),
+      String(formData.get("reason") ?? ""),
+      staff.id,
+    );
+    newId = copy.id;
+  });
+  if (!result.ok) return result;
+  revalidatePath("/gestao/crm");
+  redirect(`/gestao/crm/${newId}`);
 }
 
 export async function addLeadActivityAction(

@@ -66,14 +66,11 @@ export async function createLeadPublicAction(
       }
     }
 
-    // "outro" é o sentinel do select (o usuário digitou uma sugestão livre).
-    const desiredModelId = str(formData, "desiredModelId");
-
     await container.crm.createLead({
       name: str(formData, "name"),
       phone: str(formData, "phone"),
       email: str(formData, "email") || null,
-      desiredModelId: desiredModelId && desiredModelId !== "outro" ? desiredModelId : null,
+      desiredModelId: str(formData, "desiredModelId") || null,
       desiredVehicle: str(formData, "desiredVehicle") || null,
       campaignLinkId,
       first,

@@ -28,7 +28,14 @@ export interface LeadRepository {
   listAll(): Promise<Lead[]>;
   findById(id: string): Promise<Lead | null>;
   updateStatus(id: string, status: LeadStatus): Promise<Lead>;
-  update(id: string, data: { notes?: string | null; customerId?: string | null }): Promise<Lead>;
+  update(
+    id: string,
+    data: {
+      notes?: string | null;
+      customerId?: string | null;
+      lostReason?: string | null;
+    },
+  ): Promise<Lead>;
   delete(id: string): Promise<void>;
   /** Métricas EXCLUEM leads de teste (isTest). */
   countByStatus(): Promise<Record<LeadStatus, number>>;

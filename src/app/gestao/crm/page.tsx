@@ -19,7 +19,7 @@ import { LeadStatusSelect } from "@/components/organisms/lead-status-select";
 import { container } from "@/infra/container";
 import { formatDateTime } from "@/lib/format";
 import { leadStatusLabel } from "@/lib/labels";
-import { LEAD_STATUSES } from "@/core/crm/lead.entity";
+import { LEAD_STATUSES, isTerminalLeadStatus } from "@/core/crm/lead.entity";
 import { moveLeadStatusAction } from "./actions";
 
 export default async function CrmPage() {
@@ -152,11 +152,21 @@ export default async function CrmPage() {
                         {formatDateTime(l.createdAt)}
                       </TableCell>
                       <TableCell>
-                        <LeadStatusSelect
-                          leadId={l.id}
-                          status={l.status}
-                          action={moveLeadStatusAction}
-                        />
+                        {isTerminalLeadStatus(l.status) ? (
+                          <Badge
+                            variant={
+                              l.status === "WON" ? "success" : "destructive"
+                            }
+                          >
+                            {leadStatusLabel(l.status)}
+                          </Badge>
+                        ) : (
+                          <LeadStatusSelect
+                            leadId={l.id}
+                            status={l.status}
+                            action={moveLeadStatusAction}
+                          />
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
