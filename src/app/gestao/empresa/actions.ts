@@ -105,6 +105,24 @@ export async function registerInterWebhookAction(
   }
 }
 
+/** Show the callback URL currently registered at the Inter (staff-only). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function checkInterWebhookAction(_prev: IntegrationTestState, _formData: FormData): Promise<IntegrationTestState> {
+  try {
+    await assertStaff();
+    const { url } = await container.bankProvider.getRegisteredWebhook();
+    return {
+      ok: true,
+      message: url
+        ? `Webhook registrado no Inter: ${url}`
+        : "Nenhum webhook registrado no Inter ainda.",
+    };
+  } catch (error) {
+    if (isDomainError(error)) return { error: error.message };
+    throw error;
+  }
+}
+
 export async function saveIntegrationAction(
   _prev: ActionState,
   formData: FormData,

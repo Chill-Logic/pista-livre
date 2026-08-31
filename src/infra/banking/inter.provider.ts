@@ -292,6 +292,34 @@ export class InterBankProvider
   }
 
   /**
+   * The callback URL currently registered at the Inter for a banking webhook
+   * type (default `pix-pagamento`). Requires `webhook-banking.read`. Returns null
+   * when none is registered (404).
+   */
+  async getRegisteredWebhook(
+    type = "pix-pagamento",
+  ): Promise<{ url: string | null }> {
+    const config = await this.requireConfig();
+    const res = await this.authedGetRetry(
+      config,
+      `/banking/v2/webhooks/${type}`,
+    );
+    if (res.status === 404) return { url: null };
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao consultar o webhook no Inter (${res.status}).`,
+      );
+    }
+    try {
+      const b = JSON.parse(res.body) as { webhookUrl?: string };
+      return { url: b.webhookUrl ?? null };
+    } catch {
+      return { url: null };
+    }
+  }
+
+  /**
    * Register (idempotent PUT) the callback URL for a banking webhook type
    * (default `pix-pagamento` — sent-pix status changes). Requires the
    * `webhook-banking.write` scope and a PUBLICLY reachable URL (prod). Returns
