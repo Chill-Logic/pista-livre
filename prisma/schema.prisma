@@ -277,6 +277,28 @@ enum WalletMethodType {
   CARD
 }
 
+// From which of OUR accounts a platform-emitted pix-out left. Asaas is
+// receive-only for third parties (only INTER/C6 execute pix to third parties);
+// C6 has no API yet (scaffold).
+enum TransferSourceAccount {
+  INTER
+  ASAAS
+  C6
+}
+
+// Why the transfer was made. ADHOC = avulso; REIMBURSEMENT = reembolso.
+enum TransferPurpose {
+  ADHOC
+  REIMBURSEMENT
+}
+
+// Settlement state of a platform-emitted transfer.
+enum TransferStatus {
+  PROCESSING // enviado, aguardando liquidação
+  DONE // pix concluído
+  FAILED // falhou/cancelado no provedor
+}
+
 model User {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
@@ -714,6 +736,36 @@ model ReimbursementRequest {
   @@index([status])
   @@index([companyId])
   @@map("reimbursement_requests")
+}
+
+// A pix-out EMITTED by the platform (avulso ou reembolso). The local record of
+// money we sent, with OUR description (so the accountant reads it, unlike the
+// bank's generic "Pix enviado"). Soft links (customerId/reimbursementRequestId/
+// companyId are scalars + FK in raw SQL, no @relation — mirrors the Fatia 3
+// pattern). pixKey is encrypted at the repository boundary.
+model Transfer {
+  companyId              String?
+  id                     String                @id @default(cuid())
+  sourceAccount          TransferSourceAccount
+  purpose                TransferPurpose        @default(ADHOC)
+  amount                 Decimal                @db.Decimal(10, 2)
+  pixKey                 String
+  pixKeyType             PixKeyType
+  pixOwnerName           String? // snapshot do titular (DICT)
+  description            String // nossa descrição (pro contador)
+  customerId             String? // avulso/reembolso direcionado a um cliente
+  reimbursementRequestId String?               @unique // quando cumpre um reembolso
+  externalTransferId     String?               @unique // codigoSolicitacao (Inter) / id (Asaas)
+  endToEnd               String? // p/ casar a linha no extrato
+  status                 TransferStatus         @default(PROCESSING)
+  createdByUserId        String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+  @@index([companyId])
+  @@map("transfers")
 }
 
 // Document categories (Foto, Nota Fiscal, CRLV…), scoped per owner type so the

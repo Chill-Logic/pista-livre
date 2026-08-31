@@ -1,5 +1,8 @@
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
 import type { BankTransaction } from "@/core/ports/bank-read.port";
+import { isCompanySelf, type CompanyLike } from "@/core/shared/company-match";
+
+export type { CompanyLike };
 
 /** A statement source (bank/provider). Grows with C6, etc. */
 export type StatementSource = "Asaas" | "Inter";
@@ -16,37 +19,15 @@ export interface StatementRow {
   internal: boolean;
 }
 
-export interface CompanyLike {
-  tradeName?: string | null;
-  legalName?: string | null;
-  document?: string | null;
-}
-
-export function normalize(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 /**
- * A transfer between our OWN bank accounts (same company) — money changing
- * pockets, not revenue/expense. Detected by the counterparty in the description
- * being the company itself (name or CNPJ). Tagged so it never inflates cash-in/out.
+ * A transfer between our OWN bank accounts — money changing pockets, not
+ * revenue/expense. Delegates to the domain helper (name/CNPJ match).
  */
 export function isInternalTransfer(
   description: string,
   company: CompanyLike,
 ): boolean {
-  const d = normalize(description);
-  const names = [company.tradeName, company.legalName]
-    .filter((n): n is string => !!n && n.trim().length >= 6)
-    .map(normalize);
-  if (names.some((n) => d.includes(n))) return true;
-  const doc = (company.document ?? "").replace(/\D/g, "");
-  return doc.length >= 11 && d.replace(/\D/g, "").includes(doc);
+  return isCompanySelf(description, company);
 }
 
 /** Merge Asaas + Inter statements into one feed, newest first, tagging internals. */
@@ -81,4 +62,46 @@ export function mergeStatements(
   ].sort(
     (a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
   );
+}
+
+/** A pix we EMITTED (Transfer or reembolso), to overlay onto the bank line. */
+export interface EmittedPix {
+  source: StatementSource;
+  date: string; // YYYY-MM-DD
+  amount: number; // positive
+  description: string; // OUR description (carries "· por <usuário>")
+}
+
+function matchKey(source: string, date: string | null, amount: number): string {
+  return `${source}|${(date ?? "").slice(0, 10)}|${Math.round(Math.abs(amount) * 100)}`;
+}
+
+/**
+ * Replace the bank's generic description ("Pix enviado") with OUR description for
+ * outgoing lines we originated. Matches by (source, calendar date, amount) — and
+ * ONLY when that key maps to exactly ONE emitted pix, so an ambiguous match never
+ * mislabels a line (the bank text is kept instead). Bank IDs/endToEnd aren't
+ * exposed per line in the read-through, hence the heuristic.
+ */
+export function applyOwnDescriptions(
+  rows: StatementRow[],
+  emitted: EmittedPix[],
+): StatementRow[] {
+  const count = new Map<string, number>();
+  const desc = new Map<string, string>();
+  for (const e of emitted) {
+    const k = matchKey(e.source, e.date, e.amount);
+    count.set(k, (count.get(k) ?? 0) + 1);
+    desc.set(k, e.description);
+  }
+  const used = new Set<string>();
+  return rows.map((r) => {
+    if (r.amount >= 0) return r; // only outgoing (débito)
+    const k = matchKey(r.source, r.date, r.amount);
+    if (count.get(k) === 1 && !used.has(k) && desc.has(k)) {
+      used.add(k);
+      return { ...r, description: desc.get(k) as string };
+    }
+    return r;
+  });
 }

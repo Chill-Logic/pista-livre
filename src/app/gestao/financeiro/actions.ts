@@ -2,11 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
-import { ValidationError } from "@/core/shared/errors";
+import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import type { PaymentPurpose } from "@/core/payments/payment.entity";
+import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
+import type { TransferSourceAccount } from "@/core/transfers/transfer.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { paymentPurposeLabel } from "@/lib/labels";
 
@@ -122,6 +124,124 @@ export async function issueStandaloneInvoiceAction(
     });
   });
 
+  if (result.ok) revalidatePath("/gestao/financeiro");
+  return result;
+}
+
+// ── Transferências (pix-out avulso) ───────────────────────────────────────────
+
+export interface ValidateKeyState extends ActionState {
+  owner?: { ownerName: string; bank: string | null; ownerDocument: string | null };
+}
+
+/**
+ * Pre-send DICT validation of the destination pix key (staff-only). Returns the
+ * owner so the staff confirms WHO receives before moving money.
+ */
+export async function validateTransferKeyAction(
+  _prev: ValidateKeyState,
+  formData: FormData,
+): Promise<ValidateKeyState> {
+  const pixKey = String(formData.get("pixKey") ?? "").trim();
+  const pixKeyType = String(formData.get("pixKeyType") ?? "") as PixKeyType;
+  try {
+    await assertStaff();
+    const owner = await container.transfers.validatePixKey(pixKeyType, pixKey);
+    return { ok: true, owner };
+  } catch (error) {
+    if (isDomainError(error)) return { error: error.message };
+    throw error;
+  }
+}
+
+/**
+ * Emit a pix (staff-only). Branches by `mode`:
+ * - avulso            → ad-hoc transfer (Transfer);
+ * - reembolso_aberto  → approve an existing PENDING reimbursement;
+ * - reembolso_novo    → create a customer-level reimbursement (rentalId null) and
+ *                       approve it. All move real money — validate + guard.
+ */
+export async function createTransferAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const mode = String(formData.get("mode") || "avulso");
+
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+
+    if (mode === "reembolso_aberto") {
+      const reimbursementId = String(formData.get("reimbursementId") ?? "");
+      if (!reimbursementId) {
+        throw new ValidationError("Selecione um reembolso em aberto");
+      }
+      await container.reimbursements.approve(reimbursementId, staff.id);
+      return;
+    }
+
+    if (mode === "reembolso_novo") {
+      const customerId = String(formData.get("customerId") ?? "").trim();
+      if (!customerId) throw new ValidationError("Selecione o cliente do reembolso");
+      const amount = Number(formData.get("amount"));
+      const pixKey = String(formData.get("pixKey") ?? "").trim();
+      const pixKeyType = String(formData.get("pixKeyType") ?? "") as PixKeyType;
+      const description = String(formData.get("description") ?? "").trim();
+      // Confirm destination (DICT) and stamp the author into the reason.
+      const owner = await container.transfers.validatePixKey(pixKeyType, pixKey);
+      const reason = `${description || "Reembolso"} · por ${staff.name}`;
+      const created = await container.reimbursements.request({
+        customerId,
+        rentalId: null,
+        maintenanceId: null,
+        walletMethodId: null,
+        pixOwnerName: owner.ownerName,
+        amount,
+        reason,
+        pixKey,
+        pixKeyType,
+      });
+      await container.reimbursements.approve(created.id, staff.id);
+      return;
+    }
+
+    // avulso
+    const sourceAccount = String(
+      formData.get("sourceAccount") || "INTER",
+    ) as TransferSourceAccount;
+    const amount = Number(formData.get("amount"));
+    const pixKey = String(formData.get("pixKey") ?? "").trim();
+    const pixKeyType = String(formData.get("pixKeyType") ?? "") as PixKeyType;
+    const description = String(formData.get("description") ?? "").trim();
+    const customerId = String(formData.get("customerId") ?? "").trim() || null;
+    await container.transfers.emitAdhoc({
+      sourceAccount,
+      amount,
+      pixKey,
+      pixKeyType,
+      description,
+      customerId,
+      userId: staff.id,
+      userName: staff.name,
+    });
+  });
+
+  if (result.ok) {
+    revalidatePath("/gestao/financeiro");
+    revalidatePath("/gestao/reembolsos");
+  }
+  return result;
+}
+
+/** Re-check a transfer's real status at the provider and settle it (staff-only). */
+export async function syncTransferAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.transfers.reconcile(id);
+  });
   if (result.ok) revalidatePath("/gestao/financeiro");
   return result;
 }

@@ -33,12 +33,13 @@ export async function POST(req: Request) {
       },
       async () => {
         if (!transferIds.length) return "ignored";
-        // Settle each referenced transfer by read-back. Unknown ids (not ours)
-        // return null and are skipped.
+        // Settle each referenced transfer by read-back — it may be a reimbursement
+        // OR an ad-hoc transfer. Unknown ids (not ours) are skipped.
         const results = await Promise.all(
-          transferIds.map((id) =>
+          transferIds.flatMap((id) => [
             container.reimbursements.reconcileTransfer(id),
-          ),
+            container.transfers.reconcileByExternalId(id),
+          ]),
         );
         return results.some(Boolean) ? "processed" : "ignored";
       },
