@@ -146,6 +146,10 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
             label: "Webhook banking — configurar (webhook-banking.write)",
           },
           {
+            value: "webhook-banking.read",
+            label: "Webhook banking — consultar (webhook-banking.read)",
+          },
+          {
             value: "webhook.write",
             label: "Webhook pix — configurar (webhook.write)",
           },

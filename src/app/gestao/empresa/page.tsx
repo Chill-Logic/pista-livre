@@ -16,6 +16,7 @@ import {
   saveIntegrationAction,
   testIntegrationAction,
   registerInterWebhookAction,
+  checkInterWebhookAction,
 } from "./actions";
 
 export default async function CompanyPage() {
@@ -58,6 +59,7 @@ export default async function CompanyPage() {
             saveAction={saveIntegrationAction}
             testAction={testIntegrationAction}
             registerWebhookAction={registerInterWebhookAction}
+            checkWebhookAction={checkInterWebhookAction}
             webhookUrl={`${env.APP_URL}/api/webhooks/inter`}
           />
         </CardContent>

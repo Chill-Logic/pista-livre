@@ -38,12 +38,14 @@ export function IntegrationsManager({
   saveAction,
   testAction,
   registerWebhookAction,
+  checkWebhookAction,
   webhookUrl,
 }: {
   integrations: IntegrationView[];
   saveAction: Action;
   testAction: TestAction;
   registerWebhookAction: TestAction;
+  checkWebhookAction: TestAction;
   webhookUrl: string;
 }) {
   return (
@@ -55,6 +57,7 @@ export function IntegrationsManager({
           saveAction={saveAction}
           testAction={testAction}
           registerWebhookAction={registerWebhookAction}
+          checkWebhookAction={checkWebhookAction}
           webhookUrl={webhookUrl}
         />
       ))}
@@ -67,12 +70,14 @@ function IntegrationRow({
   saveAction,
   testAction,
   registerWebhookAction,
+  checkWebhookAction,
   webhookUrl,
 }: {
   it: IntegrationView;
   saveAction: Action;
   testAction: TestAction;
   registerWebhookAction: TestAction;
+  checkWebhookAction: TestAction;
   webhookUrl: string;
 }) {
   const router = useRouter();
@@ -87,6 +92,10 @@ function IntegrationRow({
   );
   const [hookState, runHook, hooking] = useActionState<TestState, FormData>(
     registerWebhookAction,
+    {},
+  );
+  const [checkState, runCheck, checking] = useActionState<TestState, FormData>(
+    checkWebhookAction,
     {},
   );
 
@@ -301,6 +310,27 @@ function IntegrationRow({
                     disabled={hooking}
                   >
                     {hooking ? "Registrando…" : "Registrar webhook no Inter"}
+                  </Button>
+                </ActionForm>
+
+                {checkState.ok && checkState.message ? (
+                  <p className="rounded-md bg-secondary p-2 text-xs text-muted-foreground">
+                    {checkState.message}
+                  </p>
+                ) : null}
+                {checkState.error ? (
+                  <p className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+                    {checkState.error}
+                  </p>
+                ) : null}
+                <ActionForm action={runCheck}>
+                  <Button
+                    type="submit"
+                    variant="ghost"
+                    size="sm"
+                    disabled={checking}
+                  >
+                    {checking ? "Consultando…" : "Ver webhook registrado"}
                   </Button>
                 </ActionForm>
               </div>

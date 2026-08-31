@@ -38,4 +38,7 @@ export interface BankProvider {
    * must be publicly reachable (prod). Throws a domain error on failure.
    */
   registerTransferWebhook(callbackUrl: string): Promise<{ url: string }>;
+
+  /** The callback URL currently registered at the bank (null when none). */
+  getRegisteredWebhook(): Promise<{ url: string | null }>;
 }
