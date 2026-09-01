@@ -13,6 +13,12 @@ export interface GeminiConfig {
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 
+/** Transient upstream statuses worth retrying (rate limit / overload / blip). */
+const RETRYABLE = new Set([429, 500, 503]);
+const MAX_ATTEMPTS = 3;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const SYSTEM_INSTRUCTION = [
   "Você é um assistente jurídico que edita contratos de locação de veículos no Brasil.",
   "Recebe um contrato em HTML e instruções do operador (acordos/ajustes feitos com o cliente).",
@@ -71,25 +77,41 @@ export class GeminiContractAssistant implements ContractAssistant {
       .join("\n");
 
     const url = `${ENDPOINT}/${encodeURIComponent(this.config.model)}:generateContent?key=${encodeURIComponent(this.config.apiKey)}`;
+    const body = JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+      contents: [{ role: "user", parts: [{ text: userText }] }],
+      generationConfig: { temperature: 0.2, topP: 0.9 },
+    });
 
-    let res: Response;
-    try {
-      res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-          contents: [{ role: "user", parts: [{ text: userText }] }],
-          generationConfig: { temperature: 0.2, topP: 0.9 },
-        }),
-      });
-    } catch {
+    // Retry transient upstream failures (overload/rate limit) with backoff.
+    let res: Response | null = null;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body,
+        });
+      } catch {
+        res = null; // network blip — treat as retryable
+      }
+      if (res?.ok) break;
+      const retryable = !res || RETRYABLE.has(res.status);
+      if (!retryable || attempt === MAX_ATTEMPTS) break;
+      await sleep(700 * attempt); // 700ms, 1400ms
+    }
+
+    if (!res) {
       throw new ValidationError(
         "Não foi possível falar com a IA. Verifique a conexão e tente novamente.",
       );
     }
-
     if (!res.ok) {
+      if (res.status === 503 || res.status === 429) {
+        throw new ValidationError(
+          "A IA está sobrecarregada no momento. Tente novamente em alguns instantes.",
+        );
+      }
       const detail = await res.text().catch(() => "");
       throw new ValidationError(
         `A IA recusou a solicitação (HTTP ${res.status}).${detail ? ` ${detail.slice(0, 200)}` : ""}`,
