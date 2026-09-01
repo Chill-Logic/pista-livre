@@ -223,6 +223,16 @@ export class ContractService {
   }
 
   /**
+   * Renders the given HTML to PDF bytes WITHOUT persisting anything — used to
+   * preview the contract before it's frozen (no Document, no Contract record).
+   */
+  async renderPreview(html: string): Promise<Buffer> {
+    const content = html.trim();
+    if (!content) throw new ValidationError("O conteúdo do contrato está vazio");
+    return this.htmlPdf.fromHtml(content, { title: "Contrato (prévia)" });
+  }
+
+  /**
    * Persists a contract: snapshots the (possibly edited) HTML + variables,
    * renders a PDF, stores it as a Document(RENTAL), and records the Contract.
    */

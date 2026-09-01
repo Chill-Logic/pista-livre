@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles, Eye } from "lucide-react";
 import { ActionForm } from "@/components/molecules/action-form";
 import Link from "next/link";
 import { Button } from "@/components/atoms/button";
@@ -45,6 +45,39 @@ export function ContractEditor({
     PersonalizeState,
     FormData
   >(personalizeContractAction, {});
+
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // Preview the PDF without saving: render the current HTML and open it in a
+  // new tab. The tab is opened synchronously on click (so popup blockers allow
+  // it), then pointed at the rendered blob once it's ready.
+  async function handlePreview() {
+    setPreviewError(null);
+    setPreviewing(true);
+    const win = window.open("", "_blank");
+    try {
+      const res = await fetch("/api/contracts/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ html }),
+      });
+      if (!res.ok) {
+        win?.close();
+        setPreviewError((await res.text().catch(() => "")) || "Falha ao gerar a prévia.");
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      if (win) win.location.href = url;
+      else window.open(url, "_blank");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      win?.close();
+      setPreviewError("Falha ao gerar a prévia. Tente novamente.");
+    } finally {
+      setPreviewing(false);
+    }
+  }
 
   // When the AI returns new HTML, load it into the editor (once per result).
   const appliedRef = useRef<PersonalizeState | null>(null);
@@ -111,10 +144,22 @@ export function ContractEditor({
         {state.error ? (
           <p className="text-sm text-destructive">{state.error}</p>
         ) : null}
+        {previewError ? (
+          <p className="text-sm text-destructive">{previewError}</p>
+        ) : null}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button asChild variant="outline">
             <Link href={`/gestao/locacoes/${rentalId}`}>Cancelar</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handlePreview}
+            disabled={previewing || pending}
+          >
+            <Eye className="mr-1 h-4 w-4" />
+            {previewing ? "Gerando prévia…" : "Visualizar PDF"}
           </Button>
           <Button type="submit" disabled={pending}>
             {pending ? "Gerando PDF…" : "Gerar PDF e salvar"}
