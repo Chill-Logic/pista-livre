@@ -223,8 +223,9 @@ export async function CustomerRentalContent({
         </p>
       ) : !operationalVisible ? (
         <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-          Aguardando o pagamento da caução. Vistorias, manutenções e reembolsos
-          ficam disponíveis quando a locação for ativada.
+          {rental.status === "AWAITING_DELIVERY"
+            ? "Caução confirmada — aguardando a entrega do veículo. Vistorias, manutenções e reembolsos ficam disponíveis quando a locação for ativada."
+            : "Aguardando o pagamento da caução. Vistorias, manutenções e reembolsos ficam disponíveis quando a locação for ativada."}
         </p>
       ) : null}
 

@@ -36,8 +36,10 @@ enum RentalStatus {
   DRAFT
   RESERVED
   CONTRACT_PENDING // contract generated, awaiting signature
-  AWAITING_CAUTION // signed, awaiting the security deposit payment
-  ACTIVE // signed + paid, vehicle handed over
+  SIGNED // contract signed, before the caução is requested
+  AWAITING_CAUTION // awaiting the security deposit payment
+  AWAITING_DELIVERY // caução paid, awaiting the vehicle handover
+  ACTIVE // vehicle handed over, rental running
   RETURNED
   CANCELLED
   WITHDRAWN // customer gave up before activating (desistência)
