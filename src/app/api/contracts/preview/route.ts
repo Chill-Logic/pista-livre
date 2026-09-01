@@ -16,15 +16,27 @@ export async function POST(req: Request): Promise<Response> {
   if (!staff) return new Response("Unauthorized", { status: 401 });
 
   let html = "";
+  let rentalId = "";
+  let templateId = "";
   try {
-    const body = (await req.json()) as { html?: unknown };
+    const body = (await req.json()) as {
+      html?: unknown;
+      rentalId?: unknown;
+      templateId?: unknown;
+    };
     html = String(body.html ?? "");
+    rentalId = String(body.rentalId ?? "");
+    templateId = String(body.templateId ?? "");
   } catch {
     return new Response("Corpo inválido", { status: 400 });
   }
 
   try {
-    const pdf = await container.contracts.renderPreview(html);
+    const pdf = await container.contracts.renderPreview({
+      rentalId,
+      templateId,
+      bodyHtml: html,
+    });
     return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",

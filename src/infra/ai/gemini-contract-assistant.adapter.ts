@@ -21,8 +21,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SYSTEM_INSTRUCTION = [
   "Você é um EDITOR CIRÚRGICO de contratos de locação de veículos no Brasil — NÃO um redator.",
-  "Você recebe as CLÁUSULAS de um contrato (o cabeçalho com a qualificação das partes e o rodapé",
-  "de assinaturas foram removidos e são reanexados automaticamente — não os gere).",
+  "Você recebe o TÍTULO (<h1>) e as CLÁUSULAS de um contrato — a qualificação das partes e o",
+  "rodapé de assinaturas foram removidos e são reanexados automaticamente (não os gere). O",
+  "título pode ser ajustado ao formato SE as instruções pedirem.",
   "Aplique EXCLUSIVAMENTE as instruções do operador. Onde uma instrução conflitar com o texto",
   "atual, a INSTRUÇÃO PREVALECE.",
   "Toda cláusula, frase ou trecho que as instruções NÃO mencionarem deve ser reproduzido IDÊNTICO",
@@ -64,32 +65,34 @@ function sanitizeContractHtml(raw: string): string {
 }
 
 /**
- * Carves the contract into three zones so the AI only rewrites the clauses:
- * - HEAD (fixed): title + party qualification — everything before the 1st <h2>.
- * - BODY (AI-editable): the clauses — from the 1st <h2> up to the signatures.
- * - TAIL (fixed): `<div class="signatures">…` to the end (always last, side by side).
- * HEAD and TAIL are re-attached verbatim; only BODY goes to the model.
+ * Carves the contract (already WITHOUT signatures — those live outside the
+ * editor) into three zones:
+ * - TITLE (editable): the <h1> — the model may adjust it to the format.
+ * - PREAMBLE (fixed): the party qualification — from after </h1> to the 1st <h2>.
+ * - CLAUSES (editable): from the 1st <h2> onward.
+ * TITLE + CLAUSES go to the model; PREAMBLE is re-inserted verbatim between them.
  */
-function splitContract(html: string): {
-  head: string;
-  body: string;
-  tail: string;
+function splitForAI(html: string): {
+  title: string;
+  preamble: string;
+  clauses: string;
 } {
-  let rest = html;
-  let tail = "";
-  const sig = /<div\s+class\s*=\s*["']signatures["']/i.exec(rest);
-  if (sig) {
-    tail = rest.slice(sig.index);
-    rest = rest.slice(0, sig.index);
-  }
-  let head = "";
-  let body = rest;
-  const h2 = /<h2\b/i.exec(rest);
+  let before = html;
+  let clauses = "";
+  const h2 = /<h2\b/i.exec(html);
   if (h2) {
-    head = rest.slice(0, h2.index);
-    body = rest.slice(h2.index);
+    before = html.slice(0, h2.index);
+    clauses = html.slice(h2.index);
   }
-  return { head, body, tail };
+  let title = "";
+  let preamble = before;
+  const h1 = /<\/h1>/i.exec(before);
+  if (h1) {
+    const end = h1.index + h1[0].length;
+    title = before.slice(0, end);
+    preamble = before.slice(end);
+  }
+  return { title, preamble, clauses };
 }
 
 /**
@@ -122,18 +125,20 @@ export class GeminiContractAssistant implements ContractAssistant {
       );
     }
 
-    // Protect the fixed zones: rewrite ONLY the clauses, re-attach head + tail.
-    const { head, body, tail } = splitContract(html);
+    // Protect the fixed zones: the model sees only TÍTULO + CLÁUSULAS; the party
+    // qualification (preamble) is re-inserted verbatim; signatures live outside.
+    const { title, preamble, clauses } = splitForAI(html);
+    const editable = [title, clauses].filter(Boolean).join("\n");
 
     const userText = [
       input.context ? `CONTEXTO:\n${input.context}\n` : "",
       "INSTRUÇÕES DO OPERADOR (acordos/ajustes a aplicar):",
       instructions,
       "",
-      "CLÁUSULAS DO CONTRATO (HTML). Aplique SOMENTE as instruções acima; copie o",
-      "restante IDÊNTICO. O cabeçalho e as assinaturas foram removidos e são",
-      "reanexados automaticamente — não os gere:",
-      body,
+      "TÍTULO + CLÁUSULAS DO CONTRATO (HTML). Aplique SOMENTE as instruções acima;",
+      "copie o restante IDÊNTICO. A qualificação das partes e as assinaturas foram",
+      "removidas e são reanexadas automaticamente — não as gere:",
+      editable,
     ]
       .filter(Boolean)
       .join("\n");
@@ -198,12 +203,15 @@ export class GeminiContractAssistant implements ContractAssistant {
     if (!text) {
       throw new ValidationError("A IA não retornou um contrato. Tente de novo.");
     }
-    // Re-attach the untouched head + tail; drop any stray wrapper tags the model
-    // may have added around the clauses so they don't break the assembly.
-    const clauses = sanitizeContractHtml(stripCodeFence(text))
+    const out = sanitizeContractHtml(stripCodeFence(text))
       .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
       .replace(/<\/(article|body|html)>\s*$/gi, "")
       .trim();
-    return [head, clauses, tail].filter(Boolean).join("\n");
+    // Re-insert the untouched party qualification between the (edited) title and
+    // the (edited) clauses. Split the model output at its first <h2> the same way.
+    const h2 = /<h2\b/i.exec(out);
+    const aiTitle = h2 ? out.slice(0, h2.index).trim() : title;
+    const aiClauses = h2 ? out.slice(h2.index).trim() : out;
+    return [aiTitle, preamble, aiClauses].filter(Boolean).join("\n");
   }
 }

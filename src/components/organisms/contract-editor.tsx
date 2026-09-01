@@ -60,7 +60,7 @@ export function ContractEditor({
       const res = await fetch("/api/contracts/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ html }),
+        body: JSON.stringify({ html, rentalId, templateId }),
       });
       if (!res.ok) {
         win?.close();
