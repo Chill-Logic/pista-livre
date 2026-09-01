@@ -136,7 +136,12 @@ export default async function NewContractPage({
           editar
         </Link>
       </p>
-      <ContractEditor rentalId={id} templateId={template} initialHtml={html} />
+      <ContractEditor
+        rentalId={id}
+        templateId={template}
+        initialHtml={html}
+        aiEnabled={container.contractAssistant.enabled}
+      />
     </div>
   );
 }

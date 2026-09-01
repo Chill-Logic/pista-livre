@@ -102,6 +102,13 @@ const envSchema = z.object({
   INTER_CONTA_CORRENTE: z.string().default(""),
   // Chave pix da conta Inter que recebe (p/ o webhook de pix RECEBIDO).
   INTER_PIX_RECEIVING_KEY: z.string().default(""),
+
+  // Gemini (Google Generative Language) — assistente de personalização de
+  // contrato/minuta. Vazio = recurso desligado (app roda normal). A chave (AIza…)
+  // não tem `$`, então o loader literal de segredos acima não precisa tocá-la.
+  GEMINI_API_KEY: z.string().default(""),
+  GEMINI_MODEL: z.string().default("gemini-2.0-flash"),
+  GEMINI_MAX_INPUT_CHARS: z.coerce.number().int().positive().default(24000),
 });
 
 export type Env = z.infer<typeof envSchema>;

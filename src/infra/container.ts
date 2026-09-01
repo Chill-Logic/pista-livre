@@ -90,6 +90,8 @@ import { PrismaSupplierRepository } from "./repositories/prisma-supplier.reposit
 import { PrismaFinancingRepository } from "./repositories/prisma-financing.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
+import { GeminiContractAssistant } from "./ai/gemini-contract-assistant.adapter";
+import type { ContractAssistant } from "@/core/ports/contract-assistant.port";
 import { COMPANY } from "./config/company";
 import { PrismaVehicleTypeRepository } from "./repositories/prisma-vehicle-type.repository";
 import { PrismaCategoryRepository } from "./repositories/prisma-category.repository";
@@ -130,6 +132,7 @@ export interface Container {
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
   contracts: ContractService;
+  contractAssistant: ContractAssistant;
   proposalTemplates: ProposalTemplateService;
   proposals: ProposalService;
   inspectionRequirements: InspectionRequirementService;
@@ -177,6 +180,11 @@ function build(): Container {
   const pdf: PdfGenerator = new PdfLibGenerator();
   const templateRenderer: TemplateRenderer = new HandlebarsRenderer();
   const htmlPdf: HtmlPdfRenderer = new PuppeteerHtmlPdf();
+  const contractAssistant: ContractAssistant = new GeminiContractAssistant({
+    apiKey: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL,
+    maxInputChars: env.GEMINI_MAX_INPUT_CHARS,
+  });
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const companyRepo = new PrismaCompanyRepository(prisma);
@@ -329,6 +337,7 @@ function build(): Container {
     customers: new CustomerService(customerRepo, eventBus, hasher),
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),
+    contractAssistant,
     proposalTemplates: new ProposalTemplateService(proposalTemplateRepo),
     proposals: new ProposalService(
       proposalRepo,

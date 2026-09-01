@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import {
@@ -96,15 +97,22 @@ function Toolbar({ editor }: { editor: Editor }) {
   );
 }
 
-/** WYSIWYG editor (TipTap). Controlled by HTML string. */
+/**
+ * WYSIWYG editor (TipTap). `content` seeds it once; on every keystroke it emits
+ * the HTML via `onChange`. To REPLACE the content externally (e.g. after the AI
+ * rewrites the contract) bump `reload` — a change to it re-seeds the editor with
+ * the current `value` without disturbing normal typing.
+ */
 export function RichTextEditor({
   value,
   onChange,
   className,
+  reload,
 }: {
   value: string;
   onChange: (html: string) => void;
   className?: string;
+  reload?: number;
 }) {
   const editor = useEditor({
     extensions: [StarterKit],
@@ -122,6 +130,13 @@ export function RichTextEditor({
       },
     },
   });
+
+  // External re-seed: only when `reload` changes (not on each keystroke).
+  useEffect(() => {
+    if (!editor || reload === undefined) return;
+    editor.commands.setContent(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reload]);
 
   if (!editor) return null;
 
