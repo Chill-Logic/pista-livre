@@ -57,6 +57,39 @@ export async function buildProposalDraftAction(
   }
 }
 
+/** Resultado da personalização por IA: o HTML reescrito (p/ o editor), ou erro. */
+export interface ProposalPersonalizeState extends ActionState {
+  html?: string;
+}
+
+/**
+ * Manda o HTML atual da proposta + as instruções do operador para o assistente
+ * de IA e devolve o HTML reescrito. HUMAN-IN-THE-LOOP: nada é persistido aqui —
+ * o resultado cai no editor para revisão.
+ */
+export async function personalizeProposalAction(
+  _prev: ProposalPersonalizeState,
+  formData: FormData,
+): Promise<ProposalPersonalizeState> {
+  try {
+    await assertStaff();
+    const html = String(formData.get("html") ?? "");
+    const instructions = String(formData.get("instructions") ?? "");
+    const newHtml = await container.contractAssistant.personalize({
+      html,
+      instructions,
+      mode: "proposal",
+    });
+    return { ok: true, html: newHtml };
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return { error: error.issues[0]?.message ?? "Entrada inválida" };
+    }
+    if (isDomainError(error)) return { error: error.message };
+    return { error: "Falha ao personalizar com a IA. Tente novamente." };
+  }
+}
+
 /** Emite a proposta: PDF "Proposta de locação" anexado ao lead + Proposal SENT. */
 export async function finalizeProposalAction(
   _prev: ActionState,

@@ -16,6 +16,12 @@ export interface ContractPersonalizeInput {
   instructions: string;
   /** Optional short grounding context (cliente/veículo/locação). */
   context?: string;
+  /**
+   * Document kind. "contract" (default) protects the title/party-qualification
+   * zones; "proposal" (minuta/apresentação) has no such fixed zones — the whole
+   * document is edited under the same minimal-diff discipline.
+   */
+  mode?: "contract" | "proposal";
 }
 
 export interface ContractAssistant {

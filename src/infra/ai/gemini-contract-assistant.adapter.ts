@@ -44,6 +44,22 @@ const SYSTEM_INSTRUCTION = [
   "Responda SOMENTE com o HTML final das cláusulas — sem comentários, sem markdown, sem cercas de código (```).",
 ].join(" ");
 
+const PROPOSAL_SYSTEM = [
+  "Você é um EDITOR CIRÚRGICO de PROPOSTAS de locação de veículos (documento de apresentação ao",
+  "cliente) no Brasil — NÃO um redator.",
+  "Aplique EXCLUSIVAMENTE as instruções do operador. Onde uma instrução conflitar com o texto",
+  "atual, a INSTRUÇÃO PREVALECE.",
+  "Todo trecho que as instruções NÃO mencionarem deve ser reproduzido IDÊNTICO — mesmas palavras,",
+  "ordem e tags. Copie byte a byte.",
+  "NUNCA remova nem substitua itens existentes que a instrução não tenha revogado; se precisar",
+  "acrescentar algo, adicione um item novo em vez de sobrescrever.",
+  "Não invente dados, valores nem placeholders; preserve os dados já presentes.",
+  "Mantenha a formatação: use apenas as tags já presentes (h1, h2, p, strong, ul, li).",
+  "NUNCA use sublinhado (<u>/text-decoration), <hr>, atributos style, spans, fontes, cores ou fundos,",
+  "e não abra nem feche <article>, <body> ou <html>.",
+  "Responda SOMENTE com o HTML final da proposta — sem comentários, sem markdown, sem cercas de código (```).",
+].join(" ");
+
 /** Removes ```html … ``` fences a model sometimes wraps the output in. */
 function stripCodeFence(text: string): string {
   const trimmed = text.trim();
@@ -121,21 +137,41 @@ export class GeminiContractAssistant implements ContractAssistant {
     }
     const html = input.html.trim();
     const instructions = input.instructions.trim();
-    if (!html) throw new ValidationError("Não há contrato para personalizar.");
+    const isProposal = input.mode === "proposal";
+    const noun = isProposal ? "a proposta" : "o contrato";
+    if (!html) throw new ValidationError(`Não há ${noun} para personalizar.`);
     if (!instructions) {
-      throw new ValidationError("Descreva o que deve ser ajustado no contrato.");
+      throw new ValidationError(`Descreva o que deve ser ajustado em ${noun}.`);
     }
     if (html.length + instructions.length > this.config.maxInputChars) {
       throw new ValidationError(
-        `O contrato é grande demais para a IA (limite de ${this.config.maxInputChars} caracteres). Ajuste manualmente ou reduza o texto.`,
+        `${isProposal ? "A proposta" : "O contrato"} é grande demais para a IA (limite de ${this.config.maxInputChars} caracteres). Ajuste manualmente ou reduza o texto.`,
       );
     }
 
-    // Protect the fixed zones: the model sees only TÍTULO + CLÁUSULAS; the party
-    // qualification (preamble) is re-inserted verbatim; signatures live outside.
+    // Proposal: no fixed zones — the whole document is edited (minimal-diff).
+    if (isProposal) {
+      const userText = [
+        input.context ? `CONTEXTO:\n${input.context}\n` : "",
+        "INSTRUÇÕES DO OPERADOR (acordos/ajustes a aplicar):",
+        instructions,
+        "",
+        "PROPOSTA (HTML). Aplique SOMENTE as instruções acima; copie o restante IDÊNTICO:",
+        html,
+      ]
+        .filter(Boolean)
+        .join("\n");
+      const text = await this.callGemini(PROPOSAL_SYSTEM, userText);
+      return sanitizeContractHtml(text)
+        .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
+        .replace(/<\/(article|body|html)>\s*$/gi, "")
+        .trim();
+    }
+
+    // Contract: protect the fixed zones — the model sees only TÍTULO + CLÁUSULAS;
+    // the party qualification (preamble) is re-inserted verbatim afterwards.
     const { title, preamble, clauses } = splitForAI(html);
     const editable = [title, clauses].filter(Boolean).join("\n");
-
     const userText = [
       input.context ? `CONTEXTO:\n${input.context}\n` : "",
       "INSTRUÇÕES DO OPERADOR (acordos/ajustes a aplicar):",
@@ -149,9 +185,27 @@ export class GeminiContractAssistant implements ContractAssistant {
       .filter(Boolean)
       .join("\n");
 
+    const text = await this.callGemini(SYSTEM_INSTRUCTION, userText);
+    const out = sanitizeContractHtml(text)
+      .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
+      .replace(/<\/(article|body|html)>\s*$/gi, "")
+      .trim();
+    // Re-insert the untouched party qualification between the (edited) title and
+    // the (edited) clauses. Split the model output at its first <h2> the same way.
+    const h2 = /<h2\b/i.exec(out);
+    const aiTitle = h2 ? out.slice(0, h2.index).trim() : title;
+    const aiClauses = h2 ? out.slice(h2.index).trim() : out;
+    return [aiTitle, preamble, aiClauses].filter(Boolean).join("\n");
+  }
+
+  /** One Gemini call with retry/backoff; returns the model text (fences stripped). */
+  private async callGemini(
+    systemInstruction: string,
+    userText: string,
+  ): Promise<string> {
     const url = `${ENDPOINT}/${encodeURIComponent(this.config.model)}:generateContent?key=${encodeURIComponent(this.config.apiKey)}`;
     const requestBody = JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+      systemInstruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: "user", parts: [{ text: userText }] }],
       generationConfig: { temperature: 0.1, topP: 0.9 },
     });
@@ -207,17 +261,8 @@ export class GeminiContractAssistant implements ContractAssistant {
       .trim();
 
     if (!text) {
-      throw new ValidationError("A IA não retornou um contrato. Tente de novo.");
+      throw new ValidationError("A IA não retornou uma resposta. Tente de novo.");
     }
-    const out = sanitizeContractHtml(stripCodeFence(text))
-      .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
-      .replace(/<\/(article|body|html)>\s*$/gi, "")
-      .trim();
-    // Re-insert the untouched party qualification between the (edited) title and
-    // the (edited) clauses. Split the model output at its first <h2> the same way.
-    const h2 = /<h2\b/i.exec(out);
-    const aiTitle = h2 ? out.slice(0, h2.index).trim() : title;
-    const aiClauses = h2 ? out.slice(h2.index).trim() : out;
-    return [aiTitle, preamble, aiClauses].filter(Boolean).join("\n");
+    return stripCodeFence(text);
   }
 }

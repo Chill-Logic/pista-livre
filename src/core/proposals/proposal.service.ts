@@ -162,6 +162,16 @@ export class ProposalService {
   }
 
   /**
+   * Renderiza o HTML (possivelmente editado) para PDF SEM persistir nada — a
+   * prévia da proposta antes de emitir (nenhum Document, nenhuma Proposal).
+   */
+  async renderPreview(html: string): Promise<Buffer> {
+    const content = html.trim();
+    if (!content) throw new ValidationError("O conteúdo da proposta está vazio");
+    return this.htmlPdf.fromHtml(content, { title: "Proposta de locação" });
+  }
+
+  /**
    * Persiste a proposta: snapshot do HTML (possivelmente editado) + variáveis,
    * renderiza o PDF, guarda como Document(ownerType=LEAD) e cria a Proposal SENT.
    */
