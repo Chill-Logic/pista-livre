@@ -35,7 +35,9 @@ import type { Rental } from "@/core/rentals/rental.entity";
 import { rentalFinancialVisible } from "@/core/rentals/rental.entity";
 
 function isClosed(status: Rental["status"]): boolean {
-  return status === "RETURNED" || status === "CANCELLED";
+  return (
+    status === "RETURNED" || status === "CANCELLED" || status === "WITHDRAWN"
+  );
 }
 
 function period(r: Rental): string {

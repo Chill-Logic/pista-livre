@@ -134,7 +134,11 @@ export class RentalService {
     if (updated.source === "SYSTEM") {
       if (status === "ACTIVE") {
         await this.setVehicleStatus(updated.vehicle.id, "RENTED");
-      } else if (status === "RETURNED" || status === "CANCELLED") {
+      } else if (
+        status === "RETURNED" ||
+        status === "CANCELLED" ||
+        status === "WITHDRAWN"
+      ) {
         await this.setVehicleStatus(updated.vehicle.id, "AVAILABLE");
       }
     }

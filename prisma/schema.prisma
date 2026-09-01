@@ -40,6 +40,7 @@ enum RentalStatus {
   ACTIVE // signed + paid, vehicle handed over
   RETURNED
   CANCELLED
+  WITHDRAWN // customer gave up before activating (desistência)
 }
 
 // How the security deposit (caução) is paid.

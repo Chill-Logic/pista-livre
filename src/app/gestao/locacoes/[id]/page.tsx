@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileText } from "lucide-react";
+import { FileText, Eye } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import { Badge } from "@/components/atoms/badge";
 import {
@@ -272,6 +272,11 @@ export default async function RentalDetailPage({
           <h1 className="font-mono text-2xl font-bold">{rental.code}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/gestao/locacoes/${id}/como-cliente`}>
+              <Eye className="mr-1 h-4 w-4" /> Ver como cliente
+            </Link>
+          </Button>
           <CopyLinkButton
             path={`/area-cliente/locacoes/${id}`}
             label="Copiar link do cliente"

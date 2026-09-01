@@ -11,6 +11,7 @@ export const RENTAL_STATUSES = [
   "ACTIVE",
   "RETURNED",
   "CANCELLED",
+  "WITHDRAWN",
 ] as const;
 export type RentalStatus = (typeof RENTAL_STATUSES)[number];
 
@@ -82,13 +83,27 @@ export interface Rental {
 
 /** Legal status transitions. Retroactive (MANUAL) records set status at creation. */
 const ALLOWED_TRANSITIONS: Record<RentalStatus, RentalStatus[]> = {
-  DRAFT: ["RESERVED", "CONTRACT_PENDING", "AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
-  RESERVED: ["CONTRACT_PENDING", "AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
-  CONTRACT_PENDING: ["AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
-  AWAITING_CAUTION: ["ACTIVE", "CANCELLED"],
+  DRAFT: [
+    "RESERVED",
+    "CONTRACT_PENDING",
+    "AWAITING_CAUTION",
+    "ACTIVE",
+    "CANCELLED",
+    "WITHDRAWN",
+  ],
+  RESERVED: [
+    "CONTRACT_PENDING",
+    "AWAITING_CAUTION",
+    "ACTIVE",
+    "CANCELLED",
+    "WITHDRAWN",
+  ],
+  CONTRACT_PENDING: ["AWAITING_CAUTION", "ACTIVE", "CANCELLED", "WITHDRAWN"],
+  AWAITING_CAUTION: ["ACTIVE", "CANCELLED", "WITHDRAWN"],
   ACTIVE: ["RETURNED", "CANCELLED"],
   RETURNED: [],
   CANCELLED: [],
+  WITHDRAWN: [],
 };
 
 export function canTransition(from: RentalStatus, to: RentalStatus): boolean {
@@ -112,5 +127,17 @@ export function rentalFinancialVisible(status: RentalStatus): boolean {
   return !PRE_CAUTION_STATUSES.includes(status);
 }
 export function rentalOperationalVisible(status: RentalStatus): boolean {
-  return status === "ACTIVE" || status === "RETURNED" || status === "CANCELLED";
+  return (
+    status === "ACTIVE" ||
+    status === "RETURNED" ||
+    status === "CANCELLED" ||
+    status === "WITHDRAWN"
+  );
+}
+
+/** Terminal states — the rental is closed and the portal is read-only. */
+export function isRentalClosed(status: RentalStatus): boolean {
+  return (
+    status === "RETURNED" || status === "CANCELLED" || status === "WITHDRAWN"
+  );
 }

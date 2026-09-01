@@ -9,6 +9,7 @@ const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
   ACTIVE: "success",
   RETURNED: "graphite",
   CANCELLED: "destructive",
+  WITHDRAWN: "graphite",
 };
 
 /** Rental status rendered as a coloured Badge with its Portuguese label. */

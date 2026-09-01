@@ -54,6 +54,7 @@ export const RENTAL_STATUS_LABELS: Record<string, string> = {
   ACTIVE: "Ativa",
   RETURNED: "Encerrada",
   CANCELLED: "Cancelada",
+  WITHDRAWN: "Desistência",
 };
 
 export function rentalStatusLabel(status: string): string {

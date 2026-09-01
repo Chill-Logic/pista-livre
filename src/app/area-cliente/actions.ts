@@ -15,7 +15,9 @@ import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import type { PixKeyPreview } from "@/lib/wallet-preview";
 
 function isClosed(status: Rental["status"]): boolean {
-  return status === "RETURNED" || status === "CANCELLED";
+  return (
+    status === "RETURNED" || status === "CANCELLED" || status === "WITHDRAWN"
+  );
 }
 
 /** Load a rental and assert it belongs to the signed-in customer. */

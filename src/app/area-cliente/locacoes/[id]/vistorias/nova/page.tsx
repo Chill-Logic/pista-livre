@@ -10,7 +10,9 @@ import type { Rental } from "@/core/rentals/rental.entity";
 import { createCustomerInspectionAction } from "@/app/area-cliente/actions";
 
 function isClosed(status: Rental["status"]): boolean {
-  return status === "RETURNED" || status === "CANCELLED";
+  return (
+    status === "RETURNED" || status === "CANCELLED" || status === "WITHDRAWN"
+  );
 }
 
 export default async function CustomerNewInspectionPage({
