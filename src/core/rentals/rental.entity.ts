@@ -7,6 +7,7 @@ export const RENTAL_STATUSES = [
   "DRAFT",
   "RESERVED",
   "CONTRACT_PENDING",
+  "AWAITING_CAUTION",
   "ACTIVE",
   "RETURNED",
   "CANCELLED",
@@ -81,9 +82,10 @@ export interface Rental {
 
 /** Legal status transitions. Retroactive (MANUAL) records set status at creation. */
 const ALLOWED_TRANSITIONS: Record<RentalStatus, RentalStatus[]> = {
-  DRAFT: ["RESERVED", "CONTRACT_PENDING", "ACTIVE", "CANCELLED"],
-  RESERVED: ["CONTRACT_PENDING", "ACTIVE", "CANCELLED"],
-  CONTRACT_PENDING: ["ACTIVE", "CANCELLED"],
+  DRAFT: ["RESERVED", "CONTRACT_PENDING", "AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
+  RESERVED: ["CONTRACT_PENDING", "AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
+  CONTRACT_PENDING: ["AWAITING_CAUTION", "ACTIVE", "CANCELLED"],
+  AWAITING_CAUTION: ["ACTIVE", "CANCELLED"],
   ACTIVE: ["RETURNED", "CANCELLED"],
   RETURNED: [],
   CANCELLED: [],
@@ -92,4 +94,23 @@ const ALLOWED_TRANSITIONS: Record<RentalStatus, RentalStatus[]> = {
 export function canTransition(from: RentalStatus, to: RentalStatus): boolean {
   if (from === to) return true;
   return ALLOWED_TRANSITIONS[from].includes(to);
+}
+
+/**
+ * Divulgação progressiva no portal do locatário, por status:
+ * - básico (Detalhes/Contrato/CRLV): sempre visível.
+ * - financeiro (Cobranças/Notas fiscais): a partir de "Aguardando caução".
+ * - operacional (Vistorias/Manutenções/Reembolsos/Documentos): a partir de "Ativa".
+ * Locações encerradas (RETURNED/CANCELLED) mantêm o histórico completo (só leitura).
+ */
+const PRE_CAUTION_STATUSES: RentalStatus[] = [
+  "DRAFT",
+  "RESERVED",
+  "CONTRACT_PENDING",
+];
+export function rentalFinancialVisible(status: RentalStatus): boolean {
+  return !PRE_CAUTION_STATUSES.includes(status);
+}
+export function rentalOperationalVisible(status: RentalStatus): boolean {
+  return status === "ACTIVE" || status === "RETURNED" || status === "CANCELLED";
 }

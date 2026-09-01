@@ -32,6 +32,7 @@ import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
 import { CancelInvoiceButton } from "@/components/molecules/cancel-invoice-button";
 import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
+import { CopyLinkButton } from "@/components/molecules/copy-link-button";
 import { DeleteRentalButton } from "@/components/molecules/delete-rental-button";
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
@@ -271,6 +272,10 @@ export default async function RentalDetailPage({
           <h1 className="font-mono text-2xl font-bold">{rental.code}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <CopyLinkButton
+            path={`/area-cliente/locacoes/${id}`}
+            label="Copiar link do cliente"
+          />
           <Button asChild variant="outline">
             <Link href={`/gestao/locacoes/${id}/editar`}>Editar</Link>
           </Button>

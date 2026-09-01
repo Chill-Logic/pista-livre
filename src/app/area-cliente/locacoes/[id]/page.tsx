@@ -13,7 +13,16 @@ import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
-import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
+import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
+import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import type {
+  AsaasChargeRef,
+  AsaasInvoiceRef,
+} from "@/core/ports/payment-read.port";
+import {
+  mapAsaasStatus,
+  type PaymentStatus,
+} from "@/core/payments/payment.entity";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
 import { CustomerMaintenanceAttachButton } from "@/components/organisms/customer-maintenance-attach-button";
@@ -24,11 +33,16 @@ import { requireCustomer } from "@/lib/customer-auth";
 import { NotFoundError } from "@/core/shared/errors";
 import type { Document } from "@/core/documents/document.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
+import {
+  rentalFinancialVisible,
+  rentalOperationalVisible,
+} from "@/core/rentals/rental.entity";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
 import {
   cautionTypeLabel,
   inspectionTypeLabel,
   paymentMethodLabel,
+  paymentStatusLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
   weekdayLabel,
@@ -41,6 +55,18 @@ function isClosed(status: Rental["status"]): boolean {
 function isContractCategory(slug: string | undefined): boolean {
   return slug === "contrato" || (slug?.startsWith("contrato-") ?? false);
 }
+
+const CHARGE_BADGE_VARIANT: Record<
+  PaymentStatus,
+  "success" | "warning" | "destructive" | "neutral"
+> = {
+  RECEIVED: "success",
+  CONFIRMED: "success",
+  OVERDUE: "warning",
+  FAILED: "destructive",
+  REFUNDED: "neutral",
+  PENDING: "neutral",
+};
 
 export default async function CustomerRentalPage({
   params,
@@ -60,6 +86,11 @@ export default async function CustomerRentalPage({
   if (rental.customer.id !== customer.id) notFound(); // not yours → 404
 
   const closed = isClosed(rental.status);
+  // Divulgação progressiva por status (ver rental.entity):
+  // - financeiro (cobranças/NF) a partir de "Aguardando caução";
+  // - operacional (vistorias/manutenções/reembolsos/documentos) a partir de "Ativa".
+  const financialVisible = rentalFinancialVisible(rental.status);
+  const operationalVisible = rentalOperationalVisible(rental.status);
 
   const [
     rentalDocs,
@@ -104,16 +135,24 @@ export default async function CustomerRentalPage({
     }
   }
 
-  // NFs desta locação — o cliente só vê as AUTORIZADAS (nunca pendentes/
-  // canceladas). Best-effort: se o Asaas cair, a seção some.
+  // Cobranças + NFs desta locação (read-through). Só a partir de "Aguardando
+  // caução" (financialVisible); antes disso o cliente nem vê a parte financeira.
+  // NFs: só AUTORIZADAS. Best-effort: se o Asaas cair, as seções somem.
+  let charges: AsaasChargeRef[] = [];
   let invoices: AsaasInvoiceRef[] = [];
-  try {
-    const all = await container.billing.listInvoicesForCustomer(customer.id);
-    invoices = all.filter(
-      (i) => i.status === "AUTHORIZED" && i.externalReference === id,
-    );
-  } catch {
-    // segue sem a seção de NF
+  if (financialVisible) {
+    try {
+      const [allCharges, allInvoices] = await Promise.all([
+        container.billing.listAsaasChargesForCustomer(customer.id),
+        container.billing.listInvoicesForCustomer(customer.id),
+      ]);
+      charges = allCharges.filter((c) => c.externalReference === id);
+      invoices = allInvoices.filter(
+        (i) => i.status === "AUTHORIZED" && i.externalReference === id,
+      );
+    } catch {
+      // segue sem as seções financeiras
+    }
   }
   // CRLV do veículo — sempre visível para o locatário (somente leitura).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -181,6 +220,16 @@ export default async function CustomerRentalPage({
       {closed ? (
         <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
           Locação encerrada — somente leitura.
+        </p>
+      ) : !financialVisible ? (
+        <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+          Locação em preparação. Assim que a caução for liberada, suas cobranças
+          e notas fiscais aparecem aqui.
+        </p>
+      ) : !operationalVisible ? (
+        <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
+          Aguardando o pagamento da caução. Vistorias, manutenções e reembolsos
+          ficam disponíveis quando a locação for ativada.
         </p>
       ) : null}
 
@@ -261,6 +310,64 @@ export default async function CustomerRentalPage({
         </CardContent>
       </Card>
 
+      {/* Cobranças desta locação (a partir de "Aguardando caução") */}
+      {financialVisible ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Cobranças</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChargesLiveRefresh rentalId={id} />
+            {charges.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Nenhuma cobrança nesta locação ainda.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border">
+                {charges.map((c) => {
+                  const status = mapAsaasStatus(c.status);
+                  return (
+                    <li key={c.id} className="p-3">
+                      <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">
+                            {formatCurrency(c.value)}
+                            {c.description ? ` · ${c.description}` : ""}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {c.billingType && c.billingType !== "UNDEFINED"
+                              ? paymentMethodLabel(c.billingType)
+                              : "A definir"}
+                            {c.dueDate
+                              ? ` · vence ${formatCalendarDate(new Date(c.dueDate))}`
+                              : ""}
+                          </p>
+                        </div>
+                        <Badge variant={CHARGE_BADGE_VARIANT[status]}>
+                          {paymentStatusLabel(status)}
+                        </Badge>
+                        {c.invoiceUrl ? (
+                          <Button asChild variant="outline" size="sm">
+                            <a
+                              href={c.invoiceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Abrir
+                            </a>
+                          </Button>
+                        ) : null}
+                      </div>
+                      {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
       {/* Notas fiscais (só autorizadas desta locação) */}
       {invoices.length > 0 ? (
         <Card>
@@ -304,6 +411,9 @@ export default async function CustomerRentalPage({
         </Card>
       ) : null}
 
+      {/* Operacional (vistorias/manutenções/reembolsos/docs): a partir de "Ativa" */}
+      {operationalVisible ? (
+        <>
       {/* Vistorias */}
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
@@ -531,6 +641,8 @@ export default async function CustomerRentalPage({
             </ul>
           </CardContent>
         </Card>
+      ) : null}
+        </>
       ) : null}
 
       {/* Meus documentos (pessoais) */}

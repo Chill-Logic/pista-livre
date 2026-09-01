@@ -36,6 +36,7 @@ enum RentalStatus {
   DRAFT
   RESERVED
   CONTRACT_PENDING // contract generated, awaiting signature
+  AWAITING_CAUTION // signed, awaiting the security deposit payment
   ACTIVE // signed + paid, vehicle handed over
   RETURNED
   CANCELLED

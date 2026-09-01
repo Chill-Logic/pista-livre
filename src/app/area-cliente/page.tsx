@@ -32,6 +32,7 @@ import type {
   AsaasInvoiceRef,
 } from "@/core/ports/payment-read.port";
 import type { Rental } from "@/core/rentals/rental.entity";
+import { rentalFinancialVisible } from "@/core/rentals/rental.entity";
 
 function isClosed(status: Rental["status"]): boolean {
   return status === "RETURNED" || status === "CANCELLED";
@@ -106,13 +107,25 @@ export default async function CustomerHomePage() {
     // Asaas indisponível — segue sem as seções financeiras.
   }
 
+  // Divulgação progressiva: cobrança/NF de uma locação só aparecem quando ela já
+  // está ≥ "Aguardando caução". Avulsas (sem locação vinculada, ou de locação
+  // não listada) seguem visíveis — são emitidas direto pelo staff.
+  const financialByRentalId = new Map(
+    rentals.map((r) => [r.id, rentalFinancialVisible(r.status)]),
+  );
+  const financialVisibleFor = (ref: string | null) =>
+    !ref || financialByRentalId.get(ref) !== false;
+
+  charges = charges.filter((c) => financialVisibleFor(c.externalReference));
   const openCharges = charges.filter((c) => {
     const s = mapAsaasStatus(c.status);
     return s === "PENDING" || s === "OVERDUE";
   });
 
   // O cliente só vê NFs AUTORIZADAS (nunca pendentes/agendadas nem canceladas).
-  const authorizedInvoices = invoices.filter((i) => i.status === "AUTHORIZED");
+  const authorizedInvoices = invoices.filter(
+    (i) => i.status === "AUTHORIZED" && financialVisibleFor(i.externalReference),
+  );
 
   return (
     <div className="space-y-8">

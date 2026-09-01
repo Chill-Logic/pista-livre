@@ -5,6 +5,7 @@ const STATUS_VARIANT: Record<string, BadgeProps["variant"]> = {
   DRAFT: "neutral",
   RESERVED: "warning",
   CONTRACT_PENDING: "warning",
+  AWAITING_CAUTION: "warning",
   ACTIVE: "success",
   RETURNED: "graphite",
   CANCELLED: "destructive",

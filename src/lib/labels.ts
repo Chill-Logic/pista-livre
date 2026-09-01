@@ -50,6 +50,7 @@ export const RENTAL_STATUS_LABELS: Record<string, string> = {
   DRAFT: "Rascunho",
   RESERVED: "Reservada",
   CONTRACT_PENDING: "Aguardando assinatura",
+  AWAITING_CAUTION: "Aguardando caução",
   ACTIVE: "Ativa",
   RETURNED: "Encerrada",
   CANCELLED: "Cancelada",
