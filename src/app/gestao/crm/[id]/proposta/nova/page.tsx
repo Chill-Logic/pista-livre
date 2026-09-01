@@ -95,6 +95,7 @@ export default async function NewProposalPage({
             clauses={template.clauses}
             vehicleOptions={vehicleOptions}
             companyLegalName={COMPANY.legalName}
+            aiEnabled={container.contractAssistant.enabled}
           />
         </CardContent>
       </Card>

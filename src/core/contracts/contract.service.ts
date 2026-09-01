@@ -14,6 +14,16 @@ import type { ContractTemplateRepository } from "./contract-template.repository"
 
 const SLOT = "{{{caucaoClause}}}";
 
+// The signature block is authoritative and must never pass through the editor
+// (TipTap drops the `<div class="signatures">` wrapper → signatures stack). We
+// split it off the merged HTML and re-attach it at render time (server-side).
+const SIGNATURES_RE = /<div\s+class\s*=\s*["']signatures["']/i;
+function splitAtSignatures(html: string): { body: string; signatures: string } {
+  const m = SIGNATURES_RE.exec(html);
+  if (!m) return { body: html, signatures: "" };
+  return { body: html.slice(0, m.index), signatures: html.slice(m.index) };
+}
+
 interface Company {
   legalName: string;
   cnpj: string;
@@ -200,7 +210,10 @@ export class ContractService {
     };
   }
 
-  /** Assembles base + caução variant and merges — returns HTML for preview. */
+  /**
+   * Assembles base + caução variant and merges. Returns the editable BODY (the
+   * signatures are split off — they're fixed and re-attached only at render).
+   */
   async buildDraft(
     rentalId: string,
     templateId: string,
@@ -217,9 +230,43 @@ export class ContractService {
     const assembled = template.bodyHtml.split(SLOT).join(clause);
 
     const variables = await this.buildVariables(rentalId);
-    const html = this.renderer.merge(assembled, variables);
+    const merged = this.renderer.merge(assembled, variables);
+    const { body } = splitAtSignatures(merged);
 
-    return { html, template };
+    return { html: body, template };
+  }
+
+  /** Renders the fixed signature block for a template (empty if none). */
+  private mergeSignatures(
+    template: ContractTemplate | null,
+    variables: Record<string, unknown>,
+  ): string {
+    if (!template) return "";
+    const { signatures } = splitAtSignatures(template.bodyHtml);
+    if (!signatures) return "";
+    return this.renderer
+      .merge(signatures, variables)
+      .replace(/<\/(article|body|html)>\s*$/gi, "")
+      .trim();
+  }
+
+  /**
+   * Renders the edited BODY + the authoritative signature block to PDF bytes
+   * WITHOUT persisting anything — the preview before the contract is frozen. The
+   * signatures are re-derived server-side (never trusted from the client).
+   */
+  async renderPreview(input: {
+    rentalId: string;
+    templateId: string;
+    bodyHtml: string;
+  }): Promise<Buffer> {
+    const body = input.bodyHtml.trim();
+    if (!body) throw new ValidationError("O conteúdo do contrato está vazio");
+    const template = await this.templates.findById(input.templateId);
+    const variables = await this.buildVariables(input.rentalId);
+    const signaturesHtml = this.mergeSignatures(template, variables);
+    const fullHtml = signaturesHtml ? `${body}\n${signaturesHtml}` : body;
+    return this.htmlPdf.fromHtml(fullHtml, { title: "Contrato (prévia)" });
   }
 
   /**
@@ -231,11 +278,15 @@ export class ContractService {
     templateId: string;
     editedHtml: string;
   }): Promise<Contract> {
-    const html = input.editedHtml.trim();
-    if (!html) throw new ValidationError("O conteúdo do contrato está vazio");
+    const body = input.editedHtml.trim();
+    if (!body) throw new ValidationError("O conteúdo do contrato está vazio");
 
     const template = await this.templates.findById(input.templateId);
     const variables = await this.buildVariables(input.rentalId);
+
+    // Re-attach the authoritative signature block (server-derived, never edited).
+    const signaturesHtml = this.mergeSignatures(template, variables);
+    const html = signaturesHtml ? `${body}\n${signaturesHtml}` : body;
 
     const pdf = await this.htmlPdf.fromHtml(html, { title: "Contrato" });
 

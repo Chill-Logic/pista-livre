@@ -37,6 +37,10 @@ const PAGE_CSS = `
   .place-date { margin-top: 24pt; }
   .pl-logo { text-align: center; margin: 0 0 14pt; }
   .pl-logo img { height: 46px; }
+  /* Defensive: never let stray markup produce underlines or heavy rules. */
+  a { color: inherit; text-decoration: none; }
+  u { text-decoration: none; }
+  hr { display: none; }
 `;
 
 function wrap(html: string, title: string): string {
