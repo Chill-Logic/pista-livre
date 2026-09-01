@@ -150,7 +150,7 @@ export async function CustomerRentalContent({
       // segue sem as seções financeiras
     }
   }
-  // CRLV do veículo — sempre visível para o locatário (somente leitura).
+  // CRLV do veículo — visível ao locatário só com a locação ATIVA (readonly).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
   // Photos per inspection (to view what the customer/lessor captured).
@@ -274,32 +274,36 @@ export async function CustomerRentalContent({
         </CardContent>
       </Card>
 
-      {/* CRLV do veículo (sempre visível, somente leitura) */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">CRLV do veículo</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {crlvDocs.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              CRLV ainda não disponível.
-            </p>
-          ) : (
-            <ul className="divide-y divide-border rounded-lg border">
-              {crlvDocs.map((doc) => (
-                <li key={doc.id} className="flex items-center gap-3 p-3">
-                  <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{doc.filename}</p>
-                    <p className="text-xs text-muted-foreground">CRLV</p>
-                  </div>
-                  <FileViewDownload url={doc.url} filename={doc.filename} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+      {/* CRLV do veículo — só com a locação ATIVA (o cliente está com o veículo) */}
+      {rental.status === "ACTIVE" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">CRLV do veículo</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {crlvDocs.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                CRLV ainda não disponível.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border">
+                {crlvDocs.map((doc) => (
+                  <li key={doc.id} className="flex items-center gap-3 p-3">
+                    <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {doc.filename}
+                      </p>
+                      <p className="text-xs text-muted-foreground">CRLV</p>
+                    </div>
+                    <FileViewDownload url={doc.url} filename={doc.filename} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Cobranças desta locação (a partir de "Aguardando caução") */}
       {financialVisible ? (
