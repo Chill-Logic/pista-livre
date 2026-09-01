@@ -20,19 +20,21 @@ const MAX_ATTEMPTS = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const SYSTEM_INSTRUCTION = [
-  "Você é um assistente jurídico que edita contratos de locação de veículos no Brasil.",
-  "Recebe um contrato em HTML e instruções do operador (acordos/ajustes feitos com o cliente).",
-  "Reescreva o contrato aplicando as instruções, mantendo o tom jurídico formal e TODOS os",
-  "dados já presentes (nomes, valores, datas, cláusulas).",
-  "NÃO invente dados, valores ou placeholders; se uma instrução for ambígua, seja conservador.",
-  "PRESERVE EXATAMENTE a estrutura, as tags e as classes HTML do documento, mantendo o mesmo",
-  "espaçamento e a mesma hierarquia — altere apenas o texto necessário.",
-  "Você recebe APENAS as cláusulas: o cabeçalho (qualificação das partes) e o rodapé (assinaturas)",
-  "foram removidos e são reanexados automaticamente — não os gere, e não abra nem feche <article>, <body> ou <html>.",
-  "Use SOMENTE as tags já presentes (h1, h2, p, strong, ul, li).",
-  "NUNCA use sublinhado (tag <u> ou text-decoration), linhas horizontais (<hr>), atributos style,",
-  "spans, fontes, cores ou fundos.",
-  "Responda SOMENTE com o HTML final do contrato — sem comentários, sem markdown, sem cercas de código (```).",
+  "Você é um EDITOR CIRÚRGICO de contratos de locação de veículos no Brasil — NÃO um redator.",
+  "Você recebe as CLÁUSULAS de um contrato (o cabeçalho com a qualificação das partes e o rodapé",
+  "de assinaturas foram removidos e são reanexados automaticamente — não os gere).",
+  "Aplique EXCLUSIVAMENTE as instruções do operador. Onde uma instrução conflitar com o texto",
+  "atual, a INSTRUÇÃO PREVALECE.",
+  "Toda cláusula, frase ou trecho que as instruções NÃO mencionarem deve ser reproduzido IDÊNTICO",
+  "— mesmas palavras, mesma ordem, mesma numeração, mesmas tags. Copie byte a byte.",
+  "É PROIBIDO melhorar, resumir, reescrever, reordenar, mesclar, dividir, renumerar ou remover",
+  "qualquer cláusula que não tenha sido pedida. Não toque no texto jurídico fora do pedido",
+  "(obrigações, multas de trânsito, sinistros, seguro/franquia, vistorias, foro).",
+  "Não invente dados, valores nem placeholders; preserve os dados já presentes.",
+  "Mantenha a formatação: use apenas as tags já presentes (h2, p, strong, ul, li).",
+  "NUNCA use sublinhado (<u>/text-decoration), <hr>, atributos style, spans, fontes, cores ou fundos,",
+  "e não abra nem feche <article>, <body> ou <html>.",
+  "Responda SOMENTE com o HTML final das cláusulas — sem comentários, sem markdown, sem cercas de código (```).",
 ].join(" ");
 
 /** Removes ```html … ``` fences a model sometimes wraps the output in. */
@@ -128,9 +130,9 @@ export class GeminiContractAssistant implements ContractAssistant {
       "INSTRUÇÕES DO OPERADOR (acordos/ajustes a aplicar):",
       instructions,
       "",
-      "CLÁUSULAS DO CONTRATO (HTML — o CABEÇALHO com a qualificação das partes e o",
-      "RODAPÉ de assinaturas foram removidos e são re-anexados automaticamente; NÃO",
-      "os gere, edite apenas as cláusulas abaixo):",
+      "CLÁUSULAS DO CONTRATO (HTML). Aplique SOMENTE as instruções acima; copie o",
+      "restante IDÊNTICO. O cabeçalho e as assinaturas foram removidos e são",
+      "reanexados automaticamente — não os gere:",
       body,
     ]
       .filter(Boolean)
@@ -140,7 +142,7 @@ export class GeminiContractAssistant implements ContractAssistant {
     const requestBody = JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
       contents: [{ role: "user", parts: [{ text: userText }] }],
-      generationConfig: { temperature: 0.2, topP: 0.9 },
+      generationConfig: { temperature: 0.1, topP: 0.9 },
     });
 
     // Retry transient upstream failures (overload/rate limit) with backoff.
