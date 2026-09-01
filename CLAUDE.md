@@ -196,6 +196,7 @@ Fora integrações:
 - **Perfis de permissão** generalizados (hoje só a regra de usuários + portal acima).
 - Categorias de documento gerenciáveis via UI; reset de senha por admin (sem exigir a atual).
 - Evoluções do painel/simulador (cenários otimista/realista/pessimista, ponto de equilíbrio por moto, salvar cenários) e do portal (edição de documento pelo cliente; hoje é excluir+reenviar).
+- **Theming — repensar (DOR, anotada 2026-08-31).** Hoje **gestão E área do cliente** têm o mesmo tema claro/escuro (toggle na sidebar). Questionamento do dono: sistema desse nicho (Localiza/Movida/Unidas/Clicksign) **compromete com UMA cara de marca**, sem dark mode — theming dá cara de "ferramenta/backoffice". **Direção provável**: **travar `/area-cliente` num visual só (claro + marca)** e remover o toggle lá (é vitrine, cliente usa de vez em quando → argumento do cansaço visual não vale), **mantendo o toggle na gestão** (operador fica horas → dark se defende). Alternativa mais radical: remover o dark do sistema todo (marca+simplicidade > preferência do operador). Não é só theming: "cara de cliente" pede passe de design no portal (hero/tipografia/densidade), não só matar o toggle. Decidir antes de investir mais no visual do portal.
 
 ## Como rodar
 
