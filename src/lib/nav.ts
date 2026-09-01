@@ -13,6 +13,7 @@ import {
   Users,
   Wallet,
   Wrench,
+  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
 
@@ -46,6 +47,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: "/gestao/manutencoes", label: "Manutenções", icon: Wrench },
   { href: "/gestao/fornecedores", label: "Fornecedores", icon: Receipt },
   { href: "/gestao/financeiro", label: "Financeiro", icon: Wallet },
+  { href: "/gestao/projecoes", label: "Projeções", icon: TrendingUp },
   { href: "/gestao/reembolsos", label: "Reembolsos", icon: HandCoins },
   { href: "/gestao/documentos", label: "Documentos", icon: FileText },
   { href: "/gestao/empresa", label: "Empresa", icon: Building2 },

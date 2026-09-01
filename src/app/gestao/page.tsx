@@ -14,119 +14,205 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { StatCard } from "@/components/molecules/stat-card";
-import { DonutChart } from "@/components/molecules/donut-chart";
-import { HBarList, type HBarItem } from "@/components/molecules/hbar-list";
-import { TimeBars } from "@/components/molecules/time-bars";
-import {
-  OperationSimulator,
-  type SimVehicle,
-} from "@/components/organisms/operation-simulator";
+import { DonutChart } from "@/components/molecules/charts/donut-chart";
+import { BarSeriesChart } from "@/components/molecules/charts/bar-series-chart";
+import { HBarChart, type HBarDatum } from "@/components/molecules/charts/hbar-chart";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
-import { colorAt } from "@/lib/chart";
+import { colorAt, CHART_COLORS, FLEET_STATUS_COLORS } from "@/lib/chart";
+import { paymentPurposeLabel, leadStatusLabel } from "@/lib/labels";
+import { LEAD_STATUSES } from "@/core/crm/lead.entity";
 
-const STATUS_COLORS: Record<string, string> = {
-  AVAILABLE: "#10B981",
-  RENTED: "#3B82F6",
-  MAINTENANCE: "#F59E0B",
-  INACTIVE: "#64748B",
-};
+export const dynamic = "force-dynamic";
 
 function money(n: number): string {
   return formatCurrency(n);
 }
 
-export default async function DashboardPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ sim?: string }>;
-}) {
-  const { sim } = await searchParams;
-  const d = await container.analytics.getDashboard();
+const FUNNEL_STAGES = LEAD_STATUSES.filter((s) => s !== "LOST");
 
+export default async function DashboardPage() {
+  const [d, delinq, funnel] = await Promise.all([
+    container.analytics.getDashboard(),
+    container.billing.getDelinquencyStats(),
+    container.crm.funnel(),
+  ]);
+
+  // Saldos read-through — podem estar fora do ar / não configurados.
+  let asaasBalance: number | null = null;
+  try {
+    asaasBalance = await container.billing.getBalance();
+  } catch {
+    // Asaas indisponível
+  }
+  let bankBalance: number | null = null;
+  try {
+    bankBalance = (await container.bankReader.getBalance())?.available ?? null;
+  } catch {
+    // banco indisponível
+  }
+  const hasBalance = asaasBalance != null || bankBalance != null;
+  const consolidated = (asaasBalance ?? 0) + (bankBalance ?? 0);
+
+  const openLeads = FUNNEL_STAGES.reduce(
+    (s, k) => s + (funnel.byStatus[k] ?? 0),
+    0,
+  );
+
+  // ── Financeiro ──
+  const overdueByPurpose = delinq.overdueByPurpose.map((p, i) => ({
+    label: paymentPurposeLabel(p.purpose),
+    value: p.amount,
+    color: colorAt(i),
+  }));
+  const topDebtors: HBarDatum[] = delinq.delinquentCustomers
+    .slice(0, 6)
+    .map((c) => ({
+      label: c.name,
+      value: c.amount,
+      display: money(c.amount),
+      color: CHART_COLORS[0],
+    }));
+
+  // ── CRM ──
+  const funnelBars: HBarDatum[] = FUNNEL_STAGES.map((s) => ({
+    label: leadStatusLabel(s),
+    value: funnel.byStatus[s] ?? 0,
+    display: String(funnel.byStatus[s] ?? 0),
+    color: CHART_COLORS[1],
+  }));
+  const sourceData = funnel.bySource.map((s) => ({
+    label: s.source,
+    leads: s.total,
+    efetivados: s.won,
+  }));
+
+  // ── Frota / manutenção ──
   const fleetSlices = [
-    { label: "Disponíveis", value: d.fleet.available, color: STATUS_COLORS.AVAILABLE },
-    { label: "Alugados", value: d.fleet.rented, color: STATUS_COLORS.RENTED },
-    { label: "Em manutenção", value: d.fleet.maintenance, color: STATUS_COLORS.MAINTENANCE },
-    { label: "Inativos", value: d.fleet.inactive, color: STATUS_COLORS.INACTIVE },
-  ];
-
+    { label: "Disponíveis", value: d.fleet.available, color: FLEET_STATUS_COLORS.AVAILABLE },
+    { label: "Alugados", value: d.fleet.rented, color: FLEET_STATUS_COLORS.RENTED },
+    { label: "Em manutenção", value: d.fleet.maintenance, color: FLEET_STATUS_COLORS.MAINTENANCE },
+    { label: "Inativos", value: d.fleet.inactive, color: FLEET_STATUS_COLORS.INACTIVE },
+  ].filter((s) => s.value > 0);
   const typeSlices = d.maintenance.byType.map((t, i) => ({
     label: t.label,
     value: t.count,
     color: colorAt(i),
   }));
 
-  const simVehicles: SimVehicle[] = d.vehicleRanking.map((v) => ({
-    id: v.vehicleId,
-    label: v.label,
-    plate: v.plate,
-    rented: v.status === "RENTED",
-    supplierMonthly: v.supplierMonthly,
-    financings: v.financings.map((f) => ({
-      monthly: f.monthlyAmount,
-      remaining: f.remainingInstallments,
-    })),
+  const monthly = d.monthly.map((m) => ({
+    label: m.label,
+    maintenances: m.maintenances,
+    inspections: m.inspections,
+    cost: m.maintenanceCost,
   }));
 
-  const costByVehicle: HBarItem[] = d.maintenance.costByVehicle
-    .slice(0, 10)
+  const costByVehicle: HBarDatum[] = d.maintenance.costByVehicle
+    .slice(0, 8)
     .map((v) => ({
-      label: `${v.label} · ${v.plate}`,
+      label: v.plate,
       value: v.cost,
       display: money(v.cost),
-      sublabel: `${v.count} manutenç${v.count === 1 ? "ão" : "ões"}`,
     }));
-
-  const serviceItems: HBarItem[] = d.maintenance.byService.map((s) => ({
-    label: s.label,
-    value: s.count,
-    display: String(s.count),
-    color: "#8B5CF6",
-  }));
-
-  const providerItems: HBarItem[] = d.maintenance.byProvider.map((p) => ({
-    label: p.label,
-    value: p.cost ?? 0,
-    display: money(p.cost ?? 0),
-    sublabel: `${p.count} manutenç${p.count === 1 ? "ão" : "ões"}`,
-    color: "#0EA5E9",
-  }));
-
-  const countBars = d.monthly.map((m) => ({
-    label: m.label,
-    values: [m.maintenances, m.inspections],
-  }));
-  const costBars = d.monthly.map((m) => ({
-    label: m.label,
-    values: [m.maintenanceCost],
-  }));
+  const serviceItems: HBarDatum[] = d.maintenance.byService
+    .slice(0, 8)
+    .map((s) => ({
+      label: s.label,
+      value: s.count,
+      display: String(s.count),
+      color: CHART_COLORS[3],
+    }));
 
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Painel</h1>
 
-      {/* KPIs (dados reais) */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard label="Frota" value={d.fleet.total} />
+      {/* KPIs — visão de abertura */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <StatCard label="Saldo consolidado" value={hasBalance ? money(consolidated) : "—"} />
+        <StatCard label="Vencido em aberto" value={money(delinq.overdue.amount)} />
         <StatCard label="Locações ativas" value={d.activeRentals} />
-        <StatCard label="Manutenções" value={d.maintenance.count} />
-        <StatCard
-          label="Gasto em manutenção"
-          value={money(d.maintenance.totalCost)}
-        />
+        <StatCard label="Frota" value={d.fleet.total} />
+        <StatCard label="Leads no funil" value={openLeads} />
       </div>
 
-      {/* Simulador (frontend) */}
-      <OperationSimulator
-        vehicles={simVehicles}
-        defaultMonthlyMaintenance={d.conservative.monthlyPerVehicle}
-        defaultCompanyMonthly={d.companyMonthlySuppliers}
-        worst={d.conservative.worstVehicle}
-        initialSim={sim}
-      />
+      {/* Financeiro real */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Inadimplência por finalidade</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {delinq.overdue.count} cobrança
+              {delinq.overdue.count === 1 ? "" : "s"} vencida
+              {delinq.overdue.count === 1 ? "" : "s"} em aberto.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {overdueByPurpose.length ? (
+              <DonutChart data={overdueByPurpose} centerLabel="vencido" format="currency" />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Nenhuma cobrança vencida. 🎉
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Maiores devedores</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Total vencido por cliente.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {topDebtors.length ? (
+              <HBarChart data={topDebtors} format="currency" />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Sem devedores no momento.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-      {/* Donuts */}
+      {/* CRM real */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Funil de leads</CardTitle>
+            <p className="text-xs text-muted-foreground">Leads por estágio.</p>
+          </CardHeader>
+          <CardContent>
+            <HBarChart data={funnelBars} labelWidth={110} />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Conversão por origem</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Leads x efetivados (atribuição first-touch).
+            </p>
+          </CardHeader>
+          <CardContent>
+            {sourceData.length ? (
+              <BarSeriesChart
+                data={sourceData}
+                series={[
+                  { key: "leads", name: "Leads", color: CHART_COLORS[1] },
+                  { key: "efetivados", name: "Efetivados", color: CHART_COLORS[2] },
+                ]}
+              />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Sem leads ainda.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Frota / manutenção */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -144,7 +230,7 @@ export default async function DashboardPage({
             {typeSlices.length ? (
               <DonutChart data={typeSlices} centerLabel="manutenções" />
             ) : (
-              <p className="text-sm text-muted-foreground">
+              <p className="py-8 text-center text-sm text-muted-foreground">
                 Nenhuma manutenção registrada.
               </p>
             )}
@@ -159,11 +245,11 @@ export default async function DashboardPage({
             <CardTitle>Manutenções e vistorias por mês</CardTitle>
           </CardHeader>
           <CardContent>
-            <TimeBars
-              data={countBars}
+            <BarSeriesChart
+              data={monthly}
               series={[
-                { name: "Manutenções", color: "#E4141B" },
-                { name: "Vistorias", color: "#3B82F6" },
+                { key: "maintenances", name: "Manutenções", color: CHART_COLORS[0] },
+                { key: "inspections", name: "Vistorias", color: CHART_COLORS[1] },
               ]}
             />
           </CardContent>
@@ -173,10 +259,10 @@ export default async function DashboardPage({
             <CardTitle>Gasto com manutenção por mês</CardTitle>
           </CardHeader>
           <CardContent>
-            <TimeBars
-              data={costBars}
-              series={[{ name: "Custo", color: "#F59E0B" }]}
-              formatValue={money}
+            <BarSeriesChart
+              data={monthly}
+              series={[{ key: "cost", name: "Custo", color: CHART_COLORS[4] }]}
+              format="currency"
             />
           </CardContent>
         </Card>
@@ -189,7 +275,13 @@ export default async function DashboardPage({
             <CardTitle>Custo de manutenção por veículo</CardTitle>
           </CardHeader>
           <CardContent>
-            <HBarList items={costByVehicle} emptyText="Sem custos registrados." />
+            {costByVehicle.length ? (
+              <HBarChart data={costByVehicle} labelWidth={90} format="currency" />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Sem custos registrados.
+              </p>
+            )}
           </CardContent>
         </Card>
         <Card>
@@ -197,23 +289,18 @@ export default async function DashboardPage({
             <CardTitle>Serviços mais realizados</CardTitle>
           </CardHeader>
           <CardContent>
-            <HBarList items={serviceItems} emptyText="Sem serviços registrados." />
+            {serviceItems.length ? (
+              <HBarChart data={serviceItems} labelWidth={150} />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Sem serviços registrados.
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
 
-      {providerItems.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Gasto por oficina / prestador</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <HBarList items={providerItems} />
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* Manutenção por veículo (dados reais) */}
+      {/* Manutenção por veículo (tabela) */}
       <Card>
         <CardHeader>
           <CardTitle>Veículos — manutenção</CardTitle>
