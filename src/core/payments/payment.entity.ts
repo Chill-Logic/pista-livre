@@ -98,7 +98,11 @@ export function accruedSurcharge(
   const fine = value * ((finePercent ?? 0) / 100);
   const interest =
     value * ((interestMonthlyPercent ?? 0) / 100) * (daysLate / 30);
-  return Math.round((fine + interest) * 100) / 100;
+  // Truncate (not round) the cents to mirror how Asaas accrues the surcharge —
+  // matches the pix to the cent in the common case and never overstates what's
+  // owed. Best-effort: the provider doesn't expose the running total for unpaid
+  // charges, so this local accrual is what we show until interestValue is set.
+  return Math.floor((fine + interest) * 100) / 100;
 }
 
 /**
