@@ -49,6 +49,7 @@ import {
   formatDate,
   formatDateTime,
   formatCalendarDate,
+  chargeAmountDue,
 } from "@/lib/format";
 import {
   cautionTypeLabel,
@@ -431,18 +432,29 @@ export default async function RentalDetailPage({
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {charges.map((c) => (
+              {charges.map((c) => {
+                const { total, surcharge } = chargeAmountDue(
+                  c.amount,
+                  c.interestValue,
+                );
+                return (
                 <li key={c.id} className="p-3">
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
                         {paymentPurposeLabel(c.purpose)} ·{" "}
-                        {formatCurrency(c.amount)}
+                        {formatCurrency(total)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {paymentMethodLabel(c.method)} · vence{" "}
                         {fmtDate(c.dueDate)}
                       </p>
+                      {surcharge > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {formatCurrency(c.amount)} +{" "}
+                          {formatCurrency(surcharge)} de multa/juros
+                        </p>
+                      ) : null}
                     </div>
                     <Badge variant={CHARGE_BADGE_VARIANT[c.status]}>
                       {paymentStatusLabel(c.status)}
@@ -476,7 +488,8 @@ export default async function RentalDetailPage({
                   </div>
                   {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </CardContent>

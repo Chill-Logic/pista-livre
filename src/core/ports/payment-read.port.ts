@@ -21,7 +21,13 @@ export interface PixQrCode {
 export interface AsaasChargeRef {
   id: string;
   status: string; // raw Asaas status (PENDING/RECEIVED/CONFIRMED/OVERDUE/…)
-  value: number;
+  value: number; // original (principal) amount
+  /**
+   * Accrued fine + interest (multa/juros) for an OVERDUE charge — what the pix
+   * QR actually charges beyond the principal. null/0 before the due date. The
+   * amount due today is `value + interestValue`.
+   */
+  interestValue: number | null;
   dueDate: string | null; // ISO date
   description: string | null;
   billingType: string | null; // PIX/BOLETO/CREDIT_CARD/UNDEFINED

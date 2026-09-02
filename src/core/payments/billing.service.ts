@@ -387,11 +387,37 @@ export class BillingService {
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
+    const hasOpen = charges.some(
+      (c) => c.externalId && (c.status === "PENDING" || c.status === "OVERDUE"),
+    );
+    if (!hasOpen) return charges;
+
+    // Read-through the customer's live charges once to pull accrued fine/interest
+    // for overdue rows (the DB `amount` is only the original principal). Matched
+    // by Asaas id; graceful when the customer isn't linked to the provider yet.
+    const rental = await this.rentals.findById(rentalId);
+    const asaasCustomerId = rental
+      ? (await this.customers.findById(rental.customer.id))?.asaasCustomerId ??
+        null
+      : null;
+    const live = asaasCustomerId
+      ? new Map(
+          (await this.reader.listCustomerCharges(asaasCustomerId)).map((c) => [
+            c.id,
+            c,
+          ]),
+        )
+      : new Map();
+
     return Promise.all(
       charges.map(async (c) => {
         const open = c.status === "PENDING" || c.status === "OVERDUE";
         if (!open || !c.externalId) return c;
-        return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
+        return {
+          ...c,
+          pix: await this.reader.getPixQrCode(c.externalId),
+          interestValue: live.get(c.externalId)?.interestValue ?? null,
+        };
       }),
     );
   }

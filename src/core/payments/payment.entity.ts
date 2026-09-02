@@ -56,6 +56,12 @@ export interface Payment {
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;
+  /**
+   * Transient (read-through): accrued fine + interest (multa/juros) for an
+   * overdue charge, pulled live from the provider. `amount` stays the original
+   * principal; the amount due today is `amount + interestValue`.
+   */
+  interestValue?: number | null;
 }
 
 /**

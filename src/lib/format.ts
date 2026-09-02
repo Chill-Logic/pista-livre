@@ -8,6 +8,19 @@ export function formatCurrency(value: number): string {
   return BRL.format(value);
 }
 
+/**
+ * Amount due today for a charge: original principal + accrued fine/interest
+ * (multa/juros the provider adds after the due date — what the pix QR charges).
+ * `surcharge` is 0 before the due date, so `total` equals the principal then.
+ */
+export function chargeAmountDue(
+  principal: number,
+  interestValue?: number | null,
+): { total: number; surcharge: number } {
+  const surcharge = interestValue && interestValue > 0 ? interestValue : 0;
+  return { total: principal + surcharge, surcharge };
+}
+
 // The app runs on servers set to UTC (Docker/Railway), but the audience is in
 // Brazil. Timestamps are real instants → render in Brasília time. Calendar dates
 // (startDate, dueDate, CNH validity) are stored at midnight UTC and carry no

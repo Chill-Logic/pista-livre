@@ -28,7 +28,12 @@ import {
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { container } from "@/infra/container";
-import { formatCalendarDate, formatCurrency, formatDateTime } from "@/lib/format";
+import {
+  formatCalendarDate,
+  formatCurrency,
+  formatDateTime,
+  chargeAmountDue,
+} from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import {
   FILE_ACCEPT,
@@ -231,12 +236,16 @@ export default async function CustomerDetailPage({
                 const rentalCode = c.externalReference
                   ? rentalCodeById.get(c.externalReference)
                   : null;
+                const { total, surcharge } = chargeAmountDue(
+                  c.value,
+                  c.interestValue,
+                );
                 return (
                   <li key={c.id} className="p-3">
                     <div className="flex items-center gap-3">
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">
-                          {formatCurrency(c.value)}
+                          {formatCurrency(total)}
                           {c.description ? ` · ${c.description}` : ""}
                         </p>
                         <p className="text-xs text-muted-foreground">
@@ -246,6 +255,12 @@ export default async function CustomerDetailPage({
                             : ""}
                           {rentalCode ? ` · ${rentalCode}` : ""}
                         </p>
+                        {surcharge > 0 ? (
+                          <p className="text-xs text-muted-foreground">
+                            {formatCurrency(c.value)} +{" "}
+                            {formatCurrency(surcharge)} de multa/juros
+                          </p>
+                        ) : null}
                       </div>
                       {!rentalCode ? (
                         <LinkChargeButton

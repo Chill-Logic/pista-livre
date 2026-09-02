@@ -123,6 +123,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         id: string;
         status: string;
         value: number;
+        interestValue?: number;
         dueDate?: string;
         description?: string;
         billingType?: string;
@@ -140,6 +141,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       id: p.id,
       status: p.status,
       value: p.value,
+      interestValue: p.interestValue ?? null,
       dueDate: p.dueDate ?? null,
       description: p.description ?? null,
       billingType: p.billingType ?? null,
@@ -161,6 +163,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         id: string;
         status: string;
         value: number;
+        interestValue?: number;
         dueDate?: string;
         description?: string;
         billingType?: string;
@@ -183,6 +186,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       id: p.id,
       status: p.status,
       value: p.value,
+      interestValue: p.interestValue ?? null,
       dueDate: p.dueDate ?? null,
       description: p.description ?? null,
       billingType: p.billingType ?? null,

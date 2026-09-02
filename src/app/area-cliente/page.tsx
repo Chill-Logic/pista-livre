@@ -20,7 +20,7 @@ import {
 } from "@/app/area-cliente/actions";
 import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
-import { formatCurrency, formatCalendarDate } from "@/lib/format";
+import { formatCurrency, formatCalendarDate, chargeAmountDue } from "@/lib/format";
 import {
   paymentMethodLabel,
   paymentStatusLabel,
@@ -201,12 +201,16 @@ export default async function CustomerHomePage() {
               <ul className="divide-y divide-border rounded-lg border">
                 {charges.map((c) => {
                   const status = mapAsaasStatus(c.status);
+                  const { total, surcharge } = chargeAmountDue(
+                    c.value,
+                    c.interestValue,
+                  );
                   return (
                     <li key={c.id} className="p-3">
                       <div className="flex items-center gap-3">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">
-                            {formatCurrency(c.value)}
+                            {formatCurrency(total)}
                             {c.description ? ` · ${c.description}` : ""}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -217,6 +221,12 @@ export default async function CustomerHomePage() {
                               ? ` · vence ${formatCalendarDate(new Date(c.dueDate))}`
                               : ""}
                           </p>
+                          {surcharge > 0 ? (
+                            <p className="text-xs text-muted-foreground">
+                              {formatCurrency(c.value)} +{" "}
+                              {formatCurrency(surcharge)} de multa/juros
+                            </p>
+                          ) : null}
                         </div>
                         <Badge variant={CHARGE_BADGE_VARIANT[status]}>
                           {paymentStatusLabel(status)}
