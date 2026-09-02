@@ -385,11 +385,15 @@ export class BillingService {
     return { imported, updated, skipped };
   }
 
-  /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
+  /**
+   * Charges of a rental (the elo fino rows), with pix on open ones. Ordered so
+   * the next charge to pay is on top: open (unpaid) first, most overdue among
+   * them first; settled charges after, most recent first.
+   */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
     const now = new Date();
-    return Promise.all(
+    const enriched = await Promise.all(
       charges.map(async (c) => {
         const open = c.status === "PENDING" || c.status === "OVERDUE";
         if (!open || !c.externalId) return c;
@@ -411,6 +415,14 @@ export class BillingService {
         };
       }),
     );
+
+    const due = (d: Date | null) => (d ? d.getTime() : 0);
+    return enriched.sort((a, b) => {
+      const ao = a.status === "PENDING" || a.status === "OVERDUE";
+      const bo = b.status === "PENDING" || b.status === "OVERDUE";
+      if (ao !== bo) return ao ? -1 : 1;
+      return ao ? due(a.dueDate) - due(b.dueDate) : due(b.dueDate) - due(a.dueDate);
+    });
   }
 
   /**
