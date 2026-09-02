@@ -17,6 +17,7 @@ import type {
   PaymentReadPort,
 } from "../ports/payment-read.port";
 import {
+  accruedSurcharge,
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
   mapAsaasStatus,
@@ -387,36 +388,26 @@ export class BillingService {
   /** Charges of a rental (the elo fino rows), newest first, with pix on open ones. */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
-    const hasOpen = charges.some(
-      (c) => c.externalId && (c.status === "PENDING" || c.status === "OVERDUE"),
-    );
-    if (!hasOpen) return charges;
-
-    // Read-through the customer's live charges once to pull accrued fine/interest
-    // for overdue rows (the DB `amount` is only the original principal). Matched
-    // by Asaas id; graceful when the customer isn't linked to the provider yet.
-    const rental = await this.rentals.findById(rentalId);
-    const asaasCustomerId = rental
-      ? (await this.customers.findById(rental.customer.id))?.asaasCustomerId ??
-        null
-      : null;
-    const live = asaasCustomerId
-      ? new Map(
-          (await this.reader.listCustomerCharges(asaasCustomerId)).map((c) => [
-            c.id,
-            c,
-          ]),
-        )
-      : new Map();
-
+    const now = new Date();
     return Promise.all(
       charges.map(async (c) => {
         const open = c.status === "PENDING" || c.status === "OVERDUE";
         if (!open || !c.externalId) return c;
+        // `amount` is only the original principal; the pix charges principal +
+        // accrued multa/juros once overdue. The provider doesn't expose that
+        // running total for unpaid charges, so derive it from the charge's own
+        // fine/interest config (we always apply the defaults).
+        const surcharge = accruedSurcharge(
+          c.amount,
+          c.dueDate,
+          c.finePercent ?? DEFAULT_FINE_PERCENT,
+          c.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+          now,
+        );
         return {
           ...c,
           pix: await this.reader.getPixQrCode(c.externalId),
-          interestValue: live.get(c.externalId)?.interestValue ?? null,
+          interestValue: surcharge > 0 ? surcharge : null,
         };
       }),
     );
@@ -527,12 +518,31 @@ export class BillingService {
     const charges = await this.reader.listCustomerCharges(
       customer.asaasCustomerId,
     );
-    // Attach the pix QR to open charges so it can be shown inline.
+    const now = new Date();
+    // Fill `interestValue` with the accrued multa/juros (what the pix actually
+    // charges once overdue). Prefer the provider's value when present (it fills
+    // it after a late payment); otherwise derive it from the charge's own
+    // fine/interest config — no default here, an external charge may set none.
+    // Then attach the pix QR to open charges so it can be shown inline.
     return Promise.all(
       charges.map(async (c) => {
+        const surcharge =
+          c.interestValue && c.interestValue > 0
+            ? c.interestValue
+            : accruedSurcharge(
+                c.value,
+                c.dueDate,
+                c.finePercent,
+                c.interestPercent,
+                now,
+              );
+        const withSurcharge = {
+          ...c,
+          interestValue: surcharge > 0 ? surcharge : null,
+        };
         const status = mapAsaasStatus(c.status);
-        if (status !== "PENDING" && status !== "OVERDUE") return c;
-        return { ...c, pix: await this.reader.getPixQrCode(c.id) };
+        if (status !== "PENDING" && status !== "OVERDUE") return withSurcharge;
+        return { ...withSurcharge, pix: await this.reader.getPixQrCode(c.id) };
       }),
     );
   }

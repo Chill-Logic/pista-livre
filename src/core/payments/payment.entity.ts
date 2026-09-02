@@ -64,6 +64,43 @@ export interface Payment {
   interestValue?: number | null;
 }
 
+const DAY_MS = 86_400_000;
+
+/**
+ * Accrued fine + interest (multa/juros) a charge has picked up by `now`, from
+ * the same config we send to the provider. Mirrors how Asaas charges an overdue
+ * pix/boleto (the provider doesn't expose the running total for unpaid charges):
+ * a one-time fine when overdue, plus monthly interest prorated per day late.
+ * Returns 0 before the due date. Days are counted in UTC calendar terms —
+ * dueDate is stored at UTC midnight and the server runs in UTC.
+ */
+export function accruedSurcharge(
+  value: number,
+  dueDate: Date | string | null,
+  finePercent: number | null | undefined,
+  interestMonthlyPercent: number | null | undefined,
+  now: Date = new Date(),
+): number {
+  if (!dueDate) return 0;
+  const due = new Date(dueDate);
+  const dueUtc = Date.UTC(
+    due.getUTCFullYear(),
+    due.getUTCMonth(),
+    due.getUTCDate(),
+  );
+  const nowUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate(),
+  );
+  const daysLate = Math.floor((nowUtc - dueUtc) / DAY_MS);
+  if (daysLate <= 0) return 0;
+  const fine = value * ((finePercent ?? 0) / 100);
+  const interest =
+    value * ((interestMonthlyPercent ?? 0) / 100) * (daysLate / 30);
+  return Math.round((fine + interest) * 100) / 100;
+}
+
 /**
  * Translate a provider-specific status string into our domain PaymentStatus.
  * Keeps provider vocabulary out of the rest of the system.

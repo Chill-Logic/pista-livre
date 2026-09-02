@@ -32,6 +32,24 @@ const BILLING_TYPE: Record<CreateChargeInput["method"], string> = {
 
 const onlyDigits = (v: string | null): string => (v ?? "").replace(/\D/g, "");
 
+/**
+ * Normalize an Asaas fine config to a % of the charge. We always send fine as
+ * PERCENTAGE, but a charge created outside our system may use a FIXED amount —
+ * convert it to the equivalent % so the accrual math is uniform. Returns null
+ * when no fine is set.
+ */
+function normalizeFinePercent(
+  fine: { value?: number; type?: string } | undefined,
+  chargeValue: number,
+): number | null {
+  const v = fine?.value;
+  if (v == null || v <= 0) return null;
+  if (fine?.type === "FIXED") {
+    return chargeValue > 0 ? (v / chargeValue) * 100 : null;
+  }
+  return v; // PERCENTAGE (or unspecified — Asaas default)
+}
+
 /** Constant-time string compare (avoids leaking the webhook token via timing). */
 function safeEqual(a: string | undefined, b: string): boolean {
   if (!a) return false;
@@ -124,6 +142,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         status: string;
         value: number;
         interestValue?: number;
+        fine?: { value?: number; type?: string };
+        interest?: { value?: number };
         dueDate?: string;
         description?: string;
         billingType?: string;
@@ -142,6 +162,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       status: p.status,
       value: p.value,
       interestValue: p.interestValue ?? null,
+      finePercent: normalizeFinePercent(p.fine, p.value),
+      interestPercent: p.interest?.value ?? null,
       dueDate: p.dueDate ?? null,
       description: p.description ?? null,
       billingType: p.billingType ?? null,
@@ -164,6 +186,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         status: string;
         value: number;
         interestValue?: number;
+        fine?: { value?: number; type?: string };
+        interest?: { value?: number };
         dueDate?: string;
         description?: string;
         billingType?: string;
@@ -187,6 +211,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       status: p.status,
       value: p.value,
       interestValue: p.interestValue ?? null,
+      finePercent: normalizeFinePercent(p.fine, p.value),
+      interestPercent: p.interest?.value ?? null,
       dueDate: p.dueDate ?? null,
       description: p.description ?? null,
       billingType: p.billingType ?? null,

@@ -23,11 +23,16 @@ export interface AsaasChargeRef {
   status: string; // raw Asaas status (PENDING/RECEIVED/CONFIRMED/OVERDUE/…)
   value: number; // original (principal) amount
   /**
-   * Accrued fine + interest (multa/juros) for an OVERDUE charge — what the pix
-   * QR actually charges beyond the principal. null/0 before the due date. The
-   * amount due today is `value + interestValue`.
+   * Provider-computed accrued fine + interest (multa/juros). Asaas only fills
+   * this once the charge is PAID late — it stays null for an unpaid overdue
+   * charge, so we compute the accrual ourselves from finePercent/interestPercent
+   * (below) when it's absent. Amount due today = `value + accrued surcharge`.
    */
   interestValue: number | null;
+  /** Fine config normalized to a % of the charge (multa). null = none set. */
+  finePercent: number | null;
+  /** Monthly interest config as a % (juros ao mês). null = none set. */
+  interestPercent: number | null;
   dueDate: string | null; // ISO date
   description: string | null;
   billingType: string | null; // PIX/BOLETO/CREDIT_CARD/UNDEFINED
