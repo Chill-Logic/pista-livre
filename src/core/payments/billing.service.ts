@@ -524,7 +524,7 @@ export class BillingService {
     // it after a late payment); otherwise derive it from the charge's own
     // fine/interest config — no default here, an external charge may set none.
     // Then attach the pix QR to open charges so it can be shown inline.
-    return Promise.all(
+    const enriched = await Promise.all(
       charges.map(async (c) => {
         const surcharge =
           c.interestValue && c.interestValue > 0
@@ -545,5 +545,20 @@ export class BillingService {
         return { ...withSurcharge, pix: await this.reader.getPixQrCode(c.id) };
       }),
     );
+
+    // Order so the next charge to pay is always on top: open (unpaid) charges
+    // first, most overdue among them first (oldest due date); settled charges
+    // after, most recent first.
+    const isOpen = (s: string) => {
+      const st = mapAsaasStatus(s);
+      return st === "PENDING" || st === "OVERDUE";
+    };
+    const due = (d: string | null) => (d ? Date.parse(d) : 0);
+    return enriched.sort((a, b) => {
+      const ao = isOpen(a.status);
+      const bo = isOpen(b.status);
+      if (ao !== bo) return ao ? -1 : 1;
+      return ao ? due(a.dueDate) - due(b.dueDate) : due(b.dueDate) - due(a.dueDate);
+    });
   }
 }
