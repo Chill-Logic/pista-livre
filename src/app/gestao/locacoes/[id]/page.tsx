@@ -428,7 +428,7 @@ export default async function RentalDetailPage({
                     dueDate={c.dueDate}
                     status={c.status}
                     amounts={paymentAmounts(c)}
-                    paidAtLabel={c.paidAt ? formatDateTime(c.paidAt) : null}
+                    paidAtLabel={c.paidAt ? formatCalendarDate(c.paidAt) : null}
                     invoiceUrl={c.invoiceUrl}
                     invoiceLabel="Abrir fatura"
                     pix={c.pix}
