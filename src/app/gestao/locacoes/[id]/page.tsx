@@ -17,7 +17,7 @@ import { RentalStatusPanel } from "@/components/organisms/rental-status-panel";
 import { ChargeFormDialog } from "@/components/organisms/charge-form-dialog";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
-import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import { ChargeCard } from "@/components/molecules/charge-card";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import {
@@ -49,39 +49,25 @@ import {
   formatDate,
   formatDateTime,
   formatCalendarDate,
-  chargeAmountDue,
 } from "@/lib/format";
 import {
   cautionTypeLabel,
   inspectionTypeLabel,
   paymentMethodLabel,
   paymentPurposeLabel,
-  paymentStatusLabel,
   invoiceStatusLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
   rentBillingTimingLabel,
   weekdayLabel,
 } from "@/lib/labels";
-import type { PaymentStatus } from "@/core/payments/payment.entity";
+import { paymentAmounts } from "@/core/payments/payment.entity";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
 function fmtDate(date: Date | null): string {
   return date ? formatCalendarDate(date) : "—";
 }
-
-const CHARGE_BADGE_VARIANT: Record<
-  PaymentStatus,
-  "success" | "warning" | "destructive" | "neutral"
-> = {
-  RECEIVED: "success",
-  CONFIRMED: "success",
-  OVERDUE: "warning",
-  FAILED: "destructive",
-  REFUNDED: "neutral",
-  PENDING: "neutral",
-};
 
 export default async function RentalDetailPage({
   params,
@@ -433,61 +419,37 @@ export default async function RentalDetailPage({
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
               {charges.map((c) => {
-                const { total, surcharge } = chargeAmountDue(
-                  c.amount,
-                  c.interestValue,
-                );
+                const open = c.status === "PENDING" || c.status === "OVERDUE";
                 return (
-                <li key={c.id} className="p-3">
-                  <div className="flex items-center gap-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {paymentPurposeLabel(c.purpose)} ·{" "}
-                        {formatCurrency(total)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {paymentMethodLabel(c.method)} · vence{" "}
-                        {fmtDate(c.dueDate)}
-                      </p>
-                      {surcharge > 0 ? (
-                        <p className="text-xs text-muted-foreground">
-                          {formatCurrency(c.amount)} +{" "}
-                          {formatCurrency(surcharge)} de multa/juros
-                        </p>
-                      ) : null}
-                    </div>
-                    <Badge variant={CHARGE_BADGE_VARIANT[c.status]}>
-                      {paymentStatusLabel(c.status)}
-                    </Badge>
-                    {c.invoiceUrl ? (
-                      <Button asChild variant="outline" size="sm">
-                        <a
-                          href={c.invoiceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Abrir fatura
-                        </a>
-                      </Button>
-                    ) : null}
-                    {c.status === "PENDING" || c.status === "OVERDUE" ? (
-                      <>
-                        <EditChargeButton
-                          paymentId={c.id}
-                          rentalId={id}
-                          amount={c.amount}
-                          dueDate={
-                            c.dueDate
-                              ? new Date(c.dueDate).toISOString().slice(0, 10)
-                              : ""
-                          }
-                        />
-                        <DeleteChargeButton paymentId={c.id} rentalId={id} />
-                      </>
-                    ) : null}
-                  </div>
-                  {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
-                </li>
+                  <ChargeCard
+                    key={c.id}
+                    title={paymentPurposeLabel(c.purpose)}
+                    methodLabel={paymentMethodLabel(c.method)}
+                    dueDate={c.dueDate}
+                    status={c.status}
+                    amounts={paymentAmounts(c)}
+                    paidAtLabel={c.paidAt ? formatDateTime(c.paidAt) : null}
+                    invoiceUrl={c.invoiceUrl}
+                    invoiceLabel="Abrir fatura"
+                    pix={c.pix}
+                    actions={
+                      open ? (
+                        <>
+                          <EditChargeButton
+                            paymentId={c.id}
+                            rentalId={id}
+                            amount={c.amount}
+                            dueDate={
+                              c.dueDate
+                                ? new Date(c.dueDate).toISOString().slice(0, 10)
+                                : ""
+                            }
+                          />
+                          <DeleteChargeButton paymentId={c.id} rentalId={id} />
+                        </>
+                      ) : null
+                    }
+                  />
                 );
               })}
             </ul>

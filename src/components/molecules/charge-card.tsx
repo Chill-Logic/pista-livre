@@ -1,0 +1,106 @@
+import type { ReactNode } from "react";
+
+import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import { Badge } from "@/components/atoms/badge";
+import { Button } from "@/components/atoms/button";
+import type {
+  ChargeAmounts,
+  PaymentStatus,
+} from "@/core/payments/payment.entity";
+import type { PixQrCode } from "@/core/ports/payment-read.port";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { paymentStatusLabel } from "@/lib/labels";
+
+const CHARGE_BADGE_VARIANT: Record<
+  PaymentStatus,
+  "success" | "warning" | "destructive" | "neutral"
+> = {
+  RECEIVED: "success",
+  CONFIRMED: "success",
+  OVERDUE: "warning",
+  FAILED: "destructive",
+  REFUNDED: "neutral",
+  PENDING: "neutral",
+};
+
+export interface ChargeCardProps {
+  /** Headline text after the amount (Asaas description or purpose label). */
+  title?: string | null;
+  /** Payment method, already localized ("PIX"/"Boleto"/"A definir"). */
+  methodLabel: string;
+  dueDate: Date | string | null;
+  status: PaymentStatus;
+  /** Principal / surcharge / headline amount, from `*Amounts` in the domain. */
+  amounts: ChargeAmounts;
+  /** When paid: preformatted "dd/mm/aaaa hh:mm" (or just the date). */
+  paidAtLabel?: string | null;
+  /** Extra muted note appended to the method line (e.g. a rental code). */
+  meta?: string | null;
+  invoiceUrl?: string | null;
+  invoiceLabel?: string;
+  /** Page-specific buttons (edit/delete/link) rendered before the badge. */
+  actions?: ReactNode;
+  pix?: PixQrCode | null;
+}
+
+/**
+ * The single charge row used across every screen that lists charges (rental,
+ * customer, client portal). Centralizes the amount presentation so the two data
+ * sources — our Payment rows and the live Asaas read-through — never diverge;
+ * each caller maps its item to `ChargeAmounts` and passes page-specific actions.
+ */
+export function ChargeCard({
+  title,
+  methodLabel,
+  dueDate,
+  status,
+  amounts,
+  paidAtLabel,
+  meta,
+  invoiceUrl,
+  invoiceLabel = "Abrir",
+  actions,
+  pix,
+}: ChargeCardProps) {
+  const { amount, principal, surcharge, isPaid } = amounts;
+  return (
+    <li className="p-3">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">
+            {formatCurrency(amount)}
+            {title ? ` · ${title}` : ""}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {methodLabel}
+            {dueDate ? ` · vence ${formatCalendarDate(new Date(dueDate))}` : ""}
+            {meta ? ` · ${meta}` : ""}
+          </p>
+          {surcharge > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {formatCurrency(principal)} + {formatCurrency(surcharge)} de
+              multa/juros
+            </p>
+          ) : null}
+          {isPaid && paidAtLabel ? (
+            <p className="text-xs text-muted-foreground">
+              Pago em {paidAtLabel}
+            </p>
+          ) : null}
+        </div>
+        {actions}
+        <Badge variant={CHARGE_BADGE_VARIANT[status]}>
+          {paymentStatusLabel(status)}
+        </Badge>
+        {invoiceUrl ? (
+          <Button asChild variant="outline" size="sm">
+            <a href={invoiceUrl} target="_blank" rel="noopener noreferrer">
+              {invoiceLabel}
+            </a>
+          </Button>
+        ) : null}
+      </div>
+      {pix ? <AsaasChargePix pix={pix} /> : null}
+    </li>
+  );
+}

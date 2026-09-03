@@ -17,7 +17,6 @@ import type {
   PaymentReadPort,
 } from "../ports/payment-read.port";
 import {
-  accruedSurcharge,
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
   mapAsaasStatus,
@@ -392,27 +391,11 @@ export class BillingService {
    */
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
-    const now = new Date();
     const enriched = await Promise.all(
       charges.map(async (c) => {
         const open = c.status === "PENDING" || c.status === "OVERDUE";
         if (!open || !c.externalId) return c;
-        // `amount` is only the original principal; the pix charges principal +
-        // accrued multa/juros once overdue. The provider doesn't expose that
-        // running total for unpaid charges, so derive it from the charge's own
-        // fine/interest config (we always apply the defaults).
-        const surcharge = accruedSurcharge(
-          c.amount,
-          c.dueDate,
-          c.finePercent ?? DEFAULT_FINE_PERCENT,
-          c.interestPercent ?? DEFAULT_INTEREST_PERCENT,
-          now,
-        );
-        return {
-          ...c,
-          pix: await this.reader.getPixQrCode(c.externalId),
-          interestValue: surcharge > 0 ? surcharge : null,
-        };
+        return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
       }),
     );
 
@@ -530,31 +513,14 @@ export class BillingService {
     const charges = await this.reader.listCustomerCharges(
       customer.asaasCustomerId,
     );
-    const now = new Date();
-    // Fill `interestValue` with the accrued multa/juros (what the pix actually
-    // charges once overdue). Prefer the provider's value when present (it fills
-    // it after a late payment); otherwise derive it from the charge's own
-    // fine/interest config — no default here, an external charge may set none.
-    // Then attach the pix QR to open charges so it can be shown inline.
+    // Attach the pix QR to open charges so it can be shown inline. Amount math
+    // (principal + multa/juros, paid vs. open) lives in `asaasChargeAmounts` so
+    // it stays identical to the Payment-based screens.
     const enriched = await Promise.all(
       charges.map(async (c) => {
-        const surcharge =
-          c.interestValue && c.interestValue > 0
-            ? c.interestValue
-            : accruedSurcharge(
-                c.value,
-                c.dueDate,
-                c.finePercent,
-                c.interestPercent,
-                now,
-              );
-        const withSurcharge = {
-          ...c,
-          interestValue: surcharge > 0 ? surcharge : null,
-        };
         const status = mapAsaasStatus(c.status);
-        if (status !== "PENDING" && status !== "OVERDUE") return withSurcharge;
-        return { ...withSurcharge, pix: await this.reader.getPixQrCode(c.id) };
+        if (status !== "PENDING" && status !== "OVERDUE") return c;
+        return { ...c, pix: await this.reader.getPixQrCode(c.id) };
       }),
     );
 

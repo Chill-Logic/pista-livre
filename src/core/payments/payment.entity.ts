@@ -1,5 +1,5 @@
 import type { PaymentMethod } from "../ports/payment-gateway.port";
-import type { PixQrCode } from "../ports/payment-read.port";
+import type { AsaasChargeRef, PixQrCode } from "../ports/payment-read.port";
 
 export const PAYMENT_STATUSES = [
   "PENDING",
@@ -56,12 +56,6 @@ export interface Payment {
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;
-  /**
-   * Transient (read-through): accrued fine + interest (multa/juros) for an
-   * overdue charge, pulled live from the provider. `amount` stays the original
-   * principal; the amount due today is `amount + interestValue`.
-   */
-  interestValue?: number | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -127,4 +121,78 @@ export function mapAsaasStatus(raw: string): PaymentStatus {
     default:
       return "FAILED";
   }
+}
+
+const isSettled = (s: PaymentStatus) => s === "RECEIVED" || s === "CONFIRMED";
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The three numbers a charge card shows, computed the same way regardless of the
+ * data source (our Payment rows or the live Asaas charge), so the two screens
+ * never diverge:
+ * - `amount`: the headline — what's owed NOW (principal + accrued multa/juros)
+ *   while open, or what was actually PAID once settled.
+ * - `principal`: the original charge value.
+ * - `surcharge`: the multa/juros portion (0 when none).
+ *
+ * Key subtlety: once a charge is paid late, Asaas moves the surcharge INTO the
+ * paid total, so the paid amount already includes it — we must NOT add it again.
+ */
+export interface ChargeAmounts {
+  amount: number;
+  principal: number;
+  surcharge: number;
+  isPaid: boolean;
+}
+
+/** ChargeAmounts from one of our Payment rows (the DB / elo fino source). */
+export function paymentAmounts(p: Payment, now: Date = new Date()): ChargeAmounts {
+  if (isSettled(p.status)) {
+    const paid = p.paidValue ?? p.amount;
+    const surcharge = paid > p.amount ? round2(paid - p.amount) : 0;
+    return { amount: paid, principal: p.amount, surcharge, isPaid: true };
+  }
+  const surcharge = accruedSurcharge(
+    p.amount,
+    p.dueDate,
+    p.finePercent ?? DEFAULT_FINE_PERCENT,
+    p.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+    now,
+  );
+  return {
+    amount: round2(p.amount + surcharge),
+    principal: p.amount,
+    surcharge,
+    isPaid: false,
+  };
+}
+
+/** ChargeAmounts from a live Asaas charge (the read-through source). */
+export function asaasChargeAmounts(
+  c: AsaasChargeRef,
+  now: Date = new Date(),
+): ChargeAmounts {
+  const providerSurcharge =
+    c.interestValue && c.interestValue > 0 ? c.interestValue : 0;
+  if (isSettled(mapAsaasStatus(c.status))) {
+    // Paid: `c.value` is already the total paid (Asaas folded the surcharge in).
+    return {
+      amount: c.value,
+      principal: round2(c.value - providerSurcharge),
+      surcharge: providerSurcharge,
+      isPaid: true,
+    };
+  }
+  // Open: `c.value` is the principal; add the accrual (provider's when present,
+  // otherwise computed from the charge's own fine/interest config).
+  const surcharge =
+    providerSurcharge > 0
+      ? providerSurcharge
+      : accruedSurcharge(c.value, c.dueDate, c.finePercent, c.interestPercent, now);
+  return {
+    amount: round2(c.value + surcharge),
+    principal: c.value,
+    surcharge,
+    isPaid: false,
+  };
 }

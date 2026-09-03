@@ -13,7 +13,7 @@ import { DocumentUploadDialog } from "@/components/organisms/document-upload-dia
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
-import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
+import { ChargeCard } from "@/components/molecules/charge-card";
 import { LinkInvoiceButton } from "@/components/molecules/link-invoice-button";
 import { LinkChargeButton } from "@/components/molecules/link-charge-button";
 import { CustomerMetricsToggle } from "@/components/molecules/customer-metrics-toggle";
@@ -32,7 +32,6 @@ import {
   formatCalendarDate,
   formatCurrency,
   formatDateTime,
-  chargeAmountDue,
 } from "@/lib/format";
 import { NotFoundError } from "@/core/shared/errors";
 import {
@@ -40,30 +39,17 @@ import {
   type Document,
 } from "@/core/documents/document.entity";
 import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
-import { mapAsaasStatus, type PaymentStatus } from "@/core/payments/payment.entity";
+import {
+  asaasChargeAmounts,
+  mapAsaasStatus,
+} from "@/core/payments/payment.entity";
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
 } from "@/core/ports/payment-read.port";
-import {
-  invoiceStatusLabel,
-  paymentMethodLabel,
-  paymentStatusLabel,
-} from "@/lib/labels";
+import { invoiceStatusLabel, paymentMethodLabel } from "@/lib/labels";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
-
-const CHARGE_BADGE_VARIANT: Record<
-  PaymentStatus,
-  "success" | "warning" | "destructive" | "neutral"
-> = {
-  RECEIVED: "success",
-  CONFIRMED: "success",
-  OVERDUE: "warning",
-  FAILED: "destructive",
-  REFUNDED: "neutral",
-  PENDING: "neutral",
-};
 
 function fmtDate(date: Date | null): string {
   return date ? formatCalendarDate(date) : "—";
@@ -228,7 +214,6 @@ export default async function CustomerDetailPage({
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
               {asaasCharges.map((c) => {
-                const status = mapAsaasStatus(c.status);
                 const method =
                   c.billingType && c.billingType !== "UNDEFINED"
                     ? paymentMethodLabel(c.billingType)
@@ -236,56 +221,33 @@ export default async function CustomerDetailPage({
                 const rentalCode = c.externalReference
                   ? rentalCodeById.get(c.externalReference)
                   : null;
-                const { total, surcharge } = chargeAmountDue(
-                  c.value,
-                  c.interestValue,
-                );
                 return (
-                  <li key={c.id} className="p-3">
-                    <div className="flex items-center gap-3">
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">
-                          {formatCurrency(total)}
-                          {c.description ? ` · ${c.description}` : ""}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {method}
-                          {c.dueDate
-                            ? ` · vence ${formatCalendarDate(new Date(c.dueDate))}`
-                            : ""}
-                          {rentalCode ? ` · ${rentalCode}` : ""}
-                        </p>
-                        {surcharge > 0 ? (
-                          <p className="text-xs text-muted-foreground">
-                            {formatCurrency(c.value)} +{" "}
-                            {formatCurrency(surcharge)} de multa/juros
-                          </p>
-                        ) : null}
-                      </div>
-                      {!rentalCode ? (
+                  <ChargeCard
+                    key={c.id}
+                    title={c.description}
+                    methodLabel={method}
+                    dueDate={c.dueDate}
+                    status={mapAsaasStatus(c.status)}
+                    amounts={asaasChargeAmounts(c)}
+                    paidAtLabel={
+                      c.paidDate
+                        ? formatCalendarDate(new Date(c.paidDate))
+                        : null
+                    }
+                    meta={rentalCode}
+                    invoiceUrl={c.invoiceUrl}
+                    invoiceLabel="Abrir fatura"
+                    pix={c.pix}
+                    actions={
+                      !rentalCode ? (
                         <LinkChargeButton
                           chargeId={c.id}
                           customerId={id}
                           rentals={customerRentals}
                         />
-                      ) : null}
-                      <Badge variant={CHARGE_BADGE_VARIANT[status]}>
-                        {paymentStatusLabel(status)}
-                      </Badge>
-                      {c.invoiceUrl ? (
-                        <Button asChild variant="outline" size="sm">
-                          <a
-                            href={c.invoiceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Abrir fatura
-                          </a>
-                        </Button>
-                      ) : null}
-                    </div>
-                    {c.pix ? <AsaasChargePix pix={c.pix} /> : null}
-                  </li>
+                      ) : null
+                    }
+                  />
                 );
               })}
             </ul>
