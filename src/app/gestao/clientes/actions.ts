@@ -41,6 +41,7 @@ function readCustomerInput(formData: FormData): CreateCustomerInput {
     nationality: DEFAULT_NATIONALITY,
     maritalStatus: String(formData.get("maritalStatus") ?? ""),
     profession: String(formData.get("profession") ?? ""),
+    birthDate: String(formData.get("birthDate") ?? ""),
     rg: String(formData.get("rg") ?? ""),
     addressLine: String(formData.get("addressLine") ?? ""),
     addressNumber: String(formData.get("addressNumber") ?? ""),

@@ -38,7 +38,11 @@ import {
   FILE_ACCEPT,
   type Document,
 } from "@/core/documents/document.entity";
-import { isCnhValid, type Customer } from "@/core/customers/customer.entity";
+import {
+  customerAge,
+  isCnhValid,
+  type Customer,
+} from "@/core/customers/customer.entity";
 import {
   asaasChargeAmounts,
   mapAsaasStatus,
@@ -113,6 +117,15 @@ export default async function CustomerDetailPage({
     ["Nacionalidade", customer.nationality ?? "—"],
     ["Estado civil", customer.maritalStatus ?? "—"],
     ["Profissão", customer.profession ?? "—"],
+    // Idade só aparece quando a data de nascimento foi coletada.
+    ...(customer.birthDate
+      ? ([
+          [
+            "Idade",
+            `${customerAge(customer.birthDate)} anos · ${formatCalendarDate(customer.birthDate)}`,
+          ],
+        ] as [string, string][])
+      : []),
     ["RG", customer.rg ?? "—"],
     [
       "Endereço",

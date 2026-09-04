@@ -139,6 +139,7 @@ export class CustomerService {
       nationality: DEFAULT_NATIONALITY,
       maritalStatus: null,
       profession: null,
+      birthDate: null,
       rg: null,
       addressLine: null,
       addressNumber: null,

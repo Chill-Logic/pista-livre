@@ -32,6 +32,7 @@ function toEntity(row: CustomerRow): Customer {
     nationality: row.nationality,
     maritalStatus: row.maritalStatus,
     profession: row.profession,
+    birthDate: row.birthDate,
     // Encrypted at rest (see field-cipher) — decrypt on the way out.
     rg: fieldCipher.decrypt(row.rg),
     driverLicense: fieldCipher.decrypt(row.driverLicense),

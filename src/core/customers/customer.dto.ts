@@ -10,6 +10,20 @@ const optText = (max = 120) =>
     .optional()
     .transform((v) => (v && v.length ? v : null));
 
+/** Optional calendar date: blank/absent becomes null, invalid fails validation. */
+const optDate = (message: string) =>
+  z
+    .union([z.string(), z.date()])
+    .optional()
+    .nullable()
+    .transform((v) =>
+      v === null || v === undefined || v === "" ? null : new Date(v),
+    )
+    .refine(
+      (v) => v === null || !Number.isNaN(v.getTime()),
+      message,
+    );
+
 // CNH fields are captured later, during the contract flow — not here.
 export const createCustomerSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
@@ -28,6 +42,10 @@ export const createCustomerSchema = z.object({
   nationality: optText(60),
   maritalStatus: optText(40),
   profession: optText(80),
+  birthDate: optDate("Data de nascimento inválida").refine(
+    (v) => v === null || (v.getTime() <= Date.now() && v.getUTCFullYear() >= 1900),
+    "Data de nascimento inválida",
+  ),
   rg: optText(40),
   addressLine: optText(200),
   addressNumber: optText(20),
@@ -63,5 +81,7 @@ export const listCustomersSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export type CreateCustomerInput = z.infer<typeof createCustomerSchema>;
+// `input` (not `infer`): the caller hands raw form values (strings, blanks) and
+// the schema is what turns them into the parsed shape (nulls, Date).
+export type CreateCustomerInput = z.input<typeof createCustomerSchema>;
 export type ListCustomersInput = z.infer<typeof listCustomersSchema>;

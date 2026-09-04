@@ -31,6 +31,20 @@ export function isCnhValid(c: {
   return new Date(c.driverLicenseValidUntil) >= today;
 }
 
+/**
+ * Age in whole years from a birth date. Computed in UTC because birth dates are
+ * calendar dates (see formatCalendarDate) — using local time could shift a day.
+ */
+export function customerAge(birthDate: Date, reference = new Date()): number {
+  const birth = new Date(birthDate);
+  let age = reference.getUTCFullYear() - birth.getUTCFullYear();
+  const monthDiff = reference.getUTCMonth() - birth.getUTCMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && reference.getUTCDate() < birth.getUTCDate())) {
+    age -= 1;
+  }
+  return age;
+}
+
 /** Framework-agnostic customer. Dates are `Date`, optional fields are nullable. */
 export interface Customer {
   id: string;
@@ -42,6 +56,8 @@ export interface Customer {
   nationality: string | null;
   maritalStatus: string | null;
   profession: string | null;
+  /** Birth date (calendar date — format in UTC). null = not collected. */
+  birthDate: Date | null;
   rg: string | null;
   /** CNH number. */
   driverLicense: string | null;

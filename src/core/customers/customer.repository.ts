@@ -11,6 +11,7 @@ export interface CreateCustomerData {
   nationality: string | null;
   maritalStatus: string | null;
   profession: string | null;
+  birthDate: Date | null;
   rg: string | null;
   addressLine: string | null;
   addressNumber: string | null;

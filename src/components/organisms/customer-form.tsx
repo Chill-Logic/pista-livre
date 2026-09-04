@@ -5,12 +5,18 @@ import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { SelectField } from "@/components/molecules/select-field";
+import { CopyCustomerDataRequestButton } from "@/components/molecules/copy-customer-data-request-button";
 import { maskCep, maskCpf, maskPhone, maskRg, onlyDigits } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 import {
   MARITAL_STATUSES,
   type Customer,
 } from "@/core/customers/customer.entity";
+
+/** Date → yyyy-mm-dd for `<input type="date">` (UTC: it is a calendar date). */
+function dateInput(date: Date | null): string {
+  return date ? new Date(date).toISOString().slice(0, 10) : "";
+}
 
 interface ViaCepResponse {
   logradouro?: string;
@@ -96,9 +102,12 @@ export function CustomerForm({
       ) : null}
 
       <section className="space-y-4">
-        <h2 className="text-sm font-semibold text-muted-foreground">
-          Dados pessoais
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            Dados pessoais
+          </h2>
+          <CopyCustomerDataRequestButton />
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <InputField
             label="Nome"
@@ -142,6 +151,12 @@ export function CustomerForm({
             label="Profissão"
             name="profession"
             defaultValue={customer?.profession ?? ""}
+          />
+          <InputField
+            label="Data de nascimento"
+            name="birthDate"
+            type="date"
+            defaultValue={dateInput(customer?.birthDate ?? null)}
           />
           <InputField
             label="RG"

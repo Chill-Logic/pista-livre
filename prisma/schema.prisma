@@ -458,6 +458,9 @@ model Customer {
   nationality   String?
   maritalStatus String?
   profession    String?
+  // Data de nascimento (data de calendário — formatar em UTC). Opcional:
+  // clientes antigos/importados do Asaas não têm. Exibida como idade na ficha.
+  birthDate     DateTime?
   rg                      String?
   driverLicense           String? // CNH number
   driverLicenseIssuedAt   DateTime?
