@@ -122,24 +122,26 @@ export async function CustomerRentalContent({
     }
   }
 
-  // Cobranças + NFs desta locação (read-through). Só a partir de "Aguardando
-  // caução" (financialVisible); antes disso nem a parte financeira aparece.
-  // NFs: só AUTORIZADAS. Best-effort: se o Asaas cair, as seções somem.
+  // Cobranças + NFs desta locação (read-through). Best-effort: se o Asaas cair,
+  // as seções somem.
+  // - Cobranças: SEMPRE visíveis (independe do status) — se existe cobrança na
+  //   locação, o cliente pode ver/pagar mesmo antes da caução.
+  // - NFs: só AUTORIZADAS e só a partir de "Aguardando caução" (financialVisible).
   let charges: AsaasChargeRef[] = [];
   let invoices: AsaasInvoiceRef[] = [];
-  if (financialVisible) {
-    try {
-      const [allCharges, allInvoices] = await Promise.all([
-        container.billing.listAsaasChargesForCustomer(customerId),
-        container.billing.listInvoicesForCustomer(customerId),
-      ]);
-      charges = allCharges.filter((c) => c.externalReference === id);
-      invoices = allInvoices.filter(
-        (i) => i.status === "AUTHORIZED" && i.externalReference === id,
-      );
-    } catch {
-      // segue sem as seções financeiras
-    }
+  try {
+    const [allCharges, allInvoices] = await Promise.all([
+      container.billing.listAsaasChargesForCustomer(customerId),
+      financialVisible
+        ? container.billing.listInvoicesForCustomer(customerId)
+        : Promise.resolve([] as AsaasInvoiceRef[]),
+    ]);
+    charges = allCharges.filter((c) => c.externalReference === id);
+    invoices = allInvoices.filter(
+      (i) => i.status === "AUTHORIZED" && i.externalReference === id,
+    );
+  } catch {
+    // segue sem as seções financeiras
   }
   // CRLV do veículo — visível ao locatário só com a locação ATIVA (readonly).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
@@ -209,8 +211,8 @@ export async function CustomerRentalContent({
         </p>
       ) : !financialVisible ? (
         <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
-          Locação em preparação. Assim que a caução for liberada, suas cobranças
-          e notas fiscais aparecem aqui.
+          Locação em preparação. Assim que a caução for liberada, suas notas
+          fiscais aparecem aqui.
         </p>
       ) : !operationalVisible ? (
         <p className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -297,44 +299,42 @@ export async function CustomerRentalContent({
         </Card>
       ) : null}
 
-      {/* Cobranças desta locação (a partir de "Aguardando caução") */}
-      {financialVisible ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Cobranças</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ChargesLiveRefresh rentalId={id} />
-            {charges.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nenhuma cobrança nesta locação ainda.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border rounded-lg border">
-                {charges.map((c) => (
-                  <ChargeCard
-                    key={c.id}
-                    title={c.description}
-                    methodLabel={
-                      c.billingType && c.billingType !== "UNDEFINED"
-                        ? paymentMethodLabel(c.billingType)
-                        : "A definir"
-                    }
-                    dueDate={c.dueDate}
-                    status={mapAsaasStatus(c.status)}
-                    amounts={asaasChargeAmounts(c)}
-                    paidAtLabel={
-                      c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null
-                    }
-                    invoiceUrl={c.invoiceUrl}
-                    pix={c.pix}
-                  />
-                ))}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
+      {/* Cobranças desta locação — sempre visíveis (independe do status) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Cobranças</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ChargesLiveRefresh rentalId={id} />
+          {charges.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhuma cobrança nesta locação ainda.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border">
+              {charges.map((c) => (
+                <ChargeCard
+                  key={c.id}
+                  title={c.description}
+                  methodLabel={
+                    c.billingType && c.billingType !== "UNDEFINED"
+                      ? paymentMethodLabel(c.billingType)
+                      : "A definir"
+                  }
+                  dueDate={c.dueDate}
+                  status={mapAsaasStatus(c.status)}
+                  amounts={asaasChargeAmounts(c)}
+                  paidAtLabel={
+                    c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null
+                  }
+                  invoiceUrl={c.invoiceUrl}
+                  pix={c.pix}
+                />
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Notas fiscais (só autorizadas desta locação) */}
       {invoices.length > 0 ? (
