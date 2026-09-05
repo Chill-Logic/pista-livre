@@ -24,6 +24,7 @@ export default async function ProjectionsPage({
     label: v.label,
     plate: v.plate,
     rented: v.status === "RENTED",
+    weeklyRent: v.weeklyRent,
     supplierMonthly: v.supplierMonthly,
     financings: v.financings.map((f) => ({
       monthly: f.monthlyAmount,

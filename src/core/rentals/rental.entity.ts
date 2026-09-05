@@ -163,3 +163,23 @@ export function isRentalClosed(status: RentalStatus): boolean {
     status === "RETURNED" || status === "CANCELLED" || status === "WITHDRAWN"
   );
 }
+
+/** Semanas por mês nas projeções (mês comercial = 4 semanas). */
+export const WEEKS_PER_MONTH = 4;
+
+/**
+ * Normaliza o preço da locação para R$/semana — base do simulador de projeções,
+ * que raciocina em semanas (mês = `WEEKS_PER_MONTH`).
+ */
+export function toWeeklyRate(rate: number, period: RatePeriod): number {
+  switch (period) {
+    case "DAILY":
+      return rate * 7;
+    case "WEEKLY":
+      return rate;
+    case "MONTHLY":
+      return rate / WEEKS_PER_MONTH;
+    case "YEARLY":
+      return rate / 12 / WEEKS_PER_MONTH;
+  }
+}

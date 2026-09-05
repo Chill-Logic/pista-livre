@@ -1,6 +1,8 @@
 import type { VehicleStatus } from "../vehicles/vehicle.entity";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { RentalRepository } from "../rentals/rental.repository";
+import { toWeeklyRate } from "../rentals/rental.entity";
+import type { RentalStatus } from "../rentals/rental.entity";
 import type { MaintenanceRepository } from "../maintenances/maintenance.repository";
 import type { InspectionRepository } from "../inspections/inspection.repository";
 import type { SupplierRepository } from "../suppliers/supplier.repository";
@@ -47,6 +49,11 @@ export interface VehicleRankRow {
   supplierMonthly: number;
   /** Active financings (monthly + remaining) — for the projection. */
   financings: FinancingTerm[];
+  /**
+   * Preço da locação normalizado em R$/semana — o da locação ATIVA; sem locação
+   * ativa, o da última locação do veículo. Null = veículo nunca alugado.
+   */
+  weeklyRent: number | null;
 }
 
 /** Worst-case maintenance base for the conservative projection. */
@@ -147,7 +154,7 @@ export class AnalyticsService {
   async getDashboard(): Promise<DashboardData> {
     const [
       vehicles,
-      activeRentals,
+      rentals,
       maints,
       insps,
       companyMonthlySuppliers,
@@ -155,13 +162,28 @@ export class AnalyticsService {
       financingMap,
     ] = await Promise.all([
       this.vehicles.listAll(),
-      this.rentals.listActive(),
+      this.rentals.listAll(),
       this.maintenances.listAll(),
       this.inspections.listAll(),
       this.suppliers.companyMonthlyTotal(),
       this.suppliers.vehicleMonthlyByVehicle(),
       this.financings.activeByVehicle(),
     ]);
+
+    const activeRentals = rentals.filter((r) => r.status === "ACTIVE");
+
+    // Aluguel semanal por veículo (semeia o simulador): a locação ATIVA manda;
+    // sem ativa, vale a última que chegou a valer (listAll vem em startDate asc,
+    // o último escreve) — rascunho e desistência não definem preço.
+    const NON_PRICING: RentalStatus[] = ["DRAFT", "CANCELLED", "WITHDRAWN"];
+    const weeklyRentByVehicle = new Map<string, number>();
+    for (const r of rentals) {
+      if (NON_PRICING.includes(r.status)) continue;
+      weeklyRentByVehicle.set(r.vehicle.id, toWeeklyRate(r.rate, r.ratePeriod));
+    }
+    for (const r of activeRentals) {
+      weeklyRentByVehicle.set(r.vehicle.id, toWeeklyRate(r.rate, r.ratePeriod));
+    }
 
     const now = new Date();
     const since90 = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
@@ -353,6 +375,7 @@ export class AnalyticsService {
           currentKm: best?.km ?? null,
           supplierMonthly: vehicleSupplierMap.get(v.id) ?? 0,
           financings: financingMap.get(v.id) ?? [],
+          weeklyRent: weeklyRentByVehicle.get(v.id) ?? null,
         };
       })
       .sort((a, b) => b.maintenanceCost - a.maintenanceCost);

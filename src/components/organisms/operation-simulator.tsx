@@ -21,6 +21,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { formatCurrency } from "@/lib/format";
+import { WEEKS_PER_MONTH } from "@/core/rentals/rental.entity";
 
 export interface SimFinancing {
   monthly: number;
@@ -32,6 +33,8 @@ export interface SimVehicle {
   label: string;
   plate: string;
   rented: boolean;
+  /** Aluguel real do veículo em R$/semana (da locação ativa / última). */
+  weeklyRent: number | null;
   supplierMonthly: number;
   financings: SimFinancing[];
 }
@@ -57,7 +60,6 @@ interface ExtraRow {
 }
 
 const QUICK = [3, 6, 12, 24];
-const WEEKS_PER_MONTH = 4;
 
 // --- URL state (base64url JSON so the whole simulation is shareable) ---
 function encode(obj: unknown): string {
@@ -124,7 +126,8 @@ export function OperationSimulator({
         : {
             id: v.id,
             active: v.rented,
-            rent: defaultWeeklyRent,
+            // O preço real do veículo manda; o default é só p/ quem nunca alugou.
+            rent: v.weeklyRent ?? defaultWeeklyRent,
             maint: baseMaint,
             suppliers: v.supplierMonthly,
             finance: realFinance,
@@ -281,9 +284,10 @@ export function OperationSimulator({
         <div>
           <CardTitle>Projeção de Faturamento, Lucro e Despesas</CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Começa com os custos reais (fornecedores, financiamentos e overhead).
-            Não usa receita real (sem controle de adimplência). Moto não alugada
-            não gera manutenção — só os custos fixos.
+            Começa com o real: aluguel da locação do veículo e custos
+            (fornecedores, financiamentos e overhead). Não usa receita real (sem
+            controle de adimplência). Moto não alugada não gera manutenção — só
+            os custos fixos.
           </p>
         </div>
         <Button type="button" variant="outline" size="sm" onClick={copyLink}>
