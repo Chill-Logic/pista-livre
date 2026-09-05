@@ -148,6 +148,7 @@ export function DocumentsList({
                   ownerType={ownerType}
                   ownerId={ownerId}
                   currentCategoryId={doc.category?.id}
+                  currentFilename={doc.filename}
                   categories={categories}
                 />
                 <DeleteDocumentButton

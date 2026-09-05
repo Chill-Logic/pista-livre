@@ -82,7 +82,7 @@ export async function attachDocumentsAction(
   return result;
 }
 
-/** Re-categorise and/or replace a document's file. */
+/** Rename, re-categorise and/or replace a document's file. */
 export async function updateDocumentAction(
   _prev: ActionState,
   formData: FormData,
@@ -91,6 +91,7 @@ export async function updateDocumentAction(
   const ownerType = String(formData.get("ownerType") ?? "") as DocumentOwnerType;
   const ownerId = String(formData.get("ownerId") ?? "");
   const categoryId = (formData.get("categoryId") as string) || null;
+  const filename = formData.get("filename");
   const file = formData.get("file");
 
   const result = await runAction(async () => {
@@ -98,6 +99,7 @@ export async function updateDocumentAction(
     const hasFile = file instanceof File && file.size > 0;
     await container.documents.update(documentId, {
       categoryId,
+      filename: typeof filename === "string" ? filename : undefined,
       file: hasFile
         ? {
             filename: file.name,
@@ -106,6 +108,28 @@ export async function updateDocumentAction(
           }
         : undefined,
     });
+  });
+
+  if (result.ok) revalidateAfterChange(ownerType, ownerId);
+  return result;
+}
+
+/**
+ * Rename only — para as listas de anexo que não têm o diálogo de edição
+ * completo (contratos, CRLV na locação, busca de documentos, anexos do CRM).
+ */
+export async function renameDocumentAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const documentId = String(formData.get("documentId") ?? "");
+  const ownerType = String(formData.get("ownerType") ?? "") as DocumentOwnerType;
+  const ownerId = String(formData.get("ownerId") ?? "");
+  const filename = String(formData.get("filename") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.documents.update(documentId, { filename });
   });
 
   if (result.ok) revalidateAfterChange(ownerType, ownerId);

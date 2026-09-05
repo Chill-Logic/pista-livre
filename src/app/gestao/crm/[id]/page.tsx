@@ -14,6 +14,7 @@ import { LeadNotesForm } from "@/components/organisms/lead-notes-form";
 import { LeadReasonDialog } from "@/components/organisms/lead-reason-dialog";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
+import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { CopyProposalButton } from "@/components/molecules/copy-proposal-button";
 import { container } from "@/infra/container";
 import { COMPANY } from "@/infra/config/company";
@@ -182,7 +183,18 @@ export default async function LeadDetailPage({
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {doc ? (
-                        <FileViewDownload url={doc.url} filename={doc.filename} />
+                        <>
+                          <FileViewDownload
+                            url={doc.url}
+                            filename={doc.filename}
+                          />
+                          <RenameDocumentButton
+                            documentId={doc.id}
+                            ownerType="LEAD"
+                            ownerId={lead.id}
+                            filename={doc.filename}
+                          />
+                        </>
                       ) : null}
                       <CopyProposalButton
                         html={p.renderedHtml}
@@ -363,6 +375,12 @@ export default async function LeadDetailPage({
                               </span>
                               <FileViewDownload
                                 url={d.url}
+                                filename={d.filename}
+                              />
+                              <RenameDocumentButton
+                                documentId={d.id}
+                                ownerType="LEAD_ACTIVITY"
+                                ownerId={a.id}
                                 filename={d.filename}
                               />
                             </li>

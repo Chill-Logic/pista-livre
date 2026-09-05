@@ -6,6 +6,7 @@ import { Card } from "@/components/atoms/card";
 import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
+import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { container } from "@/infra/container";
 import { formatDate } from "@/lib/format";
 import type {
@@ -350,6 +351,12 @@ export default async function DocumentsPage({
                     </Link>
                   </div>
                   <FileViewDownload url={d.url} filename={d.filename} />
+                  <RenameDocumentButton
+                    documentId={d.id}
+                    ownerType={d.ownerType}
+                    ownerId={d.ownerId}
+                    filename={d.filename}
+                  />
                 </div>
               );
             })}

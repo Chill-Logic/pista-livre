@@ -37,6 +37,7 @@ import { DeleteRentalButton } from "@/components/molecules/delete-rental-button"
 import { DeleteContractButton } from "@/components/molecules/delete-contract-button";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
+import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
@@ -338,10 +339,18 @@ export default async function RentalDetailPage({
                     </div>
                     <div className="flex items-center gap-1">
                       {doc ? (
-                        <FileViewDownload
-                          url={doc.url}
-                          filename={doc.filename}
-                        />
+                        <>
+                          <FileViewDownload
+                            url={doc.url}
+                            filename={doc.filename}
+                          />
+                          <RenameDocumentButton
+                            documentId={doc.id}
+                            ownerType="RENTAL"
+                            ownerId={id}
+                            filename={doc.filename}
+                          />
+                        </>
                       ) : null}
                       <DeleteContractButton contractId={c.id} rentalId={id} />
                     </div>
@@ -362,6 +371,12 @@ export default async function RentalDetailPage({
                   </div>
                   <div className="flex items-center gap-1">
                     <FileViewDownload url={doc.url} filename={doc.filename} />
+                    <RenameDocumentButton
+                      documentId={doc.id}
+                      ownerType="RENTAL"
+                      ownerId={id}
+                      filename={doc.filename}
+                    />
                     <DeleteDocumentButton
                       documentId={doc.id}
                       ownerType="RENTAL"
@@ -619,6 +634,12 @@ export default async function RentalDetailPage({
                     <p className="text-xs text-muted-foreground">CRLV</p>
                   </div>
                   <FileViewDownload url={doc.url} filename={doc.filename} />
+                  <RenameDocumentButton
+                    documentId={doc.id}
+                    ownerType="VEHICLE"
+                    ownerId={rental.vehicle.id}
+                    filename={doc.filename}
+                  />
                 </li>
               ))}
             </ul>

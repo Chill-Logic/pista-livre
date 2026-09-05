@@ -101,3 +101,44 @@ export function isAllowedDocumentType(
   }
   return hasAllowedExtension(filename);
 }
+
+/** Máximo de caracteres num nome digitado (mantém listas legíveis). */
+export const MAX_FILENAME_LENGTH = 120;
+
+/** Extensão (com o ponto, minúscula) de um nome de arquivo — "" se não tiver. */
+function extensionOf(filename: string): string {
+  const dot = filename.lastIndexOf(".");
+  // dot > 0: ".gitignore" é nome, não extensão.
+  return dot > 0 ? filename.slice(dot).toLowerCase() : "";
+}
+
+/**
+ * Normaliza um nome de arquivo digitado pelo usuário (renomear anexo).
+ *
+ * A extensão vem SEMPRE do arquivo real (`originalFilename`) — os bytes não
+ * mudam ao renomear, e é a extensão que valida o tipo (`isAllowedDocumentType`)
+ * e diz ao sistema operacional como abrir o download. Retorna "" quando o nome
+ * digitado não sobra nada de válido (o serviço traduz isso em erro).
+ */
+export function sanitizeFilename(
+  input: string,
+  originalFilename: string,
+): string {
+  const cleaned = input
+    .replace(/[\\/]/g, "-") // separadores de caminho
+    .replace(/[\x00-\x1f<>:"|?*]/g, "") // controle + ilegais no Windows
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^[.\-\s]+/, "") // nada de arquivo oculto / caminho relativo
+    .trim();
+  if (!cleaned) return "";
+
+  const ext = extensionOf(originalFilename);
+  // Se o usuário já digitou a extensão certa, não duplica.
+  const base =
+    ext && extensionOf(cleaned) === ext
+      ? cleaned.slice(0, cleaned.length - ext.length)
+      : cleaned;
+  const trimmed = base.trim().slice(0, MAX_FILENAME_LENGTH).trim();
+  return trimmed ? `${trimmed}${ext}` : "";
+}

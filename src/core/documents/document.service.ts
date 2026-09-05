@@ -8,6 +8,7 @@ import type { DocumentCategoryRepository } from "../document-categories/document
 import {
   MAX_DOCUMENT_BYTES,
   isAllowedDocumentType,
+  sanitizeFilename,
   type Document,
   type DocumentOwnerType,
 } from "./document.entity";
@@ -27,6 +28,8 @@ export interface AttachDocumentInput {
 export interface UpdateDocumentInput {
   /** New category (undefined = keep current). */
   categoryId?: string | null;
+  /** New display name (undefined = keep current). Extension follows the bytes. */
+  filename?: string;
   /** New file to replace the current one (undefined = keep current bytes). */
   file?: { filename: string; contentType: string; body: Buffer };
 }
@@ -101,7 +104,7 @@ export class DocumentService {
     });
   }
 
-  /** Re-categorise and/or replace a document's file (re-homing it in storage). */
+  /** Rename, re-categorise and/or replace a document's file (re-homing it). */
   async update(id: string, input: UpdateDocumentInput): Promise<Document> {
     const doc = await this.documents.findById(id);
     if (!doc) throw new NotFoundError("Document", id);
@@ -110,8 +113,26 @@ export class DocumentService {
       input.categoryId !== undefined &&
       (input.categoryId ?? null) !== (doc.category?.id ?? null);
 
+    // Rename: a extensão vem do arquivo que vai ficar guardado (o novo, se
+    // houver substituição; senão o atual — os bytes não mudam).
+    let renamed: string | undefined;
+    if (input.filename !== undefined) {
+      renamed = sanitizeFilename(
+        input.filename,
+        input.file?.filename ?? doc.filename,
+      );
+      if (!renamed) throw new ValidationError("Informe o nome do arquivo");
+    }
+    const nameChanged = renamed !== undefined && renamed !== doc.filename;
+
     // Nothing to do.
-    if (!input.file && !categoryChanged) return doc;
+    if (!input.file && !categoryChanged && !nameChanged) return doc;
+
+    // Só renomeou: o storageKey é um uuid (o nome não mora nele), então é uma
+    // troca de metadado — sem reescrever o objeto no bucket.
+    if (!input.file && !categoryChanged) {
+      return this.documents.update(id, { filename: renamed });
+    }
 
     // Target category + slug.
     let targetCategoryId = doc.category?.id ?? null;
@@ -136,12 +157,13 @@ export class DocumentService {
       if (input.file.body.byteLength > MAX_DOCUMENT_BYTES) {
         throw new ValidationError("O arquivo excede o limite de 15 MB");
       }
-      filename = input.file.filename;
+      filename = renamed ?? input.file.filename;
       contentType = input.file.contentType;
       body = this.encryptFor(doc.ownerType, input.file.body);
     } else {
       // Re-homing only (category change): bytes stay as stored (already encrypted
       // for sensitive owners) — don't re-encrypt.
+      filename = renamed ?? doc.filename;
       const existing = await this.storage.read(doc.storageKey);
       if (!existing) {
         throw new ValidationError("Arquivo original não encontrado");

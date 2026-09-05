@@ -16,9 +16,11 @@ import {
   DialogTrigger,
 } from "@/components/atoms/dialog";
 import { SelectField } from "@/components/molecules/select-field";
+import { InputField } from "@/components/molecules/input-field";
 import { updateDocumentAction } from "@/app/gestao/documents-actions";
 import {
   FILE_ACCEPT,
+  MAX_FILENAME_LENGTH,
   type DocumentOwnerType,
 } from "@/core/documents/document.entity";
 import type { ActionState } from "@/lib/action-result";
@@ -30,12 +32,14 @@ export function EditDocumentDialog({
   ownerType,
   ownerId,
   currentCategoryId,
+  currentFilename,
   categories,
 }: {
   documentId: string;
   ownerType: DocumentOwnerType;
   ownerId: string;
   currentCategoryId?: string;
+  currentFilename: string;
   categories: { id: string; name: string }[];
 }) {
   const [open, setOpen] = useState(false);
@@ -63,13 +67,21 @@ export function EditDocumentDialog({
         <DialogHeader>
           <DialogTitle>Editar documento</DialogTitle>
           <DialogDescription>
-            Altere o tipo ou substitua o arquivo.
+            Altere o nome, o tipo ou substitua o arquivo.
           </DialogDescription>
         </DialogHeader>
         <ActionForm action={formAction} className="space-y-4">
           <input type="hidden" name="documentId" value={documentId} />
           <input type="hidden" name="ownerType" value={ownerType} />
           <input type="hidden" name="ownerId" value={ownerId} />
+
+          <InputField
+            label="Nome do arquivo"
+            name="filename"
+            defaultValue={currentFilename}
+            maxLength={MAX_FILENAME_LENGTH}
+            required
+          />
 
           <SelectField
             label="Tipo"
