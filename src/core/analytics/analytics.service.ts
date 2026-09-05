@@ -50,8 +50,8 @@ export interface VehicleRankRow {
   /** Active financings (monthly + remaining) — for the projection. */
   financings: FinancingTerm[];
   /**
-   * Preço da locação normalizado em R$/semana — o da locação ATIVA; sem locação
-   * ativa, o da última locação do veículo. Null = veículo nunca alugado.
+   * Preço normalizado em R$/semana: a TARIFA do veículo manda; sem tarifa, o da
+   * locação ATIVA e, na falta dela, o da última locação. Null = sem preço algum.
    */
   weeklyRent: number | null;
 }
@@ -172,9 +172,10 @@ export class AnalyticsService {
 
     const activeRentals = rentals.filter((r) => r.status === "ACTIVE");
 
-    // Aluguel semanal por veículo (semeia o simulador): a locação ATIVA manda;
-    // sem ativa, vale a última que chegou a valer (listAll vem em startDate asc,
-    // o último escreve) — rascunho e desistência não definem preço.
+    // Aluguel semanal por veículo (semeia o simulador). Fonte, nessa ordem: a
+    // TARIFA cadastrada no veículo; a locação ATIVA; a última locação que chegou
+    // a valer (listAll vem em startDate asc, o último escreve) — rascunho e
+    // desistência não definem preço.
     const NON_PRICING: RentalStatus[] = ["DRAFT", "CANCELLED", "WITHDRAWN"];
     const weeklyRentByVehicle = new Map<string, number>();
     for (const r of rentals) {
@@ -183,6 +184,11 @@ export class AnalyticsService {
     }
     for (const r of activeRentals) {
       weeklyRentByVehicle.set(r.vehicle.id, toWeeklyRate(r.rate, r.ratePeriod));
+    }
+    for (const v of vehicles) {
+      if (v.rate > 0) {
+        weeklyRentByVehicle.set(v.id, toWeeklyRate(v.rate, v.ratePeriod));
+      }
     }
 
     const now = new Date();

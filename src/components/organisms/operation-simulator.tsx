@@ -33,7 +33,7 @@ export interface SimVehicle {
   label: string;
   plate: string;
   rented: boolean;
-  /** Aluguel real do veículo em R$/semana (da locação ativa / última). */
+  /** Preço real em R$/semana (tarifa do veículo; senão, o da locação). */
   weeklyRent: number | null;
   supplierMonthly: number;
   financings: SimFinancing[];
@@ -126,7 +126,7 @@ export function OperationSimulator({
         : {
             id: v.id,
             active: v.rented,
-            // O preço real do veículo manda; o default é só p/ quem nunca alugou.
+            // Tarifa do veículo (ou a da locação); o default é o último recurso.
             rent: v.weeklyRent ?? defaultWeeklyRent,
             maint: baseMaint,
             suppliers: v.supplierMonthly,
@@ -284,7 +284,7 @@ export function OperationSimulator({
         <div>
           <CardTitle>Projeção de Faturamento, Lucro e Despesas</CardTitle>
           <p className="mt-1 text-xs text-muted-foreground">
-            Começa com o real: aluguel da locação do veículo e custos
+            Começa com o real: tarifa cadastrada no veículo e custos
             (fornecedores, financiamentos e overhead). Não usa receita real (sem
             controle de adimplência). Moto não alugada não gera manutenção — só
             os custos fixos.
