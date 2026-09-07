@@ -320,6 +320,17 @@ export const CONTRACT_CATALOG: CatalogDef<ContractVariableContext> = {
           description:
             "Lista para {{#each caution.installments}}; cada item tem label, amount, dueDate e description.",
           kind: "list",
+          item: [
+            { key: "label", label: "Descrição da parcela", kind: "text" },
+            { key: "amount", label: "Valor da parcela", kind: "money" },
+            { key: "dueDate", label: "Vencimento da parcela", kind: "date" },
+            {
+              key: "description",
+              label: "Observação da parcela",
+              description: "Pode vir vazia — combine com {{#if}}.",
+              kind: "text",
+            },
+          ],
           resolve: (c) => installments(c.rental),
         },
         {

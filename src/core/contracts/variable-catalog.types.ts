@@ -15,6 +15,12 @@ export interface VariableDto {
   /** Sample rendered value, shown as a hint in the picker. */
   example?: string;
   kind: VariableKind;
+  /**
+   * For `kind: "list"`: the shape of one element, so the editor can offer
+   * `{{this.label}}` & friends inside the matching `{{#each}}`. Keys are bare
+   * field names; the editor prefixes them with `this.`.
+   */
+  itemFields?: VariableDto[];
 }
 
 export interface VariableGroupDto {

@@ -41,6 +41,12 @@ export interface CuratedVariable<Ctx> {
   /** Raw column(s) this derived variable stands in for — hidden from the auto
    *  tier so the user is not offered the crude version of the same thing. */
   replaces?: string[];
+  /**
+   * For `kind: "list"`: the fields of one element, addressed as `this.<key>`
+   * inside `{{#each}}`. Without this the loop body is undiscoverable — the
+   * editor would have nothing to offer between the block tags.
+   */
+  item?: { key: string; label: string; description?: string; kind: VariableKind }[];
 }
 
 export interface NamespaceDef<Ctx> {
@@ -173,6 +179,12 @@ export function describeCatalog<Ctx>(
       description: v.description,
       example: v.example,
       kind: v.kind,
+      itemFields: v.item?.map((f) => ({
+        key: f.key,
+        label: f.label,
+        description: f.description,
+        kind: f.kind,
+      })),
     }));
     const rawVariables: VariableDto[] = autoFields(ns, schema).map((f) => ({
       key: `${ns.key}.${f.name}`,

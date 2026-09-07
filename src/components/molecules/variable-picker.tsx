@@ -15,6 +15,7 @@ import type { VariableCatalogDto } from "@/core/contracts/variable-catalog.types
 import {
   filterVariables,
   flattenVariables,
+  pathsFor,
   type VariableItem,
 } from "@/lib/editor/variable-catalog";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,27 @@ import { cn } from "@/lib/utils";
 export interface VariablePickerHandle {
   /** Returns true when the key was consumed (the caller must preventDefault). */
   onKeyDown: (event: KeyboardEvent) => boolean;
+}
+
+/** What a pick resolves to: a plain variable, or a block wrapped around a path. */
+export interface VariableSelection {
+  /** Text before the caret. */
+  before: string;
+  /** Text after the caret (empty for a plain variable). */
+  after: string;
+}
+
+export function selectionFor(
+  item: VariableItem,
+  path?: VariableItem,
+): VariableSelection {
+  if (item.tier === "block" && item.block) {
+    return {
+      before: item.block.opener.replace("%s", path?.key ?? ""),
+      after: item.block.closer,
+    };
+  }
+  return { before: variableText(item), after: "" };
 }
 
 /**
@@ -57,7 +79,7 @@ export const VariablePicker = forwardRef<
     catalog: VariableCatalogDto;
     query: string;
     onQueryChange?: (query: string) => void;
-    onSelect: (item: VariableItem) => void;
+    onSelect: (selection: VariableSelection) => void;
     id?: string;
   }
 >(function VariablePicker(
@@ -66,20 +88,24 @@ export const VariablePicker = forwardRef<
 ) {
   const all = useMemo(() => flattenVariables(catalog), [catalog]);
   const [showRaw, setShowRaw] = useState(false);
+  // Step 2 of a block pick: which variable fills `{{#if …}}` / `{{#each …}}`.
+  const [pendingBlock, setPendingBlock] = useState<VariableItem | null>(null);
   const searching = query.trim().length > 0;
 
   // The raw tier is collapsed by default, but a search always looks in it —
   // that is what makes a brand-new column discoverable.
-  const items = useMemo(
-    () =>
-      filterVariables(all, query).filter(
-        (i) => i.tier !== "raw" || showRaw || searching,
-      ),
-    [all, query, showRaw, searching],
-  );
+  const items = useMemo(() => {
+    if (pendingBlock?.block?.needs) {
+      // Step 2 ignores the outer query: inline there is no input to refine it.
+      return pathsFor(all, pendingBlock.block.needs);
+    }
+    return filterVariables(all, query).filter(
+      (i) => i.tier !== "raw" || showRaw || searching,
+    );
+  }, [all, query, showRaw, searching, pendingBlock]);
 
   const [active, setActive] = useState(0);
-  useEffect(() => setActive(0), [query, showRaw]);
+  useEffect(() => setActive(0), [query, showRaw, pendingBlock]);
 
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
@@ -88,8 +114,28 @@ export const VariablePicker = forwardRef<
 
   const optionId = (index: number) => `${id}-opt-${index}`;
 
+  const pick = useCallback(
+    (item: VariableItem) => {
+      if (pendingBlock) {
+        onSelect(selectionFor(pendingBlock, item));
+        setPendingBlock(null);
+        return;
+      }
+      if (item.tier === "block" && item.block?.needs) {
+        setPendingBlock(item); // ask which variable it applies to
+        return;
+      }
+      onSelect(selectionFor(item));
+    },
+    [pendingBlock, onSelect],
+  );
+
   const handleKey = useCallback(
     (event: KeyboardEvent) => {
+      if (event.key === "Backspace" && pendingBlock && !query) {
+        setPendingBlock(null); // back to step 1
+        return true;
+      }
       if (!items.length) return false;
       switch (event.key) {
         case "ArrowDown":
@@ -106,13 +152,13 @@ export const VariablePicker = forwardRef<
           return true;
         case "Enter":
         case "Tab":
-          onSelect(items[active]);
+          pick(items[active]);
           return true;
         default:
           return false; // Escape belongs to the suggestion plugin
       }
     },
-    [items, active, onSelect],
+    [items, active, pick, pendingBlock, query],
   );
 
   useImperativeHandle(ref, () => ({ onKeyDown: handleKey }), [handleKey]);
@@ -121,7 +167,19 @@ export const VariablePicker = forwardRef<
 
   return (
     <div className="flex max-h-80 flex-col">
-      {onQueryChange ? (
+      {pendingBlock ? (
+        <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-2 text-xs">
+          <span className="font-medium text-foreground">
+            {pendingBlock.label}
+          </span>
+          <span className="text-muted-foreground">
+            {pendingBlock.block?.needs === "list"
+              ? "— escolha a lista a repetir"
+              : "— escolha o campo a testar"}
+          </span>
+        </div>
+      ) : null}
+      {onQueryChange && !pendingBlock ? (
         <div className="border-b p-1">
           <Input
             value={query}
@@ -171,7 +229,7 @@ export const VariablePicker = forwardRef<
                 onMouseEnter={() => setActive(index)}
                 // Keep the caret in the editor: a mousedown here would blur it.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onSelect(item)}
+                onClick={() => pick(item)}
                 className={cn(
                   "cursor-pointer rounded-sm px-2 py-1.5",
                   index === active && "bg-accent text-accent-foreground",
@@ -205,7 +263,7 @@ export const VariablePicker = forwardRef<
         ) : null}
       </div>
 
-      {!searching ? (
+      {!searching && !pendingBlock ? (
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}

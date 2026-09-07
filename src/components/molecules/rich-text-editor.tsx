@@ -31,11 +31,11 @@ import {
 } from "@/components/atoms/popover";
 import {
   VariablePicker,
-  variableText,
   type VariablePickerHandle,
+  type VariableSelection,
 } from "@/components/molecules/variable-picker";
 import type { VariableCatalogDto } from "@/core/contracts/variable-catalog.types";
-import { buildCatalogSets, type VariableItem } from "@/lib/editor/variable-catalog";
+import { buildCatalogSets } from "@/lib/editor/variable-catalog";
 import { VariableHighlight } from "@/lib/editor/variable-highlight";
 import {
   VariableSuggestion,
@@ -81,7 +81,7 @@ function Toolbar({
 }: {
   editor: Editor;
   catalog?: VariableCatalogDto;
-  onInsert: (item: VariableItem) => void;
+  onInsert: (selection: VariableSelection) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -141,15 +141,40 @@ function Toolbar({
                 <Braces className="h-4 w-4" />
               </ToolbarButton>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-96 p-0">
+            <PopoverContent
+              align="start"
+              className="w-96 p-0"
+              // Radix restores focus to the trigger button on close, which would
+              // land the user's next keystroke on the toolbar instead of the
+              // document — and a block insert leaves the caret waiting to be
+              // typed into. Keep the focus the insertion chain just set.
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                editor.commands.focus();
+              }}
+            >
               <VariablePicker
                 catalog={catalog}
                 query={query}
                 onQueryChange={setQuery}
-                onSelect={(item) => {
-                  onInsert(item);
+                onSelect={(selection) => {
+                  onInsert(selection);
                   setOpen(false);
                   setQuery("");
+                  // Radix shuffles focus while the popover closes (its search
+                  // input is still mounted through the exit animation), so take
+                  // the caret back once that settled — otherwise the next
+                  // keystroke never reaches the document, and a block insert
+                  // leaves the caret waiting to be typed into.
+                  // Radix leaves focus on the picker's search box while the
+                  // popover closes, so the next keystroke would never reach the
+                  // document — and a block insert leaves the caret waiting to
+                  // be typed into. Notes on the two choices here:
+                  //  - setTimeout, not requestAnimationFrame: rAF is throttled
+                  //    in a background tab and the focus would never come back.
+                  //  - view.focus(), not commands.focus(): the latter early
+                  //    returns while the editor still believes it is focused.
+                  setTimeout(() => editor.view.focus());
                 }}
               />
             </PopoverContent>
@@ -302,33 +327,43 @@ export function RichTextEditor({
     },
   });
 
-  const insertAtCursor = useCallback(
-    (item: VariableItem) => {
+  /**
+   * Inserts a snippet and leaves the caret BETWEEN its two halves, so a block
+   * (`{{#if x}}` … `{{/if}}`) is ready to be filled in. One text insertion, so
+   * a single undo removes the whole thing.
+   */
+  const insertSelection = useCallback(
+    (selection: VariableSelection, range?: { from: number; to: number }) => {
+      if (!editor) return;
+      const text = selection.before + selection.after;
+      const target = range ?? {
+        from: editor.state.selection.from,
+        to: editor.state.selection.to,
+      };
       editor
-        ?.chain()
+        .chain()
         .focus()
-        .insertContent({ type: "text", text: variableText(item) })
+        .insertContentAt(target, { type: "text", text })
+        .setTextSelection(target.from + selection.before.length)
         .run();
     },
     [editor],
   );
 
+  const insertAtCursor = useCallback(
+    (selection: VariableSelection) => insertSelection(selection),
+    [insertSelection],
+  );
+
   const insertAtTrigger = useCallback(
-    (item: VariableItem) => {
+    (selection: VariableSelection) => {
       const t = triggerRef.current;
-      if (!editor || !t) return;
-      editor
-        .chain()
-        .focus()
-        .insertContentAt(
-          { from: t.from, to: t.to },
-          { type: "text", text: variableText(item) },
-        )
-        .run();
+      if (!t) return;
+      insertSelection(selection, { from: t.from, to: t.to });
       // The text now ends in `}}`, so the trigger stops matching and the plugin
       // deactivates in the same transaction — no explicit close needed.
     },
-    [editor],
+    [insertSelection],
   );
 
   // Bridge: the ProseMirror plugin routes keys to whatever the picker exposes.
