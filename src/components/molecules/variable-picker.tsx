@@ -16,6 +16,7 @@ import {
   filterVariables,
   flattenVariables,
   pathsFor,
+  splitBlockQuery,
   type VariableItem,
 } from "@/lib/editor/variable-catalog";
 import { cn } from "@/lib/utils";
@@ -89,23 +90,33 @@ export const VariablePicker = forwardRef<
   const all = useMemo(() => flattenVariables(catalog), [catalog]);
   const [showRaw, setShowRaw] = useState(false);
   // Step 2 of a block pick: which variable fills `{{#if …}}` / `{{#each …}}`.
-  const [pendingBlock, setPendingBlock] = useState<VariableItem | null>(null);
+  const [clickedBlock, setClickedBlock] = useState<VariableItem | null>(null);
   const searching = query.trim().length > 0;
+
+  // The same step 2 is reached by typing the block out: `{{#each ` already says
+  // which block it is, so offer its paths instead of dead-ending.
+  const typedBlock = useMemo(() => splitBlockQuery(query), [query]);
+  const pendingBlock = clickedBlock ?? typedBlock?.block ?? null;
 
   // The raw tier is collapsed by default, but a search always looks in it —
   // that is what makes a brand-new column discoverable.
   const items = useMemo(() => {
-    if (pendingBlock?.block?.needs) {
-      // Step 2 ignores the outer query: inline there is no input to refine it.
-      return pathsFor(all, pendingBlock.block.needs);
+    const needs = pendingBlock?.block?.needs;
+    if (needs) {
+      const paths = pathsFor(all, needs);
+      // A clicked block has no query of its own (inline there is no input);
+      // a typed one carries the partial path after the block name.
+      return clickedBlock ? paths : filterVariables(paths, typedBlock?.rest ?? "");
     }
     return filterVariables(all, query).filter(
       (i) => i.tier !== "raw" || showRaw || searching,
     );
-  }, [all, query, showRaw, searching, pendingBlock]);
+  }, [all, query, showRaw, searching, pendingBlock, clickedBlock, typedBlock]);
 
   const [active, setActive] = useState(0);
   useEffect(() => setActive(0), [query, showRaw, pendingBlock]);
+  // Leaving step 2 by editing the query must not keep a stale clicked block.
+  useEffect(() => setClickedBlock(null), [query]);
 
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   useEffect(() => {
@@ -118,11 +129,11 @@ export const VariablePicker = forwardRef<
     (item: VariableItem) => {
       if (pendingBlock) {
         onSelect(selectionFor(pendingBlock, item));
-        setPendingBlock(null);
+        setClickedBlock(null);
         return;
       }
       if (item.tier === "block" && item.block?.needs) {
-        setPendingBlock(item); // ask which variable it applies to
+        setClickedBlock(item); // ask which variable it applies to
         return;
       }
       onSelect(selectionFor(item));
@@ -132,8 +143,10 @@ export const VariablePicker = forwardRef<
 
   const handleKey = useCallback(
     (event: KeyboardEvent) => {
-      if (event.key === "Backspace" && pendingBlock && !query) {
-        setPendingBlock(null); // back to step 1
+      // Only a CLICKED block can be backed out of; a typed one is undone by
+      // editing the text itself.
+      if (event.key === "Backspace" && clickedBlock && !query) {
+        setClickedBlock(null);
         return true;
       }
       if (!items.length) return false;
@@ -158,7 +171,7 @@ export const VariablePicker = forwardRef<
           return false; // Escape belongs to the suggestion plugin
       }
     },
-    [items, active, pick, pendingBlock, query],
+    [items, active, pick, clickedBlock, query],
   );
 
   useImperativeHandle(ref, () => ({ onKeyDown: handleKey }), [handleKey]);

@@ -10,8 +10,16 @@ import type { SuggestionMatch, Trigger } from "@tiptap/suggestion";
  *  - it reads a single text node and knows nothing about `{{{` (the slot form).
  */
 
-// Anchored at the caret → matches the LAST opening, no need to scan all of them.
-const TRIGGER_RE = /(\{\{\{?)([\w.[\]]*)$/;
+/**
+ * Anchored at the caret → matches the LAST opening, no need to scan all of them.
+ *
+ * Two shapes for the query: a block (`#each`, and after its name a space plus
+ * the path it takes) or a plain path. `#` must be allowed or typing `{{#` would
+ * stop matching and close the popup exactly when the user is reaching for a
+ * conditional; the space branch is what keeps a hand-typed `{{#each ` offering
+ * the lists instead of dead-ending.
+ */
+const TRIGGER_RE = /(\{\{\{?)(#\w*(?:\s+[\w.[\]]*)?|[\w.[\]]*)$/;
 
 // Must match variable-highlight: one char per inline leaf keeps offsets aligned.
 const LEAF = "￼";

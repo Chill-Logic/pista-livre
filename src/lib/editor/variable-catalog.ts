@@ -134,6 +134,29 @@ export function flattenVariables(
   return [...curated, ...items, ...blocks, ...slots, ...raw];
 }
 
+/**
+ * Splits a hand-typed block query: "#each caution.inst" → the each block plus
+ * the partial path. Returns null while the block name is still being typed
+ * (no space yet), so the block list keeps filtering normally.
+ */
+export function splitBlockQuery(
+  query: string,
+): { block: VariableItem; rest: string } | null {
+  const m = /^(#\w+)\s+(.*)$/.exec(query.trimStart());
+  if (!m) return null;
+  const def = BLOCKS.find((b) => b.key === m[1]);
+  if (!def?.block.needs) return null;
+  return {
+    block: {
+      ...def,
+      groupKey: "__blocks",
+      groupLabel: "Condições e repetições",
+      tier: "block",
+    },
+    rest: m[2],
+  };
+}
+
 /** Variables a block's `%s` may be filled with. */
 export function pathsFor(
   items: VariableItem[],
@@ -186,6 +209,10 @@ export function filterVariables(
   const q = normalize(query.trim());
   if (!q) return items;
 
+  // A query starting with "#" is reaching for block syntax, so match keys only:
+  // otherwise every variable whose description mentions `{{#each …}}` shows up.
+  const keysOnly = q.startsWith("#");
+
   const scored: { item: VariableItem; score: number; index: number }[] = [];
   items.forEach((item, index) => {
     const key = normalize(item.key);
@@ -193,6 +220,7 @@ export function filterVariables(
     const description = normalize(item.description ?? "");
     let score = -1;
     if (key.startsWith(q)) score = 0;
+    else if (keysOnly) score = -1;
     else if (label.startsWith(q)) score = 1;
     else if (key.includes(q)) score = 2;
     else if (label.includes(q)) score = 3;
