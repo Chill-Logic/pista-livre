@@ -11,13 +11,7 @@ import { Textarea } from "@/components/atoms/textarea";
 import { RichTextEditor } from "@/components/molecules/rich-text-editor";
 import type { ActionState } from "@/lib/action-result";
 import type { ProposalTemplate } from "@/core/proposals/proposal.entity";
-
-const VARIABLES = [
-  "lead.name, .phone, .email",
-  "vehicle.brandModel, .year, .color, .plate, .km",
-  "proposal.rate, .ratePeriod, .cautionTotal, .startDate, .notes, .place",
-  "company.legalName, .cnpj, .address, .zip, .representative, .city",
-];
+import type { VariableCatalogDto } from "@/core/contracts/variable-catalog.types";
 
 interface ClauseRow {
   label: string;
@@ -27,10 +21,13 @@ interface ClauseRow {
 export function ProposalTemplateForm({
   action,
   template,
+  catalog,
   submitLabel = "Salvar",
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   template?: ProposalTemplate;
+  /** Variable catalog (derived from the schema) driving the editor's picker. */
+  catalog: VariableCatalogDto;
   submitLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -71,25 +68,8 @@ export function ProposalTemplateForm({
         </label>
       </div>
 
-      <details className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer font-medium text-foreground">
-          Variáveis disponíveis
-        </summary>
-        <ul className="mt-2 space-y-1">
-          {VARIABLES.map((v) => (
-            <li key={v} className="font-mono">
-              {v}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2">
-          Use <code>{"{{variavel}}"}</code> no texto. No corpo, coloque{" "}
-          <code>{"{{{clauses}}}"}</code> onde as cláusulas marcadas devem entrar.
-        </p>
-      </details>
-
       <FormField label="Corpo da proposta (com o slot {{{clauses}}})">
-        <RichTextEditor value={body} onChange={setBody} />
+        <RichTextEditor value={body} onChange={setBody} catalog={catalog} />
       </FormField>
 
       <div className="space-y-3">

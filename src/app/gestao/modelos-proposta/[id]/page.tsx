@@ -22,6 +22,8 @@ export default async function EditProposalTemplatePage({
     throw error;
   }
 
+  const catalog = container.proposals.describeVariables();
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
@@ -34,6 +36,7 @@ export default async function EditProposalTemplatePage({
         <CardContent className="pt-6">
           <ProposalTemplateForm
             action={updateProposalTemplateAction}
+            catalog={catalog}
             template={template}
             submitLabel="Salvar alterações"
           />

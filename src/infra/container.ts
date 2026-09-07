@@ -93,6 +93,11 @@ import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { GeminiContractAssistant } from "./ai/gemini-contract-assistant.adapter";
 import type { ContractAssistant } from "@/core/ports/contract-assistant.port";
 import { COMPANY } from "./config/company";
+import { toCompanyVars } from "@/core/contracts/company-vars";
+import type { VariableSchemaProvider } from "@/core/ports/variable-schema.port";
+import type { DocumentVariableSource } from "@/core/contracts/variable-source.port";
+import { PrismaVariableSchema } from "./templates/prisma-variable-schema.adapter";
+import { PrismaVariableSource } from "./repositories/prisma-variable-source.repository";
 import { PrismaVehicleTypeRepository } from "./repositories/prisma-vehicle-type.repository";
 import { PrismaCategoryRepository } from "./repositories/prisma-category.repository";
 import { PrismaBrandRepository } from "./repositories/prisma-brand.repository";
@@ -179,6 +184,12 @@ function build(): Container {
       : new LocalFileStorage(env.STORAGE_LOCAL_DIR, env.STORAGE_PUBLIC_BASE_URL);
   const pdf: PdfGenerator = new PdfLibGenerator();
   const templateRenderer: TemplateRenderer = new HandlebarsRenderer();
+  // Document variables: the schema drives the catalog, the raw source feeds the
+  // auto-derived values (so a new column becomes a usable variable by itself).
+  const variableSchema: VariableSchemaProvider = new PrismaVariableSchema();
+  const variableSource: DocumentVariableSource = new PrismaVariableSource(
+    prisma,
+  );
   const htmlPdf: HtmlPdfRenderer = new PuppeteerHtmlPdf();
   const contractAssistant: ContractAssistant = new GeminiContractAssistant({
     apiKey: env.GEMINI_API_KEY,
@@ -230,6 +241,12 @@ function build(): Container {
   // Provider config resolves per-call from the DB Integration of the current
   // company, falling back to env (so nothing breaks before the DB is populated,
   // and edits in the UI take effect without a deploy).
+  // Lessor data for contracts/proposals: the `companies` row is the source of
+  // truth (editable at /gestao/empresa), with the legacy hardcode as a per-field
+  // fallback so a half-filled record can never blank out a contract.
+  const resolveCompanyVars = async () =>
+    toCompanyVars(await companyRepo.getCurrent(), COMPANY);
+
   const resolveAsaasConfig = async () => {
     const company = await companyRepo.getCurrent();
     const cfg = company
@@ -349,7 +366,9 @@ function build(): Container {
       documentCategoryRepo,
       templateRenderer,
       htmlPdf,
-      COMPANY,
+      resolveCompanyVars,
+      variableSchema,
+      variableSource,
     ),
     contracts: new ContractService(
       contractRepo,
@@ -361,8 +380,10 @@ function build(): Container {
       documentCategoryRepo,
       templateRenderer,
       htmlPdf,
-      COMPANY,
+      resolveCompanyVars,
       inspectionPolicyRepo,
+      variableSchema,
+      variableSource,
     ),
     inspectionRequirements: new InspectionRequirementService(
       inspectionRequirementRepo,

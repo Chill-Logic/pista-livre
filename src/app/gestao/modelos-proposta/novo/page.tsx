@@ -2,9 +2,12 @@ import Link from "next/link";
 import { Button } from "@/components/atoms/button";
 import { Card, CardContent } from "@/components/atoms/card";
 import { ProposalTemplateForm } from "@/components/organisms/proposal-template-form";
+import { container } from "@/infra/container";
 import { createProposalTemplateAction } from "../actions";
 
 export default function NewProposalTemplatePage() {
+  const catalog = container.proposals.describeVariables();
+
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
@@ -17,6 +20,7 @@ export default function NewProposalTemplatePage() {
         <CardContent className="pt-6">
           <ProposalTemplateForm
             action={createProposalTemplateAction}
+            catalog={catalog}
             submitLabel="Criar modelo"
           />
         </CardContent>

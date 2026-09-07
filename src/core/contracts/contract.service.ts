@@ -1,16 +1,22 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { TemplateRenderer } from "../ports/template-renderer.port";
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
+import type { VariableSchemaProvider } from "../ports/variable-schema.port";
 import type { RentalRepository } from "../rentals/rental.repository";
 import type { CustomerRepository } from "../customers/customer.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { DocumentService } from "../documents/document.service";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
 import type { InspectionPolicyRepository } from "../inspections/inspection.repository";
-import { DEFAULT_NATIONALITY, isCnhValid } from "../customers/customer.entity";
+import { isCnhValid } from "../customers/customer.entity";
 import type { Contract, ContractTemplate } from "./contract.entity";
 import type { ContractRepository } from "./contract.repository";
 import type { ContractTemplateRepository } from "./contract-template.repository";
+import type { CompanyVars } from "./company-vars";
+import { CONTRACT_CATALOG } from "./contract-variables";
+import { describeCatalog, resolveVariables } from "./variable-catalog";
+import type { VariableCatalogDto } from "./variable-catalog.types";
+import type { DocumentVariableSource } from "./variable-source.port";
 
 const SLOT = "{{{caucaoClause}}}";
 
@@ -22,58 +28,6 @@ function splitAtSignatures(html: string): { body: string; signatures: string } {
   const m = SIGNATURES_RE.exec(html);
   if (!m) return { body: html, signatures: "" };
   return { body: html.slice(0, m.index), signatures: html.slice(m.index) };
-}
-
-interface Company {
-  legalName: string;
-  cnpj: string;
-  address: string;
-  zip: string;
-  representative: string;
-  city: string;
-}
-
-const brl = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
-// Calendar dates (startDate, due dates, CNH validity) are stored at midnight
-// UTC and carry no time-of-day → format in UTC so the day never shifts.
-const dShort = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
-// dLong renders only "now" (signature place/date) → use Brasília wall clock.
-const dLong = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "America/Sao_Paulo",
-});
-
-const WEEKDAYS = [
-  "domingo",
-  "segunda-feira",
-  "terça-feira",
-  "quarta-feira",
-  "quinta-feira",
-  "sexta-feira",
-  "sábado",
-];
-const PAYMENT_METHODS: Record<string, string> = {
-  PIX: "PIX",
-  BOLETO: "boleto",
-  CREDIT_CARD: "cartão de crédito",
-};
-
-const RENT_BILLING_TIMINGS: Record<string, string> = {
-  CYCLE_START: "no início de cada ciclo (pré-pago)",
-  CYCLE_END: "ao final de cada ciclo (pós-pago)",
-};
-
-function money(v: number | null | undefined): string {
-  return v == null ? "" : brl.format(v);
-}
-function short(d: Date | string | null | undefined): string {
-  if (!d) return "";
-  return dShort.format(new Date(d));
 }
 
 /**
@@ -92,8 +46,11 @@ export class ContractService {
     private readonly docCategories: DocumentCategoryRepository,
     private readonly renderer: TemplateRenderer,
     private readonly htmlPdf: HtmlPdfRenderer,
-    private readonly company: Company,
+    /** Lessor data, resolved per call (DB company, env fallback). */
+    private readonly getCompany: () => Promise<CompanyVars>,
     private readonly policy: InspectionPolicyRepository,
+    private readonly schema: VariableSchemaProvider,
+    private readonly varSource: DocumentVariableSource,
   ) {}
 
   listByRental(rentalId: string): Promise<Contract[]> {
@@ -106,7 +63,16 @@ export class ContractService {
     return contract;
   }
 
-  /** Builds the variables object used to merge a contract for a rental. */
+  /** The variable catalog for the editor (single source of truth, see catalog). */
+  describeVariables(): VariableCatalogDto {
+    return describeCatalog(CONTRACT_CATALOG, this.schema);
+  }
+
+  /**
+   * Builds the variables object used to merge a contract for a rental. Both the
+   * values and the editor's picker come from CONTRACT_CATALOG, so what the user
+   * can insert is exactly what resolves here.
+   */
   private async buildVariables(
     rentalId: string,
   ): Promise<Record<string, unknown>> {
@@ -125,89 +91,20 @@ export class ContractService {
       );
     }
 
-    const address = [
-      customer.addressLine,
-      customer.addressNumber ? `nº ${customer.addressNumber}` : null,
-      customer.complement,
-      customer.neighborhood,
-    ]
-      .filter(Boolean)
-      .join(", ");
+    const [policy, company, rows] = await Promise.all([
+      this.policy.get(),
+      this.getCompany(),
+      this.varSource.contractRows(rentalId),
+    ]);
 
-    const policy = await this.policy.get();
-
-    const installments = (rental.cautionInstallments ?? []).map((it) => ({
-      label: it.label,
-      amount: money(it.amount),
-      dueDate: short(it.dueDate),
-      description: it.description ?? "",
-    }));
-
-    return {
-      customer: {
-        name: customer.name,
-        nationality: customer.nationality ?? DEFAULT_NATIONALITY,
-        maritalStatus: customer.maritalStatus ?? "",
-        profession: customer.profession ?? "",
-        rg: customer.rg ?? "",
-        cpf: customer.document,
-        cnh: customer.driverLicense ?? "",
-        cnhIssuedAt: short(customer.driverLicenseIssuedAt),
-        cnhValidUntil: short(customer.driverLicenseValidUntil),
-        address,
-        city: customer.city ?? "",
-        state: customer.state ?? "",
-        zip: customer.zip ?? "",
-        phone: customer.phone,
-        email: customer.email,
-      },
-      vehicle: {
-        brandModel: `${vehicle.brand.name} ${vehicle.model.name}`,
-        year: String(vehicle.year),
-        color: vehicle.color ?? "",
-        plate: vehicle.plate,
-        renavam: vehicle.renavam,
-        chassis: vehicle.chassis,
-      },
-      rental: {
-        startDate: short(rental.startDate),
-        weeklyRate: money(rental.rate),
-        paymentDayName:
-          rental.paymentWeekday != null
-            ? WEEKDAYS[rental.paymentWeekday]
-            : "",
-        paymentMethod: rental.paymentMethod
-          ? (PAYMENT_METHODS[rental.paymentMethod] ?? rental.paymentMethod)
-          : "",
-        billingTiming:
-          RENT_BILLING_TIMINGS[rental.rentBillingTiming] ??
-          rental.rentBillingTiming,
-        signaturePlaceDate: `${this.company.city}, ${dLong.format(new Date())}`,
-      },
-      caution: {
-        total: money(rental.cautionTotal),
-        weeklyInstallment: money(rental.cautionInstallmentValue),
-        weekday:
-          rental.cautionWeekday != null ? WEEKDAYS[rental.cautionWeekday] : "",
-        installments,
-        installmentCount: installments.length,
-        firstInstallmentAmount: installments[0]?.amount ?? "",
-        lastDueDate: installments.at(-1)?.dueDate ?? "",
-      },
-      company: {
-        legalName: this.company.legalName,
-        cnpj: this.company.cnpj,
-        address: this.company.address,
-        zip: this.company.zip,
-        representative: this.company.representative,
-        city: this.company.city,
-      },
-      policy: {
-        fullEveryDays: String(policy.fullEveryDays),
-        kmEveryDays: String(policy.kmEveryDays),
-        kmEveryKm: String(policy.kmEveryKm),
-      },
-    };
+    return resolveVariables(CONTRACT_CATALOG, this.schema, {
+      rental,
+      customer,
+      vehicle,
+      policy,
+      company,
+      rows,
+    });
   }
 
   /**

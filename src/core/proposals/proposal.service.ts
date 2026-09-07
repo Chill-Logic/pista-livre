@@ -12,43 +12,17 @@ import type {
 } from "./proposal.entity";
 import type { ProposalRepository } from "./proposal.repository";
 import type { ProposalTemplateRepository } from "./proposal.repository";
+import type { VariableSchemaProvider } from "../ports/variable-schema.port";
+import type { CompanyVars } from "../contracts/company-vars";
+import {
+  describeCatalog,
+  resolveVariables,
+} from "../contracts/variable-catalog";
+import type { VariableCatalogDto } from "../contracts/variable-catalog.types";
+import type { DocumentVariableSource } from "../contracts/variable-source.port";
+import { PROPOSAL_CATALOG } from "./proposal-variables";
 
 const SLOT = "{{{clauses}}}";
-
-interface Company {
-  legalName: string;
-  cnpj: string;
-  address: string;
-  zip: string;
-  representative: string;
-  city: string;
-}
-
-const brl = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
-const dShort = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" });
-const dLong = new Intl.DateTimeFormat("pt-BR", {
-  day: "numeric",
-  month: "long",
-  year: "numeric",
-  timeZone: "America/Sao_Paulo",
-});
-const RATE_PERIODS: Record<string, string> = {
-  DAILY: "diária",
-  WEEKLY: "semanal",
-  MONTHLY: "mensal",
-  YEARLY: "anual",
-};
-
-function money(v: number | null | undefined): string {
-  return v == null ? "" : brl.format(v);
-}
-function short(d: Date | string | null | undefined): string {
-  if (!d) return "";
-  return dShort.format(new Date(d));
-}
 
 /**
  * Geração da "Proposta de locação" (minuta) — versão enxuta do contrato,
@@ -69,7 +43,10 @@ export class ProposalService {
     private readonly docCategories: DocumentCategoryRepository,
     private readonly renderer: TemplateRenderer,
     private readonly htmlPdf: HtmlPdfRenderer,
-    private readonly company: Company,
+    /** Lessor data, resolved per call (DB company, env fallback). */
+    private readonly getCompany: () => Promise<CompanyVars>,
+    private readonly schema: VariableSchemaProvider,
+    private readonly varSource: DocumentVariableSource,
   ) {}
 
   listByLead(leadId: string): Promise<Proposal[]> {
@@ -82,7 +59,16 @@ export class ProposalService {
     return proposal;
   }
 
-  /** Monta as variáveis da proposta a partir do lead + veículo + termos. */
+  /** The variable catalog for the editor (single source of truth, see catalog). */
+  describeVariables(): VariableCatalogDto {
+    return describeCatalog(PROPOSAL_CATALOG, this.schema);
+  }
+
+  /**
+   * Monta as variáveis da proposta a partir do lead + veículo + termos. Valores
+   * e catálogo do editor saem do MESMO PROPOSAL_CATALOG, então o que o usuário
+   * insere é exatamente o que resolve aqui.
+   */
   private async buildVariables(
     leadId: string,
     inputs: ProposalInputs,
@@ -90,53 +76,23 @@ export class ProposalService {
     const lead = await this.leads.findById(leadId);
     if (!lead) throw new NotFoundError("Lead", leadId);
 
-    let vehicleVars = {
-      brandModel: "",
-      year: "",
-      color: "",
-      plate: "",
-      km: "",
-    };
-    if (inputs.vehicleId) {
-      const vehicle = await this.vehicles.findById(inputs.vehicleId);
-      if (vehicle) {
-        const km = await this.mileageReader(vehicle.id);
-        vehicleVars = {
-          brandModel: `${vehicle.brand.name} ${vehicle.model.name}`,
-          year: String(vehicle.year),
-          color: vehicle.color ?? "",
-          plate: vehicle.plate,
-          km: km != null ? `${km.toLocaleString("pt-BR")} km` : "",
-        };
-      }
-    }
+    const vehicle = inputs.vehicleId
+      ? await this.vehicles.findById(inputs.vehicleId)
+      : null;
+    const [mileage, company, rows] = await Promise.all([
+      vehicle ? this.mileageReader(vehicle.id) : Promise.resolve(null),
+      this.getCompany(),
+      this.varSource.proposalRows(leadId, vehicle?.id ?? null),
+    ]);
 
-    return {
-      lead: {
-        name: lead.name,
-        phone: lead.phone,
-        email: lead.email ?? "",
-      },
-      vehicle: vehicleVars,
-      proposal: {
-        rate: money(inputs.rate),
-        ratePeriod: inputs.ratePeriod
-          ? (RATE_PERIODS[inputs.ratePeriod] ?? inputs.ratePeriod)
-          : "",
-        cautionTotal: money(inputs.cautionTotal),
-        startDate: short(inputs.startDate),
-        notes: inputs.notes ?? "",
-        place: `${this.company.city}, ${dLong.format(new Date())}`,
-      },
-      company: {
-        legalName: this.company.legalName,
-        cnpj: this.company.cnpj,
-        address: this.company.address,
-        zip: this.company.zip,
-        representative: this.company.representative,
-        city: this.company.city,
-      },
-    };
+    return resolveVariables(PROPOSAL_CATALOG, this.schema, {
+      lead,
+      vehicle,
+      mileage,
+      inputs,
+      company,
+      rows,
+    });
   }
 
   /** Assembles base + cláusulas marcadas e faz o merge — HTML para o preview. */
