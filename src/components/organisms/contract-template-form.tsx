@@ -9,25 +9,23 @@ import { FormField } from "@/components/molecules/form-field";
 import { RichTextEditor } from "@/components/molecules/rich-text-editor";
 import type { ActionState } from "@/lib/action-result";
 import type { ContractTemplate } from "@/core/contracts/contract.entity";
-
-const VARIABLES = [
-  "customer.name, .cpf, .rg, .nationality, .maritalStatus, .profession",
-  "customer.cnh, .cnhIssuedAt, .cnhValidUntil, .address, .city, .state, .zip, .phone, .email",
-  "vehicle.brandModel, .year, .color, .plate, .renavam, .chassis",
-  "rental.startDate, .weeklyRate, .paymentDayName, .paymentMethod, .signaturePlaceDate",
-  "caution.total, .weeklyInstallment, .weekday, .installments[], .lastDueDate",
-  "company.legalName, .cnpj, .address, .zip, .representative",
-];
+import type { VariableCatalogDto } from "@/core/contracts/variable-catalog.types";
 
 export function ContractTemplateForm({
   action,
   template,
+  catalog,
   submitLabel = "Salvar",
 }: {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   template?: ContractTemplate;
+  /** Variable catalog (derived from the schema) driving the editor's picker. */
+  catalog: VariableCatalogDto;
   submitLabel?: string;
 }) {
+  // The caução clauses are themselves injected into the body, so the body slot
+  // must not be offered inside them.
+  const clauseCatalog = { ...catalog, slots: [] };
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     action,
     {},
@@ -63,26 +61,8 @@ export function ContractTemplateForm({
         </label>
       </div>
 
-      <details className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer font-medium text-foreground">
-          Variáveis disponíveis
-        </summary>
-        <ul className="mt-2 space-y-1">
-          {VARIABLES.map((v) => (
-            <li key={v} className="font-mono">
-              {v}
-            </li>
-          ))}
-        </ul>
-        <p className="mt-2">
-          Use <code>{"{{variavel}}"}</code> no texto. No corpo, coloque{" "}
-          <code>{"{{{caucaoClause}}}"}</code> onde a cláusula de caução escolhida
-          deve entrar.
-        </p>
-      </details>
-
       <FormField label="Corpo do contrato (com o slot da caução)">
-        <RichTextEditor value={body} onChange={setBody} />
+        <RichTextEditor value={body} onChange={setBody} catalog={catalog} />
       </FormField>
 
       <div className="space-y-4">
@@ -90,13 +70,25 @@ export function ContractTemplateForm({
           Cláusulas de caução (uma por tipo)
         </h3>
         <FormField label="Fixo (depósito único)">
-          <RichTextEditor value={fixed} onChange={setFixed} />
+          <RichTextEditor
+            value={fixed}
+            onChange={setFixed}
+            catalog={clauseCatalog}
+          />
         </FormField>
         <FormField label="Parcelada semanal">
-          <RichTextEditor value={weekly} onChange={setWeekly} />
+          <RichTextEditor
+            value={weekly}
+            onChange={setWeekly}
+            catalog={clauseCatalog}
+          />
         </FormField>
         <FormField label="Parcelada (entrada + saldos)">
-          <RichTextEditor value={installments} onChange={setInstallments} />
+          <RichTextEditor
+            value={installments}
+            onChange={setInstallments}
+            catalog={clauseCatalog}
+          />
         </FormField>
       </div>
 

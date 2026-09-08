@@ -24,6 +24,8 @@ export default async function EditContractTemplatePage({
     throw error;
   }
 
+  const catalog = container.contracts.describeVariables();
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -44,6 +46,7 @@ export default async function EditContractTemplatePage({
           <ContractTemplateForm
             action={updateTemplateAction}
             template={template}
+            catalog={catalog}
             submitLabel="Salvar alterações"
           />
         </CardContent>
