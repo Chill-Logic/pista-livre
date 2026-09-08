@@ -1,5 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
-import { isCompanySelf } from "../shared/company-match";
+import { isCompanyOwnAccount } from "../shared/company-match";
 import type { CompanyRepository } from "../companies/company.repository";
 import type { EventBus } from "../ports/event-bus.port";
 import type { PaymentReadPort } from "../ports/payment-read.port";
@@ -42,6 +42,8 @@ export interface PixKeyValidation {
   ownerName: string;
   ownerDocument: string | null;
   bank: string | null;
+  /** Destination is one of the company's OWN accounts (the Asaas sweep rule). */
+  isCompanyAccount: boolean;
 }
 
 /**
@@ -94,10 +96,17 @@ export class TransferService {
         "Chave pix não encontrada. Confira a chave e o tipo.",
       );
     }
+    const company = await this.companies.getCurrent();
     return {
       ownerName: owner.ownerName,
       ownerDocument: owner.ownerDocument,
       bank: owner.bank,
+      isCompanyAccount: company
+        ? isCompanyOwnAccount(
+            { name: owner.ownerName, document: owner.ownerDocument },
+            company,
+          )
+        : false,
     };
   }
 
@@ -142,13 +151,23 @@ export class TransferService {
     // Sweep rule: Asaas is receive-only for third parties — from Asaas the pix may
     // ONLY go to one of the company's OWN accounts (Inter/C6). We enforce it by
     // matching the DICT owner to the company (name/CNPJ).
-    if (cmd.sourceAccount === "ASAAS") {
+    if (cmd.sourceAccount === "ASAAS" && !owner.isCompanyAccount) {
       const company = await this.companies.getCurrent();
-      if (!company || !isCompanySelf(owner.ownerName, company)) {
+      if (!company) {
         throw new ValidationError(
-          "Do Asaas o pix só pode ir para uma conta da própria empresa (Inter/C6). Para pagar terceiros, use o Inter.",
+          "Cadastre os dados da empresa (CNPJ e razão social) em Empresa para varrer o Asaas.",
         );
       }
+      const ours = [company.tradeName, company.legalName]
+        .filter(Boolean)
+        .join(" / ");
+      const theirs = [owner.ownerName, owner.ownerDocument]
+        .filter(Boolean)
+        .join(" · ");
+      throw new ValidationError(
+        `Do Asaas o pix só pode ir para uma conta da própria empresa (${ours} · ${company.document}). ` +
+          `O destino informado é ${theirs}. Para pagar terceiros, use o Inter.`,
+      );
     }
 
     // Record first (so we have an id for idempotency + an audit trail even if the

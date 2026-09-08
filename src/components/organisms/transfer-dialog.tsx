@@ -89,6 +89,12 @@ export function TransferDialog({
   // Reembolso pays a third party → always Inter; avulso lets you choose.
   const effectiveSource = isReembolso ? "INTER" : sourceAccount;
   const needsKey = mode === "avulso" || mode === "reembolso_novo";
+  // Sweep rule surfaced BEFORE sending: from Asaas the destination must be one of
+  // the company's own accounts (the server enforces it either way).
+  const blockedBySweep =
+    effectiveSource === "ASAAS" &&
+    isValidated &&
+    !validState.owner?.isCompanyAccount;
 
   const selectedReimbursement = useMemo(
     () => openReimbursements.find((r) => r.id === reimbursementId) ?? null,
@@ -148,7 +154,7 @@ export function TransferDialog({
       ? !!reimbursementId
       : mode === "reembolso_novo"
         ? isValidated && !!customerId
-        : isValidated;
+        : isValidated && !blockedBySweep;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -333,14 +339,27 @@ export function TransferDialog({
               </div>
 
               {isValidated && validState.owner ? (
-                <p className="flex items-center gap-1.5 rounded-md bg-success/10 p-2 text-xs text-success-foreground">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Vai para: <strong>{validState.owner.ownerName}</strong>
-                  {validState.owner.bank ? ` · ${validState.owner.bank}` : ""}
-                  {validState.owner.ownerDocument
-                    ? ` · ${validState.owner.ownerDocument}`
-                    : ""}
-                </p>
+                <>
+                  <p className="flex items-center gap-1.5 rounded-md bg-success/10 p-2 text-xs text-success-foreground">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Vai para: <strong>{validState.owner.ownerName}</strong>
+                    {validState.owner.bank ? ` · ${validState.owner.bank}` : ""}
+                    {validState.owner.ownerDocument
+                      ? ` · ${validState.owner.ownerDocument}`
+                      : ""}
+                    {effectiveSource === "ASAAS" &&
+                    validState.owner.isCompanyAccount
+                      ? " · conta da própria empresa"
+                      : ""}
+                  </p>
+                  {blockedBySweep ? (
+                    <p className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
+                      Este destino não bate com o cadastro da empresa (Empresa →
+                      dados cadastrais). Do Asaas o pix só varre para conta
+                      própria — para pagar terceiros escolha o Banco Inter.
+                    </p>
+                  ) : null}
+                </>
               ) : validState.error ? (
                 <p className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
                   {validState.error}

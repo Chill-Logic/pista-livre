@@ -170,7 +170,13 @@ export async function issueStandaloneInvoiceAction(
 // ── Transferências (pix-out avulso) ───────────────────────────────────────────
 
 export interface ValidateKeyState extends ActionState {
-  owner?: { ownerName: string; bank: string | null; ownerDocument: string | null };
+  owner?: {
+    ownerName: string;
+    bank: string | null;
+    ownerDocument: string | null;
+    /** Destination is one of the company's own accounts (Asaas sweep rule). */
+    isCompanyAccount: boolean;
+  };
 }
 
 /**
