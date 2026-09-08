@@ -31,6 +31,12 @@ export async function POST(req: Request) {
           return "processed";
         }
         if (parsed.kind === "transfer") {
+          // Every pix-out of ours is a Transfer; when it pays a reimbursement it
+          // settles both. Both ignore an unknown id, so calling the two is safe
+          // (and the Transfer confirms by read-back, not from the payload).
+          await container.transfers.reconcileByExternalId(
+            parsed.event.externalTransferId,
+          );
           await container.reimbursements.syncFromTransferWebhook(parsed.event);
           return "processed";
         }

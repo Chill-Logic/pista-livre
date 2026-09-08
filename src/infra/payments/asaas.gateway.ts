@@ -538,6 +538,27 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return { id: transfer.id, status: transfer.status };
   }
 
+  /**
+   * Authoritative status of a transfer we emitted (`GET /transfers/{id}`). Used to
+   * settle a pix-out by READ-BACK — a webhook only says WHICH transfer changed,
+   * the status comes from this authenticated call. Returns null when the id is
+   * unknown (or the read fails), so a bogus id is a no-op.
+   */
+  async getTransferStatus(
+    providerTransferId: string,
+  ): Promise<{ status: string } | null> {
+    try {
+      const transfer = await this.request<{ status?: string }>(
+        `/transfers/${encodeURIComponent(providerTransferId)}`,
+        { method: "GET" },
+      );
+      return transfer.status ? { status: transfer.status } : null;
+    } catch {
+      // 404 (id desconhecido) or transient — nothing authoritative to apply.
+      return null;
+    }
+  }
+
   async parseWebhook(
     rawBody: string,
     headers: Record<string, string | undefined>,

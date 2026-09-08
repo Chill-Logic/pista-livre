@@ -66,8 +66,13 @@ export class TransferService {
     >,
     /** DICT lookup (via Asaas) — independent of who executes the pix. */
     private readonly paymentReader: PaymentReadPort,
-    /** Read-back reader (Inter) to settle by authoritative status. */
-    private readonly statusReader: TransferStatusReader | undefined,
+    /**
+     * Read-back readers BY SOURCE ACCOUNT — the authoritative status of an Asaas
+     * transfer only exists at the Asaas (asking the Inter about it returns 404).
+     */
+    private readonly statusReaders: Partial<
+      Record<TransferSourceAccount, TransferStatusReader>
+    >,
     private readonly companies: CompanyRepository,
     private readonly events: EventBus,
   ) {}
@@ -229,6 +234,18 @@ export class TransferService {
   async reconcile(id: string): Promise<Transfer> {
     const transfer = await this.repo.findById(id);
     if (!transfer) throw new NotFoundError("Transferência", id);
+    if (!transfer.externalTransferId) {
+      throw new ValidationError(
+        "Esta transferência não chegou a ser criada no provedor — não há status para consultar.",
+      );
+    }
+    if (!this.statusReaders[transfer.sourceAccount]) {
+      throw new ValidationError(
+        `A conta ${transferSourceLabel(
+          transfer.sourceAccount,
+        )} não permite consultar o status pelo sistema.`,
+      );
+    }
     return this.reconcileRecord(transfer);
   }
 
@@ -241,10 +258,10 @@ export class TransferService {
   }
 
   private async reconcileRecord(transfer: Transfer): Promise<Transfer> {
-    if (!transfer.externalTransferId || !this.statusReader) return transfer;
-    const remote = await this.statusReader.getTransferStatus(
-      transfer.externalTransferId,
-    );
+    // Ask the provider the money actually left from (per source account).
+    const reader = this.statusReaders[transfer.sourceAccount];
+    if (!transfer.externalTransferId || !reader) return transfer;
+    const remote = await reader.getTransferStatus(transfer.externalTransferId);
     if (!remote) return transfer;
     const status = mapProviderTransferStatus(remote.status);
     if (status === transfer.status) return transfer;

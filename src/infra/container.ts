@@ -433,7 +433,8 @@ function build(): Container {
         ASAAS: async () => asaas.getBalance(),
       },
       paymentReader, // DICT lookup (Asaas)
-      inter, // read-back reader
+      // Read-back per source: each provider only knows the pix that left IT.
+      { INTER: inter, ASAAS: asaas },
       companyRepo, // enforces the Asaas sweep rule (own accounts only)
       eventBus,
     ),
