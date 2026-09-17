@@ -1,0 +1,66 @@
+import type { DocumentOwnerType } from "../documents/document.entity";
+import type {
+  SignatureRequest,
+  SignatureRequestStatus,
+  SignatureSignerStatus,
+  SignerInput,
+} from "./signature-request.entity";
+
+export interface CreateSignatureRequestData {
+  documentId: string;
+  name: string;
+  createdByUserId: string | null;
+}
+
+export interface UpdateSignatureRequestData {
+  name?: string;
+  message?: string | null;
+  deadlineAt?: Date | null;
+  remindInterval?: number;
+  autoClose?: boolean;
+}
+
+export interface ListSignatureRequestsFilter {
+  status?: SignatureRequestStatus[];
+}
+
+export interface SignatureRequestRepository {
+  create(data: CreateSignatureRequestData): Promise<SignatureRequest>;
+  findById(id: string): Promise<SignatureRequest | null>;
+  findByExternalId(externalId: string): Promise<SignatureRequest | null>;
+  /** O pedido VIVO (rascunho ou enviado) daquele documento, se houver. */
+  findLiveByDocumentId(documentId: string): Promise<SignatureRequest | null>;
+  findByDocumentIds(documentIds: string[]): Promise<SignatureRequest[]>;
+  list(filter: ListSignatureRequestsFilter): Promise<SignatureRequest[]>;
+  /** Pedidos cujos documentos pertencem àquele dono (locação, cliente…). */
+  listByOwner(
+    ownerType: DocumentOwnerType,
+    ownerId: string,
+  ): Promise<SignatureRequest[]>;
+  update(
+    id: string,
+    data: UpdateSignatureRequestData,
+  ): Promise<SignatureRequest>;
+  /** Troca a lista inteira de signatários (só faz sentido em rascunho). */
+  replaceSigners(id: string, signers: SignerInput[]): Promise<SignatureRequest>;
+  markSent(
+    id: string,
+    data: {
+      provider: string;
+      externalId: string;
+      /** ids do provedor, na mesma ordem em que os signatários foram criados. */
+      signerExternalIds: (string | null)[];
+    },
+  ): Promise<SignatureRequest>;
+  setStatus(
+    id: string,
+    status: SignatureRequestStatus,
+    signedAt?: Date | null,
+  ): Promise<SignatureRequest>;
+  setSignerStatus(
+    signerId: string,
+    status: SignatureSignerStatus,
+    signedAt: Date | null,
+  ): Promise<void>;
+  delete(id: string): Promise<void>;
+}

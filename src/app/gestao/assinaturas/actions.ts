@@ -1,0 +1,180 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { container } from "@/infra/container";
+import { assertStaff } from "@/lib/staff-auth";
+import { runAction, type ActionState } from "@/lib/action-result";
+import type {
+  SignerChannel,
+  SignerInput,
+  SignerRole,
+} from "@/core/signatures/signature-request.entity";
+
+function revalidateAll(id?: string): void {
+  revalidatePath("/gestao/assinaturas");
+  if (id) revalidatePath(`/gestao/assinaturas/${id}`);
+}
+
+/**
+ * Torna um PDF já anexado assinável — cria o pedido em RASCUNHO e leva o
+ * operador direto para a configuração.
+ */
+export async function createSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const documentId = String(formData.get("documentId") ?? "");
+  const name = String(formData.get("name") ?? "");
+
+  let newId = "";
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    const request = await container.signatureRequests.createForDocument({
+      documentId,
+      name,
+      createdByUserId: staff.id,
+    });
+    newId = request.id;
+  });
+
+  if (!result.ok) return result;
+  revalidateAll();
+  redirect(`/gestao/assinaturas/${newId}`);
+}
+
+export async function updateSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+  const deadline = String(formData.get("deadlineAt") ?? "").trim();
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.update(id, {
+      name: String(formData.get("name") ?? ""),
+      message: String(formData.get("message") ?? "").trim() || null,
+      // <input type="date"> dá só o dia; fixamos o fim do dia em UTC para o
+      // prazo não vencer de manhã por causa do fuso.
+      deadlineAt: deadline ? new Date(`${deadline}T23:59:59.000Z`) : null,
+      remindInterval: Number(formData.get("remindInterval") ?? 3),
+      autoClose: formData.get("autoClose") != null,
+    });
+  });
+
+  if (result.ok) revalidateAll(id);
+  return result;
+}
+
+/**
+ * A tela manda a lista INTEIRA de signatários (campos paralelos, mesma ordem).
+ * A posição na lista é a ordem de assinatura quando o operador não informa uma.
+ */
+export async function setSignersAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const names = formData.getAll("signerName").map(String);
+  const emails = formData.getAll("signerEmail").map(String);
+  const phones = formData.getAll("signerPhone").map(String);
+  const documents = formData.getAll("signerDocument").map(String);
+  const orders = formData.getAll("signerOrder").map(String);
+  const roles = formData.getAll("signerRole").map(String);
+  const notifies = formData.getAll("signerNotify").map(String);
+  const auths = formData.getAll("signerAuth").map(String);
+  const customerIds = formData.getAll("signerCustomerId").map(String);
+  const userIds = formData.getAll("signerUserId").map(String);
+
+  const signers: SignerInput[] = names
+    .map((name, i) => ({
+      name,
+      email: emails[i] ?? "",
+      phone: phones[i] || null,
+      documentation: documents[i] || null,
+      order: Number(orders[i] ?? i + 1) || i + 1,
+      role: (roles[i] || "SIGN") as SignerRole,
+      notify: (notifies[i] || "EMAIL") as SignerChannel,
+      auth: (auths[i] || "EMAIL") as SignerChannel,
+      customerId: customerIds[i] || null,
+      userId: userIds[i] || null,
+    }))
+    // Linha em branco = o operador adicionou e não preencheu; ignora.
+    .filter((s) => s.name.trim() || s.email.trim());
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.setSigners(id, signers);
+  });
+
+  if (result.ok) revalidateAll(id);
+  return result;
+}
+
+/**
+ * O único ponto que fala com o provedor. Chega aqui só depois de o operador
+ * confirmar no modal — e o serviço revalida os bloqueios no servidor.
+ */
+export async function sendSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.send(id);
+  });
+
+  if (result.ok) revalidateAll(id);
+  return result;
+}
+
+export async function cancelSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.cancel(id);
+  });
+
+  if (result.ok) revalidateAll(id);
+  return result;
+}
+
+export async function deleteSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.remove(id);
+  });
+
+  if (!result.ok) return result;
+  revalidateAll();
+  redirect("/gestao/assinaturas");
+}
+
+export async function notifySignerAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+  const signerId = String(formData.get("signerId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.notifySigner(id, signerId);
+  });
+
+  if (result.ok) revalidateAll(id);
+  return result;
+}

@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
+import { MakeSignableButton } from "@/components/molecules/make-signable-button";
 import { EditDocumentDialog } from "@/components/organisms/edit-document-dialog";
 import { formatBytes, formatDate } from "@/lib/format";
 import { deleteDocumentsAction } from "@/app/gestao/documents-actions";
@@ -143,6 +144,11 @@ export function DocumentsList({
               </div>
               <div className="flex items-center gap-1">
                 <FileViewDownload url={doc.url} filename={doc.filename} />
+                <MakeSignableButton
+                  documentId={doc.id}
+                  contentType={doc.contentType}
+                  filename={doc.filename}
+                />
                 <EditDocumentDialog
                   documentId={doc.id}
                   ownerType={ownerType}

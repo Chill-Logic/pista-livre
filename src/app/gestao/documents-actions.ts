@@ -54,9 +54,11 @@ export async function attachDocumentsAction(
   const ownerId = String(formData.get("ownerId") ?? "");
   const files = formData.getAll("files");
   const categoryIds = formData.getAll("categoryIds");
+  // "1" = o operador marcou "assinável" para este arquivo (listas paralelas).
+  const signables = formData.getAll("signable").map(String);
 
   const result = await runAction(async () => {
-    await assertStaff();
+    const staff = await assertStaff();
     const hasAny = files.some((f) => f instanceof File && f.size > 0);
     if (!hasAny) {
       throw new ValidationError("Selecione ao menos um arquivo para enviar");
@@ -67,7 +69,7 @@ export async function attachDocumentsAction(
       if (!(file instanceof File) || file.size === 0) continue;
       const categoryId = String(categoryIds[i] ?? "") || null;
       const body = Buffer.from(await file.arrayBuffer());
-      await container.documents.attach({
+      const doc = await container.documents.attach({
         ownerType,
         ownerId,
         categoryId,
@@ -75,6 +77,16 @@ export async function attachDocumentsAction(
         contentType: file.type,
         body,
       });
+
+      // Marcado como assinável: já nasce um pedido em RASCUNHO. Nada vai ao
+      // provedor aqui — o envio continua sendo um passo explícito, depois de
+      // configurar os signatários.
+      if (signables[i] === "1") {
+        await container.signatureRequests.createForDocument({
+          documentId: doc.id,
+          createdByUserId: staff.id,
+        });
+      }
     }
   });
 

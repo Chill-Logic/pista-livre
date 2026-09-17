@@ -318,3 +318,46 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
 export function documentOwnerLabel(ownerType: string): string {
   return DOCUMENT_OWNER_LABELS[ownerType as DocumentOwnerType] ?? ownerType;
 }
+
+export const SIGNATURE_REQUEST_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Rascunho",
+  SENT: "Aguardando assinatura",
+  SIGNED: "Assinado",
+  REFUSED: "Recusado",
+  CANCELED: "Cancelado",
+};
+
+export function signatureRequestStatusLabel(status: string): string {
+  return SIGNATURE_REQUEST_STATUS_LABELS[status] ?? status;
+}
+
+export const SIGNER_ROLE_LABELS: Record<string, string> = {
+  SIGN: "Assinar",
+  PARTY: "Parte",
+  CONTRACTOR: "Contratante",
+};
+
+export function signerRoleLabel(role: string): string {
+  return SIGNER_ROLE_LABELS[role] ?? role;
+}
+
+export const SIGNER_CHANNEL_LABELS: Record<string, string> = {
+  EMAIL: "E-mail",
+  WHATSAPP: "WhatsApp",
+  SMS: "SMS",
+  NONE: "Não avisar",
+};
+
+export function signerChannelLabel(channel: string): string {
+  return SIGNER_CHANNEL_LABELS[channel] ?? channel;
+}
+
+export const SIGNATURE_SIGNER_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pendente",
+  SIGNED: "Assinou",
+  REFUSED: "Recusou",
+};
+
+export function signatureSignerStatusLabel(status: string): string {
+  return SIGNATURE_SIGNER_STATUS_LABELS[status] ?? status;
+}

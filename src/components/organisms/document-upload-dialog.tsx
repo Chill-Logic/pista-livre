@@ -39,6 +39,15 @@ interface Entry {
   file: File;
   categoryId: string;
   previewUrl: string | null;
+  /** Marcado para virar um pedido de assinatura (só PDF). */
+  signable: boolean;
+}
+
+/** Só PDF é assinável — é o único formato que emitimos para assinatura. */
+function isPdf(file: File): boolean {
+  return (
+    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")
+  );
 }
 
 const MAX_MB = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
@@ -62,6 +71,7 @@ export function DocumentUploadDialog({
   categories,
   categoryId,
   action = attachDocumentsAction,
+  allowSignable = true,
   buttonLabel = "Anexar documentos",
   title = "Anexar documentos",
   description = "Solte os arquivos ou clique para escolher. Depois defina o tipo de cada um e salve tudo de uma vez.",
@@ -73,6 +83,11 @@ export function DocumentUploadDialog({
   categoryId?: string;
   /** Server action to submit each file to (defaults to the /gestao one). */
   action?: AttachAction;
+  /**
+   * Mostra "assinável" nos PDFs. Só faz sentido com a action da gestão, que é
+   * quem cria o pedido de assinatura — o portal do cliente passa `false`.
+   */
+  allowSignable?: boolean;
   buttonLabel?: string;
   title?: string;
   description?: string;
@@ -112,6 +127,7 @@ export function DocumentUploadDialog({
         previewUrl: file.type.startsWith("image/")
           ? URL.createObjectURL(file)
           : null,
+        signable: false,
       })),
     ]);
   }
@@ -129,6 +145,12 @@ export function DocumentUploadDialog({
       prev.forEach((e) => e.previewUrl && URL.revokeObjectURL(e.previewUrl));
       return [];
     });
+  }
+
+  function setEntrySignable(id: string, signable: boolean) {
+    setEntries((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, signable } : e)),
+    );
   }
 
   function setEntryCategory(id: string, categoryId: string) {
@@ -154,6 +176,7 @@ export function DocumentUploadDialog({
       fd.set("ownerId", ownerId);
       fd.append("files", entry.file);
       fd.append("categoryIds", entry.categoryId);
+      fd.append("signable", entry.signable ? "1" : "0");
 
       const res = await action({}, fd);
       if (!res.ok) {
@@ -282,6 +305,22 @@ export function DocumentUploadDialog({
                     </Select>
                   </div>
                 ) : null}
+                {allowSignable && isPdf(entry.file) ? (
+                  <label
+                    className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs"
+                    title="Cria um pedido de assinatura em rascunho para este PDF"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={entry.signable}
+                      onChange={(e) =>
+                        setEntrySignable(entry.id, e.target.checked)
+                      }
+                      className="h-4 w-4 rounded border-input"
+                    />
+                    Assinável
+                  </label>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
@@ -295,6 +334,15 @@ export function DocumentUploadDialog({
               </li>
             ))}
           </ul>
+        ) : null}
+
+        {entries.some((e) => e.signable) ? (
+          <p className="rounded-md bg-secondary p-2 text-xs text-muted-foreground">
+            Os PDFs marcados como assináveis vão para{" "}
+            <strong className="font-medium">Assinaturas</strong> como rascunho.
+            Nada é enviado ao provedor agora — você ainda configura os
+            signatários e solicita a assinatura.
+          </p>
         ) : null}
 
         {localError ? (

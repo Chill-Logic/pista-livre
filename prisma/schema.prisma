@@ -1093,3 +1093,107 @@ model InspectionPolicy {
   @@index([companyId])
   @@map("inspection_policy")
 }
+
+// ---------------------------------------------------------------------------
+// Assinatura eletrônica — pedido LOCAL primeiro, provedor por último.
+//
+// Qualquer PDF anexado pode virar um pedido de assinatura. Ele nasce RASCUNHO e
+// é configurado inteiramente aqui (signatários, ordem, canal, prazo); só no
+// "Solicitar assinatura(s)" o envelope é criado no provedor. Assim rascunho
+// errado não vira envelope desperdiçado lá fora, e um envelope que já existe no
+// provedor pode ser importado criando este registro já em SENT/SIGNED.
+// ---------------------------------------------------------------------------
+
+enum SignatureRequestStatus {
+  DRAFT // configurando do nosso lado; nada foi ao provedor
+  SENT // envelope criado e ativado no provedor
+  SIGNED // todos assinaram
+  REFUSED // algum signatário recusou
+  CANCELED // cancelado ou expirou o prazo
+}
+
+enum SignerRole {
+  SIGN // assinar
+  PARTY // parte
+  CONTRACTOR // contratante
+}
+
+// Canal do CONVITE e do código de validação. Mantemos só os três de custo baixo
+// (o catálogo do provedor tem 16 métodos de autenticação, vários tarifados).
+enum SignerChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+  NONE // não avisar (entrega combinada por fora)
+}
+
+enum SignatureSignerStatus {
+  PENDING
+  SIGNED
+  REFUSED
+}
+
+model SignatureRequest {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
+  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
+  id         String                 @id @default(cuid())
+  documentId String // o PDF assinável (Document)
+  name       String // nome do envelope no provedor
+  status     SignatureRequestStatus @default(DRAFT)
+
+  // Configuração que só vai ao provedor no envio.
+  message        String? // mensagem exibida ao signatário no convite
+  deadlineAt     DateTime? // prazo final (o provedor limita a 90 dias)
+  remindInterval Int       @default(3) // lembrete automático, em dias
+  autoClose      Boolean   @default(true) // fecha sozinho após a última assinatura
+
+  provider   String? // "clicksign"
+  externalId String? // id do ENVELOPE no provedor
+  sentAt     DateTime?
+  signedAt   DateTime?
+
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  signers SignatureRequestSigner[]
+
+  @@index([documentId])
+  @@index([status])
+  @@index([externalId])
+  @@index([companyId])
+  @@map("signature_requests")
+}
+
+model SignatureRequestSigner {
+  id        String @id @default(cuid())
+  requestId String
+
+  name String
+  // CPF — PII, cifrado em repouso no repositório (como Customer.document).
+  documentation String?
+  email         String
+  phone         String?
+
+  // Ordem de assinatura: 1 assina primeiro; mesma ordem assina em paralelo.
+  // Vira o `group` do provedor.
+  order  Int                   @default(1)
+  role   SignerRole            @default(SIGN)
+  notify SignerChannel         @default(EMAIL)
+  auth   SignerChannel         @default(EMAIL)
+  status SignatureSignerStatus @default(PENDING)
+
+  // Elo fino com quem já está na base (quando não é signatário avulso).
+  customerId String?
+  userId     String?
+
+  externalId String? // id do signatário no provedor
+  signedAt   DateTime?
+  createdAt  DateTime  @default(now())
+
+  request SignatureRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([requestId])
+  @@map("signature_request_signers")
+}

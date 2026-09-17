@@ -21,6 +21,9 @@ export async function POST(req: Request) {
         payload: JSON.parse(rawBody),
       },
       async () => {
+        // Fecha o PEDIDO de assinatura (fonte da verdade do fluxo)...
+        await container.signatureRequests.applyWebhook(event);
+        // ...e marca o Document, que é o que as telas de anexo mostram.
         if (event.signed) {
           await container.documents.markSignedByProviderId(
             "clicksign",

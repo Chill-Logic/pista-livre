@@ -33,12 +33,17 @@ import { ReimbursementService } from "@/core/reimbursements/reimbursement.servic
 import { TransferService } from "@/core/transfers/transfer.service";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
+import { SignatureRequestService } from "@/core/signatures/signature-request.service";
+import { PrismaSignatureRequestRepository } from "./repositories/prisma-signature-request.repository";
 import type { EventBus } from "@/core/ports/event-bus.port";
 import type { FileStorage } from "@/core/ports/storage.port";
 import type { PdfGenerator } from "@/core/ports/pdf-generator.port";
 import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
 import type { PaymentReadPort } from "@/core/ports/payment-read.port";
-import type { SignatureProvider } from "@/core/ports/signature-provider.port";
+import type {
+  SignatureProvider,
+  SignatureReadPort,
+} from "@/core/ports/signature-provider.port";
 import type { BankProvider } from "@/core/ports/bank-provider.port";
 import type { BankReadPort } from "@/core/ports/bank-read.port";
 import type { VehicleRepository } from "@/core/vehicles/vehicle.repository";
@@ -162,6 +167,8 @@ export interface Container {
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
+  signatureReader: SignatureReadPort;
+  signatureRequests: SignatureRequestService;
   bankProvider: BankProvider;
   bankReader: BankReadPort;
   eventBus: EventBus;
@@ -275,9 +282,11 @@ function build(): Container {
   const asaas = new AsaasGateway(resolveAsaasConfig);
   const paymentGateway: PaymentGateway = asaas;
   const paymentReader: PaymentReadPort = asaas;
-  const signatureProvider: SignatureProvider = new ClicksignProvider(
-    resolveClicksignConfig,
-  );
+  // One Clicksign adapter instance serves both the write port
+  // (SignatureProvider) and the read-through port (SignatureReadPort).
+  const clicksign = new ClicksignProvider(resolveClicksignConfig);
+  const signatureProvider: SignatureProvider = clicksign;
+  const signatureReader: SignatureReadPort = clicksign;
 
   const resolveInterConfig = async () => {
     const company = await companyRepo.getCurrent();
@@ -441,6 +450,12 @@ function build(): Container {
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,
     signatureProvider,
+    signatureReader,
+    signatureRequests: new SignatureRequestService(
+      new PrismaSignatureRequestRepository(prisma),
+      documentService,
+      signatureProvider,
+    ),
     bankProvider,
     bankReader: inter,
     eventBus,
