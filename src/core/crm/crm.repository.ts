@@ -29,6 +29,7 @@ export interface LeadSourceStat {
 export interface LeadRepository {
   create(data: CreateLeadInput & { companyId: string | null }): Promise<Lead>;
   listAll(): Promise<Lead[]>;
+  findByIds(ids: string[]): Promise<Lead[]>;
   findById(id: string): Promise<Lead | null>;
   updateStatus(id: string, status: LeadStatus): Promise<Lead>;
   update(
@@ -59,4 +60,5 @@ export interface LeadActivityRepository {
     createdByUserId: string | null;
   }): Promise<LeadActivity>;
   listByLead(leadId: string): Promise<LeadActivity[]>;
+  findByIds(ids: string[]): Promise<LeadActivity[]>;
 }

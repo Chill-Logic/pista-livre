@@ -113,6 +113,15 @@ export class PrismaLeadRepository implements LeadRepository {
     return rows.map(toEntity);
   }
 
+  async findByIds(ids: string[]): Promise<Lead[]> {
+    if (!ids.length) return [];
+    const rows = await this.db.lead.findMany({
+      where: { id: { in: ids } },
+      include: withRefs,
+    });
+    return rows.map(toEntity);
+  }
+
   async findById(id: string): Promise<Lead | null> {
     const row = await this.db.lead.findUnique({
       where: { id },

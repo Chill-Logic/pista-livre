@@ -3,6 +3,8 @@
  * English codes (VehicleStatus, PaymentStatus…); this maps them to the
  * Portuguese labels shown in the UI. Keys are the raw enum values.
  */
+import type { DocumentOwnerType } from "@/core/documents/document.entity";
+
 export const VEHICLE_STATUS_LABELS: Record<string, string> = {
   AVAILABLE: "Disponível",
   RENTED: "Alugado",
@@ -293,4 +295,26 @@ export const LEAD_ACTIVITY_LABELS: Record<string, string> = {
 
 export function leadActivityTypeLabel(type: string): string {
   return LEAD_ACTIVITY_LABELS[type] ?? type;
+}
+
+/**
+ * Rótulo PT de cada tipo de dono de documento. É um `Record` EXAUSTIVO sobre
+ * `DocumentOwnerType` de propósito: ao adicionar um tipo novo ao domínio, o
+ * `tsc` quebra aqui até o rótulo existir — foi assim que COMPANY/LEAD/
+ * LEAD_ACTIVITY ficaram invisíveis no navegador de documentos.
+ */
+export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
+  VEHICLE: "Veículos",
+  CUSTOMER: "Clientes",
+  RENTAL: "Locações",
+  INSPECTION: "Vistorias",
+  MAINTENANCE: "Manutenções",
+  SUPPLIER: "Fornecedores",
+  COMPANY: "Empresa",
+  LEAD: "Leads (CRM)",
+  LEAD_ACTIVITY: "Atividades de lead",
+};
+
+export function documentOwnerLabel(ownerType: string): string {
+  return DOCUMENT_OWNER_LABELS[ownerType as DocumentOwnerType] ?? ownerType;
 }

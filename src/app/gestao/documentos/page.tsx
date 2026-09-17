@@ -9,19 +9,49 @@ import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { container } from "@/infra/container";
 import { formatDate } from "@/lib/format";
-import type {
-  Document,
-  DocumentOwnerType,
+import { DOCUMENT_OWNER_LABELS, leadActivityTypeLabel } from "@/lib/labels";
+import {
+  DOCUMENT_OWNER_TYPES,
+  type Document,
+  type DocumentOwnerType,
 } from "@/core/documents/document.entity";
 
-const OWNERS = [
-  { seg: "veiculos", ownerType: "VEHICLE" as const, label: "Veículos" },
-  { seg: "clientes", ownerType: "CUSTOMER" as const, label: "Clientes" },
-  { seg: "locacoes", ownerType: "RENTAL" as const, label: "Locações" },
-  { seg: "vistorias", ownerType: "INSPECTION" as const, label: "Vistorias" },
-  { seg: "manutencoes", ownerType: "MAINTENANCE" as const, label: "Manutenções" },
-  { seg: "fornecedores", ownerType: "SUPPLIER" as const, label: "Fornecedores" },
-];
+/** Tipos de dono que agrupam sob um "pai" (o veículo da vistoria, o lead da
+ *  atividade) — ganham um nível extra na árvore. */
+type ParentOwnerType = Extract<DocumentOwnerType, "VEHICLE" | "LEAD">;
+
+interface OwnerConfig {
+  /** Segmento de URL (em português, como o resto de /gestao). */
+  seg: string;
+  /** Pai sob o qual as entidades deste tipo agrupam (undefined = raiz). */
+  parent?: ParentOwnerType;
+}
+
+/**
+ * Onde cada tipo de dono vive no navegador de pastas. `Record` EXAUSTIVO sobre
+ * `DocumentOwnerType` de propósito: um tipo novo no domínio não compila até
+ * entrar aqui — foi uma lista solta que deixou COMPANY/LEAD/LEAD_ACTIVITY
+ * invisíveis nesta tela mesmo já tendo arquivos.
+ */
+const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
+  VEHICLE: { seg: "veiculos" },
+  CUSTOMER: { seg: "clientes" },
+  RENTAL: { seg: "locacoes" },
+  INSPECTION: { seg: "vistorias", parent: "VEHICLE" },
+  MAINTENANCE: { seg: "manutencoes", parent: "VEHICLE" },
+  SUPPLIER: { seg: "fornecedores" },
+  COMPANY: { seg: "empresa" },
+  LEAD: { seg: "leads" },
+  LEAD_ACTIVITY: { seg: "atividades-de-lead", parent: "LEAD" },
+};
+
+// A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
+const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
+  ownerType,
+  label: DOCUMENT_OWNER_LABELS[ownerType],
+  ...OWNER_CONFIG[ownerType],
+}));
+
 const UNCATEGORISED = { slug: "sem-categoria", name: "Sem categoria" };
 
 function hrefFor(segments: string[]): string {
@@ -51,72 +81,83 @@ export default async function DocumentsPage({
   const idsOf = (t: DocumentOwnerType) => [
     ...new Set(docs.filter((d) => d.ownerType === t).map((d) => d.ownerId)),
   ];
-  const [vehicles, customers, rentals, inspections, maintenances, suppliers] =
+  const [customers, rentals, inspections, maintenances, suppliers, company, activities] =
     await Promise.all([
-      container.vehicles.byIds(idsOf("VEHICLE")),
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
       container.inspections.byIds(idsOf("INSPECTION")),
       container.maintenances.byIds(idsOf("MAINTENANCE")),
       container.suppliers.list(),
+      // Só busca a empresa se houver documento dela (getCurrent lança sem seed).
+      idsOf("COMPANY").length ? container.company.getCurrent() : null,
+      container.crm.activitiesByIds(idsOf("LEAD_ACTIVITY")),
     ]);
-  // Vehicles referenced by those inspections/maintenances (for nicer labels).
-  const refVehicles = await container.vehicles.byIds([
-    ...new Set([
-      ...inspections.map((i) => i.vehicleId),
-      ...maintenances.map((m) => m.vehicleId),
+
+  // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
+  // aparecem como pai de um tipo aninhado (vistoria/manutenção → veículo,
+  // atividade → lead).
+  const [vehicles, leads] = await Promise.all([
+    container.vehicles.byIds([
+      ...new Set([
+        ...idsOf("VEHICLE"),
+        ...inspections.map((i) => i.vehicleId),
+        ...maintenances.map((m) => m.vehicleId),
+      ]),
+    ]),
+    container.crm.leadsByIds([
+      ...new Set([...idsOf("LEAD"), ...activities.map((a) => a.leadId)]),
     ]),
   ]);
-  const refVehName = new Map(
-    refVehicles.map((v) => [
-      v.id,
-      `${v.brand.name} ${v.model.name} · ${v.plate}`,
-    ]),
-  );
-  const inspVehName = refVehName;
+
   const nameByType: Record<string, Map<string, string>> = {
     VEHICLE: new Map(
       vehicles.map((v) => [v.id, `${v.brand.name} ${v.model.name} · ${v.plate}`]),
     ),
     CUSTOMER: new Map(customers.map((c) => [c.id, c.name])),
     RENTAL: new Map(rentals.map((r) => [r.id, `${r.code} · ${r.customer.name}`])),
-    INSPECTION: new Map(
-      inspections.map((i) => [
-        i.id,
-        `${inspVehName.get(i.vehicleId) ?? "Veículo"} · vistoria ${formatDate(
-          i.createdAt,
-        )}`,
-      ]),
-    ),
-    MAINTENANCE: new Map(
-      maintenances.map((m) => [
-        m.id,
-        `${refVehName.get(m.vehicleId) ?? "Veículo"} · manutenção ${formatDate(
-          m.performedAt,
-        )}`,
-      ]),
-    ),
     SUPPLIER: new Map(suppliers.map((s) => [s.id, s.name])),
+    COMPANY: new Map(company ? [[company.id, company.tradeName]] : []),
+    LEAD: new Map(leads.map((l) => [l.id, l.name])),
   };
   const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
+  const parentName = (t: ParentOwnerType, id: string) =>
+    nameByType[t]?.get(id) ?? (t === "VEHICLE" ? "Veículo" : "Lead");
 
-  // Vehicle-scoped owner types nest one extra level (vehicle → event → cat) so
-  // the same vehicle isn't repeated once per inspection/maintenance.
-  const VEHICLE_SCOPED = new Set<DocumentOwnerType>(["INSPECTION", "MAINTENANCE"]);
-  const eventVehicle = new Map<string, string>();
+  // Tipos aninhados: a entidade em si é um "evento" sob o pai (uma vistoria do
+  // veículo, uma atividade do lead) — assim o pai não se repete uma vez por evento.
+  const eventParent = new Map<string, string>();
   const eventLabel = new Map<string, string>();
   const eventDate = new Map<string, Date>(); // for chronological ordering
   for (const i of inspections) {
-    eventVehicle.set(i.id, i.vehicleId);
+    eventParent.set(i.id, i.vehicleId);
     eventLabel.set(i.id, `Vistoria ${formatDate(i.createdAt)}`);
     eventDate.set(i.id, i.createdAt);
   }
   for (const m of maintenances) {
-    eventVehicle.set(m.id, m.vehicleId);
+    eventParent.set(m.id, m.vehicleId);
     eventLabel.set(m.id, `Manutenção ${formatDate(m.performedAt)}`);
     eventDate.set(m.id, m.performedAt);
   }
-  const vehLabel = (vid: string) => refVehName.get(vid) ?? "Veículo";
+  for (const a of activities) {
+    eventParent.set(a.id, a.leadId);
+    eventLabel.set(
+      a.id,
+      `${leadActivityTypeLabel(a.type)} · ${formatDate(a.createdAt)}`,
+    );
+    eventDate.set(a.id, a.createdAt);
+  }
+  // Nome legível de um evento aninhado ("Honda Pop · CBA1A23 · Vistoria 12/09"),
+  // usado na busca cross-type. Os tipos saem do registro, não de uma lista solta.
+  for (const o of OWNERS) {
+    if (!o.parent) continue;
+    const parent = o.parent;
+    nameByType[o.ownerType] = new Map(
+      idsOf(o.ownerType).map((id) => [
+        id,
+        `${parentName(parent, eventParent.get(id) ?? "")} · ${eventLabel.get(id) ?? id}`,
+      ]),
+    );
+  }
 
   const catSlug = (d: Document) => d.category?.slug ?? UNCATEGORISED.slug;
   const catName = (d: Document) => d.category?.name ?? UNCATEGORISED.name;
@@ -125,11 +166,11 @@ export default async function DocumentsPage({
   const locate = (d: Document) => {
     const o = OWNERS.find((x) => x.ownerType === d.ownerType);
     const seg = o?.seg ?? d.ownerType.toLowerCase();
-    if (o && VEHICLE_SCOPED.has(d.ownerType)) {
-      const vid = eventVehicle.get(d.ownerId) ?? "?";
+    if (o?.parent) {
+      const pid = eventParent.get(d.ownerId) ?? "?";
       return {
-        location: `${o.label} › ${vehLabel(vid)} › ${eventLabel.get(d.ownerId) ?? ""} › ${catName(d)}`,
-        href: hrefFor([seg, vid, d.ownerId, catSlug(d)]),
+        location: `${o.label} › ${parentName(o.parent, pid)} › ${eventLabel.get(d.ownerId) ?? ""} › ${catName(d)}`,
+        href: hrefFor([seg, pid, d.ownerId, catSlug(d)]),
       };
     }
     return {
@@ -156,7 +197,7 @@ export default async function DocumentsPage({
   let files: Document[] = [];
 
   const owner = OWNERS.find((o) => o.seg === segments[0]);
-  const isVS = owner ? VEHICLE_SCOPED.has(owner.ownerType) : false;
+  const parent = owner?.parent;
   const ownerDocs = owner
     ? docs.filter((d) => d.ownerType === owner.ownerType)
     : [];
@@ -195,8 +236,8 @@ export default async function DocumentsPage({
         count,
         href: hrefFor([o.seg]),
       }));
-  } else if (owner && !isVS) {
-    // Non-vehicle-scoped: owner → category → files (3 levels).
+  } else if (owner && !parent) {
+    // Owner na raiz: dono → categoria → arquivos (3 níveis).
     if (segments.length === 1) {
       crumbs.push({ label: owner.label });
       const byOwner = new Map<string, number>();
@@ -231,29 +272,29 @@ export default async function DocumentsPage({
       });
       crumbs.push({ label: files[0] ? catName(files[0]) : slug });
     }
-  } else if (owner && isVS) {
-    // Vehicle-scoped: vehicle → event → category → files (4 levels).
+  } else if (owner && parent) {
+    // Owner aninhado: pai → evento → categoria → arquivos (4 níveis).
     if (segments.length === 1) {
       crumbs.push({ label: owner.label });
-      const byVeh = new Map<string, number>();
+      const byParent = new Map<string, number>();
       for (const d of ownerDocs) {
-        const vid = eventVehicle.get(d.ownerId) ?? "?";
-        byVeh.set(vid, (byVeh.get(vid) ?? 0) + 1);
+        const pid = eventParent.get(d.ownerId) ?? "?";
+        byParent.set(pid, (byParent.get(pid) ?? 0) + 1);
       }
-      folders = [...byVeh.entries()]
-        .map(([vid, count]) => ({
-          label: vehLabel(vid),
+      folders = [...byParent.entries()]
+        .map(([pid, count]) => ({
+          label: parentName(parent, pid),
           count,
-          href: hrefFor([owner.seg, vid]),
+          href: hrefFor([owner.seg, pid]),
         }))
         .sort((a, b) => a.label.localeCompare(b.label));
     } else if (segments.length === 2) {
-      const vehicleId = segments[1];
+      const parentId = segments[1];
       crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
-      crumbs.push({ label: vehLabel(vehicleId) });
+      crumbs.push({ label: parentName(parent, parentId) });
       const byEvent = new Map<string, number>();
       for (const d of ownerDocs) {
-        if (eventVehicle.get(d.ownerId) !== vehicleId) continue;
+        if (eventParent.get(d.ownerId) !== parentId) continue;
         byEvent.set(d.ownerId, (byEvent.get(d.ownerId) ?? 0) + 1);
       }
       folders = [...byEvent.entries()]
@@ -266,34 +307,34 @@ export default async function DocumentsPage({
         .map(([eid, count]) => ({
           label: eventLabel.get(eid) ?? eid,
           count,
-          href: hrefFor([owner.seg, vehicleId, eid]),
+          href: hrefFor([owner.seg, parentId, eid]),
         }));
     } else if (segments.length === 3) {
-      const [, vehicleId, eventId] = segments;
+      const [, parentId, eventId] = segments;
       crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
       crumbs.push({
-        label: vehLabel(vehicleId),
-        href: hrefFor([owner.seg, vehicleId]),
+        label: parentName(parent, parentId),
+        href: hrefFor([owner.seg, parentId]),
       });
       crumbs.push({ label: eventLabel.get(eventId) ?? eventId });
       folders = categoryFolders(
         ownerDocs.filter((d) => d.ownerId === eventId),
-        [owner.seg, vehicleId, eventId],
+        [owner.seg, parentId, eventId],
       );
     } else if (segments.length === 4) {
-      const [, vehicleId, eventId, slug] = segments;
+      const [, parentId, eventId, slug] = segments;
       files = ownerDocs.filter(
         (d) => d.ownerId === eventId && catSlug(d) === slug,
       );
       filesOwnerId = eventId;
       crumbs.push({ label: owner.label, href: hrefFor([owner.seg]) });
       crumbs.push({
-        label: vehLabel(vehicleId),
-        href: hrefFor([owner.seg, vehicleId]),
+        label: parentName(parent, parentId),
+        href: hrefFor([owner.seg, parentId]),
       });
       crumbs.push({
         label: eventLabel.get(eventId) ?? eventId,
-        href: hrefFor([owner.seg, vehicleId, eventId]),
+        href: hrefFor([owner.seg, parentId, eventId]),
       });
       crumbs.push({ label: files[0] ? catName(files[0]) : slug });
     }

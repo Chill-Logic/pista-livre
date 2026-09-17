@@ -35,7 +35,20 @@ export class PrismaLeadActivityRepository implements LeadActivityRepository {
       where: { leadId },
       orderBy: { createdAt: "desc" },
     });
-    // Resolve o nome do staff (elo fino — sem @relation) numa consulta só.
+    return this.withStaffNames(rows);
+  }
+
+  async findByIds(ids: string[]): Promise<LeadActivity[]> {
+    if (!ids.length) return [];
+    const rows = await this.db.leadActivity.findMany({
+      where: { id: { in: ids } },
+      orderBy: { createdAt: "desc" },
+    });
+    return this.withStaffNames(rows);
+  }
+
+  /** Resolve o nome do staff (elo fino — sem @relation) numa consulta só. */
+  private async withStaffNames(rows: Row[]): Promise<LeadActivity[]> {
     const userIds = [
       ...new Set(rows.map((r) => r.createdByUserId).filter(Boolean)),
     ] as string[];

@@ -177,6 +177,10 @@ export class CrmService {
     return this.leads.listAll();
   }
 
+  leadsByIds(ids: string[]): Promise<Lead[]> {
+    return this.leads.findByIds(ids);
+  }
+
   async getLead(id: string): Promise<Lead> {
     const lead = await this.leads.findById(id);
     if (!lead) throw new NotFoundError("Lead", id);
@@ -303,6 +307,10 @@ export class CrmService {
 
   listActivities(leadId: string): Promise<LeadActivity[]> {
     return this.activities.listByLead(leadId);
+  }
+
+  activitiesByIds(ids: string[]): Promise<LeadActivity[]> {
+    return this.activities.findByIds(ids);
   }
 
   /** Apaga os documentos do lead (proposta PDF + anexos de atividade) para não

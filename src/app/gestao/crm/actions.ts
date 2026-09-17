@@ -129,13 +129,20 @@ export async function addLeadActivityAction(
       staff.id,
     );
     // Anexos da atividade → Document(ownerType=LEAD_ACTIVITY, ownerId=activity).
+    // Categoria "Anexo" (seedada) p/ o arquivo não cair em "Sem categoria" no
+    // navegador de documentos — é a única espécie deste tipo de dono.
+    const attachCategory = files.length
+      ? (await container.documentCategories.listForOwner("LEAD_ACTIVITY")).find(
+          (c) => c.slug === "anexo",
+        )
+      : undefined;
     for (const file of files) {
       if (!(file instanceof File) || file.size === 0) continue;
       const body = Buffer.from(await file.arrayBuffer());
       await container.documents.attach({
         ownerType: "LEAD_ACTIVITY",
         ownerId: activity.id,
-        categoryId: null,
+        categoryId: attachCategory?.id ?? null,
         filename: file.name,
         contentType: file.type,
         body,
