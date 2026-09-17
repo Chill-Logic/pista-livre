@@ -445,7 +445,7 @@ export default async function RentalDetailPage({
                     amounts={paymentAmounts(c)}
                     paidAtLabel={c.paidAt ? formatCalendarDate(c.paidAt) : null}
                     invoiceUrl={c.invoiceUrl}
-                    invoiceLabel="Abrir fatura"
+                    invoiceMode="copy"
                     pix={c.pix}
                     actions={
                       open ? (

@@ -249,7 +249,7 @@ export default async function CustomerDetailPage({
                     }
                     meta={rentalCode}
                     invoiceUrl={c.invoiceUrl}
-                    invoiceLabel="Abrir fatura"
+                    invoiceMode="copy"
                     pix={c.pix}
                     actions={
                       !rentalCode ? (

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AsaasChargePix } from "@/components/molecules/asaas-charge-pix";
 import { Badge } from "@/components/atoms/badge";
 import { Button } from "@/components/atoms/button";
+import { CopyLinkButton } from "@/components/molecules/copy-link-button";
 import type {
   ChargeAmounts,
   PaymentStatus,
@@ -38,6 +39,13 @@ export interface ChargeCardProps {
   meta?: string | null;
   invoiceUrl?: string | null;
   invoiceLabel?: string;
+  /**
+   * O que fazer com a fatura. No portal o cliente abre a dele ("open"); na
+   * gestão copiamos o link para mandar ao cliente ("copy") — abrir a fatura
+   * dispara o evento de visualização no Asaas (e a notificação junto), então
+   * o staff não deve abri-la em nome do cliente.
+   */
+  invoiceMode?: "open" | "copy";
   /** Page-specific buttons (edit/delete/link) rendered before the badge. */
   actions?: ReactNode;
   pix?: PixQrCode | null;
@@ -58,7 +66,8 @@ export function ChargeCard({
   paidAtLabel,
   meta,
   invoiceUrl,
-  invoiceLabel = "Abrir",
+  invoiceLabel,
+  invoiceMode = "open",
   actions,
   pix,
 }: ChargeCardProps) {
@@ -93,11 +102,19 @@ export function ChargeCard({
           {paymentStatusLabel(status)}
         </Badge>
         {invoiceUrl ? (
-          <Button asChild variant="outline" size="sm">
-            <a href={invoiceUrl} target="_blank" rel="noopener noreferrer">
-              {invoiceLabel}
-            </a>
-          </Button>
+          invoiceMode === "copy" ? (
+            <CopyLinkButton
+              url={invoiceUrl}
+              label={invoiceLabel ?? "Copiar link"}
+              size="sm"
+            />
+          ) : (
+            <Button asChild variant="outline" size="sm">
+              <a href={invoiceUrl} target="_blank" rel="noopener noreferrer">
+                {invoiceLabel ?? "Abrir"}
+              </a>
+            </Button>
+          )
         ) : null}
       </div>
       {pix ? <AsaasChargePix pix={pix} /> : null}
