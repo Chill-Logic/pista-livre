@@ -71,7 +71,7 @@ export function ChargeCard({
   actions,
   pix,
 }: ChargeCardProps) {
-  const { amount, principal, surcharge, isPaid } = amounts;
+  const { amount, principal, surcharge, shortfall, isPaid } = amounts;
   return (
     <li className="p-3">
       <div className="flex items-center gap-3">
@@ -89,6 +89,15 @@ export function ChargeCard({
             <p className="text-xs text-muted-foreground">
               {formatCurrency(principal)} + {formatCurrency(surcharge)} de
               multa/juros
+            </p>
+          ) : null}
+          {shortfall > 0 ? (
+            // Liquidada por menos do que devia (ex.: recebido em dinheiro).
+            // Sem esta linha o operador vê só o valor recebido e não tem como
+            // saber o que o cliente ainda deve.
+            <p className="text-xs font-medium text-destructive">
+              De {formatCurrency(principal)} · faltam{" "}
+              {formatCurrency(shortfall)}
             </p>
           ) : null}
           {isPaid && paidAtLabel ? (

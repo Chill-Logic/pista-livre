@@ -19,6 +19,7 @@ import type {
 import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
+  chargePrincipal,
   mapAsaasStatus,
   type Payment,
   type PaymentPurpose,
@@ -338,7 +339,12 @@ export class BillingService {
         if (existing) {
           await this.payments.updateDetails(existing.id, {
             status,
-            amount: c.value,
+            // PRINCIPAL, não `c.value`: numa cobrança recebida em dinheiro por
+            // menos, o Asaas sobrescreve `value` com o valor recebido. Gravar
+            // isso em `amount` apagaria o valor original — e com ele a
+            // diferença que o cliente ainda deve, que é o que a inadimplência
+            // mede.
+            amount: chargePrincipal(c),
             dueDate: c.dueDate ? new Date(c.dueDate) : undefined,
             invoiceUrl: c.invoiceUrl ?? undefined,
             ...paidPatch,
@@ -366,7 +372,7 @@ export class BillingService {
           label: null,
           method: billingTypeToMethod(c.billingType),
           status,
-          amount: c.value,
+          amount: chargePrincipal(c), // idem: nunca o `value` mutado
           dueDate: c.dueDate ? new Date(c.dueDate) : null,
           invoiceUrl: c.invoiceUrl ?? null,
           finePercent: null,

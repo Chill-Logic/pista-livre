@@ -21,7 +21,18 @@ export interface PixQrCode {
 export interface AsaasChargeRef {
   id: string;
   status: string; // raw Asaas status (PENDING/RECEIVED/CONFIRMED/OVERDUE/…)
-  value: number; // original (principal) amount
+  /**
+   * Valor ATUAL da cobrança no provedor. ATENÇÃO: não é necessariamente o
+   * principal — ao registrar recebimento em dinheiro por um valor menor, o
+   * Asaas SOBRESCREVE este campo com o que foi recebido e move o original para
+   * `originalValue`. Use `chargePrincipal()` para obter o principal.
+   */
+  value: number;
+  /**
+   * Valor original, preenchido pelo Asaas só quando `value` foi alterado
+   * (recebimento parcial/em dinheiro, desconto). null = `value` já é o original.
+   */
+  originalValue: number | null;
   /**
    * Provider-computed accrued fine + interest (multa/juros). Asaas only fills
    * this once the charge is PAID late — it stays null for an unpaid overdue

@@ -103,6 +103,22 @@ export function accruedSurcharge(
  * Translate a provider-specific status string into our domain PaymentStatus.
  * Keeps provider vocabulary out of the rest of the system.
  */
+/**
+ * Principal de uma cobrança do provedor.
+ *
+ * O Asaas sobrescreve `value` quando a cobrança é recebida por um valor
+ * diferente (ex.: "recebido em dinheiro" de R$ 500 numa cobrança de R$ 531,25)
+ * e guarda o original em `originalValue`. Ler `value` cru faz o principal
+ * "encolher" para o valor pago — e aí a diferença que o cliente ainda deve
+ * desaparece do sistema.
+ */
+export function chargePrincipal(charge: {
+  value: number;
+  originalValue?: number | null;
+}): number {
+  return charge.originalValue ?? charge.value;
+}
+
 export function mapAsaasStatus(raw: string): PaymentStatus {
   switch (raw.toUpperCase()) {
     case "CONFIRMED":
@@ -139,9 +155,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * paid total, so the paid amount already includes it — we must NOT add it again.
  */
 export interface ChargeAmounts {
+  /** Manchete: total pago (se liquidada) ou devido hoje (se aberta). */
   amount: number;
   principal: number;
   surcharge: number;
+  /**
+   * Quanto FALTOU, quando a cobrança foi liquidada por menos que o devido —
+   * caso do "recebido em dinheiro" de R$ 500 numa cobrança de R$ 531,25. Sem
+   * isto a tela mostra só os 500 e o débito de 31,25 fica invisível.
+   */
+  shortfall: number;
   isPaid: boolean;
 }
 
@@ -150,7 +173,15 @@ export function paymentAmounts(p: Payment, now: Date = new Date()): ChargeAmount
   if (isSettled(p.status)) {
     const paid = p.paidValue ?? p.amount;
     const surcharge = paid > p.amount ? round2(paid - p.amount) : 0;
-    return { amount: paid, principal: p.amount, surcharge, isPaid: true };
+    // Pagou menos que o principal: a diferença é dívida em aberto.
+    const shortfall = paid < p.amount ? round2(p.amount - paid) : 0;
+    return {
+      amount: paid,
+      principal: p.amount,
+      surcharge,
+      shortfall,
+      isPaid: true,
+    };
   }
   const surcharge = accruedSurcharge(
     p.amount,
@@ -163,6 +194,7 @@ export function paymentAmounts(p: Payment, now: Date = new Date()): ChargeAmount
     amount: round2(p.amount + surcharge),
     principal: p.amount,
     surcharge,
+    shortfall: 0,
     isPaid: false,
   };
 }
@@ -175,11 +207,24 @@ export function asaasChargeAmounts(
   const providerSurcharge =
     c.interestValue && c.interestValue > 0 ? c.interestValue : 0;
   if (isSettled(mapAsaasStatus(c.status))) {
-    // Paid: `c.value` is already the total paid (Asaas folded the surcharge in).
+    // Liquidada. Duas formas, e o principal sai diferente em cada uma:
+    //  - paga integralmente (talvez em atraso): `value` JÁ é o total pago, com
+    //    o acréscimo embutido → principal = value − acréscimo;
+    //  - recebida por um valor diferente (em dinheiro/desconto): o Asaas
+    //    sobrescreveu `value` com o recebido e `originalValue` guarda o
+    //    principal → principal = originalValue, sem subtrair nada.
+    const paid = c.value;
+    const principal =
+      c.originalValue ?? round2(c.value - providerSurcharge);
+    const shortfall = Math.max(
+      0,
+      round2(principal + providerSurcharge - paid),
+    );
     return {
-      amount: c.value,
-      principal: round2(c.value - providerSurcharge),
+      amount: paid,
+      principal,
       surcharge: providerSurcharge,
+      shortfall,
       isPaid: true,
     };
   }
@@ -193,6 +238,7 @@ export function asaasChargeAmounts(
     amount: round2(c.value + surcharge),
     principal: c.value,
     surcharge,
+    shortfall: 0,
     isPaid: false,
   };
 }
