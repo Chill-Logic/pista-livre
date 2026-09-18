@@ -168,8 +168,18 @@ export default async function RentalDetailPage({
   const contractPdfIds = new Set(
     contracts.map((c) => c.documentId).filter((v): v is string => Boolean(v)),
   );
+  // Documento que está em assinatura aparece SÓ na seção Assinaturas, que é
+  // onde se acompanha o ciclo dele. Além de evitar a duplicidade, tira daqui o
+  // botão de excluir: apagar o PDF derrubaria o pedido junto (a FK é CASCADE).
+  const inSignature = new Set(signatureRequests.map((r) => r.documentId));
+  const contractsToShow = contracts.filter(
+    (c) => !c.documentId || !inSignature.has(c.documentId),
+  );
   const contractDocs = documents.filter(
-    (d) => !contractPdfIds.has(d.id) && isContractCategory(d.category?.slug),
+    (d) =>
+      !contractPdfIds.has(d.id) &&
+      !inSignature.has(d.id) &&
+      isContractCategory(d.category?.slug),
   );
   const otherDocuments = documents.filter(
     (d) => !contractPdfIds.has(d.id) && !isContractCategory(d.category?.slug),
@@ -318,15 +328,17 @@ export default async function RentalDetailPage({
           )}
         </CardHeader>
         <CardContent>
-          {contracts.length === 0 && contractDocs.length === 0 ? (
+          {contractsToShow.length === 0 && contractDocs.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {rental.source === "MANUAL"
-                ? "Locação retroativa — anexe o contrato assinado em Documentos."
-                : "Nenhum contrato gerado ainda."}
+              {inSignature.size > 0
+                ? "Os contratos desta locação estão em Assinaturas."
+                : rental.source === "MANUAL"
+                  ? "Locação retroativa — anexe o contrato assinado em Documentos."
+                  : "Nenhum contrato gerado ainda."}
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {contracts.map((c) => {
+              {contractsToShow.map((c) => {
                 const doc = c.documentId ? docById.get(c.documentId) : null;
                 return (
                   <li key={c.id} className="flex items-center gap-3 p-3">
@@ -392,6 +404,11 @@ export default async function RentalDetailPage({
           )}
         </CardContent>
       </Card>
+
+      <SignatureRequestsSection
+        requests={signatureRequests}
+        emptyHint="Nenhum documento desta locação foi posto em assinatura. Marque “Assinável” ao anexar um PDF, ou use o ícone de caneta num PDF já anexado."
+      />
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
@@ -649,11 +666,6 @@ export default async function RentalDetailPage({
           )}
         </CardContent>
       </Card>
-
-      <SignatureRequestsSection
-        requests={signatureRequests}
-        emptyHint="Nenhum documento desta locação foi posto em assinatura. Marque “Assinável” ao anexar um PDF, ou use o ícone de caneta num PDF já anexado."
-      />
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
