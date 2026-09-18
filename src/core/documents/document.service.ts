@@ -280,6 +280,26 @@ export class DocumentService {
    * Mark a document signed from a signature-provider notification. No-ops when
    * unknown or already signed.
    */
+  /**
+   * Marca assinado pelo NOSSO id. O caminho por chave do provedor
+   * (`markSignedByProviderId`) só funciona se alguém tiver gravado
+   * `provider`/`externalId` no Document — o fluxo de assinatura não grava (o
+   * elo vive no SignatureRequest), então é por aqui que ele marca.
+   */
+  async markSignedById(documentId: string, signedAt: Date): Promise<void> {
+    const doc = await this.documents.findById(documentId);
+    if (!doc || doc.signedAt) return;
+
+    const signed = await this.documents.markSigned(doc.id, signedAt);
+    this.events.publish({
+      type: "document.signed",
+      payload: {
+        documentId: signed.id,
+        rentalId: signed.ownerType === "RENTAL" ? signed.ownerId : null,
+      },
+    });
+  }
+
   async markSignedByProviderId(
     provider: string,
     externalId: string,

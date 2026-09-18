@@ -145,7 +145,11 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       });
     }
 
-    // Ativa: é este PATCH que manda os convites.
+    // Ativa o envelope. ATENÇÃO: ativar NÃO dispara os convites — o
+    // `communicate_events` do signatário só diz POR QUAL CANAL notificar
+    // quando houver notificação. Sem o passo abaixo o envelope fica `running`
+    // e ninguém recebe nada (verificado no sandbox em 2026-09-18: o e-mail só
+    // saiu quando um humano clicou em "enviar lembrete" no painel).
     await this.request("PATCH", `/api/v3/envelopes/${envelopeId}`, {
       data: {
         id: envelopeId,
@@ -153,6 +157,19 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
         attributes: { status: "running" },
       },
     });
+
+    // Convida SÓ o primeiro grupo da ordem de assinatura, e só quem pediu para
+    // ser avisado. Notificar todos de uma vez furaria a ordem (o grupo 2 seria
+    // chamado antes de o grupo 1 assinar), e notificar quem está em `none`
+    // quebraria a promessa da tela.
+    const firstGroup = Math.min(...input.signers.map((s) => s.order));
+    await Promise.all(
+      input.signers.map((signer, index) =>
+        signer.order === firstGroup && signer.notify !== "none"
+          ? this.notifySigner(envelopeId, signerExternalIds[index])
+          : Promise.resolve(),
+      ),
+    );
 
     return { externalId: envelopeId, signerExternalIds };
   }
@@ -163,6 +180,15 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       `/api/v3/envelopes/${envelopeId}/signers/${signerId}/notifications`,
       { data: { type: "notifications", attributes: {} } },
     );
+  }
+
+  /**
+   * Encerra o envelope. Não é via `PATCH status` — esse campo só aceita
+   * `draft`/`running` (confirmado: manda 400 com "status deve estar em: draft,
+   * running"). O caminho é DELETE, que responde 204.
+   */
+  async cancelEnvelope(envelopeId: string): Promise<void> {
+    await this.request("DELETE", `/api/v3/envelopes/${envelopeId}`);
   }
 
   async listEnvelopes(input: ListEnvelopesInput): Promise<ListEnvelopesResult> {
@@ -288,7 +314,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
    * são chaves extras do envelope de resposta (ex.: `meta` na paginação).
    */
   private async request<T>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
     payload?: unknown,
   ): Promise<JsonApiBody<T>> {

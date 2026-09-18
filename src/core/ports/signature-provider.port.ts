@@ -119,6 +119,11 @@ export interface SignatureProvider {
   ): Promise<SignatureWebhookEvent>;
   /** Reenvia o convite de assinatura (e-mail) a um signatário. */
   notifySigner(envelopeId: string, signerId: string): Promise<void>;
+  /**
+   * Encerra o envelope no provedor. Sem isso, cancelar só do nosso lado deixa o
+   * envelope vivo lá, ainda cobrando assinatura do cliente.
+   */
+  cancelEnvelope(envelopeId: string): Promise<void>;
 }
 
 /**

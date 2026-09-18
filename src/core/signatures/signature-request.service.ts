@@ -280,10 +280,20 @@ export class SignatureRequestService {
     return this.getOrFail(request.id);
   }
 
+  /**
+   * Cancela o pedido. Se já foi ao provedor, encerra o envelope LÁ primeiro:
+   * cancelar só aqui deixaria o envelope vivo no Clicksign, ainda cobrando
+   * assinatura do cliente. Se o provedor falhar, o status local NÃO muda — é
+   * melhor o operador ver o erro do que achar que cancelou.
+   */
   async cancel(id: string): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
     if (request.status === "SIGNED") {
       throw new ConflictError("Um documento já assinado não pode ser cancelado");
+    }
+
+    if (request.status === "SENT" && request.externalId) {
+      await this.provider.cancelEnvelope(request.externalId);
     }
     return this.repo.setStatus(id, "CANCELED");
   }
@@ -383,6 +393,13 @@ export class SignatureRequestService {
       next,
       next === "SIGNED" ? new Date() : null,
     );
+
+    // O anexo também passa a constar como assinado. Marcamos pelo NOSSO id: a
+    // chave do provedor nunca foi gravada no Document (o elo vive aqui), então
+    // o caminho por `provider`+`externalId` não casaria nada.
+    if (next === "SIGNED") {
+      await this.documents.markSignedById(request.documentId, new Date());
+    }
   }
 
   private async assertDraft(id: string): Promise<SignatureRequest> {
