@@ -60,6 +60,23 @@ export async function testIntegrationAction(
   const provider = String(formData.get("provider") ?? "");
   try {
     await assertStaff();
+
+    // Clicksign: uma leitura barata (1 envelope) basta para separar os três
+    // modos de falha que a gente de fato encontra — token de ambiente errado
+    // (401), e-mail do usuário de API não configurado no painel (403) e
+    // credencial ausente. Sem isso o operador só descobre ao tentar enviar.
+    if (provider === "clicksign") {
+      const { items } = await container.signatureReader.listEnvelopes({
+        pageSize: 1,
+      });
+      return {
+        ok: true,
+        message: `Conexão OK — a API respondeu${
+          items.length ? " e já há envelopes na conta." : " (nenhum envelope na conta ainda)."
+        }`,
+      };
+    }
+
     if (provider !== "inter") {
       return { error: "Teste de conexão indisponível para esta integração." };
     }

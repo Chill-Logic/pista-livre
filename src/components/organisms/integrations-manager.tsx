@@ -25,7 +25,14 @@ type TestState = ActionState & { message?: string };
 type TestAction = (state: TestState, fd: FormData) => Promise<TestState>;
 
 /** Providers that expose a live "test connection" round-trip. */
-const TESTABLE = new Set(["inter"]);
+const TESTABLE = new Set(["inter", "clicksign"]);
+
+/** O que o "Testar conexão" exercita em cada provedor. */
+const TEST_HINT: Record<string, string> = {
+  inter: "Testa credenciais + mTLS ao vivo (usa a config salva no banco).",
+  clicksign:
+    "Faz uma leitura na API (usa a config salva no banco). Separa token de ambiente errado de e-mail do usuário de API não configurado no painel.",
+};
 
 /**
  * Per-provider integration config. The form is built dynamically from each
@@ -255,7 +262,8 @@ function IntegrationRow({
           {TESTABLE.has(it.provider) ? (
             <div className="mt-4 space-y-2 border-t pt-3">
               <p className="text-xs text-muted-foreground">
-                Testa credenciais + mTLS ao vivo (usa a config salva no banco).
+                {TEST_HINT[it.provider] ??
+                  "Testa as credenciais salvas no banco."}
               </p>
               {testState.ok && testState.message ? (
                 <p className="rounded-md bg-success/10 p-2 text-xs text-success-foreground">
@@ -280,6 +288,7 @@ function IntegrationRow({
                 </Button>
               </ActionForm>
 
+              {it.provider === "inter" ? (
               <div className="space-y-2 border-t pt-3">
                 <p className="text-xs text-muted-foreground">
                   URL do webhook (o Inter vai chamar aqui). Precisa ser pública
@@ -334,6 +343,7 @@ function IntegrationRow({
                   </Button>
                 </ActionForm>
               </div>
+              ) : null}
             </div>
           ) : null}
         </DialogContent>

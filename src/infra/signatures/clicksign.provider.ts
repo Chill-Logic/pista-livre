@@ -331,9 +331,12 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     });
 
     if (!res.ok) {
-      const detail = await res.text().catch(() => "");
+      const body = await res.text().catch(() => "");
+      // A mensagem chega ao operador na tela ("Testar conexão", erro de envio),
+      // então extraímos o `detail` do erro JSON:API em vez de despejar o JSON
+      // cru com a URL codificada.
       throw new ValidationError(
-        `Clicksign request to ${path} failed (${res.status}): ${detail}`,
+        `Clicksign (${res.status}): ${explainError(body)}`,
       );
     }
     // 204 (sem corpo) acontece em notificação/ativação.
@@ -390,6 +393,26 @@ function outcomeOf(eventName: string): SignatureOutcome {
 
 function formatCpf(digits: string): string {
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+/** Mensagem legível a partir do corpo de erro JSON:API do provedor. */
+function explainError(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as {
+      errors?: { title?: string; detail?: string }[];
+    };
+    const messages = (parsed.errors ?? [])
+      .map((e) => e.detail?.trim() || e.title?.trim())
+      .filter(Boolean);
+    if (messages.length) return messages.join(" · ");
+  } catch {
+    // corpo não-JSON (ex.: página de erro HTML) — cai no texto cru abaixo
+  }
+  const flat = body.replace(/\s+/g, " ").trim();
+  // Página de erro HTML (o provedor devolve isso em rota inexistente): mostrar
+  // o markup não ajuda ninguém.
+  if (/^<|<!doctype/i.test(flat)) return "resposta inesperada do provedor";
+  return flat.slice(0, 200) || "sem detalhe na resposta";
 }
 
 function parseDate(value: unknown): Date | null {
