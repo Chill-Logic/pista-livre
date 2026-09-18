@@ -12,12 +12,18 @@ import {
   DialogTrigger,
 } from "@/components/atoms/dialog";
 import { ActionForm } from "@/components/molecules/action-form";
+import {
+  SearchCombobox,
+  type SearchOption,
+} from "@/components/molecules/search-combobox";
 import { importEnvelopeAction } from "@/app/gestao/assinaturas/actions";
 import type { ActionState } from "@/lib/action-result";
 
 export interface LinkableDocument {
   id: string;
   label: string;
+  /** Contexto do documento (a que locação/cliente ele pertence). */
+  hint?: string;
 }
 
 /**
@@ -71,20 +77,16 @@ export function LinkEnvelopeDialog({
             <label htmlFor={`doc-${externalId}`} className="text-sm font-medium">
               PDF correspondente
             </label>
-            <select
+            <SearchCombobox
               id={`doc-${externalId}`}
               name="documentId"
+              options={documents as SearchOption[]}
               value={documentId}
-              onChange={(e) => setDocumentId(e.target.value)}
-              className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-            >
-              <option value="">Escolha…</option>
-              {documents.map((doc) => (
-                <option key={doc.id} value={doc.id}>
-                  {doc.label}
-                </option>
-              ))}
-            </select>
+              onChange={setDocumentId}
+              placeholder="Escolha o PDF…"
+              searchPlaceholder="Buscar por nome do arquivo ou dono…"
+              emptyLabel="Nenhum PDF encontrado."
+            />
             {documents.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 Nenhum PDF livre. Anexe o PDF assinado na locação ou no cliente

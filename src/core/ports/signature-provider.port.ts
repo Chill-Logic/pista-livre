@@ -126,10 +126,11 @@ export interface SignatureProvider {
   /** Reenvia o convite de assinatura (e-mail) a um signatário. */
   notifySigner(envelopeId: string, signerId: string): Promise<void>;
   /**
-   * Encerra o envelope no provedor. Sem isso, cancelar só do nosso lado deixa o
-   * envelope vivo lá, ainda cobrando assinatura do cliente.
+   * Tenta encerrar o envelope no provedor. `removed: false` significa que o
+   * provedor NÃO permite removê-lo (na Clicksign v3, envelope em andamento não
+   * tem endpoint de cancelamento) — quem decide o que fazer é o domínio.
    */
-  cancelEnvelope(envelopeId: string): Promise<void>;
+  cancelEnvelope(envelopeId: string): Promise<{ removed: boolean }>;
 }
 
 /**

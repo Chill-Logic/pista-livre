@@ -74,7 +74,8 @@ export default async function LinkEnvelopesPage({
     .filter((d) => !occupied.has(d.id))
     .map((d) => ({
       id: d.id,
-      label: `${DOCUMENT_OWNER_LABELS[d.ownerType] ?? d.ownerType} · ${d.filename}`,
+      label: d.filename,
+      hint: DOCUMENT_OWNER_LABELS[d.ownerType] ?? d.ownerType,
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 

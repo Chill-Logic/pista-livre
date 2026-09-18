@@ -34,11 +34,11 @@ export default async function SignatureRequestPage({
   // Candidatos a signatário: quem já está na base (clientes e equipe) entra com
   // os dados preenchidos — redigitar CPF é onde nasce erro de qualificação.
   const [customers, users] = await Promise.all([
-    container.customers.list({ page: 1, pageSize: 200 }),
+    container.customers.listAll(),
     container.users.list(),
   ]);
   const candidates: SignerCandidate[] = [
-    ...customers.items.map((c) => ({
+    ...customers.map((c) => ({
       id: c.id,
       kind: "customer" as const,
       label: `${c.name} — cliente`,

@@ -182,4 +182,21 @@ export class CustomerService {
     const filter = listCustomersSchema.parse(input);
     return this.repo.list(filter);
   }
+
+  /**
+   * Todos os clientes, para preencher seletor (signatário, cobrança avulsa…).
+   * `list` teto em 100 por página, e truncar um seletor é pior do que uma
+   * consulta a mais: o cliente que falta obriga o operador a digitar tudo de
+   * novo — inclusive o CPF, que é onde o erro dói.
+   */
+  async listAll(): Promise<Customer[]> {
+    const pageSize = 100; // teto do schema
+    const first = await this.list({ page: 1, pageSize });
+    const items = [...first.items];
+    for (let page = 2; page <= first.totalPages; page++) {
+      const next = await this.list({ page, pageSize });
+      items.push(...next.items);
+    }
+    return items;
+  }
 }

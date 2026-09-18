@@ -291,10 +291,11 @@ export class SignatureRequestService {
   }
 
   /**
-   * Cancela o pedido. Se já foi ao provedor, encerra o envelope LÁ primeiro:
-   * cancelar só aqui deixaria o envelope vivo no Clicksign, ainda cobrando
-   * assinatura do cliente. Se o provedor falhar, o status local NÃO muda — é
-   * melhor o operador ver o erro do que achar que cancelou.
+   * Cancela o pedido. Se já foi ao provedor, tenta encerrar o envelope LÁ
+   * primeiro — cancelar só aqui deixaria o envelope vivo no Clicksign, ainda
+   * cobrando assinatura do cliente. Envelope em andamento não tem cancelamento
+   * por API: nesse caso recusamos e mandamos o operador ao painel (o webhook
+   * fecha o pedido aqui depois).
    */
   async cancel(id: string): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
@@ -303,7 +304,16 @@ export class SignatureRequestService {
     }
 
     if (request.status === "SENT" && request.externalId) {
-      await this.provider.cancelEnvelope(request.externalId);
+      const { removed } = await this.provider.cancelEnvelope(request.externalId);
+      if (!removed) {
+        // Não cancelamos aqui de propósito: marcar CANCELADO local com o
+        // envelope vivo lá faria o operador achar que resolveu enquanto o
+        // cliente continua sendo cobrado de assinatura. Cancelando no painel, o
+        // webhook `cancel` fecha este pedido sozinho.
+        throw new ConflictError(
+          "O Clicksign não cancela envelope em andamento pela API. Cancele no painel do Clicksign — assim que fizer isso, este pedido é encerrado aqui automaticamente pelo webhook.",
+        );
+      }
     }
     return this.repo.setStatus(id, "CANCELED");
   }

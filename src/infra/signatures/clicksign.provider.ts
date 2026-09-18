@@ -183,12 +183,24 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
   }
 
   /**
-   * Encerra o envelope. Não é via `PATCH status` — esse campo só aceita
-   * `draft`/`running` (confirmado: manda 400 com "status deve estar em: draft,
-   * running"). O caminho é DELETE, que responde 204.
+   * Encerra o envelope — só dá para envelope em RASCUNHO.
+   *
+   * Dois becos sem saída verificados no sandbox (2026-09-18): `PATCH status`
+   * não cancela (400, "status deve estar em: draft, running") e o DELETE recusa
+   * envelope ativo (403, "envelope não está com status draft"). A v3 simplesmente
+   * NÃO tem endpoint para cancelar envelope em andamento — isso só pelo painel.
+   * Devolvemos `removed: false` em vez de estourar, para o domínio orientar o
+   * operador.
    */
-  async cancelEnvelope(envelopeId: string): Promise<void> {
-    await this.request("DELETE", `/api/v3/envelopes/${envelopeId}`);
+  async cancelEnvelope(envelopeId: string): Promise<{ removed: boolean }> {
+    try {
+      await this.request("DELETE", `/api/v3/envelopes/${envelopeId}`);
+      return { removed: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (/draft/i.test(message)) return { removed: false };
+      throw error;
+    }
   }
 
   async listEnvelopes(input: ListEnvelopesInput): Promise<ListEnvelopesResult> {
