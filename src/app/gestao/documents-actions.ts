@@ -124,6 +124,11 @@ export async function updateDocumentAction(
   const result = await runAction(async () => {
     await assertStaff();
     const hasFile = file instanceof File && file.size > 0;
+    // Trocar os bytes de um documento em assinatura faria o que está aqui
+    // divergir em silêncio do que o cliente assinou no provedor — pior que
+    // apagar, porque nada quebra visivelmente. Renomear e recategorizar seguem
+    // liberados: não mexem no arquivo.
+    if (hasFile) await assertNotInSignature([documentId]);
     await container.documents.update(documentId, {
       categoryId,
       filename: typeof filename === "string" ? filename : undefined,

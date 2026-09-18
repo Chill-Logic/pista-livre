@@ -34,6 +34,7 @@ export function EditDocumentDialog({
   currentCategoryId,
   currentFilename,
   categories,
+  inSignature = false,
 }: {
   documentId: string;
   ownerType: DocumentOwnerType;
@@ -41,6 +42,8 @@ export function EditDocumentDialog({
   currentCategoryId?: string;
   currentFilename: string;
   categories: { id: string; name: string }[];
+  /** Documento com pedido de assinatura: o arquivo não pode ser trocado. */
+  inSignature?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -91,17 +94,25 @@ export function EditDocumentDialog({
             options={categories.map((c) => ({ value: c.id, label: c.name }))}
           />
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-muted-foreground">
-              Substituir arquivo (opcional)
-            </span>
-            <Input
-              type="file"
-              name="file"
-              accept={DOCUMENT_ACCEPT}
-              className="cursor-pointer pt-1.5"
-            />
-          </div>
+          {inSignature ? (
+            <p className="rounded-md bg-secondary p-2 text-xs text-muted-foreground">
+              Documento em assinatura — o arquivo não pode ser substituído, senão
+              o que está aqui deixa de ser o que o signatário assinou. Nome e
+              tipo seguem editáveis.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                Substituir arquivo (opcional)
+              </span>
+              <Input
+                type="file"
+                name="file"
+                accept={DOCUMENT_ACCEPT}
+                className="cursor-pointer pt-1.5"
+              />
+            </div>
+          )}
 
           {state.error ? (
             <p className="text-sm text-destructive">{state.error}</p>

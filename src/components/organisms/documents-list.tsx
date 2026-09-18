@@ -185,6 +185,7 @@ export function DocumentsList({
                   currentCategoryId={doc.category?.id}
                   currentFilename={doc.filename}
                   categories={categories}
+                  inSignature={!!signature}
                 />
                 {signature ? (
                   // Excluir daqui levaria o pedido de assinatura junto (FK
