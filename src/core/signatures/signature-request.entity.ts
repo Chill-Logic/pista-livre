@@ -8,7 +8,22 @@ export const SIGNATURE_REQUEST_STATUSES = [
 export type SignatureRequestStatus =
   (typeof SIGNATURE_REQUEST_STATUSES)[number];
 
-export const SIGNER_ROLES = ["SIGN", "PARTY", "CONTRACTOR"] as const;
+/**
+ * Papéis aceitos pelo provedor. Ordem de exibição: os de locação primeiro, que
+ * são o caso do dia a dia; o resto existe para contrato com testemunha,
+ * avalista, etc.
+ */
+export const SIGNER_ROLES = [
+  "LESSEE",
+  "LESSOR",
+  "WITNESS",
+  "GUARANTOR",
+  "JOINT_DEBTOR",
+  "CONTRACTOR",
+  "PARTY",
+  "INTERVENING",
+  "SIGN",
+] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
 
 export const SIGNER_CHANNELS = ["EMAIL", "WHATSAPP", "SMS", "NONE"] as const;
@@ -112,6 +127,29 @@ export function authChannelFor(
 
 export const MAX_DEADLINE_DAYS = 90; // limite do provedor
 
+/** Prazo padrão de um pedido novo: um mês, editável na tela. */
+export const DEFAULT_DEADLINE_DAYS = 30;
+
+export function defaultDeadline(from: Date = new Date()): Date {
+  const date = new Date(from);
+  date.setDate(date.getDate() + DEFAULT_DEADLINE_DAYS);
+  // Fim do dia em UTC, como as datas de calendário do projeto.
+  date.setUTCHours(23, 59, 59, 0);
+  return date;
+}
+
+/**
+ * Frequência do lembrete automático, em dias — é "a cada N dias", não "por N
+ * dias". Só estes valores existem: `remind_interval: 4` volta 422 do provedor
+ * ("não está incluído na lista"), verificado no sandbox.
+ */
+export const REMIND_INTERVALS = [1, 2, 3, 7, 14] as const;
+export type RemindInterval = (typeof REMIND_INTERVALS)[number];
+
+export function isValidRemindInterval(value: number): value is RemindInterval {
+  return (REMIND_INTERVALS as readonly number[]).includes(value);
+}
+
 /**
  * O que impede este pedido de ser enviado. Lista vazia = pronto.
  * Roda no servidor (regra) e alimenta a UI (botão desabilitado + motivo), então
@@ -151,6 +189,12 @@ export function signatureBlockers(request: SignatureRequest): string[] {
     .filter(Boolean);
   if (new Set(emails).size !== emails.length) {
     blockers.push("Há signatários com o mesmo e-mail");
+  }
+
+  if (!isValidRemindInterval(request.remindInterval)) {
+    blockers.push(
+      `Lembrete inválido — o provedor aceita ${REMIND_INTERVALS.join(", ")} dias`,
+    );
   }
 
   if (request.deadlineAt) {

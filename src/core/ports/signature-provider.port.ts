@@ -1,5 +1,21 @@
-/** Papel do signatário na qualificação (Clicksign: `role`). */
-export const SIGNER_ROLES = ["sign", "party", "contractor"] as const;
+/**
+ * Papel do signatário na qualificação (Clicksign: `role`).
+ *
+ * Lista obtida sondando o sandbox (2026-09-18) — a doc só cita três. Note que
+ * `contratado` NÃO existe: role fora desta lista volta 422. O domínio usa hoje
+ * só `lessor`/`lessee`; os demais ficam aqui porque são o contrato do provedor.
+ */
+export const SIGNER_ROLES = [
+  "sign",
+  "party",
+  "contractor",
+  "witness",
+  "intervening",
+  "guarantor",
+  "lessor",
+  "lessee",
+  "joint_debtor",
+] as const;
 export type SignerRole = (typeof SIGNER_ROLES)[number];
 
 /** Canal pelo qual o provedor convida o signatário a assinar. */
@@ -41,6 +57,12 @@ export interface SendForSignatureInput {
   metadata?: Record<string, string>;
   /** Mensagem exibida ao signatário no convite. */
   message?: string;
+  /** Prazo final para assinar. */
+  deadlineAt?: Date;
+  /** Frequência do lembrete automático, em dias ("a cada N dias"). */
+  remindInterval?: number;
+  /** Finalizar o documento sozinho após a última assinatura. */
+  autoClose?: boolean;
 }
 
 export interface SendForSignatureResult {

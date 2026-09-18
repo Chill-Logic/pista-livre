@@ -1112,10 +1112,18 @@ enum SignatureRequestStatus {
   CANCELED // cancelado ou expirou o prazo
 }
 
+// Todos os papéis que o provedor aceita (sondados no sandbox — a doc cita só
+// três). Os de locação vêm primeiro porque são o caso do dia a dia.
 enum SignerRole {
-  SIGN // assinar
-  PARTY // parte
+  LESSEE // locatário (o cliente)
+  LESSOR // locador (a locadora)
+  WITNESS // testemunha
+  GUARANTOR // avalista
+  JOINT_DEBTOR // devedor solidário
   CONTRACTOR // contratante
+  PARTY // parte
+  INTERVENING // interveniente
+  SIGN // assinar (genérico)
 }
 
 // Canal do CONVITE e do código de validação. Mantemos só os três de custo baixo
@@ -1179,7 +1187,7 @@ model SignatureRequestSigner {
   // Ordem de assinatura: 1 assina primeiro; mesma ordem assina em paralelo.
   // Vira o `group` do provedor.
   order Int        @default(1)
-  role  SignerRole @default(SIGN)
+  role  SignerRole @default(LESSEE)
   // Canal do convite. A AUTENTICAÇÃO segue este mesmo canal (derivada no
   // domínio) — convidar por um e validar por outro não é caso real.
   notify SignerChannel         @default(EMAIL)

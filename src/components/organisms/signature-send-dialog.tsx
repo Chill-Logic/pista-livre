@@ -114,7 +114,10 @@ export function SignatureSendDialog({
             </div>
             <div>
               <p className="font-medium text-muted-foreground">Lembrete</p>
-              <p>a cada {request.remindInterval} dia(s)</p>
+              <p>
+                a cada {request.remindInterval}{" "}
+                {request.remindInterval === 1 ? "dia" : "dias"}, até assinar
+              </p>
             </div>
           </div>
 

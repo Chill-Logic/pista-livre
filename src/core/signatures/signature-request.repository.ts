@@ -10,6 +10,7 @@ export interface CreateSignatureRequestData {
   documentId: string;
   name: string;
   createdByUserId: string | null;
+  deadlineAt: Date | null;
 }
 
 export interface UpdateSignatureRequestData {

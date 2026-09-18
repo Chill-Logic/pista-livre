@@ -7,10 +7,12 @@ import { Input } from "@/components/atoms/input";
 import { Label } from "@/components/atoms/label";
 import { Textarea } from "@/components/atoms/textarea";
 import { ActionForm } from "@/components/molecules/action-form";
+import { SelectField } from "@/components/molecules/select-field";
 import { updateSignatureRequestAction } from "@/app/gestao/assinaturas/actions";
 import type { ActionState } from "@/lib/action-result";
 import {
   MAX_DEADLINE_DAYS,
+  REMIND_INTERVALS,
   type SignatureRequest,
 } from "@/core/signatures/signature-request.entity";
 
@@ -85,15 +87,20 @@ export function SignatureSettingsForm({
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="sig-remind">Lembrete automático (dias)</Label>
-            <Input
-              id="sig-remind"
+            <SelectField
+              label="Reenviar lembrete"
               name="remindInterval"
-              type="number"
-              min={1}
-              max={30}
-              defaultValue={request.remindInterval}
+              defaultValue={String(request.remindInterval)}
+              options={REMIND_INTERVALS.filter((d) => d <= 7).map((days) => ({
+                value: String(days),
+                label:
+                  days === 1 ? "A cada 1 dia" : `A cada ${days} dias`,
+              }))}
             />
+            <p className="text-[11px] text-muted-foreground">
+              Frequência com que o provedor cobra quem ainda não assinou — não é
+              a duração do prazo.
+            </p>
           </div>
           <label className="flex items-center gap-2 self-end text-sm">
             <input

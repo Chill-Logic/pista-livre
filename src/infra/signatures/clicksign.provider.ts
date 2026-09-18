@@ -93,6 +93,18 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
           attributes: {
             name: input.documentName,
             ...(input.message ? { default_message: input.message } : {}),
+            ...(input.deadlineAt
+              ? { deadline_at: input.deadlineAt.toISOString() }
+              : {}),
+            // `remind_interval` é a FREQUÊNCIA do lembrete, em dias, e só
+            // aceita valores de uma lista fechada (4 volta 422). Quem valida é
+            // o domínio; aqui só repassamos.
+            ...(input.remindInterval
+              ? { remind_interval: input.remindInterval }
+              : {}),
+            ...(input.autoClose !== undefined
+              ? { auto_close: input.autoClose }
+              : {}),
           },
         },
       },

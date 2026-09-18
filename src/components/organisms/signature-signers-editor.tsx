@@ -7,6 +7,8 @@ import { Card } from "@/components/atoms/card";
 import { Input } from "@/components/atoms/input";
 import { Label } from "@/components/atoms/label";
 import { ActionForm } from "@/components/molecules/action-form";
+import { SelectField } from "@/components/molecules/select-field";
+import { SearchCombobox } from "@/components/molecules/search-combobox";
 import { setSignersAction } from "@/app/gestao/assinaturas/actions";
 import type { ActionState } from "@/lib/action-result";
 import {
@@ -67,7 +69,7 @@ function blankRow(order: number): Row {
     phone: "",
     documentation: "",
     order,
-    role: "SIGN",
+    role: "LESSEE",
     notify: "EMAIL",
     customerId: "",
     userId: "",
@@ -255,41 +257,30 @@ export function SignatureSignersEditor({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField
+              label="Papel"
+              options={SIGNER_ROLES.map((role) => ({
+                value: role,
+                label: signerRoleLabel(role),
+              }))}
+              value={row.role}
+              onValueChange={(v) => update(row.key, { role: v as SignerRole })}
+            />
+            <input type="hidden" name="signerRole" value={row.role} />
+
             <div className="space-y-1">
-              <Label htmlFor={`role-${row.key}`}>Papel</Label>
-              <select
-                id={`role-${row.key}`}
-                name="signerRole"
-                value={row.role}
-                onChange={(e) =>
-                  update(row.key, { role: e.target.value as SignerRole })
-                }
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              >
-                {SIGNER_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {signerRoleLabel(role)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor={`notify-${row.key}`}>Canal</Label>
-              <select
-                id={`notify-${row.key}`}
-                name="signerNotify"
+              <SelectField
+                label="Canal"
+                options={SIGNER_CHANNELS.map((channel) => ({
+                  value: channel,
+                  label: signerChannelLabel(channel),
+                }))}
                 value={row.notify}
-                onChange={(e) =>
-                  update(row.key, { notify: e.target.value as SignerChannel })
+                onValueChange={(v) =>
+                  update(row.key, { notify: v as SignerChannel })
                 }
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              >
-                {SIGNER_CHANNELS.map((channel) => (
-                  <option key={channel} value={channel}>
-                    {signerChannelLabel(channel)}
-                  </option>
-                ))}
-              </select>
+              />
+              <input type="hidden" name="signerNotify" value={row.notify} />
               <p className="text-[11px] text-muted-foreground">
                 Vale para o convite e para o código de validação.
               </p>
@@ -299,22 +290,26 @@ export function SignatureSignersEditor({
       ))}
 
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Adicionar signatário cadastrado"
-          value=""
-          onChange={(e) => {
-            if (e.target.value) addFromCandidate(e.target.value);
-            e.target.value = "";
-          }}
-          className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
-        >
-          <option value="">Adicionar cadastrado…</option>
-          {candidates.map((candidate) => (
-            <option key={candidate.id} value={candidate.id}>
-              {candidate.label}
-            </option>
-          ))}
-        </select>
+        <div className="w-full sm:w-80">
+          <SearchCombobox
+            name="__addCandidate"
+            options={candidates.map((c) => ({
+              id: c.id,
+              label: c.name,
+              // O que o operador procura: de quem é, e o contato que vem junto.
+              hint: [c.kind === "customer" ? "cliente" : "equipe", c.email]
+                .filter(Boolean)
+                .join(" · "),
+            }))}
+            value=""
+            onChange={(id) => {
+              if (id) addFromCandidate(id);
+            }}
+            placeholder="Adicionar cadastrado…"
+            searchPlaceholder="Buscar cliente ou equipe…"
+            emptyLabel="Ninguém encontrado."
+          />
+        </div>
         <Button
           type="button"
           variant="outline"

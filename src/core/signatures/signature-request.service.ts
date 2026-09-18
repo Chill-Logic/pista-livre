@@ -9,6 +9,9 @@ import type {
 } from "../ports/signature-provider.port";
 import {
   authChannelFor,
+  defaultDeadline,
+  isValidRemindInterval,
+  REMIND_INTERVALS,
   isEditableSignatureStatus,
   signatureBlockers,
   type SignatureRequest,
@@ -38,9 +41,15 @@ const AUTH_TO_PORT = {
 } as const;
 
 const ROLE_TO_PORT = {
-  SIGN: "sign",
-  PARTY: "party",
+  LESSEE: "lessee",
+  LESSOR: "lessor",
+  WITNESS: "witness",
+  GUARANTOR: "guarantor",
+  JOINT_DEBTOR: "joint_debtor",
   CONTRACTOR: "contractor",
+  PARTY: "party",
+  INTERVENING: "intervening",
+  SIGN: "sign",
 } as const;
 
 /**
@@ -118,6 +127,9 @@ export class SignatureRequestService {
       documentId: input.documentId,
       name: (input.name ?? "").trim() || stripExtension(doc.filename),
       createdByUserId: input.createdByUserId ?? null,
+      // Já nasce com um mês de prazo: deixar em branco faria cair no padrão do
+      // provedor sem ninguém decidir. A tela edita.
+      deadlineAt: defaultDeadline(),
     });
   }
 
@@ -129,8 +141,13 @@ export class SignatureRequestService {
     if (data.name !== undefined && !data.name.trim()) {
       throw new ValidationError("Informe um nome para o documento");
     }
-    if (data.remindInterval !== undefined && data.remindInterval < 1) {
-      throw new ValidationError("O lembrete precisa ser de ao menos 1 dia");
+    if (
+      data.remindInterval !== undefined &&
+      !isValidRemindInterval(data.remindInterval)
+    ) {
+      throw new ValidationError(
+        `O provedor só aceita lembrete de ${REMIND_INTERVALS.join(", ")} dias`,
+      );
     }
     return this.repo.update(id, data);
   }
@@ -180,6 +197,9 @@ export class SignatureRequestService {
       documentName: request.name,
       pdf,
       message: request.message ?? undefined,
+      deadlineAt: request.deadlineAt ?? undefined,
+      remindInterval: request.remindInterval,
+      autoClose: request.autoClose,
       metadata: { signatureRequestId: request.id },
       signers: ordered.map((signer) => ({
         name: signer.name,
@@ -260,7 +280,7 @@ export class SignatureRequestService {
           name: signer.name,
           email: signer.email ?? "",
           order: index + 1,
-          role: "SIGN" as const,
+          role: "LESSEE" as const,
           notify: "NONE" as const, // já foi convidado lá; não reenviar nada
           externalId: signer.id,
         })),

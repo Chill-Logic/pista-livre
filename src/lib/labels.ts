@@ -332,9 +332,15 @@ export function signatureRequestStatusLabel(status: string): string {
 }
 
 export const SIGNER_ROLE_LABELS: Record<string, string> = {
-  SIGN: "Assinar",
-  PARTY: "Parte",
+  LESSEE: "Locatário",
+  LESSOR: "Locador",
+  WITNESS: "Testemunha",
+  GUARANTOR: "Avalista",
+  JOINT_DEBTOR: "Devedor solidário",
   CONTRACTOR: "Contratante",
+  PARTY: "Parte",
+  INTERVENING: "Interveniente",
+  SIGN: "Assinar",
 };
 
 export function signerRoleLabel(role: string): string {
