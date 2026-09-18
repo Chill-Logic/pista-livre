@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type { DocumentOwnerType } from "@/core/documents/document.entity";
+import { LIVE_SIGNATURE_STATUSES } from "@/core/signatures/signature-request.entity";
 import type {
   SignatureRequest,
   SignatureRequestSigner,
@@ -79,6 +80,7 @@ function signerData(signer: SignerInput) {
     auth: signer.auth,
     customerId: signer.customerId ?? null,
     userId: signer.userId ?? null,
+    externalId: signer.externalId ?? null,
   };
 }
 
@@ -116,7 +118,7 @@ export class PrismaSignatureRequestRepository
     documentId: string,
   ): Promise<SignatureRequest | null> {
     const row = await this.db.signatureRequest.findFirst({
-      where: { documentId, status: { in: ["DRAFT", "SENT"] } },
+      where: { documentId, status: { in: [...LIVE_SIGNATURE_STATUSES] } },
       include: withSigners,
     });
     return row ? toEntity(row) : null;

@@ -455,6 +455,7 @@ function build(): Container {
       new PrismaSignatureRequestRepository(prisma),
       documentService,
       signatureProvider,
+      signatureReader,
     ),
     bankProvider,
     bankReader: inter,

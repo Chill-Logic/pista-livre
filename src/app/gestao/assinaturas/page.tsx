@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FileSignature } from "lucide-react";
+import { Button } from "@/components/atoms/button";
 import { Card } from "@/components/atoms/card";
 import { SignatureStatusBadge } from "@/components/molecules/signature-status-badge";
 import { container } from "@/infra/container";
@@ -35,12 +36,17 @@ export default async function SignaturesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-bold">Assinaturas</h1>
-        <p className="text-sm text-muted-foreground">
-          Documentos assináveis. Tudo é configurado aqui antes de ir para o
-          provedor — o envio só acontece quando você solicitar.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold">Assinaturas</h1>
+          <p className="text-sm text-muted-foreground">
+            Documentos assináveis. Tudo é configurado aqui antes de ir para o
+            provedor — o envio só acontece quando você solicitar.
+          </p>
+        </div>
+        <Button asChild variant="outline">
+          <Link href="/gestao/assinaturas/vincular">Vincular envelope</Link>
+        </Button>
       </div>
 
       {requests.length === 0 ? (

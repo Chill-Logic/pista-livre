@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from "@/components/atoms/card";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
+import { SignatureRequestsSection } from "@/components/organisms/signature-requests-section";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
 import { maintenanceRow } from "@/lib/maintenance-view";
@@ -94,6 +95,7 @@ export default async function RentalDetailPage({
     maintenances,
     vehicleDocs,
     charges,
+    signatureRequests,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documentCategories.listForOwner("RENTAL"),
@@ -103,6 +105,7 @@ export default async function RentalDetailPage({
     container.maintenances.listByRental(id),
     container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     container.billing.listChargesByRental(id),
+    container.signatureRequests.listByOwner("RENTAL", id),
   ]);
 
   const nextRentDue = nextRentDueDate(rental, new Date());
@@ -646,6 +649,11 @@ export default async function RentalDetailPage({
           )}
         </CardContent>
       </Card>
+
+      <SignatureRequestsSection
+        requests={signatureRequests}
+        emptyHint="Nenhum documento desta locação foi posto em assinatura. Marque “Assinável” ao anexar um PDF, ou use o ícone de caneta num PDF já anexado."
+      />
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">

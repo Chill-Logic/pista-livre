@@ -21,9 +21,19 @@ export const SIGNATURE_SIGNER_STATUSES = [
 ] as const;
 export type SignatureSignerStatus = (typeof SIGNATURE_SIGNER_STATUSES)[number];
 
-/** Enquanto está VIVO, o pedido ocupa o documento (índice parcial no banco). */
+/**
+ * Status "vivos": enquanto está num deles, o pedido OCUPA o documento. Precisa
+ * casar com o índice único parcial da migration
+ * (`signature_requests_document_live_idx`) — mudar aqui sem mudar lá quebra a
+ * garantia no banco.
+ */
+export const LIVE_SIGNATURE_STATUSES: readonly SignatureRequestStatus[] = [
+  "DRAFT",
+  "SENT",
+];
+
 export function isLiveSignatureStatus(status: SignatureRequestStatus): boolean {
-  return status === "DRAFT" || status === "SENT";
+  return LIVE_SIGNATURE_STATUSES.includes(status);
 }
 
 /** Só rascunho é editável: depois de enviado, o envelope vive no provedor. */
@@ -85,6 +95,8 @@ export interface SignerInput {
   auth: SignerChannel;
   customerId?: string | null;
   userId?: string | null;
+  /** Id no provedor — só vem preenchido na importação de um envelope existente. */
+  externalId?: string | null;
 }
 
 export const MAX_DEADLINE_DAYS = 90; // limite do provedor

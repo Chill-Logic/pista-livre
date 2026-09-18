@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import { Card } from "@/components/atoms/card";
 import { Breadcrumbs } from "@/components/molecules/breadcrumbs";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
+import { ResendInviteButton } from "@/components/molecules/resend-invite-button";
 import {
   SignatureStatusBadge,
   SignerStatusBadge,
@@ -149,6 +150,12 @@ export default async function SignatureRequestPage({
                       por {signerChannelLabel(signer.notify)}
                     </p>
                   </div>
+                  {signer.status === "PENDING" && signer.externalId ? (
+                    <ResendInviteButton
+                      requestId={request.id}
+                      signerId={signer.id}
+                    />
+                  ) : null}
                   <SignerStatusBadge status={signer.status} />
                 </div>
               ))}

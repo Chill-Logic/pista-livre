@@ -10,6 +10,7 @@ import {
 } from "@/components/atoms/card";
 import { Badge } from "@/components/atoms/badge";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
+import { SignatureRequestsSection } from "@/components/organisms/signature-requests-section";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { DeleteCustomerButton } from "@/components/molecules/delete-customer-button";
 import { CustomerCnhForm } from "@/components/organisms/customer-cnh-form";
@@ -84,6 +85,10 @@ export default async function CustomerDetailPage({
     ]);
 
   const walletMethods = await container.wallet.listByCustomer(id);
+  const signatureRequests = await container.signatureRequests.listByOwner(
+    "CUSTOMER",
+    id,
+  );
 
   // Charges AT ASAAS (read-through) — includes ones created outside our system.
   // Best-effort: a provider outage must not break the customer page.
@@ -360,6 +365,11 @@ export default async function CustomerDetailPage({
           />
         </CardContent>
       </Card>
+
+      <SignatureRequestsSection
+        requests={signatureRequests}
+        emptyHint="Nenhum documento deste cliente foi posto em assinatura. Marque “Assinável” ao anexar um PDF, ou use o ícone de caneta num PDF já anexado."
+      />
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">

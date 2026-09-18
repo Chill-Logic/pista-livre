@@ -3,6 +3,7 @@ import type { DocumentService } from "../documents/document.service";
 import type { DocumentOwnerType } from "../documents/document.entity";
 import type {
   SignatureProvider,
+  SignatureReadPort,
   SignatureSigner,
   SignatureWebhookEvent,
 } from "../ports/signature-provider.port";
@@ -44,6 +45,7 @@ export class SignatureRequestService {
     private readonly repo: SignatureRequestRepository,
     private readonly documents: DocumentService,
     private readonly provider: SignatureProvider,
+    private readonly reader: SignatureReadPort,
   ) {}
 
   get(id: string): Promise<SignatureRequest | null> {
@@ -141,11 +143,6 @@ export class SignatureRequestService {
     return this.repo.replaceSigners(id, normalised);
   }
 
-  /** O que falta para poder enviar (alimenta o botão e o modal). */
-  async blockers(id: string): Promise<string[]> {
-    return signatureBlockers(await this.getOrFail(id));
-  }
-
   /**
    * Cria o envelope no provedor e ativa. É o ÚNICO ponto que fala com o
    * provedor no fluxo de emissão — e só roda depois de o emissor confirmar.
@@ -190,8 +187,97 @@ export class SignatureRequestService {
     return this.repo.markSent(id, {
       provider: "clicksign",
       externalId: sent.externalId,
-      signerExternalIds: ordered.map(() => null),
+      // Mesma ordem em que foram enviados — é o que liga o evento `sign` à
+      // nossa linha de signatário.
+      signerExternalIds: ordered.map(
+        (_, index) => sent.signerExternalIds[index] ?? null,
+      ),
     });
+  }
+
+  /** Envelopes do provedor que ainda não estão vinculados a nenhum pedido. */
+  async listUnlinkedEnvelopes(input: {
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<{
+    items: { externalId: string; name: string; status: string; createdAt: Date | null }[];
+    hasMore: boolean;
+  }> {
+    const { items, hasMore } = await this.reader.listEnvelopes(input);
+    const linked = await Promise.all(
+      items.map((e) => this.repo.findByExternalId(e.externalId)),
+    );
+    return {
+      items: items.filter((_, index) => !linked[index]),
+      hasMore,
+    };
+  }
+
+  /**
+   * Vincula um envelope que JÁ existe no provedor a um PDF nosso — para
+   * contratos assinados fora do sistema. O status vem do provedor (relido por
+   * `getEnvelope`), nunca da tela, e os signatários são importados com a chave
+   * deles, então os eventos seguintes já casam.
+   */
+  async importFromProvider(input: {
+    documentId: string;
+    externalId: string;
+  }): Promise<SignatureRequest> {
+    const envelope = await this.reader.getEnvelope(input.externalId);
+    if (!envelope) {
+      throw new NotFoundError("Envelope", input.externalId);
+    }
+
+    const already = await this.repo.findByExternalId(input.externalId);
+    if (already) {
+      throw new ConflictError(
+        "Este envelope já está vinculado a um pedido aqui",
+      );
+    }
+
+    const request = await this.createForDocument({
+      documentId: input.documentId,
+      name: envelope.name,
+    });
+
+    const remoteSigners = await this.reader.listSigners(input.externalId);
+    if (remoteSigners.length) {
+      await this.repo.replaceSigners(
+        request.id,
+        remoteSigners.map((signer, index) => ({
+          name: signer.name,
+          email: signer.email ?? "",
+          order: index + 1,
+          role: "SIGN" as const,
+          notify: "NONE" as const, // já foi convidado lá; não reenviar nada
+          auth: "EMAIL" as const,
+          externalId: signer.id,
+        })),
+      );
+    }
+
+    await this.repo.markSent(request.id, {
+      provider: "clicksign",
+      externalId: input.externalId,
+      signerExternalIds: remoteSigners.map((s) => s.id),
+    });
+
+    // "closed" no provedor = fechado com todas as assinaturas.
+    const status = envelope.status === "closed" ? "SIGNED" : null;
+    if (status) {
+      await this.repo.setStatus(request.id, status, new Date());
+      const current = await this.getOrFail(request.id);
+      await Promise.all(
+        current.signers.map((s) =>
+          this.repo.setSignerStatus(s.id, "SIGNED", new Date()),
+        ),
+      );
+    } else if (envelope.status === "canceled") {
+      await this.repo.setStatus(request.id, "CANCELED");
+    }
+
+    return this.getOrFail(request.id);
   }
 
   async cancel(id: string): Promise<SignatureRequest> {
@@ -243,6 +329,29 @@ export class SignatureRequestService {
       (await this.repo.findByExternalId(event.externalDocumentId));
     if (!request) return;
 
+    // Quem o evento identifica (assinou/recusou), quando identifica alguém.
+    const signer = event.signerExternalId
+      ? request.signers.find((s) => s.externalId === event.signerExternalId)
+      : undefined;
+
+    // `sign` é UM signatário concluindo, não o documento fechando: marca a
+    // linha dele e o pedido segue em SENT até o evento de fechamento.
+    if (event.eventType === "sign") {
+      if (signer && signer.status !== "SIGNED") {
+        await this.repo.setSignerStatus(signer.id, "SIGNED", new Date());
+      }
+      return;
+    }
+
+    if (event.outcome === "refused" && signer && signer.status !== "REFUSED") {
+      await this.repo.setSignerStatus(signer.id, "REFUSED", null);
+    }
+
+    // `expired` (prazo atingido) finaliza se ALGUÉM já assinou e cancela se
+    // ninguém assinou — é a regra do provedor, e só o nosso dado de signatário
+    // resolve qual dos dois aconteceu.
+    const anyoneSigned = request.signers.some((s) => s.status === "SIGNED");
+
     const next: SignatureRequestStatus | null =
       event.outcome === "signed"
         ? "SIGNED"
@@ -250,8 +359,24 @@ export class SignatureRequestService {
           ? "REFUSED"
           : event.outcome === "canceled"
             ? "CANCELED"
-            : null;
+            : event.outcome === "expired"
+              ? anyoneSigned
+                ? "SIGNED"
+                : "CANCELED"
+              : null;
     if (!next || request.status === next) return;
+
+    // O fechamento normal pode chegar sem os `sign` individuais (evento
+    // perdido, ou envelope vinculado retroativamente): se fechou assinado,
+    // ninguém ficou pendente. NÃO vale para `expired`, onde o documento fecha
+    // justamente COM signatários que não assinaram — marcá-los mentiria.
+    if (next === "SIGNED" && event.outcome === "signed") {
+      await Promise.all(
+        request.signers
+          .filter((s) => s.status === "PENDING")
+          .map((s) => this.repo.setSignerStatus(s.id, "SIGNED", new Date())),
+      );
+    }
 
     await this.repo.setStatus(
       request.id,

@@ -10,6 +10,7 @@ import type {
   SignatureReadPort,
   SignatureSigner,
   SignatureWebhookEvent,
+  RemoteEnvelope,
 } from "@/core/ports/signature-provider.port";
 
 interface ClicksignConfig {
@@ -18,12 +19,28 @@ interface ClicksignConfig {
   webhookSecret: string;
 }
 
-// Eventos que fecham o documento (assinado por todos) e os que o encerram sem
-// assinatura. Nomes são os mesmos da v1 — o webhook da v3 manteve o formato
-// `{ event: { name }, document: {...} }`.
+// Classificação dos eventos do provedor. O webhook da v3 manteve o formato da
+// v1 (`{ event: { name }, document: {...} }`) e os mesmos nomes.
+//
+// `close` (manual) e `auto_close` (após a última assinatura) finalizam;
+// `document_closed` é o "pronto para download".
 const SIGNED_EVENTS = new Set(["auto_close", "document_closed", "close"]);
 const REFUSED_EVENTS = new Set(["refusal"]);
-const CANCELED_EVENTS = new Set(["cancel", "deadline"]);
+// `cancel` é SÓ o cancelamento manual.
+const CANCELED_EVENTS = new Set(["cancel"]);
+// `deadline` é ambíguo por definição do provedor: finaliza se houver ao menos
+// uma assinatura, senão cancela. Vai como `expired` e o domínio desempata.
+const EXPIRED_EVENTS = new Set(["deadline"]);
+
+// Tudo o mais cai em `other` e é ACK-and-ignore de propósito — inclui os
+// informativos (`upload`, `add_signer`, `remove_signer`, `signature_started`,
+// `custom`, `update_*`), o fluxo de Aceite via WhatsApp (`acceptance_term_*`) e
+// as recusas de AUTENTICAÇÃO de um signatário (`liveness_refused`,
+// `facematch_refused`, `biometric_refused`, `identity_biometrics_refused`,
+// `documentscopy_refused`, `ocr_refused`, `registro_civil_refused`,
+// `attempts_by_*_exceeded`). Essas últimas travam UM signatário, não recusam o
+// documento — o envelope segue vivo, então mexer no status do pedido seria
+// errado. Surfacing disso é melhoria futura.
 
 // JSON:API — a v3 exige este content-type nas duas pontas.
 const JSON_API = "application/vnd.api+json";
@@ -87,12 +104,14 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     );
     const documentId = document.id;
 
+    const signerExternalIds: string[] = [];
     for (const signer of input.signers) {
       const created = await this.request<JsonApiResource>(
         "POST",
         `/api/v3/envelopes/${envelopeId}/signers`,
         { data: { type: "signers", attributes: signerAttributes(signer) } },
       );
+      signerExternalIds.push(created.id);
 
       // Dois requisitos por signatário: o que ele faz (qualificação) e como
       // ele é autenticado. Sem os dois o envelope não ativa.
@@ -121,7 +140,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       },
     });
 
-    return { externalId: envelopeId };
+    return { externalId: envelopeId, signerExternalIds };
   }
 
   async notifySigner(envelopeId: string, signerId: string): Promise<void> {
@@ -157,6 +176,20 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     return { items, hasMore: page * size < total };
   }
 
+  async getEnvelope(externalId: string): Promise<RemoteEnvelope | null> {
+    const body = await this.request<JsonApiResource | null>(
+      "GET",
+      `/api/v3/envelopes/${externalId}`,
+    );
+    if (!body.data) return null;
+    return {
+      externalId: body.data.id,
+      name: String(body.data.attributes?.name ?? "(sem nome)"),
+      status: String(body.data.attributes?.status ?? ""),
+      createdAt: parseDate(body.data.attributes?.created),
+    };
+  }
+
   async listSigners(
     envelopeId: string,
   ): Promise<{ id: string; name: string; email: string | null }[]> {
@@ -179,7 +212,8 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     this.verifySignature(rawBody, headers["content-hmac"], webhookSecret);
 
     let body: {
-      event?: { name?: string };
+      // `sign`/`refusal` trazem o signatário em event.data.signer.key.
+      event?: { name?: string; data?: { signer?: { key?: string } } };
       document?: { key?: string; metadata?: Record<string, unknown> };
     };
     try {
@@ -198,9 +232,14 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     }
 
     return {
-      eventId: `${name}:${documentKey}`,
+      // Inclui o signatário: dois `sign` do MESMO documento são eventos
+      // distintos (um por signatário) e a idempotência não pode fundi-los.
+      eventId: [name, documentKey, body.event?.data?.signer?.key]
+        .filter(Boolean)
+        .join(":"),
       eventType: name,
       externalDocumentId: documentKey,
+      signerExternalId: body.event?.data?.signer?.key ?? null,
       signed: SIGNED_EVENTS.has(name),
       outcome: outcomeOf(name),
       metadata: body.document?.metadata ?? {},
@@ -307,6 +346,7 @@ function outcomeOf(eventName: string): SignatureOutcome {
   if (SIGNED_EVENTS.has(eventName)) return "signed";
   if (REFUSED_EVENTS.has(eventName)) return "refused";
   if (CANCELED_EVENTS.has(eventName)) return "canceled";
+  if (EXPIRED_EVENTS.has(eventName)) return "expired";
   return "other";
 }
 

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { assertStaff } from "@/lib/staff-auth";
+import { ValidationError } from "@/core/shared/errors";
 import { runAction, type ActionState } from "@/lib/action-result";
 import type {
   SignerChannel,
@@ -177,4 +178,33 @@ export async function notifySignerAction(
 
   if (result.ok) revalidateAll(id);
   return result;
+}
+
+/**
+ * Vincula um envelope que já existe no Clicksign a um PDF nosso. O status e os
+ * signatários vêm do provedor — a tela só escolhe o par (envelope, documento).
+ */
+export async function importEnvelopeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const externalId = String(formData.get("externalId") ?? "");
+  const documentId = String(formData.get("documentId") ?? "");
+
+  let newId = "";
+  const result = await runAction(async () => {
+    await assertStaff();
+    if (!documentId) {
+      throw new ValidationError("Escolha o PDF correspondente a este envelope");
+    }
+    const request = await container.signatureRequests.importFromProvider({
+      documentId,
+      externalId,
+    });
+    newId = request.id;
+  });
+
+  if (!result.ok) return result;
+  revalidateAll();
+  redirect(`/gestao/assinaturas/${newId}`);
 }

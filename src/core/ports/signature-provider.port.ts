@@ -41,6 +41,13 @@ export interface SendForSignatureResult {
   /** Id do envelope no provedor — é por ele que notificamos/cancelamos. */
   externalId: string;
   /**
+   * Ids dos signatários no provedor, NA MESMA ORDEM da entrada. É o que permite
+   * casar o evento `sign` (que identifica o signatário pela chave dele) com a
+   * nossa linha — sem isso só dá para saber que o documento fechou, não quem
+   * assinou.
+   */
+  signerExternalIds: string[];
+  /**
    * URL pública de assinatura, quando o provedor expõe uma. A Clicksign v3
    * NÃO expõe (só o widget embedded, pago), então hoje vem sempre undefined —
    * o convite é entregue pelo próprio provedor.
@@ -48,8 +55,20 @@ export interface SendForSignatureResult {
   signUrl?: string;
 }
 
-/** O que um evento de assinatura significa para o nosso contrato. */
-export type SignatureOutcome = "signed" | "refused" | "canceled" | "other";
+/**
+ * O que um evento de assinatura significa para o nosso pedido.
+ *
+ * `expired` é o caso torto do provedor: no `deadline`, "se o documento contiver
+ * ao menos uma assinatura ele é finalizado; caso contrário é cancelado". O
+ * adapter não tem como saber qual dos dois — quem desempata é o domínio, pelos
+ * signatários que já assinaram.
+ */
+export type SignatureOutcome =
+  | "signed"
+  | "refused"
+  | "canceled"
+  | "expired"
+  | "other";
 
 /**
  * Normalised view of a signature-provider webhook.
@@ -59,6 +78,8 @@ export interface SignatureWebhookEvent {
   eventType: string;
   /** Chave do documento no provedor (o webhook fala em documento, não envelope). */
   externalDocumentId: string;
+  /** Chave do signatário, quando o evento é sobre um (assinou/recusou). */
+  signerExternalId: string | null;
   signed: boolean;
   outcome: SignatureOutcome;
   /** `metadata` que mandamos no upload — carrega o nosso contractId. */
@@ -106,6 +127,9 @@ export interface SignatureProvider {
  */
 export interface SignatureReadPort {
   listEnvelopes(input: ListEnvelopesInput): Promise<ListEnvelopesResult>;
+  /** Um envelope pelo id — usado no vínculo retroativo p/ reler o status na
+   *  fonte, em vez de confiar no que a tela mandou. */
+  getEnvelope(externalId: string): Promise<RemoteEnvelope | null>;
   listSigners(
     envelopeId: string,
   ): Promise<{ id: string; name: string; email: string | null }[]>;
