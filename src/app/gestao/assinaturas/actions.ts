@@ -85,7 +85,6 @@ export async function setSignersAction(
   const orders = formData.getAll("signerOrder").map(String);
   const roles = formData.getAll("signerRole").map(String);
   const notifies = formData.getAll("signerNotify").map(String);
-  const auths = formData.getAll("signerAuth").map(String);
   const customerIds = formData.getAll("signerCustomerId").map(String);
   const userIds = formData.getAll("signerUserId").map(String);
 
@@ -98,7 +97,6 @@ export async function setSignersAction(
       order: Number(orders[i] ?? i + 1) || i + 1,
       role: (roles[i] || "SIGN") as SignerRole,
       notify: (notifies[i] || "EMAIL") as SignerChannel,
-      auth: (auths[i] || "EMAIL") as SignerChannel,
       customerId: customerIds[i] || null,
       userId: userIds[i] || null,
     }))

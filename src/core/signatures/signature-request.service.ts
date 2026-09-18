@@ -8,6 +8,7 @@ import type {
   SignatureWebhookEvent,
 } from "../ports/signature-provider.port";
 import {
+  authChannelFor,
   isEditableSignatureStatus,
   signatureBlockers,
   type SignatureRequest,
@@ -29,10 +30,7 @@ const CHANNEL_TO_PORT: Record<SignerChannel, SignatureSigner["notify"]> = {
   NONE: "none",
 };
 
-/**
- * Canais válidos como AUTENTICAÇÃO. Sem "NONE" de propósito: um signatário sem
- * requisito de autenticação impede a ativação do envelope.
- */
+/** Canal de autenticação → o que o port espera (nunca "none"). */
 const AUTH_TO_PORT = {
   EMAIL: "email",
   WHATSAPP: "whatsapp",
@@ -193,7 +191,7 @@ export class SignatureRequestService {
         notify: CHANNEL_TO_PORT[signer.notify],
         // "NONE" não é autenticação válida (o envelope não ativaria); a tela
         // já não oferece, e aqui o e-mail é a rede de segurança.
-        auth: signer.auth === "NONE" ? "email" : AUTH_TO_PORT[signer.auth],
+        auth: AUTH_TO_PORT[authChannelFor(signer.notify)],
       })),
     });
 
@@ -264,7 +262,6 @@ export class SignatureRequestService {
           order: index + 1,
           role: "SIGN" as const,
           notify: "NONE" as const, // já foi convidado lá; não reenviar nada
-          auth: "EMAIL" as const,
           externalId: signer.id,
         })),
       );

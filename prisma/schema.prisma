@@ -1178,10 +1178,11 @@ model SignatureRequestSigner {
 
   // Ordem de assinatura: 1 assina primeiro; mesma ordem assina em paralelo.
   // Vira o `group` do provedor.
-  order  Int                   @default(1)
-  role   SignerRole            @default(SIGN)
+  order Int        @default(1)
+  role  SignerRole @default(SIGN)
+  // Canal do convite. A AUTENTICAÇÃO segue este mesmo canal (derivada no
+  // domínio) — convidar por um e validar por outro não é caso real.
   notify SignerChannel         @default(EMAIL)
-  auth   SignerChannel         @default(EMAIL)
   status SignatureSignerStatus @default(PENDING)
 
   // Elo fino com quem já está na base (quando não é signatário avulso).

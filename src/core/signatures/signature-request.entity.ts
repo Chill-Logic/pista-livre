@@ -54,8 +54,8 @@ export interface SignatureRequestSigner {
   /** 1 assina primeiro; mesma ordem assina em paralelo. */
   order: number;
   role: SignerRole;
+  /** Canal do convite — a autenticação segue ele (ver `authChannelFor`). */
   notify: SignerChannel;
-  auth: SignerChannel;
   status: SignatureSignerStatus;
   customerId: string | null;
   userId: string | null;
@@ -92,11 +92,22 @@ export interface SignerInput {
   order: number;
   role: SignerRole;
   notify: SignerChannel;
-  auth: SignerChannel;
   customerId?: string | null;
   userId?: string | null;
   /** Id no provedor — só vem preenchido na importação de um envelope existente. */
   externalId?: string | null;
+}
+
+/**
+ * Canal de AUTENTICAÇÃO de um signatário: o mesmo do convite. Quem é avisado
+ * por WhatsApp valida por WhatsApp — pedir um código de e-mail a quem recebeu
+ * no WhatsApp só atrapalha. "Não avisar" cai em e-mail porque o provedor exige
+ * algum requisito de autenticação para ativar o envelope.
+ */
+export function authChannelFor(
+  notify: SignerChannel,
+): Exclude<SignerChannel, "NONE"> {
+  return notify === "NONE" ? "EMAIL" : notify;
 }
 
 export const MAX_DEADLINE_DAYS = 90; // limite do provedor
@@ -129,14 +140,6 @@ export function signatureBlockers(request: SignatureRequest): string[] {
     ) {
       blockers.push(
         `${who}: informe o telefone para avisar por ${channelLabel(signer.notify)}`,
-      );
-    }
-    if (
-      (signer.auth === "WHATSAPP" || signer.auth === "SMS") &&
-      digits(signer.phone).length < 10
-    ) {
-      blockers.push(
-        `${who}: informe o telefone para autenticar por ${channelLabel(signer.auth)}`,
       );
     }
   }

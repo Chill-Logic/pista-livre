@@ -38,7 +38,6 @@ interface Row {
   order: number;
   role: SignerRole;
   notify: SignerChannel;
-  auth: SignerChannel;
   customerId: string;
   userId: string;
 }
@@ -53,7 +52,6 @@ function toRow(signer: SignatureRequestSigner): Row {
     order: signer.order,
     role: signer.role,
     notify: signer.notify,
-    auth: signer.auth,
     customerId: signer.customerId ?? "",
     userId: signer.userId ?? "",
   };
@@ -71,7 +69,6 @@ function blankRow(order: number): Row {
     order,
     role: "SIGN",
     notify: "EMAIL",
-    auth: "EMAIL",
     customerId: "",
     userId: "",
   };
@@ -145,7 +142,7 @@ export function SignatureSignersEditor({
               {signer.order}. {signer.name}
             </p>
             <p className="text-xs text-muted-foreground">
-              {signer.email} · {signerRoleLabel(signer.role)} · convite por{" "}
+              {signer.email} · {signerRoleLabel(signer.role)} · por{" "}
               {signerChannelLabel(signer.notify)}
             </p>
           </Card>
@@ -257,7 +254,7 @@ export function SignatureSignersEditor({
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor={`role-${row.key}`}>Papel</Label>
               <select
@@ -277,7 +274,7 @@ export function SignatureSignersEditor({
               </select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor={`notify-${row.key}`}>Convite por</Label>
+              <Label htmlFor={`notify-${row.key}`}>Canal</Label>
               <select
                 id={`notify-${row.key}`}
                 name="signerNotify"
@@ -293,24 +290,9 @@ export function SignatureSignersEditor({
                   </option>
                 ))}
               </select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor={`auth-${row.key}`}>Autenticar por</Label>
-              <select
-                id={`auth-${row.key}`}
-                name="signerAuth"
-                value={row.auth}
-                onChange={(e) =>
-                  update(row.key, { auth: e.target.value as SignerChannel })
-                }
-                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              >
-                {SIGNER_CHANNELS.filter((c) => c !== "NONE").map((channel) => (
-                  <option key={channel} value={channel}>
-                    {signerChannelLabel(channel)}
-                  </option>
-                ))}
-              </select>
+              <p className="text-[11px] text-muted-foreground">
+                Vale para o convite e para o código de validação.
+              </p>
             </div>
           </div>
         </Card>

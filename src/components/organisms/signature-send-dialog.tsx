@@ -93,8 +93,8 @@ export function SignatureSendDialog({
                       {signer.email} · {signerRoleLabel(signer.role)}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Convite por {signerChannelLabel(signer.notify)} ·
-                      autentica por {signerChannelLabel(signer.auth)}
+                      Convite e validação por{" "}
+                      {signerChannelLabel(signer.notify)}
                       {signer.phone ? ` · ${signer.phone}` : ""}
                     </p>
                   </li>
