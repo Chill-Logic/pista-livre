@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
-import { ValidationError } from "@/core/shared/errors";
+import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { assertStaff } from "@/lib/staff-auth";
 import type { DocumentOwnerType } from "@/core/documents/document.entity";
@@ -39,6 +39,21 @@ function revalidateAfterChange(
 ): void {
   revalidatePath(ownerPath(ownerType, ownerId));
   revalidatePath("/gestao/documentos");
+}
+
+/**
+ * Recusa apagar documento que tem pedido de assinatura. A FK do pedido é
+ * CASCADE, então o delete levaria o pedido — e o histórico de quem assinou —
+ * junto, sem aviso. A UI já esconde o botão; isto é a regra de verdade.
+ */
+async function assertNotInSignature(documentIds: string[]): Promise<void> {
+  const requests = await container.signatureRequests.byDocumentIds(documentIds);
+  if (!requests.length) return;
+  throw new ConflictError(
+    requests.length === 1
+      ? "Este documento tem um pedido de assinatura. Exclua o pedido antes."
+      : `${requests.length} dos documentos têm pedido de assinatura. Exclua os pedidos antes.`,
+  );
 }
 
 /**
@@ -158,6 +173,7 @@ export async function deleteDocumentAction(
 
   const result = await runAction(async () => {
     await assertStaff();
+    await assertNotInSignature([documentId]);
     await container.documents.delete(documentId);
   });
 
@@ -179,6 +195,7 @@ export async function deleteDocumentsAction(
     if (ids.length === 0) {
       throw new ValidationError("Selecione ao menos um documento");
     }
+    await assertNotInSignature(ids);
     for (const id of ids) {
       await container.documents.delete(id);
     }

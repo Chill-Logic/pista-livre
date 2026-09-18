@@ -340,6 +340,14 @@ export default async function DocumentsPage({
     }
   }
 
+  // Pedidos de assinatura dos arquivos desta pasta: a lista os marca e bloqueia
+  // a exclusão (a FK do pedido é CASCADE).
+  const signatures = files.length
+    ? (await container.signatureRequests.byDocumentIds(files.map((f) => f.id))).map(
+        (r) => ({ documentId: r.documentId, requestId: r.id, status: r.status }),
+      )
+    : [];
+
   const editCategories =
     files.length > 0 && owner
       ? await container.documentCategories.listForOwner(owner.ownerType)
@@ -409,6 +417,7 @@ export default async function DocumentsPage({
           ownerType={owner.ownerType}
           ownerId={filesOwnerId}
           categories={editCategories}
+          signatures={signatures}
         />
       ) : (
         <Card className="divide-y divide-border overflow-hidden">

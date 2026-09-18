@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { FileText, Lock, PenLine, Trash2 } from "lucide-react";
 import { Card } from "@/components/atoms/card";
 import { Checkbox } from "@/components/atoms/checkbox";
 import { Button } from "@/components/atoms/button";
@@ -21,6 +22,7 @@ import { DeleteDocumentButton } from "@/components/molecules/delete-document-but
 import { MakeSignableButton } from "@/components/molecules/make-signable-button";
 import { EditDocumentDialog } from "@/components/organisms/edit-document-dialog";
 import { formatBytes, formatDate } from "@/lib/format";
+import { signatureRequestStatusLabel } from "@/lib/labels";
 import { deleteDocumentsAction } from "@/app/gestao/documents-actions";
 import type { Document, DocumentOwnerType } from "@/core/documents/document.entity";
 
@@ -33,12 +35,20 @@ export function DocumentsList({
   ownerType,
   ownerId,
   categories,
+  signatures = [],
   emptyText = "Nenhum documento anexado ainda.",
 }: {
   documents: Document[];
   ownerType: DocumentOwnerType;
   ownerId: string;
   categories: { id: string; name: string }[];
+  /**
+   * Documentos com pedido de assinatura. Eles continuam visíveis aqui (é a
+   * superfície de gestão), mas NÃO podem ser excluídos: a FK do pedido é
+   * CASCADE, então apagar o PDF levaria o pedido — e o histórico de quem
+   * assinou — junto.
+   */
+  signatures?: { documentId: string; requestId: string; status: string }[];
   emptyText?: string;
 }) {
   const router = useRouter();
@@ -47,7 +57,15 @@ export function DocumentsList({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ids = useMemo(() => documents.map((d) => d.id), [documents]);
+  const signatureByDoc = useMemo(
+    () => new Map(signatures.map((s) => [s.documentId, s])),
+    [signatures],
+  );
+  // Só o que é excluível entra na seleção (inclusive no "selecionar todos").
+  const ids = useMemo(
+    () => documents.filter((d) => !signatureByDoc.has(d.id)).map((d) => d.id),
+    [documents, signatureByDoc],
+  );
   const allSelected = ids.length > 0 && ids.every((id) => selected.has(id));
   const someSelected = selected.size > 0 && !allSelected;
 
@@ -120,6 +138,7 @@ export function DocumentsList({
 
         {documents.map((doc) => {
           const checked = selected.has(doc.id);
+          const signature = signatureByDoc.get(doc.id);
           return (
             <div
               key={doc.id}
@@ -131,6 +150,7 @@ export function DocumentsList({
               <Checkbox
                 checked={checked}
                 onChange={() => toggle(doc.id)}
+                disabled={!!signature}
                 aria-label={`Selecionar ${doc.filename}`}
               />
               <FileText className="h-5 w-5 shrink-0 text-muted-foreground" />
@@ -141,6 +161,15 @@ export function DocumentsList({
                   {formatBytes(doc.size)} ·{" "}
                   {formatDate(doc.createdAt)}
                 </p>
+                {signature ? (
+                  <Link
+                    href={`/gestao/assinaturas/${signature.requestId}`}
+                    className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    <PenLine className="h-3 w-3" />
+                    {signatureRequestStatusLabel(signature.status)} — ver pedido
+                  </Link>
+                ) : null}
               </div>
               <div className="flex items-center gap-1">
                 <FileViewDownload url={doc.url} filename={doc.filename} />
@@ -157,11 +186,26 @@ export function DocumentsList({
                   currentFilename={doc.filename}
                   categories={categories}
                 />
-                <DeleteDocumentButton
-                  documentId={doc.id}
-                  ownerType={ownerType}
-                  ownerId={ownerId}
-                />
+                {signature ? (
+                  // Excluir daqui levaria o pedido de assinatura junto (FK
+                  // CASCADE). O caminho é encerrar o pedido primeiro.
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled
+                    aria-label="Não é possível excluir: documento em assinatura"
+                    title="Documento em assinatura — encerre o pedido antes de excluir."
+                  >
+                    <Lock className="h-4 w-4" />
+                  </Button>
+                ) : (
+                  <DeleteDocumentButton
+                    documentId={doc.id}
+                    ownerType={ownerType}
+                    ownerId={ownerId}
+                  />
+                )}
               </div>
             </div>
           );

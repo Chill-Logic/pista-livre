@@ -684,6 +684,11 @@ export default async function RentalDetailPage({
             ownerType="RENTAL"
             ownerId={id}
             categories={categories}
+            signatures={signatureRequests.map((r) => ({
+              documentId: r.documentId,
+              requestId: r.id,
+              status: r.status,
+            }))}
           />
         </CardContent>
       </Card>
