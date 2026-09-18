@@ -51,6 +51,17 @@ interface JsonApiResource {
 }
 
 /**
+ * Corpo JSON:API. O recurso vem SEMPRE dentro de `data` — ler `.id` direto da
+ * resposta devolve undefined (e foi exatamente o bug que derrubou o primeiro
+ * envio real). Tipado sem index signature de propósito: a versão anterior usava
+ * `Record<string, never>`, cujo index signature deixava `resposta.id` compilar.
+ */
+interface JsonApiBody<T> {
+  data: T;
+  meta?: { record_count?: number };
+}
+
+/**
  * Clicksign e-signature adapter — **API v3 (Envelope)**.
  *
  * O envio é uma sequência de 5 chamadas: cria o envelope, sobe o PDF, cria cada
@@ -86,7 +97,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
         },
       },
     );
-    const envelopeId = envelope.id;
+    const envelopeId = envelope.data.id;
 
     const document = await this.request<JsonApiResource>(
       "POST",
@@ -96,13 +107,16 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
           type: "documents",
           attributes: {
             filename: `${input.documentName}.pdf`,
-            content_base64: input.pdf.toString("base64"),
+            // Data URI COMPLETO. A doc afirma que é "base64, não data URI",
+            // mas a API rejeita base64 puro com 400 ("O valor deve ser um Data
+            // URI completo") — confirmado contra o sandbox em 2026-09-18.
+            content_base64: `data:application/pdf;base64,${input.pdf.toString("base64")}`,
             ...(input.metadata ? { metadata: input.metadata } : {}),
           },
         },
       },
     );
-    const documentId = document.id;
+    const documentId = document.data.id;
 
     const signerExternalIds: string[] = [];
     for (const signer of input.signers) {
@@ -111,7 +125,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
         `/api/v3/envelopes/${envelopeId}/signers`,
         { data: { type: "signers", attributes: signerAttributes(signer) } },
       );
-      signerExternalIds.push(created.id);
+      signerExternalIds.push(created.data.id);
 
       // Dois requisitos por signatário: o que ele faz (qualificação) e como
       // ele é autenticado. Sem os dois o envelope não ativa.
@@ -119,14 +133,14 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
         data: {
           type: "requirements",
           attributes: { action: "agree", role: signer.role },
-          relationships: relationships(documentId, created.id),
+          relationships: relationships(documentId, created.data.id),
         },
       });
       await this.request("POST", `/api/v3/envelopes/${envelopeId}/requirements`, {
         data: {
           type: "requirements",
           attributes: { action: "provide_evidence", auth: authFor(signer) },
-          relationships: relationships(documentId, created.id),
+          relationships: relationships(documentId, created.data.id),
         },
       });
     }
@@ -161,10 +175,10 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     if (input.status) params.set("filter[status]", input.status);
     if (input.name) params.set("filter[name]", input.name);
 
-    const body = await this.request<
-      JsonApiResource[],
-      { meta?: { record_count?: number } }
-    >("GET", `/api/v3/envelopes?${params.toString()}`);
+    const body = await this.request<JsonApiResource[]>(
+      "GET",
+      `/api/v3/envelopes?${params.toString()}`,
+    );
 
     const items = (body.data ?? []).map((row) => ({
       externalId: row.id,
@@ -273,11 +287,11 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
    * Uma chamada JSON:API. `T` é o formato de `data` (recurso ou lista); `M`
    * são chaves extras do envelope de resposta (ex.: `meta` na paginação).
    */
-  private async request<T, M = Record<string, never>>(
+  private async request<T>(
     method: "GET" | "POST" | "PATCH",
     path: string,
     payload?: unknown,
-  ): Promise<{ data: T } & M> {
+  ): Promise<JsonApiBody<T>> {
     const config = await this.getConfig();
     const res = await fetch(`${config.apiUrl}${path}`, {
       method,
@@ -298,8 +312,8 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
     }
     // 204 (sem corpo) acontece em notificação/ativação.
     const text = await res.text();
-    if (!text) return { data: undefined as T } as { data: T } & M;
-    return JSON.parse(text) as { data: T } & M;
+    if (!text) return { data: undefined as T };
+    return JSON.parse(text) as JsonApiBody<T>;
   }
 }
 
