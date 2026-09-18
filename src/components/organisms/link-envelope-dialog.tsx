@@ -60,7 +60,7 @@ export function LinkEnvelopeDialog({
           Vincular
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Vincular envelope</DialogTitle>
           <DialogDescription>

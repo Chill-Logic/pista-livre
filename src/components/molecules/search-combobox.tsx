@@ -98,14 +98,16 @@ export function SearchCombobox({
                   >
                     <Check
                       className={cn(
-                        "mr-2 h-4 w-4 shrink-0",
+                        "mr-2 mt-0.5 h-4 w-4 shrink-0 self-start",
                         option.id === value ? "opacity-100" : "opacity-0",
                       )}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate">{option.label}</span>
+                      <span className="block break-words">
+                        {option.label}
+                      </span>
                       {option.hint ? (
-                        <span className="block truncate text-xs text-muted-foreground">
+                        <span className="block break-words text-xs text-muted-foreground">
                           {option.hint}
                         </span>
                       ) : null}
