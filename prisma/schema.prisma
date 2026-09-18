@@ -1104,6 +1104,12 @@ model InspectionPolicy {
 // provedor pode ser importado criando este registro já em SENT/SIGNED.
 // ---------------------------------------------------------------------------
 
+// De onde veio o pedido — muda o que é seguro fazer com ele (ver migration).
+enum SignatureRequestSource {
+  SYSTEM // envelope criado por nós
+  IMPORTED // envelope já existia no provedor (vínculo retroativo)
+}
+
 enum SignatureRequestStatus {
   DRAFT // configurando do nosso lado; nada foi ao provedor
   SENT // envelope criado e ativado no provedor
@@ -1149,6 +1155,7 @@ model SignatureRequest {
   documentId String // o PDF assinável (Document)
   name       String // nome do envelope no provedor
   status     SignatureRequestStatus @default(DRAFT)
+  source     SignatureRequestSource @default(SYSTEM)
 
   // Configuração que só vai ao provedor no envio.
   message        String? // mensagem exibida ao signatário no convite

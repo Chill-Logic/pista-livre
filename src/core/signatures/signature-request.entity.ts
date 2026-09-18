@@ -29,6 +29,15 @@ export type SignerRole = (typeof SIGNER_ROLES)[number];
 export const SIGNER_CHANNELS = ["EMAIL", "WHATSAPP", "SMS", "NONE"] as const;
 export type SignerChannel = (typeof SIGNER_CHANNELS)[number];
 
+/**
+ * De onde veio o pedido. SYSTEM = nós criamos o envelope; IMPORTED = ele já
+ * existia no provedor e só amarramos. Desvincular um IMPORTED é rotina;
+ * desvincular um SYSTEM deixa um envelope nosso sem dono aqui.
+ */
+export const SIGNATURE_REQUEST_SOURCES = ["SYSTEM", "IMPORTED"] as const;
+export type SignatureRequestSource =
+  (typeof SIGNATURE_REQUEST_SOURCES)[number];
+
 export const SIGNATURE_SIGNER_STATUSES = [
   "PENDING",
   "SIGNED",
@@ -84,6 +93,7 @@ export interface SignatureRequest {
   documentId: string;
   name: string;
   status: SignatureRequestStatus;
+  source: SignatureRequestSource;
   message: string | null;
   deadlineAt: Date | null;
   remindInterval: number;

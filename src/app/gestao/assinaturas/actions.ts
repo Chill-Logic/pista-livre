@@ -222,3 +222,24 @@ export async function importEnvelopeAction(
   revalidateAll();
   redirect(firstId ? `/gestao/assinaturas/${firstId}` : "/gestao/assinaturas");
 }
+
+/**
+ * Desfaz o vínculo: apaga o pedido AQUI e deixa o envelope como está no
+ * provedor. É a saída para um vínculo retroativo errado — e a única saída de um
+ * pedido enviado cujo envelope o provedor não deixa cancelar.
+ */
+export async function unlinkSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.signatureRequests.unlink(id);
+  });
+
+  if (!result.ok) return result;
+  revalidateAll();
+  redirect("/gestao/assinaturas");
+}

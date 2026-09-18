@@ -12,6 +12,7 @@ import {
 } from "@/components/molecules/signature-status-badge";
 import { SignatureSignersEditor } from "@/components/organisms/signature-signers-editor";
 import { SignatureSendDialog } from "@/components/organisms/signature-send-dialog";
+import { SignatureRequestActions } from "@/components/organisms/signature-request-actions";
 import { SignatureSettingsForm } from "@/components/organisms/signature-settings-form";
 import { container } from "@/infra/container";
 import { formatDateTime } from "@/lib/format";
@@ -74,6 +75,11 @@ export default async function SignatureRequestPage({
           <h1 className="text-2xl font-bold">{request.name}</h1>
           <div className="flex items-center gap-2">
             <SignatureStatusBadge status={request.status} />
+            {request.source === "IMPORTED" ? (
+              <span className="text-xs text-muted-foreground">
+                vinculado de um envelope existente
+              </span>
+            ) : null}
             {request.sentAt ? (
               <span className="text-xs text-muted-foreground">
                 enviado em {formatDateTime(request.sentAt)}
@@ -86,9 +92,12 @@ export default async function SignatureRequestPage({
             ) : null}
           </div>
         </div>
-        {isDraft ? (
-          <SignatureSendDialog request={request} blockers={blockers} />
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <SignatureRequestActions request={request} />
+          {isDraft ? (
+            <SignatureSendDialog request={request} blockers={blockers} />
+          ) : null}
+        </div>
       </div>
 
       {doc ? (

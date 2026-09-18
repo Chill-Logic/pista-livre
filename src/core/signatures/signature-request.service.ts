@@ -16,6 +16,7 @@ import {
   isEditableSignatureStatus,
   signatureBlockers,
   type SignatureRequest,
+  type SignatureRequestSource,
   type SignatureRequestStatus,
   type SignerChannel,
   type SignerInput,
@@ -120,6 +121,7 @@ export class SignatureRequestService {
     documentId: string;
     name?: string;
     createdByUserId?: string | null;
+    source?: SignatureRequestSource;
   }): Promise<SignatureRequest> {
     const doc = await this.documents.findById(input.documentId);
     if (!doc) throw new NotFoundError("Document", input.documentId);
@@ -144,6 +146,7 @@ export class SignatureRequestService {
       documentId: input.documentId,
       name: (input.name ?? "").trim() || stripExtension(doc.filename),
       createdByUserId: input.createdByUserId ?? null,
+      source: input.source ?? "SYSTEM",
       // Já nasce com um mês de prazo: deixar em branco faria cair no padrão do
       // provedor sem ninguém decidir. A tela edita.
       deadlineAt: defaultDeadline(),
@@ -319,6 +322,7 @@ export class SignatureRequestService {
       const remote = remoteDocs.find((d) => d.id === pair.externalDocumentId);
       const request = await this.createForDocument({
         documentId: pair.documentId,
+        source: "IMPORTED",
         // Nome do documento no provedor; com N documentos, o nome do envelope
         // seria o mesmo para todos.
         name: stripExtension(remote?.filename ?? envelope.name),
@@ -388,6 +392,23 @@ export class SignatureRequestService {
     const canceled = await this.repo.setStatus(id, "CANCELED");
     this.announce(canceled);
     return canceled;
+  }
+
+  /**
+   * Solta o elo com o provedor e apaga o pedido AQUI — o envelope continua
+   * exatamente como está lá.
+   *
+   * Existe porque um envelope em andamento não pode ser cancelado por API: sem
+   * isto, um vínculo retroativo errado fica preso para sempre (não dá para
+   * excluir, porque está SENT, nem para cancelar, porque o provedor recusa).
+   * É a única saída de um pedido nessa situação — e é a operação certa para um
+   * vínculo equivocado, onde o problema é o elo, não o envelope.
+   */
+  async unlink(id: string): Promise<SignatureRequest> {
+    const request = await this.getOrFail(id);
+    await this.repo.delete(id);
+    this.announce(request);
+    return request;
   }
 
   async remove(id: string): Promise<void> {

@@ -5,6 +5,7 @@ import { LIVE_SIGNATURE_STATUSES } from "@/core/signatures/signature-request.ent
 import type {
   SignatureRequest,
   SignatureRequestSigner,
+  SignatureRequestSource,
   SignatureRequestStatus,
   SignatureSignerStatus,
   SignerChannel,
@@ -52,6 +53,7 @@ function toEntity(row: Row): SignatureRequest {
     documentId: row.documentId,
     name: row.name,
     status: row.status as SignatureRequestStatus,
+    source: row.source as SignatureRequestSource,
     message: row.message,
     deadlineAt: row.deadlineAt,
     remindInterval: row.remindInterval,

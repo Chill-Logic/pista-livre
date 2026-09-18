@@ -1,6 +1,7 @@
 import type { DocumentOwnerType } from "../documents/document.entity";
 import type {
   SignatureRequest,
+  SignatureRequestSource,
   SignatureRequestStatus,
   SignatureSignerStatus,
   SignerInput,
@@ -11,6 +12,7 @@ export interface CreateSignatureRequestData {
   name: string;
   createdByUserId: string | null;
   deadlineAt: Date | null;
+  source?: SignatureRequestSource;
 }
 
 export interface UpdateSignatureRequestData {
