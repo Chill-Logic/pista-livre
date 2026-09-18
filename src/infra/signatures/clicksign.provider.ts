@@ -372,14 +372,12 @@ function relationships(documentId: string, signerId: string) {
 }
 
 /**
- * Método de autenticação do signatário. E-mail é o padrão (gratuito); quando o
- * convite vai por WhatsApp/SMS, autenticar pelo mesmo canal evita pedir ao
- * signatário um e-mail que ele talvez nem tenha aberto.
+ * Método de autenticação do signatário — vem da escolha do operador, NÃO do
+ * canal do convite. Derivar do `notify` fazia a tela mentir: ela mostrava
+ * "autentica por E-mail" e o adapter mandava `whatsapp`.
  */
 function authFor(signer: SignatureSigner): string {
-  if (signer.notify === "whatsapp") return "whatsapp";
-  if (signer.notify === "sms") return "sms";
-  return "email";
+  return signer.auth;
 }
 
 function outcomeOf(eventName: string): SignatureOutcome {

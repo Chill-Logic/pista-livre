@@ -21,6 +21,12 @@ export interface SignatureSigner {
   role: SignerRole;
   /** Como o provedor avisa este signatário. */
   notify: SignerNotifyChannel;
+  /**
+   * Como o signatário é autenticado. É uma escolha PRÓPRIA, não derivada do
+   * canal do convite: dá para convidar por WhatsApp e validar por e-mail. Não
+   * aceita "none" — sem requisito de autenticação o envelope não ativa.
+   */
+  auth: Exclude<SignerNotifyChannel, "none">;
 }
 
 export interface SendForSignatureInput {

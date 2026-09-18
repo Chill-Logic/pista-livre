@@ -29,6 +29,16 @@ const CHANNEL_TO_PORT: Record<SignerChannel, SignatureSigner["notify"]> = {
   NONE: "none",
 };
 
+/**
+ * Canais válidos como AUTENTICAÇÃO. Sem "NONE" de propósito: um signatário sem
+ * requisito de autenticação impede a ativação do envelope.
+ */
+const AUTH_TO_PORT = {
+  EMAIL: "email",
+  WHATSAPP: "whatsapp",
+  SMS: "sms",
+} as const;
+
 const ROLE_TO_PORT = {
   SIGN: "sign",
   PARTY: "party",
@@ -181,6 +191,9 @@ export class SignatureRequestService {
         order: groups.indexOf(signer.order) + 1,
         role: ROLE_TO_PORT[signer.role],
         notify: CHANNEL_TO_PORT[signer.notify],
+        // "NONE" não é autenticação válida (o envelope não ativaria); a tela
+        // já não oferece, e aqui o e-mail é a rede de segurança.
+        auth: signer.auth === "NONE" ? "email" : AUTH_TO_PORT[signer.auth],
       })),
     });
 
