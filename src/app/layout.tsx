@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { env } from "@/infra/config/env";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // Base para resolver URLs relativas (imagem de Open Graph/Twitter). Sem ela o
+  // Next avisa e cai num `http://localhost:<porta>`, que em produção gera
+  // preview de link quebrado. Vem do ambiente para dev/sandbox/produção se
+  // resolverem sozinhos — não fixar domínio aqui.
+  metadataBase: new URL(env.APP_URL),
   title: { default: "Pista Livre", template: "%s · Pista Livre" },
   description: "Plataforma de gestão de locação de veículos",
   applicationName: "Pista Livre",
