@@ -58,6 +58,7 @@ function toEntity(row: Row): SignatureRequest {
     autoClose: row.autoClose,
     provider: row.provider,
     externalId: row.externalId,
+    externalDocumentId: row.externalDocumentId,
     sentAt: row.sentAt,
     signedAt: row.signedAt,
     createdByUserId: row.createdByUserId,
@@ -107,6 +108,16 @@ export class PrismaSignatureRequestRepository
   async findByExternalId(externalId: string): Promise<SignatureRequest | null> {
     const row = await this.db.signatureRequest.findFirst({
       where: { externalId },
+      include: withSigners,
+    });
+    return row ? toEntity(row) : null;
+  }
+
+  async findByExternalDocumentId(
+    externalDocumentId: string,
+  ): Promise<SignatureRequest | null> {
+    const row = await this.db.signatureRequest.findFirst({
+      where: { externalDocumentId },
       include: withSigners,
     });
     return row ? toEntity(row) : null;
@@ -192,6 +203,7 @@ export class PrismaSignatureRequestRepository
     data: {
       provider: string;
       externalId: string;
+      externalDocumentId: string | null;
       signerExternalIds: (string | null)[];
     },
   ): Promise<SignatureRequest> {
@@ -215,6 +227,7 @@ export class PrismaSignatureRequestRepository
         data: {
           provider: data.provider,
           externalId: data.externalId,
+          externalDocumentId: data.externalDocumentId,
           status: "SENT",
           sentAt: new Date(),
         },

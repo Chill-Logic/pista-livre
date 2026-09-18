@@ -183,7 +183,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       ),
     );
 
-    return { externalId: envelopeId, signerExternalIds };
+    return { externalId: envelopeId, documentExternalId: documentId, signerExternalIds };
   }
 
   async notifySigner(envelopeId: string, signerId: string): Promise<void> {
@@ -252,6 +252,20 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       status: String(body.data.attributes?.status ?? ""),
       createdAt: parseDate(body.data.attributes?.created),
     };
+  }
+
+  async listDocuments(
+    envelopeId: string,
+  ): Promise<{ id: string; filename: string; status: string }[]> {
+    const body = await this.request<JsonApiResource[]>(
+      "GET",
+      `/api/v3/envelopes/${envelopeId}/documents`,
+    );
+    return (body.data ?? []).map((row) => ({
+      id: row.id,
+      filename: String(row.attributes?.filename ?? "(sem nome)"),
+      status: String(row.attributes?.status ?? ""),
+    }));
   }
 
   async listSigners(

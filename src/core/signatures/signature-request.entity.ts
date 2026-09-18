@@ -89,7 +89,10 @@ export interface SignatureRequest {
   remindInterval: number;
   autoClose: boolean;
   provider: string | null;
+  /** Id do ENVELOPE no provedor. */
   externalId: string | null;
+  /** Id do DOCUMENTO dentro do envelope — é por ele que o webhook casa. */
+  externalDocumentId: string | null;
   sentAt: Date | null;
   signedAt: Date | null;
   createdByUserId: string | null;

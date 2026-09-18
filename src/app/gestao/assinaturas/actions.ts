@@ -179,30 +179,46 @@ export async function notifySignerAction(
 }
 
 /**
- * Vincula um envelope que já existe no Clicksign a um PDF nosso. O status e os
- * signatários vêm do provedor — a tela só escolhe o par (envelope, documento).
+ * Vincula um envelope do Clicksign a PDFs nossos, DOCUMENTO A DOCUMENTO — um
+ * envelope pode ter N. A tela manda listas paralelas: para cada documento do
+ * provedor, o PDF nosso escolhido (vazio = não vincular aquele).
  */
 export async function importEnvelopeAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const externalId = String(formData.get("externalId") ?? "");
-  const documentId = String(formData.get("documentId") ?? "");
+  const remoteIds = formData.getAll("remoteDocumentId").map(String);
+  const localIds = formData.getAll("documentId").map(String);
 
-  let newId = "";
+  const documents = remoteIds
+    .map((externalDocumentId, i) => ({
+      externalDocumentId,
+      documentId: localIds[i] ?? "",
+    }))
+    .filter((pair) => pair.externalDocumentId && pair.documentId);
+
+  let firstId = "";
   const result = await runAction(async () => {
     await assertStaff();
-    if (!documentId) {
-      throw new ValidationError("Escolha o PDF correspondente a este envelope");
+    if (!documents.length) {
+      throw new ValidationError(
+        "Escolha o PDF correspondente a ao menos um documento",
+      );
     }
-    const request = await container.signatureRequests.importFromProvider({
-      documentId,
+    // Um PDF nosso não pode atender dois documentos do envelope.
+    const chosen = documents.map((d) => d.documentId);
+    if (new Set(chosen).size !== chosen.length) {
+      throw new ValidationError("O mesmo PDF foi escolhido mais de uma vez");
+    }
+    const created = await container.signatureRequests.importFromProvider({
       externalId,
+      documents,
     });
-    newId = request.id;
+    firstId = created[0]?.id ?? "";
   });
 
   if (!result.ok) return result;
   revalidateAll();
-  redirect(`/gestao/assinaturas/${newId}`);
+  redirect(firstId ? `/gestao/assinaturas/${firstId}` : "/gestao/assinaturas");
 }

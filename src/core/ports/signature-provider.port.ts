@@ -69,6 +69,12 @@ export interface SendForSignatureResult {
   /** Id do envelope no provedor — é por ele que notificamos/cancelamos. */
   externalId: string;
   /**
+   * Id do DOCUMENTO criado dentro do envelope. O webhook se identifica por ele
+   * (fala de documento, não de envelope), então guardar é o que permite casar
+   * evento↔pedido sem depender do `metadata`.
+   */
+  documentExternalId: string;
+  /**
    * Ids dos signatários no provedor, NA MESMA ORDEM da entrada. É o que permite
    * casar o evento `sign` (que identifica o signatário pela chave dele) com a
    * nossa linha — sem isso só dá para saber que o documento fechou, não quem
@@ -167,4 +173,11 @@ export interface SignatureReadPort {
   listSigners(
     envelopeId: string,
   ): Promise<{ id: string; name: string; email: string | null }[]>;
+  /**
+   * Documentos de um envelope. Um envelope pode ter N — daí o vínculo
+   * retroativo precisar mapear documento a documento, não envelope a PDF.
+   */
+  listDocuments(
+    envelopeId: string,
+  ): Promise<{ id: string; filename: string; status: string }[]>;
 }

@@ -5,6 +5,7 @@ import { Card } from "@/components/atoms/card";
 import { Breadcrumbs } from "@/components/molecules/breadcrumbs";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { ResendInviteButton } from "@/components/molecules/resend-invite-button";
+import { SignaturesLiveRefresh } from "@/components/molecules/signatures-live-refresh";
 import {
   SignatureStatusBadge,
   SignerStatusBadge,
@@ -60,6 +61,7 @@ export default async function SignatureRequestPage({
 
   return (
     <div className="space-y-6">
+      <SignaturesLiveRefresh requestId={request.id} />
       <Breadcrumbs
         items={[
           { label: "Assinaturas", href: "/gestao/assinaturas" },

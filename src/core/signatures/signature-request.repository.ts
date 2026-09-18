@@ -29,6 +29,10 @@ export interface SignatureRequestRepository {
   create(data: CreateSignatureRequestData): Promise<SignatureRequest>;
   findById(id: string): Promise<SignatureRequest | null>;
   findByExternalId(externalId: string): Promise<SignatureRequest | null>;
+  /** Pelo id do DOCUMENTO no provedor — é assim que o webhook nos encontra. */
+  findByExternalDocumentId(
+    externalDocumentId: string,
+  ): Promise<SignatureRequest | null>;
   /** O pedido VIVO (rascunho ou enviado) daquele documento, se houver. */
   findLiveByDocumentId(documentId: string): Promise<SignatureRequest | null>;
   findByDocumentIds(documentIds: string[]): Promise<SignatureRequest[]>;
@@ -49,6 +53,7 @@ export interface SignatureRequestRepository {
     data: {
       provider: string;
       externalId: string;
+      externalDocumentId: string | null;
       /** ids do provedor, na mesma ordem em que os signatários foram criados. */
       signerExternalIds: (string | null)[];
     },

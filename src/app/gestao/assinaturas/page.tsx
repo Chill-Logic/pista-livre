@@ -3,6 +3,7 @@ import { FileSignature } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import { Card } from "@/components/atoms/card";
 import { SignatureStatusBadge } from "@/components/molecules/signature-status-badge";
+import { SignaturesLiveRefresh } from "@/components/molecules/signatures-live-refresh";
 import { container } from "@/infra/container";
 import { formatDate } from "@/lib/format";
 import { DOCUMENT_OWNER_LABELS } from "@/lib/labels";
@@ -36,6 +37,7 @@ export default async function SignaturesPage() {
 
   return (
     <div className="space-y-6">
+      <SignaturesLiveRefresh />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold">Assinaturas</h1>

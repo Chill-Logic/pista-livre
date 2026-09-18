@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { DocumentService } from "../documents/document.service";
+import type { EventBus } from "../ports/event-bus.port";
 import type { DocumentOwnerType } from "../documents/document.entity";
 import type {
   SignatureProvider,
@@ -63,7 +64,23 @@ export class SignatureRequestService {
     private readonly documents: DocumentService,
     private readonly provider: SignatureProvider,
     private readonly reader: SignatureReadPort,
+    private readonly events: EventBus,
   ) {}
+
+  /**
+   * Avisa as telas vivas. Toda mudança de estado passa por aqui — sem isso o
+   * webhook atualiza o banco e o operador só vê dando F5.
+   */
+  private announce(request: SignatureRequest): void {
+    this.events.publish({
+      type: "signature.updated",
+      payload: {
+        requestId: request.id,
+        documentId: request.documentId,
+        status: request.status,
+      },
+    });
+  }
 
   get(id: string): Promise<SignatureRequest | null> {
     return this.repo.findById(id);
@@ -215,15 +232,18 @@ export class SignatureRequestService {
       })),
     });
 
-    return this.repo.markSent(id, {
+    const sentRequest = await this.repo.markSent(id, {
       provider: "clicksign",
       externalId: sent.externalId,
+      externalDocumentId: sent.documentExternalId,
       // Mesma ordem em que foram enviados — é o que liga o evento `sign` à
       // nossa linha de signatário.
       signerExternalIds: ordered.map(
         (_, index) => sent.signerExternalIds[index] ?? null,
       ),
     });
+    this.announce(sentRequest);
+    return sentRequest;
   }
 
   /** Envelopes do provedor que ainda não estão vinculados a nenhum pedido. */
@@ -245,78 +265,108 @@ export class SignatureRequestService {
     };
   }
 
+  /** Documentos de um envelope do provedor, para o vínculo documento a documento. */
+  listEnvelopeDocuments(
+    externalId: string,
+  ): Promise<{ id: string; filename: string; status: string }[]> {
+    return this.reader.listDocuments(externalId);
+  }
+
   /**
    * Vincula um envelope que JÁ existe no provedor a um PDF nosso — para
    * contratos assinados fora do sistema. O status vem do provedor (relido por
    * `getEnvelope`), nunca da tela, e os signatários são importados com a chave
    * deles, então os eventos seguintes já casam.
    */
+  /**
+   * Vincula um envelope que JÁ existe no provedor a PDFs nossos — contratos
+   * assinados fora do sistema.
+   *
+   * O mapeamento é DOCUMENTO A DOCUMENTO, não envelope a PDF: um envelope pode
+   * conter N documentos, e cada um vira um pedido aqui (o nosso modelo é "um
+   * pedido = um PDF assinável"). Vincular o envelope inteiro a um único PDF
+   * deixava os demais invisíveis.
+   *
+   * Status e signatários vêm do provedor — a tela só escolhe os pares.
+   */
   async importFromProvider(input: {
-    documentId: string;
     externalId: string;
-  }): Promise<SignatureRequest> {
+    /** Par (documento no provedor → PDF nosso). Documento não mapeado é ignorado. */
+    documents: { externalDocumentId: string; documentId: string }[];
+  }): Promise<SignatureRequest[]> {
+    if (!input.documents.length) {
+      throw new ValidationError("Escolha ao menos um documento para vincular");
+    }
+
     const envelope = await this.reader.getEnvelope(input.externalId);
-    if (!envelope) {
-      throw new NotFoundError("Envelope", input.externalId);
-    }
+    if (!envelope) throw new NotFoundError("Envelope", input.externalId);
 
-    const already = await this.repo.findByExternalId(input.externalId);
-    if (already) {
-      throw new ConflictError(
-        "Este envelope já está vinculado a um pedido aqui",
-      );
-    }
-
-    const request = await this.createForDocument({
-      documentId: input.documentId,
-      name: envelope.name,
-    });
-
+    // Signatários são do ENVELOPE, então valem para todos os documentos dele.
     const remoteSigners = await this.reader.listSigners(input.externalId);
-    if (remoteSigners.length) {
-      await this.repo.replaceSigners(
-        request.id,
-        remoteSigners.map((signer, index) => ({
-          name: signer.name,
-          email: signer.email ?? "",
-          order: index + 1,
-          role: "LESSEE" as const,
-          notify: "NONE" as const, // já foi convidado lá; não reenviar nada
-          externalId: signer.id,
-        })),
+    const remoteDocs = await this.reader.listDocuments(input.externalId);
+
+    const created: SignatureRequest[] = [];
+    for (const pair of input.documents) {
+      const already = await this.repo.findByExternalDocumentId(
+        pair.externalDocumentId,
       );
+      if (already) {
+        throw new ConflictError(
+          `O documento "${already.name}" já está vinculado a um pedido aqui`,
+        );
+      }
+
+      const remote = remoteDocs.find((d) => d.id === pair.externalDocumentId);
+      const request = await this.createForDocument({
+        documentId: pair.documentId,
+        // Nome do documento no provedor; com N documentos, o nome do envelope
+        // seria o mesmo para todos.
+        name: stripExtension(remote?.filename ?? envelope.name),
+      });
+
+      if (remoteSigners.length) {
+        await this.repo.replaceSigners(
+          request.id,
+          remoteSigners.map((signer, index) => ({
+            name: signer.name,
+            email: signer.email ?? "",
+            order: index + 1,
+            role: "LESSEE" as const,
+            notify: "NONE" as const, // já foi convidado lá; não reenviar nada
+            externalId: signer.id,
+          })),
+        );
+      }
+
+      await this.repo.markSent(request.id, {
+        provider: "clicksign",
+        externalId: input.externalId,
+        externalDocumentId: pair.externalDocumentId,
+        signerExternalIds: remoteSigners.map((s) => s.id),
+      });
+
+      // O status do DOCUMENTO espelha o do envelope no provedor.
+      const remoteStatus = remote?.status ?? envelope.status;
+      if (remoteStatus === "closed") {
+        await this.repo.setStatus(request.id, "SIGNED", new Date());
+        const current = await this.getOrFail(request.id);
+        await Promise.all(
+          current.signers.map((sig) =>
+            this.repo.setSignerStatus(sig.id, "SIGNED", new Date()),
+          ),
+        );
+      } else if (remoteStatus === "canceled") {
+        await this.repo.setStatus(request.id, "CANCELED");
+      }
+
+      const finished = await this.getOrFail(request.id);
+      this.announce(finished);
+      created.push(finished);
     }
 
-    await this.repo.markSent(request.id, {
-      provider: "clicksign",
-      externalId: input.externalId,
-      signerExternalIds: remoteSigners.map((s) => s.id),
-    });
-
-    // "closed" no provedor = fechado com todas as assinaturas.
-    const status = envelope.status === "closed" ? "SIGNED" : null;
-    if (status) {
-      await this.repo.setStatus(request.id, status, new Date());
-      const current = await this.getOrFail(request.id);
-      await Promise.all(
-        current.signers.map((s) =>
-          this.repo.setSignerStatus(s.id, "SIGNED", new Date()),
-        ),
-      );
-    } else if (envelope.status === "canceled") {
-      await this.repo.setStatus(request.id, "CANCELED");
-    }
-
-    return this.getOrFail(request.id);
+    return created;
   }
 
-  /**
-   * Cancela o pedido. Se já foi ao provedor, tenta encerrar o envelope LÁ
-   * primeiro — cancelar só aqui deixaria o envelope vivo no Clicksign, ainda
-   * cobrando assinatura do cliente. Envelope em andamento não tem cancelamento
-   * por API: nesse caso recusamos e mandamos o operador ao painel (o webhook
-   * fecha o pedido aqui depois).
-   */
   async cancel(id: string): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
     if (request.status === "SIGNED") {
@@ -335,7 +385,9 @@ export class SignatureRequestService {
         );
       }
     }
-    return this.repo.setStatus(id, "CANCELED");
+    const canceled = await this.repo.setStatus(id, "CANCELED");
+    this.announce(canceled);
+    return canceled;
   }
 
   async remove(id: string): Promise<void> {
@@ -374,9 +426,12 @@ export class SignatureRequestService {
       typeof event.metadata?.signatureRequestId === "string"
         ? await this.repo.findById(event.metadata.signatureRequestId)
         : null;
+    // O evento carrega a chave do DOCUMENTO. Casar contra `externalId` (que é
+    // do ENVELOPE) nunca dava match — envelopes importados, que não têm o
+    // metadata, ficavam SENT para sempre mesmo depois de assinados.
     const request =
       fromMetadata ??
-      (await this.repo.findByExternalId(event.externalDocumentId));
+      (await this.repo.findByExternalDocumentId(event.externalDocumentId));
     if (!request) return;
 
     // Quem o evento identifica (assinou/recusou), quando identifica alguém.
@@ -389,6 +444,8 @@ export class SignatureRequestService {
     if (event.eventType === "sign") {
       if (signer && signer.status !== "SIGNED") {
         await this.repo.setSignerStatus(signer.id, "SIGNED", new Date());
+        // O pedido segue SENT, mas a tela mostra quem já assinou.
+        this.announce(await this.getOrFail(request.id));
       }
       return;
     }
@@ -428,11 +485,12 @@ export class SignatureRequestService {
       );
     }
 
-    await this.repo.setStatus(
+    const updated = await this.repo.setStatus(
       request.id,
       next,
       next === "SIGNED" ? new Date() : null,
     );
+    this.announce(updated);
 
     // O anexo também passa a constar como assinado. Marcamos pelo NOSSO id: a
     // chave do provedor nunca foi gravada no Document (o elo vive aqui), então

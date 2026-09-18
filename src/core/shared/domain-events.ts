@@ -41,6 +41,19 @@ export type DomainEvent =
       };
     }
   | {
+      /**
+       * Pedido de assinatura mudou de estado (enviado, assinado, recusado…).
+       * Sem `customerId`: o portal do cliente ainda não mostra assinaturas, e
+       * o evento carrega só o que a tela da gestão precisa para se atualizar.
+       */
+      type: "signature.updated";
+      payload: {
+        requestId: string;
+        documentId: string;
+        status: string;
+      };
+    }
+  | {
       type: "reimbursement.created";
       payload: { id: string; customerId: string; rentalId: string | null };
     }

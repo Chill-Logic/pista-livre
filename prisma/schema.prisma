@@ -1158,6 +1158,10 @@ model SignatureRequest {
 
   provider   String? // "clicksign"
   externalId String? // id do ENVELOPE no provedor
+  // Id do DOCUMENTO dentro do envelope. É por ELE que o webhook se identifica
+  // (o evento fala de documento, não de envelope) — e é o que permite um
+  // envelope com N documentos virar N pedidos aqui.
+  externalDocumentId String?
   sentAt     DateTime?
   signedAt   DateTime?
 
@@ -1170,6 +1174,7 @@ model SignatureRequest {
   @@index([documentId])
   @@index([status])
   @@index([externalId])
+  @@index([externalDocumentId])
   @@index([companyId])
   @@map("signature_requests")
 }

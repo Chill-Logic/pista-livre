@@ -456,6 +456,7 @@ function build(): Container {
       documentService,
       signatureProvider,
       signatureReader,
+      eventBus,
     ),
     bankProvider,
     bankReader: inter,

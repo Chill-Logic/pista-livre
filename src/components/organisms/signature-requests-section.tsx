@@ -8,6 +8,7 @@ import {
 } from "@/components/atoms/card";
 import { Button } from "@/components/atoms/button";
 import { SignatureStatusBadge } from "@/components/molecules/signature-status-badge";
+import { SignaturesLiveRefresh } from "@/components/molecules/signatures-live-refresh";
 import { formatDate } from "@/lib/format";
 import type { SignatureRequest } from "@/core/signatures/signature-request.entity";
 
@@ -25,6 +26,7 @@ export function SignatureRequestsSection({
 }) {
   return (
     <Card>
+      <SignaturesLiveRefresh />
       <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <CardTitle>Assinaturas</CardTitle>
         <Button asChild variant="outline">

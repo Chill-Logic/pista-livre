@@ -5,6 +5,7 @@ import { Breadcrumbs } from "@/components/molecules/breadcrumbs";
 import {
   LinkEnvelopeDialog,
   type LinkableDocument,
+  type RemoteDocument,
 } from "@/components/organisms/link-envelope-dialog";
 import { container } from "@/infra/container";
 import { formatDate } from "@/lib/format";
@@ -56,6 +57,25 @@ export default async function LinkEnvelopesPage({
         ? e.message
         : "Não foi possível consultar o Clicksign.";
   }
+
+  // Documentos de cada envelope: é por eles que o vínculo é feito (um envelope
+  // pode ter N, e cada um vira um pedido aqui).
+  const docsByEnvelope = new Map<string, RemoteDocument[]>();
+  await Promise.all(
+    items.map(async (envelope) => {
+      try {
+        docsByEnvelope.set(
+          envelope.externalId,
+          await container.signatureRequests.listEnvelopeDocuments(
+            envelope.externalId,
+          ),
+        );
+      } catch {
+        // Falha num envelope não derruba a lista inteira.
+        docsByEnvelope.set(envelope.externalId, []);
+      }
+    }),
+  );
 
   // PDFs livres (sem pedido em andamento) — são os candidatos ao vínculo.
   const docs = await container.documents.listAll();
@@ -143,6 +163,10 @@ export default async function LinkEnvelopesPage({
                 <p className="truncate text-sm font-medium">{envelope.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
                   {envelope.status}
+                  {(() => {
+                    const n = docsByEnvelope.get(envelope.externalId)?.length ?? 0;
+                    return ` · ${n} ${n === 1 ? "documento" : "documentos"}`;
+                  })()}
                   {envelope.createdAt
                     ? ` · criado em ${formatDate(envelope.createdAt)}`
                     : ""}
@@ -152,6 +176,7 @@ export default async function LinkEnvelopesPage({
                 externalId={envelope.externalId}
                 envelopeName={envelope.name}
                 envelopeStatus={envelope.status}
+                remoteDocuments={docsByEnvelope.get(envelope.externalId) ?? []}
                 documents={linkable}
               />
             </div>
