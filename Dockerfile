@@ -17,6 +17,16 @@ FROM base AS deps
 COPY package.json package-lock.json* ./
 RUN npm ci
 
+# --- Dependencies (produção) ---
+# Só o que o runtime precisa: sem eslint/tailwind/postcss/typescript/@types.
+# `tsx` e `prisma` são dependencies (não devDeps) justamente porque o boot os
+# usa: migrate deploy, seeds/backfills e o próprio server.
+FROM base AS prod-deps
+COPY package.json package-lock.json* ./
+RUN npm ci --omit=dev
+COPY prisma ./prisma
+RUN npx prisma generate
+
 # --- Build ---
 FROM base AS build
 # Placeholder env just to satisfy config validation at build time. Real values
@@ -30,8 +40,13 @@ RUN npm run build
 
 # --- Runtime ---
 FROM base AS runner
-ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
+# O V8 dimensiona o heap default pela RAM do HOST — numa máquina Railway ele
+# acha que tem vários GB e o GC fica preguiçoso, então o RSS só sobe. O teto
+# segura isso. Headroom pro pior caso (upload de vistoria: bodySizeLimit 64mb
+# bufferizado no middleware + na server action). Override via env no Railway.
+ENV NODE_ENV=production \
+    NODE_OPTIONS=--max-old-space-size=384
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/prisma ./prisma
@@ -45,4 +60,7 @@ COPY --from=build /app/docs ./docs
 
 EXPOSE 3000
 # Migrations + config seed (idempotente, sem dados de demo) + boot Next/Socket.io.
-CMD ["sh", "-c", "npm run db:recover && npm run db:deploy && npm run db:seed:config && npm run db:backfill:encrypt && npm run start"]
+# Sem `npm run`: cada wrapper do npm é um processo node de ~60MB parado esperando
+# o filho. Chamamos os binários direto, e `exec` no último deixa o Node como PID 1
+# (recebe o SIGTERM do orquestrador e encerra limpo).
+CMD ["sh", "-c", "node --env-file-if-exists=.env --import tsx prisma/recover-failed-migrations.ts && node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed-config.ts && node --env-file-if-exists=.env --import tsx prisma/backfill-encrypt.ts && exec node --env-file-if-exists=.env --import tsx server.ts"]

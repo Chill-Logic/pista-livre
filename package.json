@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env server.ts",
     "build": "prisma generate && next build",
-    "start": "NODE_ENV=production tsx --env-file-if-exists=.env server.ts",
+    "start": "NODE_ENV=production node --env-file-if-exists=.env --import tsx server.ts",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:migrate": "prisma migrate dev",
@@ -45,6 +45,7 @@
     "next": "15.5.24",
     "next-auth": "5.0.0-beta.25",
     "pdf-lib": "^1.17.1",
+    "prisma": "^6.2.1",
     "puppeteer": "^25.9.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",
@@ -52,6 +53,7 @@
     "socket.io": "^4.8.1",
     "socket.io-client": "^4.8.1",
     "tailwind-merge": "^2.6.0",
+    "tsx": "^4.19.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {
@@ -63,10 +65,8 @@
     "eslint": "^9.18.0",
     "eslint-config-next": "15.5.24",
     "postcss": "^8.4.49",
-    "prisma": "^6.2.1",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }
 }

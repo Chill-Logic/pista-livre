@@ -76,7 +76,9 @@ services:
       # Only used by the local driver; harmless with s3.
       - pista_uploads:/app/uploads
     # Apply migrations, seed the admin user + sample vehicles, then boot.
-    command: sh -c "npm run db:deploy && npm run db:seed && npm run db:backfill:encrypt && npm run start"
+    # Sem `npm run`: cada wrapper é um node parado (~60MB). Paridade com o CMD
+    # da imagem / startCommand do Railway.
+    command: sh -c "node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed.ts && node --env-file-if-exists=.env --import tsx prisma/backfill-encrypt.ts && exec node --env-file-if-exists=.env --import tsx server.ts"
 
   # DEV — bind-mount do código + next dev com HMR. Imagem separada (estágio
   # `deps`): traz node_modules, mas o código vem do host. node_modules e .next
