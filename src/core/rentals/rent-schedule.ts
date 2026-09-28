@@ -69,3 +69,66 @@ export function addRentPeriod(date: Date, ratePeriod: string): Date {
   }
   return d;
 }
+
+/** Limite de iterações do planejador — série muito antiga não vira laço longo. */
+const MAX_SCHEDULE_STEPS = 400;
+
+/**
+ * Datas de vencimento que DEVEM existir agora, da âncora até o fim do horizonte.
+ *
+ * É a regra da cobrança automática isolada do gateway. Três decisões moram aqui:
+ *
+ * 1. **Horizonte em dias** (e não "N cobranças") se adapta à periodicidade: em
+ *    diária devolve os próximos dias (o cliente vê tudo em aberto e paga quando
+ *    tem dinheiro no bolso); em semanal/mensal, uma de cada vez.
+ * 2. **Sempre pelo menos uma à frente** quando a série está vencida — é o
+ *    comportamento de sempre, e sem isso o semanal/mensal perderia antecedência
+ *    (a próxima só apareceria a 3 dias do vencimento).
+ * 3. **Nada no passado.** Se o serviço ficou fora do ar, o aluguel daqueles dias
+ *    é devido, mas emitir cobranças retroativas em lote — já vencidas, com multa
+ *    e juros automáticos — é decisão de negócio, não de job. A janela já absorve
+ *    parada de até `horizonDays` sem perder nada; parada maior que isso o staff
+ *    resolve na mão. O retorno diz quantas datas ficaram para trás.
+ */
+export function plannedRentDueDates(input: {
+  rental: Rental;
+  lastDue: Date | null;
+  now: Date;
+  horizonDays: number;
+  max: number;
+}): { dates: Date[]; skippedPast: number } {
+  const { rental, lastDue, now, horizonDays, max } = input;
+  const today = utcDay(now);
+  const horizon = utcDay(now);
+  horizon.setUTCDate(horizon.getUTCDate() + horizonDays);
+
+  // Série vencida (ou ainda sem nenhuma cobrança) = a próxima é devida agora,
+  // mesmo que caia além do horizonte.
+  const lapsed = !lastDue || today.getTime() >= utcDay(lastDue).getTime();
+
+  let due = lastDue
+    ? addRentPeriod(lastDue, rental.ratePeriod)
+    : nextRentDueDate(rental, now);
+
+  const dates: Date[] = [];
+  let skippedPast = 0;
+  for (let step = 0; step < MAX_SCHEDULE_STEPS; step += 1) {
+    if (!due || dates.length >= max) break;
+
+    if (due.getTime() < today.getTime()) {
+      skippedPast += 1;
+    } else {
+      const withinHorizon = due.getTime() <= horizon.getTime();
+      const firstOfLapsedSeries = dates.length === 0 && lapsed;
+      if (!withinHorizon && !firstOfLapsedSeries) break;
+      dates.push(due);
+    }
+
+    const next = addRentPeriod(due, rental.ratePeriod);
+    // Periodicidade desconhecida não avança a data — sem esta guarda, laço eterno.
+    if (next.getTime() <= due.getTime()) break;
+    due = next;
+  }
+
+  return { dates, skippedPast };
+}

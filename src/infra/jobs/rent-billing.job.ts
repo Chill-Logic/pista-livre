@@ -1,13 +1,24 @@
 import { container } from "@/infra/container";
-import { addRentPeriod, nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { plannedRentDueDates } from "@/core/rentals/rent-schedule";
 import { buildChargeDescription } from "@/lib/charge-description";
 
 /**
- * Daily rent auto-billing. For each ACTIVE rental with auto-billing on, ensures
- * the next rent charge (per periodicity) exists — creating it once (dedup by our
- * own Payment rows). Idempotent, so it's safe to run more than once a day.
- * Manual charges are unaffected. Emits the standard description.
+ * Quantos DIAS à frente manter cobrança já emitida. Um horizonte em dias (e não
+ * "N cobranças") se adapta sozinho à periodicidade: em diária o cliente vê os
+ * próximos dias em aberto e paga quando tem dinheiro no bolso — que é o ponto de
+ * cobrar diariamente; em semanal/mensal continua saindo uma por vez, porque a
+ * próxima só cai dentro do horizonte quando falta pouco pra ela.
  */
+const LOOKAHEAD_DAYS = 3;
+
+/**
+ * Teto por locação por execução. Segura os dois cenários ruins: um horizonte mal
+ * configurado e um servidor que ficou dias fora do ar (a série retoma do último
+ * vencimento, então haveria muita data atrasada pra preencher de uma vez). O que
+ * sobrar entra nas próximas execuções, sem rajada no gateway.
+ */
+const MAX_CHARGES_PER_RENTAL = 10;
+
 export async function runRentBillingJob(
   now = new Date(),
 ): Promise<{ created: number; skipped: number }> {
@@ -16,45 +27,47 @@ export async function runRentBillingJob(
   let skipped = 0;
 
   for (const rental of rentals) {
-    // Anchor the series on the last RENT charge (which follows the first date
-    // staff chose on enable): once its cycle is due, queue the next. Fall back
-    // to the periodicity anchor if there's no rent charge yet.
+    // A série é ancorada na última cobrança de aluguel (que segue a primeira
+    // data escolhida pelo staff ao habilitar); sem nenhuma, na periodicidade.
     const lastDue = await container.billing.latestRentDueDate(rental.id);
-    let due: Date | null;
-    if (!lastDue) {
-      due = nextRentDueDate(rental, now);
-    } else if (now.getTime() >= lastDue.getTime()) {
-      due = addRentPeriod(lastDue, rental.ratePeriod);
-    } else {
-      // An upcoming charge already exists — keep just one ahead.
-      skipped++;
-      continue;
-    }
-
-    if (!due) {
-      skipped++;
-      continue;
-    }
-    if (await container.billing.hasRentChargeOn(rental.id, due)) {
-      skipped++;
-      continue;
-    }
-
-    await container.billing.createCharge({
-      rentalId: rental.id,
-      customerId: rental.customer.id,
-      purpose: "RENT",
-      method: rental.paymentMethod ?? "PIX",
-      amount: rental.rate,
-      dueDate: due.toISOString().slice(0, 10),
-      description: buildChargeDescription({
-        purpose: "RENT",
-        ratePeriod: rental.ratePeriod,
-        vehicle: rental.vehicle,
-        code: rental.code,
-      }),
+    const { dates, skippedPast } = plannedRentDueDates({
+      rental,
+      lastDue,
+      now,
+      horizonDays: LOOKAHEAD_DAYS,
+      max: MAX_CHARGES_PER_RENTAL,
     });
-    created++;
+
+    let issued = 0;
+    for (const due of dates) {
+      if (await container.billing.hasRentChargeOn(rental.id, due)) continue;
+      await container.billing.createCharge({
+        rentalId: rental.id,
+        customerId: rental.customer.id,
+        purpose: "RENT",
+        method: rental.paymentMethod ?? "PIX",
+        amount: rental.rate,
+        dueDate: due.toISOString().slice(0, 10),
+        description: buildChargeDescription({
+          purpose: "RENT",
+          ratePeriod: rental.ratePeriod,
+          vehicle: rental.vehicle,
+          code: rental.code,
+        }),
+      });
+      created++;
+      issued++;
+    }
+
+    // Nada a fazer aqui: a próxima cobrança já existe e vence além do horizonte.
+    if (issued === 0) skipped++;
+    if (skippedPast > 0) {
+      // Só acontece se o serviço ficou fora do ar por mais que a janela. O
+      // aluguel desses dias é devido — mas quem emite retroativo é o staff.
+      console.warn(
+        `[rent-billing] ${rental.code}: ${skippedPast} vencimento(s) no passado não emitidos — verifique se precisa cobrar manualmente`,
+      );
+    }
   }
 
   return { created, skipped };
