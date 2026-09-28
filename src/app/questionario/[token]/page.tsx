@@ -201,7 +201,7 @@ export default async function QuestionnairePage({
         greeting={`Prontinho, ${firstName}! 🏍️`}
         subtitle={
           handoff?.url
-            ? "Recebemos seus dados. Agora é só chamar a gente no WhatsApp — a mensagem já vai escrita com o que você escolheu."
+            ? "Recebemos seus dados. Toque em Finalizar pra mandar o resumo pra gente no WhatsApp — a mensagem já vai escrita."
             : "Recebemos seus dados. Nossa equipe vai conferir tudo e falar com você pelo WhatsApp para finalizar o contrato."
         }
         step={4}
@@ -209,7 +209,7 @@ export default async function QuestionnairePage({
       {handoff?.url ? (
         <Button asChild className="w-full">
           <a href={handoff.url} target="_blank" rel="noopener noreferrer">
-            Falar no WhatsApp
+            Finalizar
           </a>
         </Button>
       ) : null}

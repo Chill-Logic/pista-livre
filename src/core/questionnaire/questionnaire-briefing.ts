@@ -11,6 +11,43 @@ export interface BriefingInput {
   planTerms: string | null;
 }
 
+/** Sufixos societários no fim do nome — não se usam numa conversa. */
+const LEGAL_SUFFIX = /[\s,.-]+(ltda|me|epp|eireli|mei|s\/?a|s\.a\.?)\.?$/i;
+
+const LOWERCASE_WORDS = new Set(["de", "da", "do", "das", "dos", "e"]);
+
+function titleCase(name: string): string {
+  return name
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word, i) =>
+      i > 0 && LOWERCASE_WORDS.has(word)
+        ? word
+        : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(" ");
+}
+
+/**
+ * Nome da empresa como ela se apresenta ao cliente, e não como consta no
+ * registro: sem sufixo societário e sem CAIXA ALTA. É uma conversa de WhatsApp,
+ * não um contrato — "PISTA LIVRE LOCACOES LTDA" vira "Pista Livre Locacoes".
+ * O nome fantasia cadastrado ainda manda: se ele já for curto, nada muda.
+ */
+export function friendlyCompanyName(name: string): string {
+  let out = name.trim();
+  for (let i = 0; i < 3 && LEGAL_SUFFIX.test(out); i += 1) {
+    out = out.replace(LEGAL_SUFFIX, "").trim();
+  }
+  if (out === out.toUpperCase()) out = titleCase(out);
+  return out || name.trim();
+}
+
+/** Primeiro nome — é assim que a pessoa se apresenta numa conversa. */
+function firstName(fullName: string): string {
+  return fullName.trim().split(/\s+/)[0] ?? fullName.trim();
+}
+
 /**
  * Mensagem que o cliente envia à locadora ao concluir o questionário. É ELE quem
  * manda (abre o WhatsApp dele já escrito), então o texto é em primeira pessoa e
@@ -21,7 +58,7 @@ export interface BriefingInput {
  */
 export function buildRegistrationBriefing(input: BriefingInput): string {
   const lines = [
-    `Olá! Sou ${input.customerName}. Acabei de enviar meus dados pelo site da ${input.companyName}.`,
+    `Olá! Sou ${firstName(input.customerName)}. Acabei de enviar meus dados pelo site da ${friendlyCompanyName(input.companyName)}.`,
     "",
   ];
 
@@ -34,7 +71,7 @@ export function buildRegistrationBriefing(input: BriefingInput): string {
     lines.push(`Veículo de interesse: ${input.desiredVehicle}`);
   }
 
-  lines.push("", "Podemos seguir com a locação?");
+  lines.push("", "Gostaria de seguir para a locação.");
   return lines.join("\n");
 }
 
