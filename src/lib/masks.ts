@@ -44,3 +44,34 @@ export function maskRg(v: string): string {
   if (c.length > 8) out += "-" + c.slice(8, 9);
   return out;
 }
+
+/**
+ * 00.000.000/0000-00 — aceita o CNPJ ALFANUMÉRICO (IN RFB 2.229/2024): as 12
+ * primeiras posições admitem A–Z e 0–9; os 2 dígitos verificadores seguem
+ * numéricos, então letra digitada ali é descartada.
+ */
+export function maskCnpj(v: string): string {
+  const raw = (v ?? "").replace(/[^0-9A-Za-z]/g, "").toUpperCase();
+  const base = raw.slice(0, 12);
+  const dv = raw.slice(12).replace(/\D/g, "").slice(0, 2);
+  const c = base + dv;
+
+  let out = c.slice(0, 2);
+  if (c.length > 2) out += "." + c.slice(2, 5);
+  if (c.length > 5) out += "." + c.slice(5, 8);
+  if (c.length > 8) out += "/" + c.slice(8, 12);
+  if (c.length > 12) out += "-" + c.slice(12, 14);
+  return out;
+}
+
+/**
+ * Chave pix conforme o tipo: CPF/CNPJ/telefone formatam, e-mail e aleatória vão
+ * cruas. O gateway normaliza para dígitos no lookup e na transferência, então a
+ * máscara é só leitura — não muda o que é enviado.
+ */
+export function maskPixKey(type: string, value: string): string {
+  if (type === "CPF") return maskCpf(value);
+  if (type === "CNPJ") return maskCnpj(value);
+  if (type === "PHONE") return maskPhone(value);
+  return value;
+}

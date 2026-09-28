@@ -11,6 +11,7 @@ import { SelectField } from "@/components/molecules/select-field";
 import { SearchCombobox } from "@/components/molecules/search-combobox";
 import { setSignersAction } from "@/app/gestao/assinaturas/actions";
 import type { ActionState } from "@/lib/action-result";
+import { maskCpf, maskPhone } from "@/lib/masks";
 import {
   SIGNER_CHANNELS,
   SIGNER_ROLES,
@@ -49,8 +50,8 @@ function toRow(signer: SignatureRequestSigner): Row {
     key: signer.id,
     name: signer.name,
     email: signer.email,
-    phone: signer.phone ?? "",
-    documentation: signer.documentation ?? "",
+    phone: maskPhone(signer.phone ?? ""),
+    documentation: maskCpf(signer.documentation ?? ""),
     order: signer.order,
     role: signer.role,
     notify: signer.notify,
@@ -127,8 +128,8 @@ export function SignatureSignersEditor({
         ...row,
         name: candidate.name,
         email: candidate.email,
-        phone: candidate.phone ?? "",
-        documentation: candidate.documentation ?? "",
+        phone: maskPhone(candidate.phone ?? ""),
+        documentation: maskCpf(candidate.documentation ?? ""),
         customerId: candidate.kind === "customer" ? candidate.id : "",
         userId: candidate.kind === "user" ? candidate.id : "",
       },
@@ -232,9 +233,10 @@ export function SignatureSignersEditor({
               <Input
                 id={`doc-${row.key}`}
                 name="signerDocument"
+                inputMode="numeric"
                 value={row.documentation}
                 onChange={(e) =>
-                  update(row.key, { documentation: e.target.value })
+                  update(row.key, { documentation: maskCpf(e.target.value) })
                 }
                 placeholder="000.000.000-00"
               />
@@ -249,8 +251,11 @@ export function SignatureSignersEditor({
               <Input
                 id={`phone-${row.key}`}
                 name="signerPhone"
+                inputMode="tel"
                 value={row.phone}
-                onChange={(e) => update(row.key, { phone: e.target.value })}
+                onChange={(e) =>
+                  update(row.key, { phone: maskPhone(e.target.value) })
+                }
                 placeholder="(00) 00000-0000"
               />
             </div>

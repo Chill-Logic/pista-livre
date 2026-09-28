@@ -1,10 +1,10 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
-import { formatCnpj } from "@/core/shared/cnpj";
+import { maskCep, maskCnpj, maskPhone } from "@/lib/masks";
 import type { Company } from "@/core/companies/company.entity";
 import type { ActionState } from "@/lib/action-result";
 
@@ -21,6 +21,12 @@ export function CompanyForm({
     action,
     {},
   );
+
+  // Campos mascarados são controlados (formatam enquanto digita).
+  const [document, setDocument] = useState(maskCnpj(company.document));
+  const [phone, setPhone] = useState(maskPhone(company.phone ?? ""));
+  const [whatsapp, setWhatsapp] = useState(maskPhone(company.whatsapp ?? ""));
+  const [zip, setZip] = useState(maskCep(company.zip ?? ""));
 
   return (
     <ActionForm action={formAction} className="space-y-4">
@@ -43,7 +49,8 @@ export function CompanyForm({
           label="CNPJ"
           name="document"
           required
-          defaultValue={formatCnpj(company.document)}
+          value={document}
+          onChange={(e) => setDocument(maskCnpj(e.target.value))}
           placeholder="00.000.000/0000-00 (aceita alfanumérico)"
         />
         <InputField
@@ -60,14 +67,18 @@ export function CompanyForm({
         <InputField
           label="Telefone"
           name="phone"
-          defaultValue={company.phone ?? ""}
+          inputMode="tel"
+          placeholder="(00) 0000-0000"
+          value={phone}
+          onChange={(e) => setPhone(maskPhone(e.target.value))}
         />
         <InputField
           label="WhatsApp de atendimento"
           name="whatsapp"
           inputMode="tel"
           placeholder="(21) 99999-9999"
-          defaultValue={company.whatsapp ?? ""}
+          value={whatsapp}
+          onChange={(e) => setWhatsapp(maskPhone(e.target.value))}
         />
       </div>
       <p className="text-xs text-muted-foreground">
@@ -108,7 +119,14 @@ export function CompanyForm({
           maxLength={2}
           defaultValue={company.state ?? ""}
         />
-        <InputField label="CEP" name="zip" defaultValue={company.zip ?? ""} />
+        <InputField
+          label="CEP"
+          name="zip"
+          inputMode="numeric"
+          placeholder="00000-000"
+          value={zip}
+          onChange={(e) => setZip(maskCep(e.target.value))}
+        />
       </div>
 
       {state.error ? (

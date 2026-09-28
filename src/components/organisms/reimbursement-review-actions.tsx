@@ -28,6 +28,7 @@ import {
 import { PIX_KEY_TYPES } from "@/core/reimbursements/reimbursement.entity";
 import { formatCurrency } from "@/lib/format";
 import { pixKeyTypeLabel } from "@/lib/labels";
+import { maskPixKey } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 
 /**
@@ -51,6 +52,10 @@ export function ReimbursementReviewActions({
 }) {
   const router = useRouter();
   const [approveOpen, setApproveOpen] = useState(false);
+  // Destino editável (escape raro): tipo e chave andam juntos, porque a máscara
+  // da chave depende do tipo.
+  const [keyType, setKeyType] = useState(pixKeyType);
+  const [key, setKey] = useState(maskPixKey(pixKeyType, pixKey));
   const [rejectOpen, setRejectOpen] = useState(false);
 
   const [approveState, approveDispatch, approving] = useActionState<
@@ -165,7 +170,11 @@ export function ReimbursementReviewActions({
             <SelectField
               label="Tipo da chave pix"
               name="pixKeyType"
-              defaultValue={pixKeyType}
+              value={keyType}
+              onValueChange={(v) => {
+                setKeyType(v);
+                setKey(maskPixKey(v, key));
+              }}
               options={PIX_KEY_TYPES.map((t) => ({
                 value: t,
                 label: pixKeyTypeLabel(t),
@@ -174,8 +183,9 @@ export function ReimbursementReviewActions({
             <InputField
               label="Chave pix (destino)"
               name="pixKey"
-              defaultValue={pixKey}
               required
+              value={key}
+              onChange={(e) => setKey(maskPixKey(keyType, e.target.value))}
             />
             {approveState.error ? (
               <p className="text-sm text-destructive">{approveState.error}</p>

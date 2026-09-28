@@ -17,6 +17,7 @@ import { SelectField } from "@/components/molecules/select-field";
 import { Badge } from "@/components/atoms/badge";
 import { PIX_KEY_TYPES } from "@/core/reimbursements/reimbursement.entity";
 import { pixKeyTypeLabel } from "@/lib/labels";
+import { maskCpf, maskPixKey } from "@/lib/masks";
 import type { WalletMethod } from "@/core/wallet/wallet-method.entity";
 import type { PixKeyPreview } from "@/lib/wallet-preview";
 import type { ActionState } from "@/lib/action-result";
@@ -50,7 +51,7 @@ export function WalletMethodsManager({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pixKeyType, setPixKeyType] = useState("CPF");
-  const [pixKey, setPixKey] = useState(prefill?.CPF ?? "");
+  const [pixKey, setPixKey] = useState(maskCpf(prefill?.CPF ?? ""));
   const [preview, setPreview] = useState<PixKeyPreview | null>(null);
   const [verifying, startVerify] = useTransition();
 
@@ -69,7 +70,7 @@ export function WalletMethodsManager({
 
   const reset = () => {
     setPixKeyType("CPF");
-    setPixKey(prefill?.CPF ?? "");
+    setPixKey(maskCpf(prefill?.CPF ?? ""));
     setPreview(null);
   };
 
@@ -177,7 +178,7 @@ export function WalletMethodsManager({
                 setPixKeyType(v);
                 // Pré-preenche com o dado do cliente (editável); some p/ tipos
                 // sem valor conhecido (CNPJ/aleatória).
-                setPixKey(prefill?.[v] ?? "");
+                setPixKey(maskPixKey(v, prefill?.[v] ?? ""));
                 setPreview(null);
               }}
               options={PIX_KEY_TYPES.map((t) => ({
@@ -189,7 +190,7 @@ export function WalletMethodsManager({
               label="Sua chave pix"
               value={pixKey}
               onChange={(e) => {
-                setPixKey(e.target.value);
+                setPixKey(maskPixKey(pixKeyType, e.target.value));
                 setPreview(null);
               }}
               placeholder="Digite a chave"
