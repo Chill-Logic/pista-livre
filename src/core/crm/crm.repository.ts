@@ -39,6 +39,12 @@ export interface LeadRepository {
       customerId?: string | null;
       lostReason?: string | null;
       lostReasons?: string[];
+      workApps?: string[];
+      appsExperience?: string | null;
+      incomeType?: string | null;
+      wantsOwnVehicle?: boolean | null;
+      interestedPlanId?: string | null;
+      qualifiedAt?: Date | null;
     },
   ): Promise<Lead>;
   delete(id: string): Promise<void>;

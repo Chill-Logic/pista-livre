@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { env } from "@/infra/config/env";
+import { channelPreset } from "@/core/crm/channel-presets";
 
 /**
- * Short link `/l/<code>` → redireciona pra landing pública com os UTMs do link
- * de campanha embutidos (last-touch) + `ref` (código, p/ atribuir ao link).
- * Código inválido cai na landing sem UTMs (não quebra a divulgação).
+ * Short link `/l/<code>` → redireciona pro destino do canal (landing de contato
+ * ou questionário de qualificação) com os UTMs do link embutidos (last-touch) +
+ * `ref` (código, p/ atribuir ao link). Código inválido cai na landing sem UTMs
+ * (não quebra a divulgação).
  */
 export async function GET(
   _req: Request,
@@ -14,7 +16,11 @@ export async function GET(
   const { code } = await params;
   const link = await container.crm.resolveLink(code);
 
-  const target = new URL("/quero-alugar", env.APP_URL);
+  const path =
+    channelPreset(link?.channel ?? "")?.target === "questionnaire"
+      ? "/questionario"
+      : "/quero-alugar";
+  const target = new URL(path, env.APP_URL);
   if (link) {
     target.searchParams.set("utm_source", link.utmSource);
     target.searchParams.set("utm_medium", link.utmMedium);

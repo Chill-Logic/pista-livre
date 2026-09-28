@@ -138,6 +138,64 @@ model CampaignLink {
   @@map("campaign_links")
 }
 
+// Plano comercial oferecido ao cliente (o "cardápio" do vendedor): é daqui que
+// o questionário público tira valor/prazo, em vez de texto fixo no código — o
+// sócio muda o preço sem deploy. A Rental continua guardando o valor acordado
+// (snapshot); o plano é a oferta, não o contrato.
+model Plan {
+  companyId      String? // escopo de empresa (Fatia 3)
+  id             String     @id @default(cuid())
+  name           String
+  slug           String     @unique
+  description    String? // chamada curta ("sem fidelidade, encerra quando quiser")
+  rate           Decimal    @db.Decimal(10, 2)
+  ratePeriod     RatePeriod @default(MONTHLY)
+  durationMonths Int? // duração do contrato; null = sem prazo fixo
+  renewable      Boolean    @default(false) // renovável mediante solicitação
+  noFidelity     Boolean    @default(false) // pode encerrar a qualquer momento
+  ownershipAtEnd Boolean    @default(false) // ao fim, o veículo passa a ser dele
+  highlights     String[] // o que está incluso (documentação, revisões, óleo…)
+  active         Boolean    @default(true)
+  sortOrder      Int        @default(0)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([companyId])
+  @@map("plans")
+}
+
+// Etapas do questionário público, na ordem em que o vendedor conduz a conversa.
+enum QuestionnaireStep {
+  QUALIFICATION // perguntas de perfil (apps, tempo, renda, objetivo)
+  PLANS // apresentação dos planos → ele escolhe um
+  REGISTRATION // dados cadastrais + CNH
+  DONE
+}
+
+// Sessão do questionário NÃO LOGADO. O `token` é a URL que o SDR manda no
+// WhatsApp — opaco, com validade, retomável (o cliente responde em duas
+// sentadas). `draft` guarda o cadastro parcial e por isso é JSON CIFRADO
+// (fieldCipher): tem CPF/RG/endereço antes de virar Customer.
+model QuestionnaireSession {
+  companyId      String? // escopo de empresa (Fatia 3)
+  id             String            @id @default(cuid())
+  token          String            @unique
+  leadId         String? // lead dono da sessão (criado na 1ª etapa)
+  campaignLinkId String? // link de campanha que originou (atribuição)
+  step           QuestionnaireStep @default(QUALIFICATION)
+  planId         String? // plano escolhido na etapa 2
+  draft          String? // rascunho do cadastro — JSON cifrado (PII)
+  customerId     String? // cliente criado no fim (elo fino)
+  submittedAt    DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([leadId])
+  @@index([companyId])
+  @@map("questionnaire_sessions")
+}
+
 // Lead do funil comercial. Captado na landing pública; atribuição first/last
 // touch obrigatória (ver "Modelo de negócio" no CLAUDE.md). Vira Customer+Rental
 // ao efetivar (conversão é follow-up).
@@ -158,6 +216,16 @@ model Lead {
   notes          String?
   campaignLinkId String? // link de campanha que originou (se veio de um)
   customerId     String? // preenchido na conversão (FK no DB; scalar aqui)
+
+  // Qualificação — respondida pelo próprio lead no questionário público
+  // (/questionario). Colunas explícitas (e não um Json) porque isso é material
+  // de relatório: perfil de app, tempo de casa e se a renda é a principal.
+  workApps         String[] // apps em que trabalha (iFood, 99, Uber…)
+  appsExperience   String? // faixa de tempo de app (código, ver lead.entity)
+  incomeType       String? // PRIMARY | COMPLEMENTARY
+  wantsOwnVehicle  Boolean? // objetivo final é ter moto própria?
+  interestedPlanId String? // plano que ele escolheu no questionário
+  qualifiedAt      DateTime? // quando respondeu a qualificação
 
   desiredModel Model?         @relation(fields: [desiredModelId], references: [id])
   campaignLink CampaignLink?  @relation(fields: [campaignLinkId], references: [id])

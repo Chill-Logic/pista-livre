@@ -115,6 +115,8 @@ export async function seedConfig(
     "financings",
     "inspection_requirements",
     "inspection_policy",
+    "plans",
+    "questionnaire_sessions",
   ];
   let scoped = 0;
   for (const table of COMPANY_SCOPED_TABLES) {
@@ -334,6 +336,61 @@ export async function seedConfig(
     }
   }
   console.log(`Config: ${reqCount} inspection requirements`);
+
+  // Planos comerciais — só na PRIMEIRA vez (se a locadora já cadastrou/apagou
+  // os seus, não recriamos: preço é decisão do dono, não config do sistema).
+  if ((await prisma.plan.count()) === 0) {
+    const included = [
+      "Documentação anual do veículo regularizada",
+      "Revisões e trocas de óleo inclusas",
+      "Manutenções necessárias durante o contrato",
+    ];
+    await prisma.plan.createMany({
+      data: [
+        {
+          companyId: company.id,
+          name: "Plano flexível",
+          slug: "plano-flexivel",
+          description:
+            "Sem fidelidade — encerra quando quiser. Locação inicial de 30 dias, renovável.",
+          rate: 460,
+          ratePeriod: "WEEKLY",
+          durationMonths: 1,
+          renewable: true,
+          noFidelity: true,
+          ownershipAtEnd: false,
+          highlights: included,
+          sortOrder: 1,
+        },
+        {
+          companyId: company.id,
+          name: "Plano 12 meses",
+          slug: "plano-12-meses",
+          description: "Mensalidade menor com contrato de 12 meses.",
+          rate: 1800,
+          ratePeriod: "MONTHLY",
+          durationMonths: 12,
+          ownershipAtEnd: false,
+          highlights: included,
+          sortOrder: 2,
+        },
+        {
+          companyId: company.id,
+          name: "Plano com opção de aquisição",
+          slug: "plano-com-opcao-de-aquisicao",
+          description:
+            "28 meses — ao cumprir o contrato, o veículo passa a ser seu.",
+          rate: 1600,
+          ratePeriod: "MONTHLY",
+          durationMonths: 28,
+          ownershipAtEnd: true,
+          highlights: included,
+          sortOrder: 3,
+        },
+      ],
+    });
+    console.log("Config: 3 planos comerciais base");
+  }
 
   const existingPolicy = await prisma.inspectionPolicy.findFirst();
   if (!existingPolicy) {

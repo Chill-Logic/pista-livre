@@ -1,0 +1,356 @@
+import { randomBytes } from "node:crypto";
+import { ValidationError } from "../shared/errors";
+import type { CompanyRepository } from "../companies/company.repository";
+import type { CrmService } from "../crm/crm.service";
+import type { LeadTouch } from "../crm/lead.entity";
+import type { PlanService } from "../plans/plan.service";
+import type { Plan } from "../plans/plan.entity";
+import type { CustomerService } from "../customers/customer.service";
+import type { Customer } from "../customers/customer.entity";
+import type { DocumentService } from "../documents/document.service";
+import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
+import {
+  QUESTIONNAIRE_TTL_DAYS,
+  isSessionExpired,
+  type QuestionnaireDraft,
+  type QuestionnaireSession,
+} from "./questionnaire.entity";
+import {
+  qualificationSchema,
+  registrationSchema,
+  type QualificationInput,
+  type RegistrationData,
+  type RegistrationInput,
+} from "./questionnaire.dto";
+import type { QuestionnaireSessionRepository } from "./questionnaire.repository";
+
+/** Arquivo enviado pelo cliente (CNH) — bytes já lidos pela apresentação. */
+export interface UploadedFile {
+  filename: string;
+  contentType: string;
+  body: Buffer;
+}
+
+export interface StartQuestionnaireInput {
+  name: string;
+  phone: string;
+  email?: string | null;
+  desiredModelId?: string | null;
+  desiredVehicle?: string | null;
+  campaignCode?: string | null;
+  first: LeadTouch;
+  last: LeadTouch;
+}
+
+/** Resultado do envio do cadastro — a apresentação decide o que mostrar. */
+export interface RegistrationResult {
+  customerId: string;
+  /** true quando o CPF já era cliente (não sobrescrevemos os dados dele). */
+  alreadyExisted: boolean;
+}
+
+/**
+ * Questionário público (fluxo NÃO logado) que sistematiza o roteiro de
+ * prospecção: qualificação → planos → cadastro. Cada etapa avança a sessão
+ * (token opaco) e deixa rastro no lead, de modo que o SDR acompanha pelo CRM
+ * sem precisar copiar nada do WhatsApp.
+ *
+ * Nada aqui confia no cliente: o plano é revalidado, o valor mostrado vem do
+ * banco e o cadastro passa pela MESMA validação do cadastro do staff.
+ */
+export class QuestionnaireService {
+  constructor(
+    private readonly sessions: QuestionnaireSessionRepository,
+    private readonly crm: CrmService,
+    private readonly plans: PlanService,
+    private readonly customers: CustomerService,
+    private readonly documents: DocumentService,
+    private readonly documentCategories: DocumentCategoryRepository,
+    private readonly companies: CompanyRepository,
+  ) {}
+
+  private async companyId(): Promise<string | null> {
+    const company = await this.companies.getCurrent();
+    return company?.id ?? null;
+  }
+
+  private expiry(): Date {
+    return new Date(
+      Date.now() + QUESTIONNAIRE_TTL_DAYS * 24 * 60 * 60 * 1000,
+    );
+  }
+
+  /** Token opaco e não adivinhável — é a única credencial do fluxo. */
+  private newToken(): string {
+    return randomBytes(24).toString("base64url");
+  }
+
+  // ---- Abertura da sessão ----
+
+  /**
+   * Link para um lead que JÁ existe (o SDR conversando no WhatsApp). Reusa a
+   * sessão viva do lead — clicar de novo não invalida o link já enviado.
+   */
+  async createForLead(leadId: string): Promise<QuestionnaireSession> {
+    const lead = await this.crm.getLead(leadId);
+    const existing = await this.sessions.findLatestByLead(lead.id);
+    if (existing && !existing.submittedAt && !isSessionExpired(existing)) {
+      return existing;
+    }
+    return this.sessions.create({
+      token: this.newToken(),
+      leadId: lead.id,
+      campaignLinkId: lead.campaignLinkId,
+      expiresAt: this.expiry(),
+      companyId: await this.companyId(),
+    });
+  }
+
+  /** Sessão mais recente do lead — o link que o staff já mandou (ou null). */
+  latestForLead(leadId: string): Promise<QuestionnaireSession | null> {
+    return this.sessions.findLatestByLead(leadId);
+  }
+
+  /**
+   * Entrada pública: o próprio interessado se identifica (nome/telefone) e
+   * ganha uma sessão. Cria o lead com a atribuição da campanha, como a landing.
+   */
+  async startPublic(
+    input: StartQuestionnaireInput,
+  ): Promise<QuestionnaireSession> {
+    const last = { ...input.last };
+    let campaignLinkId: string | null = null;
+    if (input.campaignCode) {
+      const link = await this.crm.resolveLink(input.campaignCode);
+      if (link) {
+        campaignLinkId = link.id;
+        last.utmSource = last.utmSource || link.utmSource;
+        last.utmMedium = last.utmMedium || link.utmMedium;
+        last.utmCampaign = last.utmCampaign || link.utmCampaign;
+      }
+    }
+
+    const lead = await this.crm.createLead({
+      name: input.name,
+      phone: input.phone,
+      email: input.email ?? null,
+      desiredModelId: input.desiredModelId ?? null,
+      desiredVehicle: input.desiredVehicle ?? null,
+      campaignLinkId,
+      first: input.first,
+      last,
+    });
+
+    return this.sessions.create({
+      token: this.newToken(),
+      leadId: lead.id,
+      campaignLinkId,
+      expiresAt: this.expiry(),
+      companyId: await this.companyId(),
+    });
+  }
+
+  // ---- Etapas ----
+
+  /**
+   * Sessão viva por token. Inexistente e expirada dão a MESMA resposta: quem
+   * está do outro lado é o público, e a mensagem técnica ("não encontrado") não
+   * ajudaria ninguém além de quem estivesse chutando tokens.
+   */
+  async getSession(token: string): Promise<QuestionnaireSession> {
+    const session = await this.sessions.findByToken(token ?? "");
+    if (!session || isSessionExpired(session)) {
+      throw new ValidationError(
+        "Este link não está mais válido. Fale com a gente pra receber um novo.",
+      );
+    }
+    return session;
+  }
+
+  /** Etapa 1 → grava a qualificação no lead e libera os planos. */
+  async saveQualification(
+    token: string,
+    input: QualificationInput,
+  ): Promise<QuestionnaireSession> {
+    const session = await this.getSession(token);
+    this.assertOpen(session);
+    const data = qualificationSchema.parse(input);
+    if (!session.leadId) throw new ValidationError("Sessão sem lead");
+
+    await this.crm.saveQualification(session.leadId, {
+      workApps: data.workApps.filter(Boolean),
+      appsExperience: data.appsExperience,
+      incomeType: data.incomeType,
+      wantsOwnVehicle: data.wantsOwnVehicle,
+    });
+
+    return this.sessions.update(session.id, { step: "PLANS" });
+  }
+
+  /** Etapa 2 → registra o plano escolhido (revalidado no banco). */
+  async choosePlan(
+    token: string,
+    planId: string,
+  ): Promise<QuestionnaireSession> {
+    const session = await this.getSession(token);
+    this.assertOpen(session);
+    const plan = await this.plans.getById(planId);
+    if (!plan.active) throw new ValidationError("Este plano não está disponível");
+    if (session.leadId) {
+      await this.crm.setInterestedPlan(session.leadId, plan.id, plan.name);
+    }
+    return this.sessions.update(session.id, {
+      planId: plan.id,
+      step: "REGISTRATION",
+    });
+  }
+
+  /** Planos ofertados hoje (o que a etapa 2 mostra). */
+  listPlans(): Promise<Plan[]> {
+    return this.plans.listActive();
+  }
+
+  /**
+   * Etapa 3 → cria o cliente com os dados declarados e anexa a CNH.
+   *
+   * Mesmo CPF já cadastrado = a mesma pessoa voltando: reusamos o cliente e NÃO
+   * sobrescrevemos o que o staff tem (o declarado fica no `draft` da sessão).
+   * O Asaas NÃO é tocado aqui — quem sobe o cliente pro gateway é o staff, pra
+   * que um link vazado não vire cadastro no meio de pagamento.
+   */
+  async submitRegistration(
+    token: string,
+    input: RegistrationInput,
+    cnhFile?: UploadedFile | null,
+  ): Promise<RegistrationResult> {
+    const session = await this.getSession(token);
+    this.assertOpen(session);
+    const data = registrationSchema.parse(input);
+
+    const lead = session.leadId ? await this.crm.getLead(session.leadId) : null;
+
+    const existing = await this.customers.findByDocument(data.document);
+    const customer = existing ?? (await this.createCustomer(data, lead?.isTest));
+
+    // Congela o que ele declarou (cifrado no repositório) — vale como registro
+    // mesmo quando o cliente já existia e os dados não foram sobrescritos.
+    await this.sessions.update(session.id, {
+      draft: toDraft(data),
+      customerId: customer.id,
+      step: "DONE",
+      submittedAt: new Date(),
+    });
+
+    if (cnhFile) await this.attachCnh(customer.id, cnhFile);
+    await this.saveCnhFields(customer.id, data);
+
+    if (lead) {
+      const notes = [
+        "Cadastro enviado pelo questionário",
+        cnhFile ? "CNH anexada" : null,
+        existing ? "CPF já era cliente — dados não sobrescritos" : null,
+      ].filter(Boolean);
+      await this.crm.markDocumentsSubmitted(lead.id, notes.join(" · "));
+      await this.crm.linkLeadToCustomer(lead.id, customer.id, null);
+    }
+
+    return { customerId: customer.id, alreadyExisted: Boolean(existing) };
+  }
+
+  private async createCustomer(
+    data: RegistrationData,
+    isTest?: boolean,
+  ): Promise<Customer> {
+    const customer = await this.customers.create({
+      name: data.name,
+      email: data.email,
+      phone: data.phone,
+      document: data.document,
+      birthDate: data.birthDate,
+      // O schema de cliente aceita os opcionais como texto/ausente; null vira
+      // undefined ("não informado") em vez de estourar a validação.
+      nationality: data.nationality ?? undefined,
+      maritalStatus: data.maritalStatus ?? undefined,
+      profession: data.profession ?? undefined,
+      rg: data.rg ?? undefined,
+      addressLine: data.addressLine ?? undefined,
+      addressNumber: data.addressNumber ?? undefined,
+      neighborhood: data.neighborhood ?? undefined,
+      complement: data.complement ?? undefined,
+      city: data.city ?? undefined,
+      state: data.state ?? undefined,
+      zip: data.zip ?? undefined,
+    });
+    // Lead de sandbox gera cliente de teste — senão o funil de teste sujaria a
+    // base de clientes reais.
+    if (isTest) await this.customers.setTest(customer.id, true);
+    return customer;
+  }
+
+  /** CNH é opcional no questionário; só grava quando veio completa. */
+  private async saveCnhFields(
+    customerId: string,
+    data: RegistrationData,
+  ): Promise<void> {
+    if (
+      !data.driverLicense ||
+      !data.driverLicenseIssuedAt ||
+      !data.driverLicenseValidUntil
+    ) {
+      return;
+    }
+    await this.customers.updateCnh(customerId, {
+      driverLicense: data.driverLicense,
+      driverLicenseIssuedAt: new Date(data.driverLicenseIssuedAt),
+      driverLicenseValidUntil: new Date(data.driverLicenseValidUntil),
+    });
+  }
+
+  private async attachCnh(
+    customerId: string,
+    file: UploadedFile,
+  ): Promise<void> {
+    const categories =
+      await this.documentCategories.listByOwnerType("CUSTOMER");
+    const cnh = categories.find((c) => c.slug === "cnh") ?? null;
+    await this.documents.attach({
+      ownerType: "CUSTOMER",
+      ownerId: customerId,
+      categoryId: cnh?.id ?? null,
+      filename: file.filename,
+      contentType: file.contentType,
+      body: file.body,
+      uploadedByCustomerId: customerId,
+    });
+  }
+
+  private assertOpen(session: QuestionnaireSession): void {
+    if (session.submittedAt) {
+      throw new ValidationError(
+        "Este questionário já foi enviado. Nossa equipe vai falar com você.",
+      );
+    }
+  }
+}
+
+function toDraft(data: RegistrationData): QuestionnaireDraft {
+  return {
+    name: data.name,
+    email: data.email,
+    phone: data.phone,
+    document: data.document,
+    birthDate: data.birthDate.toISOString().slice(0, 10),
+    nationality: data.nationality,
+    maritalStatus: data.maritalStatus,
+    profession: data.profession,
+    rg: data.rg,
+    addressLine: data.addressLine,
+    addressNumber: data.addressNumber,
+    complement: data.complement,
+    neighborhood: data.neighborhood,
+    city: data.city,
+    state: data.state,
+    zip: data.zip,
+    submittedAt: new Date().toISOString(),
+  };
+}

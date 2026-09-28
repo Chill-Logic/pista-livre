@@ -7,7 +7,8 @@ import type {
   CampaignLink,
   CreateCampaignLinkInput,
 } from "./campaign-link.entity";
-import { lostReasonLabel } from "./lead.entity";
+import { isTerminalLeadStatus, lostReasonLabel } from "./lead.entity";
+import type { LeadQualification } from "./lead.entity";
 import type {
   CreateLeadInput,
   Lead,
@@ -284,6 +285,78 @@ export class CrmService {
       createdByUserId: userId ?? null,
     });
     return copy;
+  }
+
+  /**
+   * Qualificação respondida pelo PRÓPRIO lead no questionário público. Grava as
+   * respostas e empurra o funil pra QUALIFYING quando ele ainda estava no topo
+   * (NEW/CONTACTED) — quem já andou mais não volta pra trás.
+   */
+  async saveQualification(
+    leadId: string,
+    input: LeadQualification,
+  ): Promise<Lead> {
+    const lead = await this.getLead(leadId);
+    await this.leads.update(leadId, {
+      workApps: input.workApps,
+      appsExperience: input.appsExperience,
+      incomeType: input.incomeType,
+      wantsOwnVehicle: input.wantsOwnVehicle,
+      qualifiedAt: new Date(),
+    });
+    if (lead.status === "NEW" || lead.status === "CONTACTED") {
+      await this.leads.updateStatus(leadId, "QUALIFYING");
+      await this.activities.create({
+        leadId,
+        type: "STATUS_CHANGE",
+        note: "QUALIFYING",
+        createdByUserId: null,
+      });
+    }
+    await this.activities.create({
+      leadId,
+      type: "NOTE",
+      note: "Respondeu a qualificação no questionário",
+      createdByUserId: null,
+    });
+    return this.getLead(leadId);
+  }
+
+  /** Plano escolhido pelo lead no questionário (interesse, não contrato). */
+  async setInterestedPlan(
+    leadId: string,
+    planId: string,
+    planName: string,
+  ): Promise<Lead> {
+    await this.getLead(leadId);
+    await this.leads.update(leadId, { interestedPlanId: planId });
+    await this.activities.create({
+      leadId,
+      type: "NOTE",
+      note: `Escolheu o plano "${planName}" no questionário`,
+      createdByUserId: null,
+    });
+    return this.getLead(leadId);
+  }
+
+  /** Cadastro enviado pelo lead: registra na trilha e move pra DOCUMENTS. */
+  async markDocumentsSubmitted(leadId: string, note: string): Promise<void> {
+    const lead = await this.getLead(leadId);
+    if (!isTerminalLeadStatus(lead.status) && lead.status !== "CONTRACT") {
+      await this.leads.updateStatus(leadId, "DOCUMENTS");
+      await this.activities.create({
+        leadId,
+        type: "STATUS_CHANGE",
+        note: "DOCUMENTS",
+        createdByUserId: null,
+      });
+    }
+    await this.activities.create({
+      leadId,
+      type: "NOTE",
+      note,
+      createdByUserId: null,
+    });
   }
 
   updateNotes(id: string, notes: string): Promise<Lead> {

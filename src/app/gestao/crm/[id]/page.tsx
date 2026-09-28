@@ -16,7 +16,10 @@ import { ConfirmActionButton } from "@/components/molecules/confirm-action-butto
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { CopyProposalButton } from "@/components/molecules/copy-proposal-button";
+import { CopyField } from "@/components/molecules/copy-field";
+import { QuestionnaireLinkButton } from "@/components/molecules/questionnaire-link-button";
 import { container } from "@/infra/container";
+import { env } from "@/infra/config/env";
 import { COMPANY } from "@/infra/config/company";
 import { NotFoundError } from "@/core/shared/errors";
 import { formatDateTime } from "@/lib/format";
@@ -26,11 +29,15 @@ import {
   proposalStatusLabel,
 } from "@/lib/labels";
 import {
+  appsExperienceLabel,
+  incomeTypeLabel,
   isTerminalLeadStatus,
   lostReasonLabel,
   type Lead,
   type LeadTouch,
 } from "@/core/crm/lead.entity";
+import { isSessionExpired } from "@/core/questionnaire/questionnaire.entity";
+import { planPriceLabel } from "@/lib/plan-view";
 import {
   moveLeadStatusAction,
   addLeadActivityAction,
@@ -90,6 +97,8 @@ export default async function LeadDetailPage({
     activities.map((a, i) => [a.id, activityDocs[i]]),
   );
   const proposals = await container.proposals.listByLead(id);
+  const questionnaire = await container.questionnaire.latestForLead(id);
+  const interestedPlan = await container.plans.findById(lead.interestedPlanId);
   const leadDocs = await container.documents.listByOwner("LEAD", id);
   const docById = new Map(leadDocs.map((d) => [d.id, d]));
 
@@ -135,6 +144,74 @@ export default async function LeadDetailPage({
           />
         </div>
       </div>
+
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="text-base">Questionário</CardTitle>
+          {questionnaire &&
+          !questionnaire.submittedAt &&
+          !isSessionExpired(questionnaire) ? null : (
+            <QuestionnaireLinkButton leadId={lead.id} />
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {questionnaire &&
+          !questionnaire.submittedAt &&
+          !isSessionExpired(questionnaire) ? (
+            <div className="space-y-1">
+              <p className="text-xs text-muted-foreground">
+                Link para enviar ao cliente (válido até{" "}
+                {formatDateTime(questionnaire.expiresAt)}):
+              </p>
+              <CopyField
+                value={`${env.APP_URL}/questionario/${questionnaire.token}`}
+              />
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {questionnaire?.submittedAt
+                ? `Cadastro enviado pelo cliente em ${formatDateTime(questionnaire.submittedAt)}.`
+                : "Gere um link para o cliente responder a qualificação, ver os planos e mandar o cadastro."}
+            </p>
+          )}
+
+          {lead.qualifiedAt ? (
+            <ul className="space-y-1 text-sm">
+              <li>
+                <span className="text-muted-foreground">Apps:</span>{" "}
+                {lead.workApps.length ? lead.workApps.join(", ") : "—"}
+              </li>
+              <li>
+                <span className="text-muted-foreground">Tempo de app:</span>{" "}
+                {appsExperienceLabel(lead.appsExperience) ?? "—"}
+              </li>
+              <li>
+                <span className="text-muted-foreground">Renda:</span>{" "}
+                {incomeTypeLabel(lead.incomeType) ?? "—"}
+              </li>
+              <li>
+                <span className="text-muted-foreground">Quer moto própria:</span>{" "}
+                {lead.wantsOwnVehicle === null
+                  ? "—"
+                  : lead.wantsOwnVehicle
+                    ? "Sim"
+                    : "Não"}
+              </li>
+              {interestedPlan ? (
+                <li>
+                  <span className="text-muted-foreground">
+                    Plano escolhido:
+                  </span>{" "}
+                  {interestedPlan.name} ({planPriceLabel(interestedPlan)})
+                </li>
+              ) : null}
+              <li className="text-xs text-muted-foreground">
+                Respondido em {formatDateTime(lead.qualifiedAt)}
+              </li>
+            </ul>
+          ) : null}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">

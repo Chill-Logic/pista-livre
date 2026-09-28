@@ -6,6 +6,7 @@ import {
   PenLine,
   HandCoins,
   Megaphone,
+  Tags,
   LayoutDashboard,
   Receipt,
   ScrollText,
@@ -36,6 +37,7 @@ export const NAV_LINKS: NavLink[] = [
     icon: Megaphone,
     match: ["/gestao/crm"],
   },
+  { href: "/gestao/planos", label: "Planos", icon: Tags },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
   {
     href: "/gestao/modelos",

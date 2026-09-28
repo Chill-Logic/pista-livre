@@ -1,43 +1,27 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { InputField } from "@/components/molecules/input-field";
 import { CreatableCombobox } from "@/components/molecules/creatable-combobox";
+import {
+  AttributionFields,
+  HoneypotField,
+  useAttribution,
+} from "@/components/molecules/attribution-fields";
 import { maskPhone } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 
-type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
-
-interface Touch {
-  utmSource: string;
-  utmMedium: string;
-  utmCampaign: string;
-  utmTerm: string;
-  utmContent: string;
-  referrer: string;
-  landing: string;
-  touchAt: string;
+/** A captação devolve o link do questionário para seguir na hora. */
+export interface LeadCaptureState extends ActionState {
+  questionnaireUrl?: string;
 }
 
-const EMPTY: Touch = {
-  utmSource: "",
-  utmMedium: "",
-  utmCampaign: "",
-  utmTerm: "",
-  utmContent: "",
-  referrer: "",
-  landing: "",
-  touchAt: "",
-};
-
-const FT_COOKIE = "pl_ft";
-
-function readCookie(name: string): string | null {
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
-  return m ? decodeURIComponent(m[1]) : null;
-}
+type Action = (
+  state: LeadCaptureState,
+  fd: FormData,
+) => Promise<LeadCaptureState>;
 
 /** Public lead form. Captures last-touch from the URL and first-touch from a
  * durable cookie (set on the very first visit). */
@@ -48,47 +32,13 @@ export function LeadCaptureForm({
   action: Action;
   models: { id: string; label: string }[];
 }) {
-  const [state, dispatch, pending] = useActionState<ActionState, FormData>(
+  const [state, dispatch, pending] = useActionState<LeadCaptureState, FormData>(
     action,
     {},
   );
-  const [first, setFirst] = useState<Touch>(EMPTY);
-  const [last, setLast] = useState<Touch>(EMPTY);
-  const [ref, setRef] = useState("");
+  const { first, last, ref } = useAttribution();
   const [phone, setPhone] = useState("");
   const [vehicle, setVehicle] = useState("");
-
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const q = (k: string) => url.searchParams.get(k) ?? "";
-    const current: Touch = {
-      utmSource: q("utm_source"),
-      utmMedium: q("utm_medium"),
-      utmCampaign: q("utm_campaign"),
-      utmTerm: q("utm_term"),
-      utmContent: q("utm_content"),
-      referrer: document.referrer || "",
-      landing: url.pathname + url.search,
-      touchAt: new Date().toISOString(),
-    };
-    setLast(current);
-    setRef(q("ref"));
-
-    const stored = readCookie(FT_COOKIE);
-    if (stored) {
-      try {
-        setFirst({ ...EMPTY, ...(JSON.parse(stored) as Partial<Touch>) });
-      } catch {
-        setFirst(current);
-      }
-    } else {
-      setFirst(current);
-      const oneYear = 60 * 60 * 24 * 365;
-      document.cookie = `${FT_COOKIE}=${encodeURIComponent(
-        JSON.stringify(current),
-      )}; path=/; max-age=${oneYear}; SameSite=Lax`;
-    }
-  }, []);
 
   if (state.ok) {
     return (
@@ -97,43 +47,28 @@ export function LeadCaptureForm({
         <p className="mt-1 text-sm text-muted-foreground">
           Em breve nossa equipe entra em contato com você.
         </p>
+        {state.questionnaireUrl ? (
+          <div className="mt-4 space-y-2">
+            <p className="text-sm">
+              Quer adiantar? Responda algumas perguntas rápidas e já veja os
+              planos que fazem sentido pra você.
+            </p>
+            <Button asChild className="w-full">
+              <a href={state.questionnaireUrl}>Responder agora (2 min)</a>
+            </Button>
+          </div>
+        ) : null}
       </div>
     );
   }
-
-  const hidden = (prefix: "first" | "last", t: Touch) =>
-    (
-      [
-        ["UtmSource", t.utmSource],
-        ["UtmMedium", t.utmMedium],
-        ["UtmCampaign", t.utmCampaign],
-        ["UtmTerm", t.utmTerm],
-        ["UtmContent", t.utmContent],
-        ["Referrer", t.referrer],
-        ["Landing", t.landing],
-        ["TouchAt", t.touchAt],
-      ] as const
-    ).map(([k, v]) => (
-      <input key={prefix + k} type="hidden" name={`${prefix}${k}`} value={v} />
-    ));
 
   // Se o veículo escolhido bate com um do estoque → manda o id; senão é sugestão.
   const matched = models.find((m) => m.label === vehicle);
 
   return (
     <ActionForm action={dispatch} className="space-y-4">
-      {/* honeypot (escondido de humanos) */}
-      <input
-        type="text"
-        name="website"
-        tabIndex={-1}
-        autoComplete="off"
-        className="hidden"
-        aria-hidden="true"
-      />
-      {hidden("first", first)}
-      {hidden("last", last)}
-      <input type="hidden" name="ref" value={ref} />
+      <HoneypotField />
+      <AttributionFields first={first} last={last} refCode={ref} />
       <input type="hidden" name="desiredModelId" value={matched?.id ?? ""} />
       <input
         type="hidden"

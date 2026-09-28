@@ -37,6 +37,53 @@ export function lostReasonLabel(code: string): string {
   return LEAD_LOST_REASONS.find((r) => r.code === code)?.label ?? code;
 }
 
+/**
+ * Qualificação — o roteiro que o SDR usa antes de apresentar os planos. Os
+ * códigos são estáveis (relatório); os rótulos PT ficam aqui porque são a
+ * PERGUNTA em si, não tradução de enum do domínio.
+ */
+export const WORK_APP_OPTIONS = [
+  "iFood",
+  "99",
+  "Uber",
+  "Rappi",
+  "Loggi",
+  "Lalamove",
+  "Shopee",
+  "Mercado Livre",
+] as const;
+
+export const APPS_EXPERIENCE_OPTIONS = [
+  { code: "NONE", label: "Ainda não trabalho com aplicativo" },
+  { code: "LT_6M", label: "Menos de 6 meses" },
+  { code: "M6_12M", label: "De 6 meses a 1 ano" },
+  { code: "Y1_3", label: "De 1 a 3 anos" },
+  { code: "GT_3Y", label: "Mais de 3 anos" },
+] as const;
+
+export function appsExperienceLabel(code: string | null): string | null {
+  if (!code) return null;
+  return APPS_EXPERIENCE_OPTIONS.find((o) => o.code === code)?.label ?? code;
+}
+
+export const INCOME_TYPE_OPTIONS = [
+  { code: "PRIMARY", label: "É minha única fonte de renda" },
+  { code: "COMPLEMENTARY", label: "É uma renda complementar" },
+] as const;
+
+export function incomeTypeLabel(code: string | null): string | null {
+  if (!code) return null;
+  return INCOME_TYPE_OPTIONS.find((o) => o.code === code)?.label ?? code;
+}
+
+/** Respostas de perfil do lead (etapa 1 do questionário). */
+export interface LeadQualification {
+  workApps: string[];
+  appsExperience: string | null;
+  incomeType: string | null;
+  wantsOwnVehicle: boolean | null;
+}
+
 export const LEAD_ACTIVITY_TYPES = [
   "NOTE",
   "FIRST_CONTACT",
@@ -92,6 +139,13 @@ export interface Lead {
   notes: string | null;
   campaignLinkId: string | null;
   customerId: string | null;
+  // Qualificação respondida no questionário público (null = ainda não respondeu).
+  workApps: string[];
+  appsExperience: string | null;
+  incomeType: string | null;
+  wantsOwnVehicle: boolean | null;
+  interestedPlanId: string | null;
+  qualifiedAt: Date | null;
   first: LeadTouch;
   last: LeadTouch;
   createdAt: Date;

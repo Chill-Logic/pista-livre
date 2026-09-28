@@ -3,38 +3,22 @@
 import { headers } from "next/headers";
 import { container } from "@/infra/container";
 import { hitRateLimit } from "@/lib/rate-limit";
-import { runAction, type ActionState } from "@/lib/action-result";
-import type { LeadTouch } from "@/core/crm/lead.entity";
-
-function str(fd: FormData, key: string): string {
-  return String(fd.get(key) ?? "").trim();
-}
-
-function touchFrom(fd: FormData, prefix: "first" | "last"): LeadTouch {
-  const g = (k: string) => str(fd, `${prefix}${k}`) || null;
-  const atRaw = g("TouchAt");
-  const at = atRaw ? new Date(atRaw) : null;
-  return {
-    utmSource: g("UtmSource"),
-    utmMedium: g("UtmMedium"),
-    utmCampaign: g("UtmCampaign"),
-    utmTerm: g("UtmTerm"),
-    utmContent: g("UtmContent"),
-    referrer: g("Referrer"),
-    landing: g("Landing"),
-    touchAt: at && !Number.isNaN(at.getTime()) ? at : null,
-  };
-}
+import { runAction } from "@/lib/action-result";
+import { readTouch, str } from "@/lib/public-form";
+import type { LeadCaptureState } from "@/components/organisms/lead-capture-form";
 
 /**
  * Public lead capture (landing /quero-alugar). No auth — rate-limited by IP and
  * honeypot-guarded. Attribution: last-touch from the current URL (hidden fields)
  * and first-touch from a durable cookie captured on the first visit.
+ *
+ * Abre também a sessão do questionário: quem quiser adiantar já segue pro fluxo
+ * de qualificação sem esperar o SDR chamar.
  */
 export async function createLeadPublicAction(
-  _prev: ActionState,
+  _prev: LeadCaptureState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<LeadCaptureState> {
   // Honeypot — bots fill this; silently succeed without creating.
   if (str(formData, "website")) return { ok: true };
 
@@ -46,35 +30,27 @@ export async function createLeadPublicAction(
     return { error: "Muitas tentativas. Tente novamente em alguns minutos." };
   }
 
-  return runAction(async () => {
+  let token: string | null = null;
+  const result = await runAction(async () => {
     const now = new Date();
-    const last = touchFrom(formData, "last");
+    const last = readTouch(formData, "last");
     last.touchAt = now;
-    const first = touchFrom(formData, "first");
+    const first = readTouch(formData, "first");
     if (!first.touchAt) first.touchAt = now;
 
-    // Resolve the campaign link (ref = code) → id + UTM fallback for last-touch.
-    const ref = str(formData, "ref");
-    let campaignLinkId: string | null = null;
-    if (ref) {
-      const link = await container.crm.resolveLink(ref);
-      if (link) {
-        campaignLinkId = link.id;
-        last.utmSource = last.utmSource || link.utmSource;
-        last.utmMedium = last.utmMedium || link.utmMedium;
-        last.utmCampaign = last.utmCampaign || link.utmCampaign;
-      }
-    }
-
-    await container.crm.createLead({
+    const session = await container.questionnaire.startPublic({
       name: str(formData, "name"),
       phone: str(formData, "phone"),
       email: str(formData, "email") || null,
       desiredModelId: str(formData, "desiredModelId") || null,
       desiredVehicle: str(formData, "desiredVehicle") || null,
-      campaignLinkId,
+      campaignCode: str(formData, "ref") || null,
       first,
       last,
     });
+    token = session.token;
   });
+
+  if (!result.ok) return result;
+  return { ok: true, questionnaireUrl: token ? `/questionario/${token}` : undefined };
 }

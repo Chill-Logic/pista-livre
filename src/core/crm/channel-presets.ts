@@ -8,6 +8,8 @@ export interface ChannelPreset {
   label: string;
   utmSource: string;
   utmMedium: string;
+  /** Destino do short-link: a landing de contato (padrão) ou o questionário. */
+  target?: "landing" | "questionnaire";
 }
 
 export const CHANNEL_PRESETS: ChannelPreset[] = [
@@ -20,6 +22,13 @@ export const CHANNEL_PRESETS: ChannelPreset[] = [
   { key: "tiktok", label: "TikTok", utmSource: "tiktok", utmMedium: "social" },
   { key: "panfleto", label: "Panfleto / offline", utmSource: "offline", utmMedium: "flyer" },
   { key: "indicacao", label: "Indicação", utmSource: "indicacao", utmMedium: "referral" },
+  {
+    key: "questionario",
+    label: "Questionário (qualificação + planos)",
+    utmSource: "questionario",
+    utmMedium: "message",
+    target: "questionnaire",
+  },
   { key: "outro", label: "Outro (manual)", utmSource: "", utmMedium: "" },
 ];
 

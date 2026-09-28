@@ -35,6 +35,12 @@ function toEntity(row: Row): Lead {
     notes: row.notes,
     campaignLinkId: row.campaignLinkId,
     customerId: row.customerId,
+    workApps: row.workApps,
+    appsExperience: row.appsExperience,
+    incomeType: row.incomeType,
+    wantsOwnVehicle: row.wantsOwnVehicle,
+    interestedPlanId: row.interestedPlanId,
+    qualifiedAt: row.qualifiedAt,
     first: {
       utmSource: row.firstUtmSource,
       utmMedium: row.firstUtmMedium,
@@ -146,6 +152,12 @@ export class PrismaLeadRepository implements LeadRepository {
       customerId?: string | null;
       lostReason?: string | null;
       lostReasons?: string[];
+      workApps?: string[];
+      appsExperience?: string | null;
+      incomeType?: string | null;
+      wantsOwnVehicle?: boolean | null;
+      interestedPlanId?: string | null;
+      qualifiedAt?: Date | null;
     },
   ): Promise<Lead> {
     const row = await this.db.lead.update({
@@ -155,6 +167,18 @@ export class PrismaLeadRepository implements LeadRepository {
         ...(data.customerId !== undefined ? { customerId: data.customerId } : {}),
         ...(data.lostReason !== undefined ? { lostReason: data.lostReason } : {}),
         ...(data.lostReasons !== undefined ? { lostReasons: data.lostReasons } : {}),
+        ...(data.workApps !== undefined ? { workApps: data.workApps } : {}),
+        ...(data.appsExperience !== undefined
+          ? { appsExperience: data.appsExperience }
+          : {}),
+        ...(data.incomeType !== undefined ? { incomeType: data.incomeType } : {}),
+        ...(data.wantsOwnVehicle !== undefined
+          ? { wantsOwnVehicle: data.wantsOwnVehicle }
+          : {}),
+        ...(data.interestedPlanId !== undefined
+          ? { interestedPlanId: data.interestedPlanId }
+          : {}),
+        ...(data.qualifiedAt !== undefined ? { qualifiedAt: data.qualifiedAt } : {}),
       },
       include: withRefs,
     });

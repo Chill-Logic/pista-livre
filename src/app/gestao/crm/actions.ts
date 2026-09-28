@@ -193,6 +193,23 @@ export async function createStaffLeadAction(
   redirect(`/gestao/crm/${newId}`);
 }
 
+/**
+ * Gera (ou reusa) o link do questionário deste lead — é o que o SDR cola no
+ * WhatsApp. Reusar importa: clicar de novo não invalida o link já enviado.
+ */
+export async function createQuestionnaireLinkAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const leadId = String(formData.get("leadId") ?? "");
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.questionnaire.createForLead(leadId);
+  });
+  if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
+  return result;
+}
+
 /** Sandbox: gera um lead de teste a partir de um link (valida link + funil). */
 export async function createTestLeadAction(
   _prev: ActionState,

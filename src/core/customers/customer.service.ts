@@ -164,6 +164,14 @@ export class CustomerService {
     await this.repo.delete(id);
   }
 
+  /** Lookup por CPF (dígitos) — usado para não duplicar cliente no cadastro
+   *  público do questionário: mesmo CPF = mesma pessoa voltando. */
+  findByDocument(document: string): Promise<Customer | null> {
+    const digits = onlyDigits(document ?? "");
+    if (digits.length !== 11) return Promise.resolve(null);
+    return this.repo.findByDocument(digits);
+  }
+
   async getById(id: string): Promise<Customer> {
     const customer = await this.repo.findById(id);
     if (!customer) throw new NotFoundError("Customer", id);

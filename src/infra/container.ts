@@ -2,6 +2,8 @@ import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { CompanyService } from "@/core/companies/company.service";
 import { IntegrationService } from "@/core/integrations/integration.service";
 import { CrmService } from "@/core/crm/crm.service";
+import { PlanService } from "@/core/plans/plan.service";
+import { QuestionnaireService } from "@/core/questionnaire/questionnaire.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
 import { ContractTemplateService } from "@/core/contracts/contract-template.service";
@@ -81,6 +83,8 @@ import { PrismaIntegrationRepository } from "./repositories/prisma-integration.r
 import { PrismaCampaignLinkRepository } from "./repositories/prisma-campaign-link.repository";
 import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
 import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
+import { PrismaPlanRepository } from "./repositories/prisma-plan.repository";
+import { PrismaQuestionnaireSessionRepository } from "./repositories/prisma-questionnaire.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
 import { PrismaContractTemplateRepository } from "./repositories/prisma-contract-template.repository";
@@ -138,6 +142,8 @@ export interface Container {
   company: CompanyService;
   integrations: IntegrationService;
   crm: CrmService;
+  plans: PlanService;
+  questionnaire: QuestionnaireService;
   customers: CustomerService;
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
@@ -342,6 +348,18 @@ function build(): Container {
     return pickLatestMileage(insp, maint);
   };
 
+  // Serviços usados por outros serviços (o questionário orquestra CRM, planos
+  // e clientes) precisam existir antes do objeto do container.
+  const crm = new CrmService(
+    campaignLinkRepo,
+    leadRepo,
+    leadActivityRepo,
+    companyRepo,
+    documentService,
+  );
+  const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
+  const customers = new CustomerService(customerRepo, eventBus, hasher);
+
   // Ports -> use-case services.
   return {
     vehicles: new VehicleService(
@@ -353,14 +371,18 @@ function build(): Container {
     ),
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),
-    crm: new CrmService(
-      campaignLinkRepo,
-      leadRepo,
-      leadActivityRepo,
-      companyRepo,
+    crm,
+    plans,
+    questionnaire: new QuestionnaireService(
+      new PrismaQuestionnaireSessionRepository(prisma),
+      crm,
+      plans,
+      customers,
       documentService,
+      documentCategoryRepo,
+      companyRepo,
     ),
-    customers: new CustomerService(customerRepo, eventBus, hasher),
+    customers,
     rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
     contractTemplates: new ContractTemplateService(contractTemplateRepo),
     contractAssistant,
