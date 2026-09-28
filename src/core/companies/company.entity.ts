@@ -13,6 +13,8 @@ export interface Company {
   representative: string | null;
   email: string | null;
   phone: string | null;
+  /** WhatsApp comercial, só dígitos com DDI (ex.: 5521999998888). */
+  whatsapp: string | null;
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;
@@ -32,6 +34,7 @@ export interface UpdateCompanyInput {
   representative: string | null;
   email: string | null;
   phone: string | null;
+  whatsapp: string | null;
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;

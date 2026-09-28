@@ -4,6 +4,17 @@ import type { Company, UpdateCompanyInput } from "./company.entity";
 import type { CompanyRepository } from "./company.repository";
 
 /**
+ * Normaliza o WhatsApp para o formato que o wa.me exige: só dígitos, com DDI.
+ * Número brasileiro digitado sem o 55 (10 ou 11 dígitos) ganha o 55 — é o que o
+ * usuário digita na prática. Vazio vira null (o link some da UI).
+ */
+export function normalizeWhatsapp(value: string | null): string | null {
+  const digits = (value ?? "").replace(/\D/g, "");
+  if (!digits) return null;
+  return digits.length === 10 || digits.length === 11 ? `55${digits}` : digits;
+}
+
+/**
  * Company use-cases. Today there is a single company (the tenant root), seeded
  * at boot; `getCurrent` returns it. Kept small — multi-tenant resolution (by
  * slug/session) can grow here without touching callers.
@@ -31,6 +42,12 @@ export class CompanyService {
     if (!legalName) throw new ValidationError("Informe a razão social");
     if (!tradeName) throw new ValidationError("Informe o nome fantasia");
     if (!isValidCnpj(document)) throw new ValidationError("CNPJ inválido");
-    return this.repo.update(id, { ...input, legalName, tradeName, document });
+    return this.repo.update(id, {
+      ...input,
+      legalName,
+      tradeName,
+      document,
+      whatsapp: normalizeWhatsapp(input.whatsapp),
+    });
   }
 }

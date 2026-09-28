@@ -7,6 +7,8 @@ import { container } from "@/infra/container";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { readTouch, str } from "@/lib/public-form";
+import { buildHandoffLink } from "@/lib/questionnaire-handoff";
+import type { RegistrationState } from "@/components/organisms/questionnaire-registration-form";
 
 /** Todo o fluxo é público: limita por IP antes de tocar o domínio. */
 async function guardPublicRate(bucket: string): Promise<string | null> {
@@ -95,9 +97,9 @@ export async function choosePlanAction(
 }
 
 export async function submitRegistrationAction(
-  _prev: ActionState,
+  _prev: RegistrationState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<RegistrationState> {
   const blocked = await guardPublicRate("questionario:submit");
   if (blocked) return { error: blocked };
   const token = str(formData, "token");
@@ -140,6 +142,27 @@ export async function submitRegistrationAction(
     );
   });
 
-  if (result.ok) revalidatePath(`/questionario/${token}`);
-  return result;
+  if (!result.ok) return result;
+  revalidatePath(`/questionario/${token}`);
+
+  // Fecho: a mensagem vai do cliente PRA locadora (ele manda do WhatsApp dele),
+  // e o que ele mandou fica na trilha do lead — o SDR abre a conversa sabendo o
+  // que já foi combinado. Best-effort: o cadastro já está salvo, então nada
+  // aqui pode derrubar o envio.
+  try {
+    const handoff = await container.questionnaire.handoff(token);
+    const link = buildHandoffLink(handoff);
+    const session = await container.questionnaire.getSession(token);
+    if (session.leadId) {
+      await container.crm.addActivity(
+        session.leadId,
+        "WHATSAPP",
+        `Cadastro concluído no questionário. Mensagem enviada à locadora:\n${link.message}`,
+      );
+    }
+    return { ok: true, whatsappUrl: link.url ?? undefined };
+  } catch (error) {
+    console.warn("[questionario] handoff de WhatsApp falhou:", error);
+    return { ok: true };
+  }
 }

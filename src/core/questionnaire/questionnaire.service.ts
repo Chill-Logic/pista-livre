@@ -42,6 +42,20 @@ export interface StartQuestionnaireInput {
   last: LeadTouch;
 }
 
+/**
+ * Dados do encerramento: o que o cliente manda pra locadora no WhatsApp. São
+ * dados CRUS de propósito — preço e condições são formatados na apresentação
+ * (o domínio não fala PT-BR de moeda).
+ */
+export interface QuestionnaireHandoff {
+  customerName: string;
+  companyName: string;
+  /** Só dígitos com DDI; null = a empresa não configurou WhatsApp. */
+  whatsappNumber: string | null;
+  plan: Plan | null;
+  desiredVehicle: string | null;
+}
+
 /** Resultado do envio do cadastro — a apresentação decide o que mostrar. */
 export interface RegistrationResult {
   customerId: string;
@@ -203,6 +217,29 @@ export class QuestionnaireService {
       planId: plan.id,
       step: "REGISTRATION",
     });
+  }
+
+  /**
+   * Fecho do questionário: quem é o cliente, o que ele escolheu e para qual
+   * número falar. Serve tanto ao redirect logo após o envio quanto ao botão da
+   * tela final (mesma fonte, nenhuma mensagem divergente).
+   */
+  async handoff(token: string): Promise<QuestionnaireHandoff> {
+    const session = await this.getSession(token);
+    const [lead, company, plan] = await Promise.all([
+      session.leadId ? this.crm.getLead(session.leadId).catch(() => null) : null,
+      this.companies.getCurrent(),
+      this.plans.findById(session.planId),
+    ]);
+
+    return {
+      // O nome do cadastro vence o do lead: é o que ele declarou por último.
+      customerName: session.draft?.name ?? lead?.name ?? "",
+      companyName: company?.tradeName || "Pista Livre",
+      whatsappNumber: company?.whatsapp ?? null,
+      plan,
+      desiredVehicle: lead?.desiredModelName ?? lead?.desiredVehicle ?? null,
+    };
   }
 
   /** Planos ofertados hoje (o que a etapa 2 mostra). */

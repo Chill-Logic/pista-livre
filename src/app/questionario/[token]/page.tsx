@@ -16,6 +16,8 @@ import { container } from "@/infra/container";
 import { isDomainError } from "@/core/shared/errors";
 import { pickLatestMileage } from "@/lib/maintenance-view";
 import { planPriceLabel, planTermsLabel } from "@/lib/plan-view";
+import { buildHandoffLink } from "@/lib/questionnaire-handoff";
+import { Button } from "@/components/atoms/button";
 import type { QuestionnaireSession } from "@/core/questionnaire/questionnaire.entity";
 import {
   choosePlanAction,
@@ -188,13 +190,29 @@ export default async function QuestionnairePage({
   }
 
   const plan = await container.plans.findById(session.planId);
+  const handoff = await container.questionnaire
+    .handoff(token)
+    .then(buildHandoffLink)
+    .catch(() => null);
+
   return (
     <>
       <Header
         greeting={`Prontinho, ${firstName}! 🏍️`}
-        subtitle="Recebemos seus dados. Nossa equipe vai conferir tudo e falar com você pelo WhatsApp para finalizar o contrato."
+        subtitle={
+          handoff?.url
+            ? "Recebemos seus dados. Agora é só chamar a gente no WhatsApp — a mensagem já vai escrita com o que você escolheu."
+            : "Recebemos seus dados. Nossa equipe vai conferir tudo e falar com você pelo WhatsApp para finalizar o contrato."
+        }
         step={4}
       />
+      {handoff?.url ? (
+        <Button asChild className="w-full">
+          <a href={handoff.url} target="_blank" rel="noopener noreferrer">
+            Falar no WhatsApp
+          </a>
+        </Button>
+      ) : null}
       {plan ? (
         <Card>
           <CardHeader>

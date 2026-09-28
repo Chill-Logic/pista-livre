@@ -71,8 +71,10 @@ export function QuestionnairePlanPicker({
                   : "bg-card hover:bg-muted/50",
               )}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+              {/* O selo não quebra no meio: com pouca largura ele desce pra
+                  linha de baixo inteiro, em vez de partir em duas. */}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-[12rem] flex-1">
                   <p className="font-semibold">{plan.name}</p>
                   {plan.description ? (
                     <p className="mt-0.5 text-sm text-muted-foreground">
@@ -81,7 +83,12 @@ export function QuestionnairePlanPicker({
                   ) : null}
                 </div>
                 {plan.ownershipAtEnd ? (
-                  <Badge variant="success">A moto fica sua</Badge>
+                  <Badge
+                    variant="success"
+                    className="shrink-0 whitespace-nowrap"
+                  >
+                    Ao final a moto é sua
+                  </Badge>
                 ) : null}
               </div>
 

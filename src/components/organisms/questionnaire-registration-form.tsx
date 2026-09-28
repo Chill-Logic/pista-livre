@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
 import { Input } from "@/components/atoms/input";
@@ -14,7 +14,15 @@ import {
 import { maskCep, maskCpf, maskPhone, maskRg, onlyDigits } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 
-type Action = (state: ActionState, fd: FormData) => Promise<ActionState>;
+/** O envio devolve o link do WhatsApp já com o briefing escrito. */
+export interface RegistrationState extends ActionState {
+  whatsappUrl?: string;
+}
+
+type Action = (
+  state: RegistrationState,
+  fd: FormData,
+) => Promise<RegistrationState>;
 
 interface ViaCepResponse {
   logradouro?: string;
@@ -39,10 +47,20 @@ export function QuestionnaireRegistrationForm({
   token: string;
   defaults: { name: string; email: string; phone: string };
 }) {
-  const [state, dispatch, pending] = useActionState<ActionState, FormData>(
+  const [state, dispatch, pending] = useActionState<RegistrationState, FormData>(
     action,
     {},
   );
+
+  // Envio concluído: leva o cliente direto pra conversa com a mensagem pronta.
+  // `assign` (navegação, não popup) porque bloqueador de pop-up mataria um
+  // window.open disparado depois do await. Sem número configurado, a tela final
+  // do questionário assume e só agradece.
+  useEffect(() => {
+    if (state.ok && state.whatsappUrl) {
+      window.location.assign(state.whatsappUrl);
+    }
+  }, [state.ok, state.whatsappUrl]);
 
   const [cpf, setCpf] = useState("");
   const [rg, setRg] = useState("");

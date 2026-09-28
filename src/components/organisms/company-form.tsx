@@ -62,7 +62,19 @@ export function CompanyForm({
           name="phone"
           defaultValue={company.phone ?? ""}
         />
+        <InputField
+          label="WhatsApp de atendimento"
+          name="whatsapp"
+          inputMode="tel"
+          placeholder="(21) 99999-9999"
+          defaultValue={company.whatsapp ?? ""}
+        />
       </div>
+      <p className="text-xs text-muted-foreground">
+        O WhatsApp de atendimento é o número que recebe a mensagem do cliente ao
+        concluir o questionário, com o resumo do que ele escolheu. Sem ele, o
+        questionário apenas agradece e a equipe procura o cliente.
+      </p>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <InputField

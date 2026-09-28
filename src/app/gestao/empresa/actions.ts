@@ -24,6 +24,7 @@ export async function updateCompanyAction(
     representative: nullable(formData.get("representative")),
     email: nullable(formData.get("email")),
     phone: nullable(formData.get("phone")),
+    whatsapp: nullable(formData.get("whatsapp")),
     addressLine: nullable(formData.get("addressLine")),
     addressNumber: nullable(formData.get("addressNumber")),
     neighborhood: nullable(formData.get("neighborhood")),

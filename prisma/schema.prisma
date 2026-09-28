@@ -462,6 +462,10 @@ model Company {
   representative String? // representante legal (usado em contratos)
   email         String?
   phone         String?
+  // WhatsApp comercial (só dígitos, com DDI) — é o número que recebe o
+  // briefing do questionário. Separado do `phone` porque o contato de
+  // atendimento raramente é o telefone cadastral.
+  whatsapp      String?
   addressLine   String?
   addressNumber String?
   neighborhood  String?
