@@ -43,10 +43,13 @@ export function CustomerNotificationsCard({
   customerId,
   notifications,
   linked,
+  contactEmail,
 }: {
   customerId: string;
   notifications: AsaasNotification[];
   linked: boolean;
+  /** E-mail do contato de emergência — o ÚNICO canal que o Asaas duplica. */
+  contactEmail?: string | null;
 }) {
   const [rows, setRows] = useState(notifications);
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
@@ -76,6 +79,25 @@ export function CustomerNotificationsCard({
         <p className="text-xs text-muted-foreground">
           O que o Asaas avisa a este cliente, e por onde. A configuração fica no
           Asaas; aqui você lê e altera.
+        </p>
+        {/* Marcar WhatsApp aqui achando que o contato de emergência recebe é o
+            erro fácil de cometer: o Asaas só duplica e-mail. */}
+        <p className="text-xs text-muted-foreground">
+          <strong className="font-medium">SMS, WhatsApp e voz</strong> vão
+          sempre para o telefone do próprio cliente — o Asaas não aceita um
+          segundo número.{" "}
+          {contactEmail ? (
+            <>
+              Só o e-mail tem cópia, e ela vai para{" "}
+              <strong className="font-medium">{contactEmail}</strong> (contato
+              de emergência).
+            </>
+          ) : (
+            <>
+              Só o e-mail tem cópia — preencha o e-mail do contato de emergência
+              no cadastro para que ele receba.
+            </>
+          )}
         </p>
       </CardHeader>
       <CardContent>

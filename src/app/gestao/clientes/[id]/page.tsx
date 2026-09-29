@@ -255,6 +255,7 @@ export default async function CustomerDetailPage({
         customerId={id}
         notifications={notifications}
         linked={Boolean(customer.asaasCustomerId)}
+        contactEmail={customer.emergencyContactEmail}
       />
 
       <Card>
