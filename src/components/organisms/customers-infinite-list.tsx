@@ -26,6 +26,7 @@ import {
 interface Filters {
   search?: string;
   testFilter?: "all" | "real" | "test";
+  statusFilter?: "all" | "active" | "prospect";
 }
 
 /** Whether a customer is linked to Asaas (can be billed there). */
@@ -111,6 +112,9 @@ export function CustomersInfiniteList({
               <div className="flex items-start justify-between gap-2">
                 <p className="flex items-center gap-2 font-medium">
                   {c.name}
+                  {c.status === "PROSPECT" ? (
+                    <Badge variant="neutral">Cadastro</Badge>
+                  ) : null}
                   {c.isTest ? <Badge variant="warning">Teste</Badge> : null}
                 </p>
                 <Badge variant={p.variant}>{p.label}</Badge>
@@ -167,6 +171,9 @@ export function CustomersInfiniteList({
                   <TableCell className="font-medium">
                     <span className="flex items-center gap-2">
                       {c.name}
+                      {c.status === "PROSPECT" ? (
+                        <Badge variant="neutral">Cadastro</Badge>
+                      ) : null}
                       {c.isTest ? (
                         <Badge variant="warning">Teste</Badge>
                       ) : null}

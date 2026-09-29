@@ -10,6 +10,7 @@ import { ContractTemplateService } from "@/core/contracts/contract-template.serv
 import { ContractService } from "@/core/contracts/contract.service";
 import { ProposalTemplateService } from "@/core/proposals/proposal-template.service";
 import { ProposalService } from "@/core/proposals/proposal.service";
+import { ContractSigningService } from "@/core/contracts/contract-signing.service";
 import { PrismaProposalTemplateRepository } from "./repositories/prisma-proposal-template.repository";
 import { PrismaProposalRepository } from "./repositories/prisma-proposal.repository";
 import { pickLatestMileage } from "@/lib/maintenance-view";
@@ -359,6 +360,20 @@ function build(): Container {
   );
   const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
   const customers = new CustomerService(customerRepo, eventBus, hasher);
+  // Locação ativa implica cliente: locação retroativa (source=MANUAL) nunca
+  // passou por contrato aqui, então a assinatura não daria conta sozinha.
+  const rentals = new RentalService(rentalRepo, vehicleRepo, eventBus, (id) =>
+    customers.activate(id),
+  );
+  // Assinatura de contrato = negócio fechado (locação → SIGNED, cadastro →
+  // cliente, lead → ganho). Um lugar só, usado pelo webhook e pela confirmação
+  // manual.
+  const contractSigning = new ContractSigningService(
+    contractRepo,
+    rentals,
+    customers,
+    crm,
+  );
 
   // Ports -> use-case services.
   return {
@@ -383,7 +398,7 @@ function build(): Container {
       companyRepo,
     ),
     customers,
-    rentals: new RentalService(rentalRepo, vehicleRepo, eventBus),
+    rentals,
     contractTemplates: new ContractTemplateService(contractTemplateRepo),
     contractAssistant,
     proposalTemplates: new ProposalTemplateService(proposalTemplateRepo),
@@ -480,6 +495,7 @@ function build(): Container {
       signatureProvider,
       signatureReader,
       eventBus,
+      contractSigning,
     ),
     bankProvider,
     bankReader: inter,

@@ -1,5 +1,6 @@
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { DocumentService } from "../documents/document.service";
+import type { ContractSigningService } from "../contracts/contract-signing.service";
 import type { EventBus } from "../ports/event-bus.port";
 import type { DocumentOwnerType } from "../documents/document.entity";
 import type {
@@ -66,6 +67,8 @@ export class SignatureRequestService {
     private readonly provider: SignatureProvider,
     private readonly reader: SignatureReadPort,
     private readonly events: EventBus,
+    /** O que acontece quando o assinado é um CONTRATO (fecha o funil). */
+    private readonly contractSigning: ContractSigningService,
   ) {}
 
   /**
@@ -352,13 +355,15 @@ export class SignatureRequestService {
       // O status do DOCUMENTO espelha o do envelope no provedor.
       const remoteStatus = remote?.status ?? envelope.status;
       if (remoteStatus === "closed") {
-        await this.repo.setStatus(request.id, "SIGNED", new Date());
+        const signedAt = new Date();
+        await this.repo.setStatus(request.id, "SIGNED", signedAt);
         const current = await this.getOrFail(request.id);
         await Promise.all(
           current.signers.map((sig) =>
-            this.repo.setSignerStatus(sig.id, "SIGNED", new Date()),
+            this.repo.setSignerStatus(sig.id, "SIGNED", signedAt),
           ),
         );
+        await this.onSigned(request.documentId, signedAt);
       } else if (remoteStatus === "canceled") {
         await this.repo.setStatus(request.id, "CANCELED");
       }
@@ -513,12 +518,59 @@ export class SignatureRequestService {
     );
     this.announce(updated);
 
-    // O anexo também passa a constar como assinado. Marcamos pelo NOSSO id: a
-    // chave do provedor nunca foi gravada no Document (o elo vive aqui), então
-    // o caminho por `provider`+`externalId` não casaria nada.
     if (next === "SIGNED") {
-      await this.documents.markSignedById(request.documentId, new Date());
+      await this.onSigned(request.documentId, updated.signedAt ?? new Date());
     }
+  }
+
+  /**
+   * Confirmação MANUAL de assinatura — o contrato assinado no papel/WhatsApp,
+   * que é o caso do dia a dia enquanto o envio pelo provedor não é o padrão.
+   * Passa exatamente pelo mesmo caminho do webhook: mesmo efeito no contrato,
+   * na locação, no cliente e no lead.
+   */
+  async confirmSignedManually(
+    id: string,
+    userId?: string | null,
+  ): Promise<SignatureRequest> {
+    const request = await this.getOrFail(id);
+    if (request.status === "SIGNED") {
+      throw new ConflictError("Este pedido já está marcado como assinado");
+    }
+    if (request.status === "CANCELED" || request.status === "REFUSED") {
+      throw new ConflictError(
+        "Este pedido foi cancelado ou recusado — crie um novo para registrar a assinatura",
+      );
+    }
+
+    const signedAt = new Date();
+    const updated = await this.repo.setStatus(request.id, "SIGNED", signedAt);
+    await Promise.all(
+      request.signers
+        .filter((sig) => sig.status !== "SIGNED")
+        .map((sig) => this.repo.setSignerStatus(sig.id, "SIGNED", signedAt)),
+    );
+    this.announce(updated);
+    await this.onSigned(request.documentId, signedAt, userId);
+    return this.getOrFail(request.id);
+  }
+
+  /**
+   * Um documento passou a valer como assinado. Único lugar que amarra as duas
+   * consequências — o anexo passa a constar assinado, e SE ele for um contrato,
+   * o negócio fecha (locação → SIGNED, cadastro → cliente, lead → ganho).
+   *
+   * O anexo é marcado pelo NOSSO id: a chave do provedor nunca foi gravada no
+   * Document (o elo vive aqui), então o caminho por `provider`+`externalId` não
+   * casaria nada.
+   */
+  private async onSigned(
+    documentId: string,
+    signedAt: Date,
+    userId?: string | null,
+  ): Promise<void> {
+    await this.documents.markSignedById(documentId, signedAt);
+    await this.contractSigning.onDocumentSigned(documentId, signedAt, userId);
   }
 
   private async assertDraft(id: string): Promise<SignatureRequest> {

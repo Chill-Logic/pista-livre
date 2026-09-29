@@ -15,6 +15,8 @@ export interface ContractRepository {
   findById(id: string): Promise<Contract | null>;
   findByRentalId(rentalId: string): Promise<Contract[]>;
   findByExternalId(externalId: string): Promise<Contract | null>;
+  /** Contrato cujo PDF é este documento (o elo que a assinatura percorre). */
+  findByDocumentId(documentId: string): Promise<Contract | null>;
   setSignature(
     id: string,
     data: { provider: string; externalId: string; signUrl: string | null },

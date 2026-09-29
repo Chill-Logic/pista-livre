@@ -21,10 +21,12 @@ export async function fetchCustomersPage(input: {
   page: number;
   search?: string;
   testFilter?: "all" | "real" | "test";
+  statusFilter?: "all" | "active" | "prospect";
 }): Promise<{ items: Customer[]; hasMore: boolean }> {
   const page = await container.customers.list({
     search: input.search || undefined,
     testFilter: input.testFilter,
+    statusFilter: input.statusFilter,
     page: input.page,
     pageSize: CUSTOMERS_PAGE_SIZE,
   });

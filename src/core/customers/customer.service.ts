@@ -111,6 +111,18 @@ export class CustomerService {
     await this.repo.setExcludeFromMetrics(id, value);
   }
 
+  /**
+   * Cadastro vira CLIENTE. Chamado quando um contrato dele é assinado e quando
+   * uma locação dele fica ativa (locação retroativa nunca teve contrato aqui).
+   * Idempotente — a assinatura pode chegar duas vezes (webhook + confirmação
+   * manual), e reativar um cliente que já é cliente não pode fazer nada.
+   */
+  async activate(id: string): Promise<void> {
+    const customer = await this.getById(id);
+    if (customer.status === "ACTIVE") return;
+    await this.repo.setStatus(id, "ACTIVE");
+  }
+
   async setTest(id: string, value: boolean): Promise<void> {
     await this.getById(id); // 404 if missing
     await this.repo.setTest(id, value);
@@ -150,6 +162,9 @@ export class CustomerService {
       zip: null,
     });
     await this.repo.setAsaasCustomerId(customer.id, data.asaasCustomerId);
+    // Quem já está no Asaas é cliente de verdade (tem cobrança lá) — importar
+    // não é cadastrar um prospect.
+    await this.repo.setStatus(customer.id, "ACTIVE");
 
     this.events.publish({
       type: "customer.created",

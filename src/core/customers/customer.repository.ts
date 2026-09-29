@@ -1,5 +1,5 @@
 import type { Page, PageQuery } from "../shared/pagination";
-import type { Customer } from "./customer.entity";
+import type { Customer, CustomerStatus } from "./customer.entity";
 
 // CNH fields are intentionally absent: they are captured during the contract
 // flow (see updateCnh), so a plain customer edit never clears them.
@@ -25,6 +25,8 @@ export interface CreateCustomerData {
 export interface ListCustomersFilter extends PageQuery {
   search?: string;
   testFilter?: "all" | "real" | "test";
+  /** "all" (padrão) | "active" (clientes) | "prospect" (só cadastros). */
+  statusFilter?: "all" | "active" | "prospect";
 }
 
 /** Auth material for the customer portal (never leaves the auth layer). */
@@ -68,5 +70,6 @@ export interface CustomerRepository {
   /** Toggle whether this customer's charges count in delinquency metrics. */
   setExcludeFromMetrics(id: string, value: boolean): Promise<void>;
   setTest(id: string, value: boolean): Promise<void>;
+  setStatus(id: string, status: CustomerStatus): Promise<void>;
   delete(id: string): Promise<void>;
 }

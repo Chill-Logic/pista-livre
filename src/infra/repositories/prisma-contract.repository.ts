@@ -57,6 +57,11 @@ export class PrismaContractRepository implements ContractRepository {
     return row ? toEntity(row) : null;
   }
 
+  async findByDocumentId(documentId: string): Promise<Contract | null> {
+    const row = await this.db.contract.findFirst({ where: { documentId } });
+    return row ? toEntity(row) : null;
+  }
+
   async setSignature(
     id: string,
     data: { provider: string; externalId: string; signUrl: string | null },

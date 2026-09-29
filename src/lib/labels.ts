@@ -303,6 +303,20 @@ export function leadActivityTypeLabel(type: string): string {
  * `tsc` quebra aqui até o rótulo existir — foi assim que COMPANY/LEAD/
  * LEAD_ACTIVITY ficaram invisíveis no navegador de documentos.
  */
+/**
+ * O sistema NUNCA escreve "Cliente" em quem não assinou contrato: a linha em
+ * Customer existe porque o contrato precisa dos dados da pessoa, não porque ela
+ * já fechou negócio.
+ */
+export const CUSTOMER_STATUS_LABELS: Record<string, string> = {
+  PROSPECT: "Cadastro",
+  ACTIVE: "Cliente",
+};
+
+export function customerStatusLabel(status: string): string {
+  return CUSTOMER_STATUS_LABELS[status] ?? status;
+}
+
 export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   VEHICLE: "Veículos",
   CUSTOMER: "Clientes",

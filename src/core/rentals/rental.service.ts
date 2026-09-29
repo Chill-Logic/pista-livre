@@ -29,6 +29,8 @@ export class RentalService {
     private readonly repo: RentalRepository,
     private readonly vehicles: VehicleRepository,
     private readonly events: EventBus,
+    /** Locação ativa implica cliente efetivado (ver CustomerService.activate). */
+    private readonly activateCustomer: (customerId: string) => Promise<void>,
   ) {}
 
   async create(input: CreateRentalInput): Promise<Rental> {
@@ -47,6 +49,9 @@ export class RentalService {
     // A system (non-retroactive) rental that starts active takes the vehicle.
     if (rental.source === "SYSTEM" && rental.status === "ACTIVE") {
       await this.setVehicleStatus(rental.vehicle.id, "RENTED");
+    }
+    if (rental.status === "ACTIVE") {
+      await this.activateCustomer(rental.customer.id);
     }
 
     return rental;
@@ -129,6 +134,10 @@ export class RentalService {
       type: "rental.status_changed",
       payload: { id: updated.id, code: updated.code, status: updated.status },
     });
+
+    if (status === "ACTIVE") {
+      await this.activateCustomer(updated.customer.id);
+    }
 
     // Keep the vehicle in sync for system (non-retroactive) rentals only.
     if (updated.source === "SYSTEM") {

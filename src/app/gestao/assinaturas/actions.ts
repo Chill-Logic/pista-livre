@@ -131,6 +131,29 @@ export async function sendSignatureRequestAction(
   return result;
 }
 
+/**
+ * Confirmação MANUAL da assinatura — o contrato assinado no papel/WhatsApp.
+ * Mesmo efeito do webhook: locação vai a SIGNED, o cadastro vira cliente e o
+ * lead é fechado como ganho.
+ */
+export async function confirmSignedSignatureRequestAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.signatureRequests.confirmSignedManually(id, staff.id);
+  });
+  if (result.ok) {
+    revalidatePath(`/gestao/assinaturas/${id}`);
+    revalidatePath("/gestao/assinaturas");
+    revalidatePath("/gestao/locacoes");
+    revalidatePath("/gestao/crm");
+  }
+  return result;
+}
+
 export async function cancelSignatureRequestAction(
   _prev: ActionState,
   formData: FormData,

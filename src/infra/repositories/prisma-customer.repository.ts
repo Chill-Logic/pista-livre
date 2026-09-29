@@ -7,7 +7,7 @@ import { ConflictError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { onlyDigits } from "@/core/shared/cpf";
 import { paginate, type Page } from "@/core/shared/pagination";
-import type { Customer } from "@/core/customers/customer.entity";
+import type { Customer, CustomerStatus } from "@/core/customers/customer.entity";
 import type {
   CreateCustomerData,
   CustomerCredentials,
@@ -49,6 +49,7 @@ function toEntity(row: CustomerRow): Customer {
     lastLoginAt: row.lastLoginAt,
     excludeFromMetrics: row.excludeFromMetrics,
     isTest: row.isTest,
+    status: row.status,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -234,7 +235,19 @@ export class PrismaCustomerRepository implements CustomerRepository {
         : filter.testFilter === "all"
           ? {}
           : { isTest: false };
-    const where: Prisma.CustomerWhereInput = { ...searchWhere, ...testWhere };
+    // Cadastro x cliente: por padrão a lista mostra os dois (o cadastro recém
+    // criado tem que aparecer pra quem vai tocar o negócio); o badge diz qual é.
+    const statusWhere: Prisma.CustomerWhereInput =
+      filter.statusFilter === "active"
+        ? { status: "ACTIVE" }
+        : filter.statusFilter === "prospect"
+          ? { status: "PROSPECT" }
+          : {};
+    const where: Prisma.CustomerWhereInput = {
+      ...searchWhere,
+      ...testWhere,
+      ...statusWhere,
+    };
 
     const [rows, total] = await Promise.all([
       this.db.customer.findMany({
@@ -281,6 +294,10 @@ export class PrismaCustomerRepository implements CustomerRepository {
       where: { id },
       data: { excludeFromMetrics: value },
     });
+  }
+
+  async setStatus(id: string, status: CustomerStatus): Promise<void> {
+    await this.db.customer.update({ where: { id }, data: { status } });
   }
 
   async setTest(id: string, value: boolean): Promise<void> {

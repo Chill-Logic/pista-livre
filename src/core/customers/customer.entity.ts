@@ -1,3 +1,13 @@
+/**
+ * Ciclo de vida do cadastro. A linha em `Customer` afirma "esta pessoa está
+ * cadastrada", NÃO "é cliente" — o contrato precisa dos dados dela (qualificação
+ * das partes) antes de existir assinatura. Quem afirma o status comercial é
+ * este campo: só ACTIVE é cliente, e isso só acontece na assinatura (ou quando
+ * uma locação dele fica ativa, caso de locação retroativa sem contrato aqui).
+ */
+export const CUSTOMER_STATUSES = ["PROSPECT", "ACTIVE"] as const;
+export type CustomerStatus = (typeof CUSTOMER_STATUSES)[number];
+
 /** Page size for the customers list (infinite scroll). */
 export const CUSTOMERS_PAGE_SIZE = 12;
 
@@ -78,6 +88,8 @@ export interface Customer {
   excludeFromMetrics: boolean;
   /** Test customer (hidden by default in the list; visibility, not metrics). */
   isTest: boolean;
+  /** PROSPECT = cadastro; ACTIVE = assinou (ver CUSTOMER_STATUSES). */
+  status: CustomerStatus;
   createdAt: Date;
   updatedAt: Date;
 }

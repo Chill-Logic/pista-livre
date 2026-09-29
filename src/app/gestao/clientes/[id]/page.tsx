@@ -163,6 +163,11 @@ export default async function CustomerDetailPage({
             <Link href="/gestao/clientes">← Clientes</Link>
           </Button>
           <h1 className="text-2xl font-bold">{customer.name}</h1>
+          {customer.status === "PROSPECT" ? (
+            <Badge variant="neutral" title="Cadastro sem contrato assinado">
+              Cadastro
+            </Badge>
+          ) : null}
         </div>
         <div className="flex items-center gap-2">
           <Button asChild variant="outline">

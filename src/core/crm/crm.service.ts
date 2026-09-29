@@ -410,8 +410,10 @@ export class CrmService {
   }
 
   /**
-   * Conversão: liga o lead ao cliente recém-criado e marca WON (efetivado).
-   * Chamado pela criação de cliente quando ela partiu de um lead (prefill).
+   * Liga o lead ao CADASTRO recém-criado. NÃO marca ganho: o cadastro existe
+   * porque o contrato precisa dele para qualificar as partes — quem fecha o
+   * funil é a assinatura (ver markWonByContract). Enquanto isso o lead anda até
+   * "Documentos", que é o que de fato aconteceu: temos os dados dele.
    * Idempotente: se já está ligado a esse cliente, não faz nada.
    */
   async linkLeadToCustomer(
@@ -420,21 +422,52 @@ export class CrmService {
     userId?: string | null,
   ): Promise<void> {
     const lead = await this.leads.findById(leadId);
-    if (!lead || lead.customerId === customerId) return; // some/já convertido
+    if (!lead || lead.customerId === customerId) return; // some/já vinculado
     await this.leads.update(leadId, { customerId });
-    if (lead.status !== "WON") {
-      await this.leads.updateStatus(leadId, "WON");
+    // Não rebaixa quem já está mais à frente, nem mexe em terminal (WON/LOST).
+    if (!isTerminalLeadStatus(lead.status) && lead.status !== "CONTRACT") {
+      await this.leads.updateStatus(leadId, "DOCUMENTS");
       await this.activities.create({
         leadId,
         type: "STATUS_CHANGE",
-        note: "WON",
+        note: "DOCUMENTS",
         createdByUserId: userId ?? null,
       });
     }
     await this.activities.create({
       leadId,
       type: "NOTE",
-      note: "Convertido em cliente",
+      note: "Cadastro do cliente criado",
+      createdByUserId: userId ?? null,
+    });
+  }
+
+  /**
+   * GANHO: o contrato deste cliente foi assinado. É o único caminho para WON —
+   * antes, "criar cliente" era o que ganhava o lead, e isso acontecia ANTES da
+   * assinatura (um lead que nunca assinou entrava no funil como ganho).
+   *
+   * Idempotente e silencioso quando não há lead: contrato de cliente que nunca
+   * passou pelo CRM (base antiga, renovação) simplesmente não tem funil pra
+   * fechar.
+   */
+  async markWonByContract(
+    customerId: string,
+    userId?: string | null,
+  ): Promise<void> {
+    const lead = await this.leads.findByCustomerId(customerId);
+    if (!lead || lead.status === "WON") return;
+    await this.leads.updateStatus(lead.id, "WON");
+    await this.activities.create({
+      leadId: lead.id,
+      type: "STATUS_CHANGE",
+      note: "WON",
+      createdByUserId: userId ?? null,
+    });
+    await this.activities.create({
+      leadId: lead.id,
+      type: "NOTE",
+      note: "Contrato assinado — negócio fechado",
       createdByUserId: userId ?? null,
     });
   }

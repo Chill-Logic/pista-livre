@@ -16,18 +16,30 @@ const TEST_FILTERS = [
   { value: "test", label: "Teste" },
 ] as const;
 
+// Cadastro x cliente. O padrão mostra os DOIS de propósito: o cadastro é criado
+// justamente para tocar o negócio adiante, e sumir da lista logo depois de
+// criado seria a pior hora. O badge é quem diz o que a pessoa é.
+const STATUS_FILTERS = [
+  { value: "all", label: "Todos" },
+  { value: "active", label: "Clientes" },
+  { value: "prospect", label: "Cadastros" },
+] as const;
+
 export default async function CustomersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ search?: string; filter?: string }>;
+  searchParams: Promise<{ search?: string; filter?: string; status?: string }>;
 }) {
-  const { search, filter } = await searchParams;
+  const { search, filter, status } = await searchParams;
   const testFilter: "all" | "real" | "test" =
     filter === "all" || filter === "test" ? filter : "real";
+  const statusFilter: "all" | "active" | "prospect" =
+    status === "active" || status === "prospect" ? status : "all";
 
   const page = await container.customers.list({
     search: search || undefined,
     testFilter,
+    statusFilter,
     page: 1,
     pageSize: CUSTOMERS_PAGE_SIZE,
   });
@@ -65,30 +77,55 @@ export default async function CustomersPage({
           className="max-w-sm"
         />
         {filter ? <input type="hidden" name="filter" value={filter} /> : null}
+        {status ? <input type="hidden" name="status" value={status} /> : null}
         <Button type="submit" variant="outline">
           Buscar
         </Button>
       </form>
 
-      <div className="flex gap-1">
-        {TEST_FILTERS.map((f) => {
-          const qs = new URLSearchParams();
-          if (search) qs.set("search", search);
-          if (f.value !== "real") qs.set("filter", f.value);
-          const href = qs.toString()
-            ? `/gestao/clientes?${qs.toString()}`
-            : "/gestao/clientes";
-          return (
-            <Button
-              key={f.value}
-              asChild
-              size="sm"
-              variant={testFilter === f.value ? "default" : "outline"}
-            >
-              <Link href={href}>{f.label}</Link>
-            </Button>
-          );
-        })}
+      <div className="flex flex-wrap gap-4">
+        <div className="flex gap-1">
+          {TEST_FILTERS.map((f) => {
+            const qs = new URLSearchParams();
+            if (search) qs.set("search", search);
+            if (f.value !== "real") qs.set("filter", f.value);
+            if (statusFilter !== "all") qs.set("status", statusFilter);
+            const href = qs.toString()
+              ? `/gestao/clientes?${qs.toString()}`
+              : "/gestao/clientes";
+            return (
+              <Button
+                key={f.value}
+                asChild
+                size="sm"
+                variant={testFilter === f.value ? "default" : "outline"}
+              >
+                <Link href={href}>{f.label}</Link>
+              </Button>
+            );
+          })}
+        </div>
+        <div className="flex gap-1">
+          {STATUS_FILTERS.map((f) => {
+            const qs = new URLSearchParams();
+            if (search) qs.set("search", search);
+            if (testFilter !== "real") qs.set("filter", testFilter);
+            if (f.value !== "all") qs.set("status", f.value);
+            const href = qs.toString()
+              ? `/gestao/clientes?${qs.toString()}`
+              : "/gestao/clientes";
+            return (
+              <Button
+                key={f.value}
+                asChild
+                size="sm"
+                variant={statusFilter === f.value ? "default" : "outline"}
+              >
+                <Link href={href}>{f.label}</Link>
+              </Button>
+            );
+          })}
+        </div>
       </div>
 
       <ReconcilableCustomersAlert matches={reconcilable} />
@@ -96,10 +133,10 @@ export default async function CustomersPage({
       <AsaasOnlyCustomers customers={asaasOnly} />
 
       <CustomersInfiniteList
-        key={`${search ?? ""}:${testFilter}`}
+        key={`${search ?? ""}:${testFilter}:${statusFilter}`}
         initialItems={page.items}
         initialHasMore={page.page < page.totalPages}
-        filters={{ search, testFilter }}
+        filters={{ search, testFilter, statusFilter }}
         asaasById={asaasById}
       />
     </div>

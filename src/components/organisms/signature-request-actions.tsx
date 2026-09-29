@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Ban, Link2Off, Trash2 } from "lucide-react";
+import { Ban, CheckCircle2, Link2Off, Trash2 } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import {
   Dialog,
@@ -15,6 +15,7 @@ import {
 import { ActionForm } from "@/components/molecules/action-form";
 import {
   cancelSignatureRequestAction,
+  confirmSignedSignatureRequestAction,
   deleteSignatureRequestAction,
   unlinkSignatureRequestAction,
 } from "@/app/gestao/assinaturas/actions";
@@ -117,6 +118,26 @@ export function SignatureRequestActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {isDraft || isSent ? (
+        <ConfirmAction
+          id={request.id}
+          action={confirmSignedSignatureRequestAction}
+          trigger="Confirmar assinatura"
+          icon={<CheckCircle2 className="mr-1.5 h-4 w-4" />}
+          title="Confirmar que já foi assinado?"
+          description={
+            <>
+              Registra a assinatura <strong>aqui</strong> — use quando o
+              contrato foi assinado fora do sistema (papel, WhatsApp). Nada é
+              enviado ao Clicksign. Se for um contrato de locação, a locação vai
+              para &ldquo;Assinada&rdquo;, o cadastro vira cliente e o lead é
+              fechado como ganho.
+            </>
+          }
+          confirmLabel="Confirmar assinatura"
+        />
+      ) : null}
+
       {isDraft ? (
         <ConfirmAction
           id={request.id}

@@ -31,6 +31,8 @@ export interface LeadRepository {
   listAll(): Promise<Lead[]>;
   findByIds(ids: string[]): Promise<Lead[]>;
   findById(id: string): Promise<Lead | null>;
+  /** Lead ligado a este cliente (o mais recente, se houver mais de um). */
+  findByCustomerId(customerId: string): Promise<Lead | null>;
   updateStatus(id: string, status: LeadStatus): Promise<Lead>;
   update(
     id: string,

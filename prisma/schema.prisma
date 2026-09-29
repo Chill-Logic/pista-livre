@@ -59,6 +59,14 @@ enum RentalSource {
   MANUAL
 }
 
+// Ciclo de vida do cliente. PROSPECT = cadastro preenchido (o contrato precisa
+// dele para qualificar as partes), mas nada assinado ainda; ACTIVE = assinou.
+// A UI nunca escreve "Cliente" num PROSPECT (ver CUSTOMER_STATUS_LABELS).
+enum CustomerStatus {
+  PROSPECT
+  ACTIVE
+}
+
 enum ContractStatus {
   DRAFT // generated, not sent
   SENT // sent for signature
@@ -515,6 +523,9 @@ model Customer {
   name          String
   email         String    @unique
   phone         String
+  // Cadastro (PROSPECT) x cliente efetivado (ACTIVE). Vira ACTIVE quando um
+  // contrato dele é assinado ou quando uma locação dele fica ativa.
+  status        CustomerStatus @default(PROSPECT)
   // CPF/CNPJ cifrado em repouso (AES-256-GCM, ver field-cipher). NÃO é mais
   // @unique (ciphertext usa IV aleatório → valores diferentes p/ o mesmo CPF).
   // A unicidade e os lookups por CPF vão pelo blind index abaixo.

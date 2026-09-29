@@ -109,8 +109,9 @@ export default async function LeadDetailPage({
   );
   const docById = new Map([...leadDocs, ...proposalDocs].map((d) => [d.id, d]));
 
-  // Converter = ir pro cadastro de cliente com nome/telefone/e-mail pré-preenchidos
-  // (o vínculo lead→cliente + WON é fechado ao criar o cliente).
+  // Criar cadastro = ir pro cadastro de cliente com nome/telefone/e-mail
+  // pré-preenchidos. NÃO fecha o funil: o cadastro existe porque o contrato
+  // precisa dele; o ganho (WON) é a assinatura do contrato.
   const convertHref =
     "/gestao/clientes/novo?" +
     new URLSearchParams({
@@ -134,12 +135,12 @@ export default async function LeadDetailPage({
           {lead.customerId ? (
             <Button asChild variant="outline">
               <Link href={`/gestao/clientes/${lead.customerId}`}>
-                Ver cliente
+                Ver cadastro
               </Link>
             </Button>
           ) : lead.status !== "LOST" ? (
             <Button asChild>
-              <Link href={convertHref}>Converter em cliente</Link>
+              <Link href={convertHref}>Criar cadastro do cliente</Link>
             </Button>
           ) : null}
           <ConfirmActionButton

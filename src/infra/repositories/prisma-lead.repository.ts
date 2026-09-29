@@ -136,6 +136,15 @@ export class PrismaLeadRepository implements LeadRepository {
     return row ? toEntity(row) : null;
   }
 
+  async findByCustomerId(customerId: string): Promise<Lead | null> {
+    const row = await this.db.lead.findFirst({
+      where: { customerId },
+      orderBy: { createdAt: "desc" },
+      include: withRefs,
+    });
+    return row ? toEntity(row) : null;
+  }
+
   async updateStatus(id: string, status: LeadStatus): Promise<Lead> {
     const row = await this.db.lead.update({
       where: { id },
