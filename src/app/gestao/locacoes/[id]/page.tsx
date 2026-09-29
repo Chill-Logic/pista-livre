@@ -39,6 +39,7 @@ import { DeleteContractButton } from "@/components/molecules/delete-contract-but
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
+import { MakeSignableButton } from "@/components/molecules/make-signable-button";
 import { container } from "@/infra/container";
 import { NotFoundError } from "@/core/shared/errors";
 import {
@@ -359,6 +360,15 @@ export default async function RentalDetailPage({
                             url={doc.url}
                             filename={doc.filename}
                           />
+                          {/* O contrato é o documento que MAIS vai a
+                              assinatura; sem isto aqui só dava pra torná-lo
+                              assinável pela lista genérica de documentos — onde
+                              ele nem aparece (mora nesta seção). */}
+                          <MakeSignableButton
+                            documentId={doc.id}
+                            contentType={doc.contentType}
+                            filename={doc.filename}
+                          />
                           <RenameDocumentButton
                             documentId={doc.id}
                             ownerType="RENTAL"
@@ -386,6 +396,11 @@ export default async function RentalDetailPage({
                   </div>
                   <div className="flex items-center gap-1">
                     <FileViewDownload url={doc.url} filename={doc.filename} />
+                    <MakeSignableButton
+                      documentId={doc.id}
+                      contentType={doc.contentType}
+                      filename={doc.filename}
+                    />
                     <RenameDocumentButton
                       documentId={doc.id}
                       ownerType="RENTAL"

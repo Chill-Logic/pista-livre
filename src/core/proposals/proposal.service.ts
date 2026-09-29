@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
+import { proposalFileName } from "../shared/document-name";
 import type { TemplateRenderer } from "../ports/template-renderer.port";
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
@@ -227,12 +228,11 @@ export class ProposalService {
       (c) => c.slug === "proposta",
     );
 
-    const stamp = new Date().toISOString().slice(0, 10);
     const document = await this.documents.attach({
       ownerType,
       ownerId,
       categoryId: category?.id ?? null,
-      filename: `proposta-${stamp}.pdf`,
+      filename: proposalFileName({ recipientName: recipient.name }),
       contentType: "application/pdf",
       body: pdf,
     });

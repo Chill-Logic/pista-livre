@@ -214,7 +214,7 @@ export function QuestionnaireRegistrationForm({
 
       <section className="space-y-4">
         <h2 className="text-sm font-semibold text-muted-foreground">CNH</h2>
-        <FormField label="PDF ou foto da sua CNH digital">
+        <FormField label="PDF ou foto da sua CNH digital — opcional">
           <Input
             type="file"
             name="cnhFile"
@@ -223,7 +223,7 @@ export function QuestionnaireRegistrationForm({
           />
         </FormField>
         <p className="text-xs text-muted-foreground">
-          Os campos abaixo são opcionais — preenchê-los adianta a emissão do
+          Tudo nesta seção é opcional — preencher adianta a emissão do
           contrato.
         </p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

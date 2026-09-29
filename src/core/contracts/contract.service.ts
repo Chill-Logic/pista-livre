@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
+import { contractFileName } from "../shared/document-name";
 import type { TemplateRenderer } from "../ports/template-renderer.port";
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
 import type { VariableSchemaProvider } from "../ports/variable-schema.port";
@@ -191,12 +192,16 @@ export class ContractService {
       await this.docCategories.listByOwnerType("RENTAL")
     ).find((c) => c.slug === "contrato");
 
-    const stamp = new Date().toISOString().slice(0, 10);
+    const rental = await this.rentals.findById(input.rentalId);
     const document = await this.documents.attach({
       ownerType: "RENTAL",
       ownerId: input.rentalId,
       categoryId: category?.id ?? null,
-      filename: `contrato-${stamp}.pdf`,
+      filename: contractFileName({
+        rentalCode: rental?.code ?? "",
+        customerName: rental?.customer.name ?? "",
+        customerDocument: rental?.customer.document,
+      }),
       contentType: "application/pdf",
       body: pdf,
     });
