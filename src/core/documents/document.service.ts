@@ -215,6 +215,10 @@ export class DocumentService {
     return this.documents.findById(id);
   }
 
+  byIds(ids: string[]): Promise<Document[]> {
+    return ids.length ? this.documents.findByIds(ids) : Promise.resolve([]);
+  }
+
   /** Resolve a document by its storage key (for authorizing the file route). */
   findByStorageKey(storageKey: string): Promise<Document | null> {
     return this.documents.findByStorageKey(storageKey);

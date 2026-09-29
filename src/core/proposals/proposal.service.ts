@@ -3,11 +3,14 @@ import type { TemplateRenderer } from "../ports/template-renderer.port";
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { LeadRepository } from "../crm/crm.repository";
+import type { CrmService } from "../crm/crm.service";
+import type { Lead } from "../crm/lead.entity";
 import type { DocumentService } from "../documents/document.service";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
 import type {
   Proposal,
   ProposalInputs,
+  ProposalRecipient,
   ProposalTemplate,
 } from "./proposal.entity";
 import type { ProposalRepository } from "./proposal.repository";
@@ -24,11 +27,22 @@ import { PROPOSAL_CATALOG } from "./proposal-variables";
 
 const SLOT = "{{{clauses}}}";
 
+/** Alvo da proposta: um lead do funil, ou um destinatário digitado (avulsa). */
+export interface ProposalTarget {
+  leadId: string | null;
+  /** Só usado quando não há lead — o nome é obrigatório nesse caso. */
+  recipient: ProposalRecipient | null;
+}
+
 /**
- * Geração da "Proposta de locação" (minuta) — versão enxuta do contrato,
- * atrelada a um LEAD (sem Rental/Customer/CNH). As variáveis vêm do lead + do
- * veículo escolhido (com km, se houver leitura) + dos termos que o staff
- * preenche. As cláusulas OPCIONAIS marcadas preenchem o slot {{{clauses}}}.
+ * Geração da "Proposta de locação" (minuta) — versão enxuta do contrato, sem
+ * Rental/Customer/CNH. As variáveis vêm do destinatário + do veículo escolhido
+ * (com km, se houver leitura) + dos termos que o staff preenche. As cláusulas
+ * OPCIONAIS marcadas preenchem o slot {{{clauses}}}.
+ *
+ * O destinatário pode ser um LEAD (fluxo do CRM) ou alguém digitado na hora
+ * (proposta AVULSA): a minuta é material de venda, e exigir cadastro no funil
+ * só pra mandar um PDF no WhatsApp inventava lead que ninguém quis criar.
  */
 export class ProposalService {
   constructor(
@@ -47,10 +61,20 @@ export class ProposalService {
     private readonly getCompany: () => Promise<CompanyVars>,
     private readonly schema: VariableSchemaProvider,
     private readonly varSource: DocumentVariableSource,
+    private readonly crm: CrmService,
   ) {}
 
   listByLead(leadId: string): Promise<Proposal[]> {
     return this.proposals.findByLeadId(leadId);
+  }
+
+  /** Todas as propostas (avulsas e de lead) — a tela global. */
+  listRecent(limit = 200): Promise<Proposal[]> {
+    return this.proposals.listRecent(limit);
+  }
+
+  byIds(ids: string[]): Promise<Proposal[]> {
+    return ids.length ? this.proposals.findByIds(ids) : Promise.resolve([]);
   }
 
   async getById(id: string): Promise<Proposal> {
@@ -65,16 +89,40 @@ export class ProposalService {
   }
 
   /**
-   * Monta as variáveis da proposta a partir do lead + veículo + termos. Valores
-   * e catálogo do editor saem do MESMO PROPOSAL_CATALOG, então o que o usuário
-   * insere é exatamente o que resolve aqui.
+   * Quem recebe a proposta. Com lead, o lead manda (é o dado vivo); sem lead, o
+   * que foi digitado — e aí o nome é obrigatório, senão o PDF sai endereçado a
+   * ninguém e a lista fica ilegível.
+   */
+  private async resolveRecipient(
+    target: ProposalTarget,
+  ): Promise<ProposalRecipient> {
+    if (target.leadId) {
+      const lead = await this.leads.findById(target.leadId);
+      if (!lead) throw new NotFoundError("Lead", target.leadId);
+      return { name: lead.name, phone: lead.phone, email: lead.email ?? null };
+    }
+    const name = target.recipient?.name?.trim();
+    if (!name) throw new ValidationError("Informe para quem é a proposta");
+    return {
+      name,
+      phone: target.recipient?.phone?.trim() || null,
+      email: target.recipient?.email?.trim() || null,
+    };
+  }
+
+  /**
+   * Monta as variáveis da proposta a partir do destinatário + veículo + termos.
+   * Valores e catálogo do editor saem do MESMO PROPOSAL_CATALOG, então o que o
+   * usuário insere é exatamente o que resolve aqui.
    */
   private async buildVariables(
-    leadId: string,
+    target: ProposalTarget,
     inputs: ProposalInputs,
-  ): Promise<Record<string, unknown>> {
-    const lead = await this.leads.findById(leadId);
-    if (!lead) throw new NotFoundError("Lead", leadId);
+  ): Promise<{
+    variables: Record<string, unknown>;
+    recipient: ProposalRecipient;
+  }> {
+    const recipient = await this.resolveRecipient(target);
 
     const vehicle = inputs.vehicleId
       ? await this.vehicles.findById(inputs.vehicleId)
@@ -82,22 +130,25 @@ export class ProposalService {
     const [mileage, company, rows] = await Promise.all([
       vehicle ? this.mileageReader(vehicle.id) : Promise.resolve(null),
       this.getCompany(),
-      this.varSource.proposalRows(leadId, vehicle?.id ?? null),
+      this.varSource.proposalRows(target.leadId, vehicle?.id ?? null),
     ]);
 
-    return resolveVariables(PROPOSAL_CATALOG, this.schema, {
-      lead,
-      vehicle,
-      mileage,
-      inputs,
-      company,
-      rows,
-    });
+    return {
+      recipient,
+      variables: resolveVariables(PROPOSAL_CATALOG, this.schema, {
+        recipient,
+        vehicle,
+        mileage,
+        inputs,
+        company,
+        rows,
+      }),
+    };
   }
 
   /** Assembles base + cláusulas marcadas e faz o merge — HTML para o preview. */
   async buildDraft(input: {
-    leadId: string;
+    target: ProposalTarget;
     templateId: string;
     inputs: ProposalInputs;
     selectedClauses: string[];
@@ -112,7 +163,7 @@ export class ProposalService {
       .join("\n");
     const assembled = template.bodyHtml.split(SLOT).join(clausesHtml);
 
-    const variables = await this.buildVariables(input.leadId, input.inputs);
+    const { variables } = await this.buildVariables(input.target, input.inputs);
     const html = this.renderer.merge(assembled, variables);
     return { html, template };
   }
@@ -129,10 +180,14 @@ export class ProposalService {
 
   /**
    * Persiste a proposta: snapshot do HTML (possivelmente editado) + variáveis,
-   * renderiza o PDF, guarda como Document(ownerType=LEAD) e cria a Proposal SENT.
+   * renderiza o PDF e cria a Proposal SENT.
+   *
+   * O PDF pertence ao LEAD quando há um (assim continua aparecendo na pasta do
+   * lead, como sempre); na proposta avulsa não existe dono anterior, então o
+   * dono é a PRÓPRIA proposta — e por isso ela nasce antes do documento.
    */
   async finalize(input: {
-    leadId: string;
+    target: ProposalTarget;
     templateId: string;
     inputs: ProposalInputs;
     selectedClauses: string[];
@@ -142,37 +197,95 @@ export class ProposalService {
     if (!html) throw new ValidationError("O conteúdo da proposta está vazio");
 
     const template = await this.templates.findById(input.templateId);
-    const variables = await this.buildVariables(input.leadId, input.inputs);
+    const { variables, recipient } = await this.buildVariables(
+      input.target,
+      input.inputs,
+    );
 
     const pdf = await this.htmlPdf.fromHtml(html, {
       title: "Proposta de locação",
     });
 
-    const category = (await this.docCategories.listByOwnerType("LEAD")).find(
-      (c) => c.slug === "proposta",
-    );
-
-    const stamp = new Date().toISOString().slice(0, 10);
-    const document = await this.documents.attach({
-      ownerType: "LEAD",
-      ownerId: input.leadId,
-      categoryId: category?.id ?? null,
-      filename: `proposta-${stamp}.pdf`,
-      contentType: "application/pdf",
-      body: pdf,
-    });
-
-    return this.proposals.create({
-      leadId: input.leadId,
+    const proposal = await this.proposals.create({
+      leadId: input.target.leadId,
+      recipientName: recipient.name,
+      recipientPhone: recipient.phone,
+      recipientEmail: recipient.email,
       templateId: template?.id ?? null,
       templateVersion: template?.version ?? 0,
       vehicleId: input.inputs.vehicleId,
       selectedClauses: input.selectedClauses,
       renderedHtml: html,
       variables,
-      documentId: document.id,
+      documentId: null,
       status: "SENT",
     });
+
+    const ownerType = input.target.leadId ? "LEAD" : "PROPOSAL";
+    const ownerId = input.target.leadId ?? proposal.id;
+    const category = (await this.docCategories.listByOwnerType(ownerType)).find(
+      (c) => c.slug === "proposta",
+    );
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const document = await this.documents.attach({
+      ownerType,
+      ownerId,
+      categoryId: category?.id ?? null,
+      filename: `proposta-${stamp}.pdf`,
+      contentType: "application/pdf",
+      body: pdf,
+    });
+
+    return this.proposals.setDocument(proposal.id, document.id);
+  }
+
+  /**
+   * Puxa uma proposta AVULSA para o funil: cria o lead com o contato que já
+   * estava congelado nela e amarra os dois. Sem isto a avulsa era um beco sem
+   * saída — a pessoa respondia "topo" e não havia onde registrar o follow-up.
+   *
+   * Contato editável de propósito: o telefone é opcional na proposta e
+   * OBRIGATÓRIO no lead, então quem converte completa o que faltar.
+   */
+  async convertToLead(input: {
+    proposalId: string;
+    name: string;
+    phone: string;
+    email: string | null;
+    userId?: string | null;
+  }): Promise<Lead> {
+    const proposal = await this.getById(input.proposalId);
+    if (proposal.leadId) {
+      throw new ValidationError("Esta proposta já está ligada a um lead");
+    }
+
+    const touch = { landing: "/gestao/propostas", touchAt: new Date() };
+    const lead = await this.crm.createLead({
+      name: input.name,
+      phone: input.phone,
+      email: input.email,
+      first: touch,
+      last: touch,
+    });
+
+    await this.proposals.attachToLead(proposal.id, lead.id);
+
+    // Quem já recebeu proposta não está mais em "Novo": aceita está a caminho
+    // do contrato; emitida está em qualificação/negociação.
+    const moved = await this.crm.moveStatus(
+      lead.id,
+      proposal.status === "ACCEPTED" ? "CONTRACT" : "QUALIFYING",
+      input.userId,
+    );
+    await this.crm.addActivity(
+      lead.id,
+      "NOTE",
+      `Lead criado a partir de uma proposta avulsa emitida em ${proposal.createdAt.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
+      input.userId,
+    );
+
+    return moved;
   }
 
   markRejected(id: string, reason: string): Promise<Proposal> {

@@ -16,6 +16,7 @@ import { CopyProposalButton } from "@/components/molecules/copy-proposal-button"
 import type { SelectOption } from "@/components/molecules/select-field";
 import type { ProposalClause } from "@/core/proposals/proposal.entity";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
+import { maskPhone } from "@/lib/masks";
 import { ratePeriodLabel } from "@/lib/labels";
 import type { ActionState } from "@/lib/action-result";
 import {
@@ -29,6 +30,9 @@ import {
 /**
  * Compositor da "Proposta de locação": preenche veículo + termos + marca as
  * cláusulas, gera a prévia (HTML mesclado) num editor TipTap e emite o PDF.
+ *
+ * Sem `leadId` a proposta é AVULSA: o destinatário é digitado aqui e congela na
+ * própria proposta (é o que alimenta as variáveis {{lead.*}} do modelo).
  */
 export function ProposalComposer({
   leadId,
@@ -38,13 +42,17 @@ export function ProposalComposer({
   companyLegalName,
   aiEnabled = false,
 }: {
-  leadId: string;
+  /** null/ausente = proposta avulsa (sem lead). */
+  leadId?: string | null;
   templateId: string;
   clauses: ProposalClause[];
   vehicleOptions: SelectOption[];
   companyLegalName: string;
   aiEnabled?: boolean;
 }) {
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [vehicleId, setVehicleId] = useState("");
   const [rate, setRate] = useState(0);
   const [ratePeriod, setRatePeriod] = useState("WEEKLY");
@@ -126,9 +134,22 @@ export function ProposalComposer({
 
   // Campos escondidos (o estado dos inputs) — repetidos nas duas fases (prévia
   // e emissão), já que a fase 2 é um form separado.
+  const standalone = !leadId;
+  const backHref = leadId ? `/gestao/crm/${leadId}` : "/gestao/propostas";
+  // Avulsa sem nome não gera prévia: o PDF sairia endereçado a ninguém (o
+  // servidor recusa do mesmo jeito; aqui é só pra não esbarrar no erro).
+  const missingRecipient = standalone && !recipientName.trim();
+
   const hidden = (
     <>
-      <input type="hidden" name="leadId" value={leadId} />
+      {leadId ? <input type="hidden" name="leadId" value={leadId} /> : null}
+      {standalone ? (
+        <>
+          <input type="hidden" name="recipientName" value={recipientName} />
+          <input type="hidden" name="recipientPhone" value={recipientPhone} />
+          <input type="hidden" name="recipientEmail" value={recipientEmail} />
+        </>
+      ) : null}
       <input type="hidden" name="templateId" value={templateId} />
       <input type="hidden" name="vehicleId" value={vehicleId} />
       <input type="hidden" name="rate" value={rate > 0 ? rate : ""} />
@@ -148,6 +169,40 @@ export function ProposalComposer({
 
   return (
     <div className="space-y-6">
+      {/* Destinatário: só na avulsa — com lead, o nome/telefone vêm dele. */}
+      {standalone ? (
+        <div className="space-y-4 rounded-lg border p-4">
+          <div>
+            <p className="text-sm font-medium">Para quem é a proposta</p>
+            <p className="text-xs text-muted-foreground">
+              Esta proposta não está ligada a nenhum lead. O contato fica
+              guardado nela mesma.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <InputField
+              label="Nome"
+              value={recipientName}
+              onChange={(e) => setRecipientName(e.target.value)}
+              placeholder="Nome de quem vai receber"
+              required
+            />
+            <InputField
+              label="Telefone — opcional"
+              value={recipientPhone}
+              onChange={(e) => setRecipientPhone(maskPhone(e.target.value))}
+              placeholder="(00) 00000-0000"
+            />
+            <InputField
+              label="E-mail — opcional"
+              type="email"
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+            />
+          </div>
+        </div>
+      ) : null}
+
       {/* Entradas (fora dos forms — só atualizam o estado). */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <SelectField
@@ -216,7 +271,11 @@ export function ProposalComposer({
           <p className="text-sm text-destructive">{draftState.error}</p>
         ) : null}
         <div className="flex justify-end">
-          <Button type="submit" variant="outline" disabled={draftPending}>
+          <Button
+            type="submit"
+            variant="outline"
+            disabled={draftPending || missingRecipient}
+          >
             {draftPending
               ? "Gerando prévia…"
               : draftState.html
@@ -286,7 +345,7 @@ export function ProposalComposer({
             ) : null}
             <div className="flex flex-wrap justify-end gap-2">
               <Button asChild variant="ghost">
-                <Link href={`/gestao/crm/${leadId}`}>Cancelar</Link>
+                <Link href={backHref}>Cancelar</Link>
               </Button>
               <CopyProposalButton
                 html={editedHtml}

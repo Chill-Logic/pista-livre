@@ -29,6 +29,9 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
     case "LEAD_ACTIVITY":
       // Anexos de atividade são gerenciados na tela do lead, não no browser.
       return "/gestao/crm";
+    case "PROPOSAL":
+      // PDF de proposta avulsa — a lista é a tela dela.
+      return "/gestao/propostas";
   }
 }
 

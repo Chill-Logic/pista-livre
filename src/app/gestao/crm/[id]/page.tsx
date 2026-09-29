@@ -100,7 +100,14 @@ export default async function LeadDetailPage({
   const questionnaire = await container.questionnaire.latestForLead(id);
   const interestedPlan = await container.plans.findById(lead.interestedPlanId);
   const leadDocs = await container.documents.listByOwner("LEAD", id);
-  const docById = new Map(leadDocs.map((d) => [d.id, d]));
+  // Proposta convertida nasceu avulsa: o PDF dela pertence à própria proposta,
+  // não ao lead — então resolve por id, senão a linha ficaria sem o arquivo.
+  const proposalDocs = await container.documents.byIds(
+    proposals
+      .map((p) => p.documentId)
+      .filter((docId): docId is string => !!docId),
+  );
+  const docById = new Map([...leadDocs, ...proposalDocs].map((d) => [d.id, d]));
 
   // Converter = ir pro cadastro de cliente com nome/telefone/e-mail pré-preenchidos
   // (o vínculo lead→cliente + WON é fechado ao criar o cliente).
@@ -267,8 +274,8 @@ export default async function LeadDetailPage({
                           />
                           <RenameDocumentButton
                             documentId={doc.id}
-                            ownerType="LEAD"
-                            ownerId={lead.id}
+                            ownerType={doc.ownerType}
+                            ownerId={doc.ownerId}
                             filename={doc.filename}
                           />
                         </>

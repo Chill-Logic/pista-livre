@@ -17,7 +17,8 @@ export interface ContractVariableRows {
 }
 
 export interface ProposalVariableRows {
-  lead: Record<string, unknown>;
+  /** null quando a proposta é avulsa (não há lead por trás). */
+  lead: Record<string, unknown> | null;
   vehicle: Record<string, unknown> | null;
   company: Record<string, unknown> | null;
 }
@@ -25,7 +26,7 @@ export interface ProposalVariableRows {
 export interface DocumentVariableSource {
   contractRows(rentalId: string): Promise<ContractVariableRows>;
   proposalRows(
-    leadId: string,
+    leadId: string | null,
     vehicleId: string | null,
   ): Promise<ProposalVariableRows>;
 }

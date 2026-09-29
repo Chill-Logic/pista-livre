@@ -6,7 +6,10 @@ import type {
 } from "./proposal.entity";
 
 export interface CreateProposalData {
-  leadId: string;
+  leadId: string | null;
+  recipientName: string | null;
+  recipientPhone: string | null;
+  recipientEmail: string | null;
   templateId: string | null;
   templateVersion: number;
   vehicleId: string | null;
@@ -20,7 +23,14 @@ export interface CreateProposalData {
 export interface ProposalRepository {
   create(data: CreateProposalData): Promise<Proposal>;
   findById(id: string): Promise<Proposal | null>;
+  findByIds(ids: string[]): Promise<Proposal[]>;
   findByLeadId(leadId: string): Promise<Proposal[]>;
+  /** Todas as propostas (avulsas e de lead), mais novas primeiro. */
+  listRecent(limit: number): Promise<Proposal[]>;
+  /** Liga o PDF à proposta — a avulsa só sabe o dono do arquivo depois de existir. */
+  setDocument(id: string, documentId: string): Promise<Proposal>;
+  /** Liga uma proposta avulsa ao lead criado a partir dela. */
+  attachToLead(id: string, leadId: string): Promise<Proposal>;
   updateStatus(
     id: string,
     status: ProposalStatus,

@@ -400,6 +400,7 @@ function build(): Container {
       resolveCompanyVars,
       variableSchema,
       variableSource,
+      crm,
     ),
     contracts: new ContractService(
       contractRepo,

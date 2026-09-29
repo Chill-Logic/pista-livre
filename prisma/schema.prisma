@@ -290,6 +290,7 @@ enum DocumentOwnerType {
   COMPANY
   LEAD
   LEAD_ACTIVITY
+  PROPOSAL
 }
 
 enum ProposalStatus {
@@ -319,27 +320,35 @@ model ProposalTemplate {
   @@map("proposal_templates")
 }
 
-// Proposta de locação emitida para um LEAD (snapshot HTML + variáveis). Ciclo:
-// SENT → REJECTED (motivo) → emite outra; ou SENT → ACCEPTED. `vehicleId` é
-// scalar (sem @relation p/ não gerar back-relation em Vehicle) — o veículo
-// também fica congelado em `variables`.
+// Proposta de locação (snapshot HTML + variáveis). Ciclo: SENT → REJECTED
+// (motivo) → emite outra; ou SENT → ACCEPTED. `vehicleId` é scalar (sem
+// @relation p/ não gerar back-relation em Vehicle) — o veículo também fica
+// congelado em `variables`.
+//
+// `leadId` é OPCIONAL: a proposta pode ser AVULSA (mandar o PDF pra alguém que
+// nem está no funil). Nesse caso o destinatário é o que foi digitado na hora e
+// vive em `recipient*` — que é preenchido nos dois casos, pra ser a fonte única
+// de exibição nas listas.
 model Proposal {
   companyId       String? // escopo de empresa (Fatia 3)
   id              String         @id @default(cuid())
-  leadId          String
+  leadId          String?
+  recipientName   String?
+  recipientPhone  String?
+  recipientEmail  String?
   templateId      String?
   templateVersion Int
   vehicleId       String?
   selectedClauses String[] // keys das cláusulas incluídas
   renderedHtml    String
   variables       Json
-  documentId      String? // PDF como Document(ownerType=LEAD)
+  documentId      String? // PDF como Document(ownerType=LEAD ou PROPOSAL, se avulsa)
   status          ProposalStatus @default(SENT)
   rejectionReason String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  lead     Lead              @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  lead     Lead?             @relation(fields: [leadId], references: [id], onDelete: Cascade)
   template ProposalTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
 
   @@index([leadId])

@@ -8,6 +8,7 @@ import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { isDomainError } from "@/core/shared/errors";
 import type { ProposalInputs } from "@/core/proposals/proposal.entity";
+import type { ProposalTarget } from "@/core/proposals/proposal.service";
 
 function readInputs(formData: FormData): ProposalInputs {
   const num = (k: string): number | null => {
@@ -27,6 +28,31 @@ function readInputs(formData: FormData): ProposalInputs {
   };
 }
 
+/**
+ * Alvo da proposta vindo do form: com `leadId` é o fluxo do CRM; sem ele, é
+ * AVULSA e o destinatário é o que o staff digitou.
+ */
+function readTarget(formData: FormData): ProposalTarget {
+  const str = (k: string): string | null =>
+    String(formData.get(k) ?? "").trim() || null;
+  const leadId = str("leadId");
+  return {
+    leadId,
+    recipient: leadId
+      ? null
+      : {
+          name: str("recipientName") ?? "",
+          phone: str("recipientPhone"),
+          email: str("recipientEmail"),
+        },
+  };
+}
+
+/** Onde a proposta "mora": a tela do lead, ou a lista global (avulsa). */
+function proposalPath(leadId: string | null): string {
+  return leadId ? `/gestao/crm/${leadId}` : "/gestao/propostas";
+}
+
 export interface ProposalDraftState extends ActionState {
   html?: string;
 }
@@ -38,11 +64,10 @@ export async function buildProposalDraftAction(
 ): Promise<ProposalDraftState> {
   try {
     await assertStaff();
-    const leadId = String(formData.get("leadId") ?? "");
     const templateId = String(formData.get("templateId") ?? "");
     const selectedClauses = formData.getAll("clauses").map(String);
     const { html } = await container.proposals.buildDraft({
-      leadId,
+      target: readTarget(formData),
       templateId,
       inputs: readInputs(formData),
       selectedClauses,
@@ -95,26 +120,56 @@ export async function finalizeProposalAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const leadId = String(formData.get("leadId") ?? "");
+  const target = readTarget(formData);
   const result = await runAction(async () => {
     const staff = await assertStaff();
     const selectedClauses = formData.getAll("clauses").map(String);
     await container.proposals.finalize({
-      leadId,
+      target,
       templateId: String(formData.get("templateId") ?? ""),
       inputs: readInputs(formData),
       selectedClauses,
       editedHtml: String(formData.get("html") ?? ""),
     });
-    await container.crm.addActivity(
-      leadId,
-      "NOTE",
-      "Proposta de locação emitida",
-      staff.id,
-    );
+    // Avulsa não tem funil onde registrar — a trilha só existe com lead.
+    if (target.leadId) {
+      await container.crm.addActivity(
+        target.leadId,
+        "NOTE",
+        "Proposta de locação emitida",
+        staff.id,
+      );
+    }
   });
   if (!result.ok) return result;
-  revalidatePath(`/gestao/crm/${leadId}`);
+  revalidatePath(proposalPath(target.leadId));
+  revalidatePath("/gestao/propostas");
+  redirect(proposalPath(target.leadId));
+}
+
+/**
+ * Puxa uma proposta avulsa pro funil: cria o lead com o contato dela e leva
+ * quem converteu direto pro lead novo.
+ */
+export async function convertProposalToLeadAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  let leadId = "";
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    const lead = await container.proposals.convertToLead({
+      proposalId: String(formData.get("proposalId") ?? ""),
+      name: String(formData.get("name") ?? ""),
+      phone: String(formData.get("phone") ?? ""),
+      email: String(formData.get("email") ?? "").trim() || null,
+      userId: staff.id,
+    });
+    leadId = lead.id;
+  });
+  if (!result.ok) return result;
+  revalidatePath("/gestao/propostas");
+  revalidatePath("/gestao/crm");
   redirect(`/gestao/crm/${leadId}`);
 }
 
@@ -122,21 +177,27 @@ export async function rejectProposalAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const leadId = String(formData.get("leadId") ?? "");
+  const leadId = String(formData.get("leadId") ?? "").trim() || null;
   const result = await runAction(async () => {
     const staff = await assertStaff();
+    const reason = String(formData.get("reason") ?? "").trim();
     await container.proposals.markRejected(
       String(formData.get("proposalId") ?? ""),
-      String(formData.get("reason") ?? ""),
+      reason,
     );
-    await container.crm.addActivity(
-      leadId,
-      "NOTE",
-      `Proposta recusada${String(formData.get("reason") ?? "").trim() ? `: ${String(formData.get("reason")).trim()}` : ""}`,
-      staff.id,
-    );
+    if (leadId) {
+      await container.crm.addActivity(
+        leadId,
+        "NOTE",
+        `Proposta recusada${reason ? `: ${reason}` : ""}`,
+        staff.id,
+      );
+    }
   });
-  if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
+  if (result.ok) {
+    revalidatePath(proposalPath(leadId));
+    revalidatePath("/gestao/propostas");
+  }
   return result;
 }
 
@@ -144,20 +205,25 @@ export async function acceptProposalAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const leadId = String(formData.get("leadId") ?? "");
+  const leadId = String(formData.get("leadId") ?? "").trim() || null;
   const result = await runAction(async () => {
     const staff = await assertStaff();
     await container.proposals.markAccepted(
       String(formData.get("proposalId") ?? ""),
     );
-    await container.crm.addActivity(
-      leadId,
-      "NOTE",
-      "Proposta aceita pelo lead",
-      staff.id,
-    );
+    if (leadId) {
+      await container.crm.addActivity(
+        leadId,
+        "NOTE",
+        "Proposta aceita pelo lead",
+        staff.id,
+      );
+    }
   });
-  if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
+  if (result.ok) {
+    revalidatePath(proposalPath(leadId));
+    revalidatePath("/gestao/propostas");
+  }
   return result;
 }
 
@@ -165,11 +231,14 @@ export async function deleteProposalAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const leadId = String(formData.get("leadId") ?? "");
+  const leadId = String(formData.get("leadId") ?? "").trim() || null;
   const result = await runAction(async () => {
     await assertStaff();
     await container.proposals.delete(String(formData.get("proposalId") ?? ""));
   });
-  if (result.ok) revalidatePath(`/gestao/crm/${leadId}`);
+  if (result.ok) {
+    revalidatePath(proposalPath(leadId));
+    revalidatePath("/gestao/propostas");
+  }
   return result;
 }

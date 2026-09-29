@@ -32,10 +32,24 @@ export interface ProposalInputs {
   notes: string | null;
 }
 
-/** Proposta emitida para um lead (snapshot HTML + variáveis). */
+/** Para quem a proposta é endereçada quando NÃO há lead (avulsa). */
+export interface ProposalRecipient {
+  name: string;
+  phone: string | null;
+  email: string | null;
+}
+
+/**
+ * Proposta emitida (snapshot HTML + variáveis). `leadId` null = AVULSA: saiu
+ * para alguém que não está no funil, e o destinatário vive congelado aqui.
+ */
 export interface Proposal {
   id: string;
-  leadId: string;
+  leadId: string | null;
+  /** Destinatário congelado — preenchido também quando veio de um lead. */
+  recipientName: string | null;
+  recipientPhone: string | null;
+  recipientEmail: string | null;
   templateId: string | null;
   templateVersion: number;
   vehicleId: string | null;
@@ -47,4 +61,14 @@ export interface Proposal {
   rejectionReason: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * Nome a exibir numa lista. A coluna é a fonte; o snapshot de variáveis é o
+ * fallback das propostas anteriores ao backfill.
+ */
+export function proposalRecipientName(proposal: Proposal): string {
+  if (proposal.recipientName) return proposal.recipientName;
+  const lead = proposal.variables?.lead as { name?: unknown } | undefined;
+  return typeof lead?.name === "string" && lead.name ? lead.name : "Sem nome";
 }

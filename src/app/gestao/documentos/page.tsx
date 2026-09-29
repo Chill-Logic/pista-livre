@@ -15,6 +15,7 @@ import {
   type Document,
   type DocumentOwnerType,
 } from "@/core/documents/document.entity";
+import { proposalRecipientName } from "@/core/proposals/proposal.entity";
 
 /** Tipos de dono que agrupam sob um "pai" (o veículo da vistoria, o lead da
  *  atividade) — ganham um nível extra na árvore. */
@@ -43,6 +44,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   COMPANY: { seg: "empresa" },
   LEAD: { seg: "leads" },
   LEAD_ACTIVITY: { seg: "atividades-de-lead", parent: "LEAD" },
+  PROPOSAL: { seg: "propostas" },
 };
 
 // A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
@@ -81,8 +83,16 @@ export default async function DocumentsPage({
   const idsOf = (t: DocumentOwnerType) => [
     ...new Set(docs.filter((d) => d.ownerType === t).map((d) => d.ownerId)),
   ];
-  const [customers, rentals, inspections, maintenances, suppliers, company, activities] =
-    await Promise.all([
+  const [
+    customers,
+    rentals,
+    inspections,
+    maintenances,
+    suppliers,
+    company,
+    activities,
+    proposals,
+  ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
       container.inspections.byIds(idsOf("INSPECTION")),
@@ -91,6 +101,8 @@ export default async function DocumentsPage({
       // Só busca a empresa se houver documento dela (getCurrent lança sem seed).
       idsOf("COMPANY").length ? container.company.getCurrent() : null,
       container.crm.activitiesByIds(idsOf("LEAD_ACTIVITY")),
+      // Só a proposta AVULSA é dona do próprio PDF (a de lead fica sob o lead).
+      container.proposals.byIds(idsOf("PROPOSAL")),
     ]);
 
   // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
@@ -118,6 +130,12 @@ export default async function DocumentsPage({
     SUPPLIER: new Map(suppliers.map((s) => [s.id, s.name])),
     COMPANY: new Map(company ? [[company.id, company.tradeName]] : []),
     LEAD: new Map(leads.map((l) => [l.id, l.name])),
+    PROPOSAL: new Map(
+      proposals.map((p) => [
+        p.id,
+        `${proposalRecipientName(p)} · ${formatDate(p.createdAt)}`,
+      ]),
+    ),
   };
   const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
   const parentName = (t: ParentOwnerType, id: string) =>

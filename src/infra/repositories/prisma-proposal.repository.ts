@@ -11,6 +11,9 @@ function toEntity(row: Row): Proposal {
   return {
     id: row.id,
     leadId: row.leadId,
+    recipientName: row.recipientName,
+    recipientPhone: row.recipientPhone,
+    recipientEmail: row.recipientEmail,
     templateId: row.templateId,
     templateVersion: row.templateVersion,
     vehicleId: row.vehicleId,
@@ -41,6 +44,35 @@ export class PrismaProposalRepository implements ProposalRepository {
   async findById(id: string): Promise<Proposal | null> {
     const row = await this.db.proposal.findUnique({ where: { id } });
     return row ? toEntity(row) : null;
+  }
+
+  async findByIds(ids: string[]): Promise<Proposal[]> {
+    const rows = await this.db.proposal.findMany({ where: { id: { in: ids } } });
+    return rows.map(toEntity);
+  }
+
+  async listRecent(limit: number): Promise<Proposal[]> {
+    const rows = await this.db.proposal.findMany({
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+    return rows.map(toEntity);
+  }
+
+  async setDocument(id: string, documentId: string): Promise<Proposal> {
+    const row = await this.db.proposal.update({
+      where: { id },
+      data: { documentId },
+    });
+    return toEntity(row);
+  }
+
+  async attachToLead(id: string, leadId: string): Promise<Proposal> {
+    const row = await this.db.proposal.update({
+      where: { id },
+      data: { leadId },
+    });
+    return toEntity(row);
   }
 
   async findByLeadId(leadId: string): Promise<Proposal[]> {

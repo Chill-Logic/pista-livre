@@ -62,20 +62,24 @@ export class PrismaVariableSource implements DocumentVariableSource {
   }
 
   async proposalRows(
-    leadId: string,
+    leadId: string | null,
     vehicleId: string | null,
   ): Promise<ProposalVariableRows> {
     const [lead, vehicle, company] = await Promise.all([
-      this.prisma.lead.findUnique({ where: { id: leadId } }),
+      leadId
+        ? this.prisma.lead.findUnique({ where: { id: leadId } })
+        : Promise.resolve(null),
       vehicleId
         ? this.prisma.vehicle.findUnique({ where: { id: vehicleId } })
         : Promise.resolve(null),
       this.prisma.company.findFirst(),
     ]);
-    if (!lead) throw new NotFoundError("Lead", leadId);
+    // Proposta avulsa não tem lead: as variáveis AUTO de coluna do Lead saem
+    // vazias (as curadas vêm do destinatário digitado).
+    if (leadId && !lead) throw new NotFoundError("Lead", leadId);
 
     return {
-      lead: plain(lead),
+      lead: lead ? plain(lead) : null,
       vehicle: vehicle ? plain(vehicle) : null,
       company: company ? plain(company) : null,
     };

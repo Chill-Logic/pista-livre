@@ -7,12 +7,12 @@ import {
   money,
   short,
 } from "../contracts/variable-format";
-import type { Lead } from "../crm/lead.entity";
 import type { Vehicle } from "../vehicles/vehicle.entity";
-import type { ProposalInputs } from "./proposal.entity";
+import type { ProposalInputs, ProposalRecipient } from "./proposal.entity";
 
 export interface ProposalVariableContext {
-  lead: Lead;
+  /** Quem recebe a proposta: o lead, ou o que foi digitado (proposta avulsa). */
+  recipient: ProposalRecipient;
   vehicle: Vehicle | null;
   /** Latest km reading of the vehicle, if any. */
   mileage: number | null;
@@ -23,9 +23,14 @@ export interface ProposalVariableContext {
 }
 
 /**
- * Proposal ("minuta") variable catalog — the lean cousin of the contract's:
- * tied to a LEAD, with no Rental/Customer/CNH. `proposal.*` has no backing
- * table (the terms are typed per proposal), so it stays fully curated.
+ * Proposal ("minuta") variable catalog — the lean cousin of the contract's: no
+ * Rental/Customer/CNH. `proposal.*` has no backing table (the terms are typed
+ * per proposal), so it stays fully curated.
+ *
+ * The `lead.*` namespace keeps its name even for a standalone proposal (no
+ * lead): renaming it would break every template already saved. Its curated
+ * variables read the RECIPIENT, so they resolve either way; the auto (raw Lead
+ * column) tier is the part that only fills in when there IS a lead.
  */
 export const PROPOSAL_CATALOG: CatalogDef<ProposalVariableContext> = {
   slots: [
@@ -39,22 +44,27 @@ export const PROPOSAL_CATALOG: CatalogDef<ProposalVariableContext> = {
   namespaces: [
     {
       key: "lead",
-      label: "Lead",
+      label: "Destinatário",
       model: "Lead",
       raw: (c) => c.rows.lead,
       curated: [
-        { key: "name", label: "Nome", kind: "text", resolve: (c) => c.lead.name },
+        {
+          key: "name",
+          label: "Nome",
+          kind: "text",
+          resolve: (c) => c.recipient.name,
+        },
         {
           key: "phone",
           label: "Telefone",
           kind: "text",
-          resolve: (c) => c.lead.phone,
+          resolve: (c) => c.recipient.phone ?? "",
         },
         {
           key: "email",
           label: "E-mail",
           kind: "text",
-          resolve: (c) => c.lead.email ?? "",
+          resolve: (c) => c.recipient.email ?? "",
         },
       ],
     },

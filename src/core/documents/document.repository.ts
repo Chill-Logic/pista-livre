@@ -26,6 +26,7 @@ export interface UpdateDocumentData {
 export interface DocumentRepository {
   create(data: CreateDocumentData): Promise<Document>;
   findById(id: string): Promise<Document | null>;
+  findByIds(ids: string[]): Promise<Document[]>;
   findByStorageKey(storageKey: string): Promise<Document | null>;
   listAll(): Promise<Document[]>;
   listByOwner(

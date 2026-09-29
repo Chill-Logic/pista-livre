@@ -186,6 +186,8 @@ export async function seedConfig(
     ],
     LEAD: ["Proposta", "Outro"],
     LEAD_ACTIVITY: ["Anexo"],
+    // Proposta avulsa (sem lead): o PDF pertence à própria proposta.
+    PROPOSAL: ["Proposta"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

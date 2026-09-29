@@ -6,6 +6,7 @@ import {
   PenLine,
   HandCoins,
   Megaphone,
+  Handshake,
   Tags,
   LayoutDashboard,
   Receipt,
@@ -38,6 +39,7 @@ export const NAV_LINKS: NavLink[] = [
     match: ["/gestao/crm"],
   },
   { href: "/gestao/planos", label: "Planos", icon: Tags },
+  { href: "/gestao/propostas", label: "Propostas", icon: Handshake },
   { href: "/gestao/locacoes", label: "Locações", icon: FileSignature },
   {
     href: "/gestao/modelos",
