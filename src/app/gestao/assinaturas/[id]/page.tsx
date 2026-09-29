@@ -49,6 +49,19 @@ export default async function SignatureRequestPage({
       documentation: c.document,
       phone: c.phone,
     })),
+    // O contato de emergência do cliente também pode assinar (testemunha,
+    // fiador, responsável). É OUTRA pessoa: entra sem elo com o cadastro.
+    ...customers
+      .filter((c) => c.emergencyContactName && c.emergencyContactEmail)
+      .map((c) => ({
+        id: `contact:${c.id}`,
+        kind: "contact" as const,
+        label: `${c.emergencyContactName} — contato de ${c.name}`,
+        name: c.emergencyContactName ?? "",
+        email: c.emergencyContactEmail ?? "",
+        documentation: null,
+        phone: c.emergencyContactPhone,
+      })),
     ...users.map((u) => ({
       id: u.id,
       kind: "user" as const,

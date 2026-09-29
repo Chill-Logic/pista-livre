@@ -120,9 +120,30 @@ export interface AsaasCustomerData {
   addressNumber: string | null;
   complement: string | null;
   province: string | null; // bairro
+  /** Cópias de notificação (Asaas `additionalEmails`) — ex.: contato secundário. */
+  additionalEmails?: string[];
+}
+
+/** O que o staff pode mudar numa notificação (o resto do objeto é do provedor). */
+export interface NotificationUpdate {
+  id: string;
+  enabled: boolean;
+  emailEnabledForCustomer: boolean;
+  smsEnabledForCustomer: boolean;
+  whatsappEnabledForCustomer: boolean;
+  phoneCallEnabledForCustomer: boolean;
+  scheduleOffset: number;
 }
 
 export interface PaymentGateway {
+  /**
+   * Regrava as notificações do cliente no provedor, em lote. Só por ação
+   * explícita do staff — nada aqui é salvo ao clicar num toggle.
+   */
+  updateCustomerNotifications(
+    asaasCustomerId: string,
+    notifications: NotificationUpdate[],
+  ): Promise<void>;
   /**
    * Resolve the provider-side customer id for a person, creating it only if one
    * does not already exist for that document (find-or-create by CPF/CNPJ). On

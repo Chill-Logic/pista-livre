@@ -554,6 +554,13 @@ model Customer {
   // clientes antigos/importados do Asaas não têm. Exibida como idade na ficha.
   birthDate     DateTime?
   rg                      String?
+  // Contato de emergência / secundário (3ª pessoa). Plaintext como
+  // name/email/phone do próprio cliente — mesma classe de dado, mesma decisão
+  // (ver "Criptografia de PII" no CLAUDE.md).
+  emergencyContactName     String?
+  emergencyContactRelation String? // vínculo: mãe, cônjuge, amigo…
+  emergencyContactPhone    String?
+  emergencyContactEmail    String? // vira `additionalEmails` no Asaas
   driverLicense           String? // CNH number
   driverLicenseIssuedAt   DateTime?
   driverLicenseValidUntil DateTime?

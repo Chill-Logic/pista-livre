@@ -69,6 +69,11 @@ export interface Customer {
   /** Birth date (calendar date — format in UTC). null = not collected. */
   birthDate: Date | null;
   rg: string | null;
+  /** Contato de emergência / secundário — 3ª pessoa, todos opcionais. */
+  emergencyContactName: string | null;
+  emergencyContactRelation: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactEmail: string | null;
   /** CNH number. */
   driverLicense: string | null;
   driverLicenseIssuedAt: Date | null;

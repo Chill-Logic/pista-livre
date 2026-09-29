@@ -7,11 +7,13 @@ import type { RentalRepository } from "../rentals/rental.repository";
 import type {
   AsaasCustomerData,
   PaymentGateway,
+  NotificationUpdate,
   PaymentMethod,
 } from "../ports/payment-gateway.port";
 import type {
   AsaasChargeRef,
   AsaasCustomerRef,
+  AsaasNotification,
   AsaasInvoiceRef,
   AsaasTransaction,
   PaymentReadPort,
@@ -53,6 +55,11 @@ function toAsaasCustomerData(customer: Customer): AsaasCustomerData {
     addressNumber: customer.addressNumber,
     complement: customer.complement,
     province: customer.neighborhood,
+    // O contato de emergência recebe cópia da cobrança — segundo caminho para
+    // quem sumiu, que é metade do trabalho de cobrar neste negócio.
+    additionalEmails: customer.emergencyContactEmail
+      ? [customer.emergencyContactEmail]
+      : [],
   };
 }
 
@@ -504,6 +511,33 @@ export class BillingService {
     const customer = await this.customers.findById(customerId);
     if (!customer?.asaasCustomerId) return [];
     return this.reader.listCustomerInvoices(customer.asaasCustomerId);
+  }
+
+  /**
+   * Notificações do cliente NO ASAAS (read-through). Vazio quando ele ainda não
+   * foi vinculado — não há o que configurar antes de existir lá.
+   */
+  async listNotifications(customerId: string): Promise<AsaasNotification[]> {
+    const customer = await this.customers.findById(customerId);
+    if (!customer?.asaasCustomerId) return [];
+    return this.reader.listCustomerNotifications(customer.asaasCustomerId);
+  }
+
+  /** Regrava as notificações do cliente (ação explícita do staff). */
+  async updateNotifications(
+    customerId: string,
+    notifications: NotificationUpdate[],
+  ): Promise<void> {
+    const customer = await this.customers.findById(customerId);
+    if (!customer?.asaasCustomerId) {
+      throw new ValidationError(
+        "Cliente ainda não vinculado ao Asaas — salve o cadastro para criá-lo lá.",
+      );
+    }
+    await this.gateway.updateCustomerNotifications(
+      customer.asaasCustomerId,
+      notifications,
+    );
   }
 
   /**

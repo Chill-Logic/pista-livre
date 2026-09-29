@@ -50,6 +50,9 @@ export function CustomerForm({
   // Masked / CEP-autofilled fields are controlled.
   const [cpf, setCpf] = useState(maskCpf(customer?.document ?? ""));
   const [rg, setRg] = useState(maskRg(customer?.rg ?? ""));
+  const [emergencyPhone, setEmergencyPhone] = useState(
+    maskPhone(customer?.emergencyContactPhone ?? ""),
+  );
   const [phone, setPhone] = useState(
     maskPhone(customer?.phone ?? defaults?.phone ?? ""),
   );
@@ -164,6 +167,45 @@ export function CustomerForm({
             placeholder="00.000.000-0"
             value={rg}
             onChange={(e) => setRg(maskRg(e.target.value))}
+          />
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            Contato de emergência / secundário
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Segunda pessoa para falar com o cliente. O e-mail recebe cópia das
+            cobranças do Asaas, e o contato pode ser escolhido como signatário.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <InputField
+            label="Nome — opcional"
+            name="emergencyContactName"
+            defaultValue={customer?.emergencyContactName ?? ""}
+          />
+          <InputField
+            label="Vínculo — opcional"
+            name="emergencyContactRelation"
+            placeholder="Ex.: mãe, cônjuge, amigo"
+            defaultValue={customer?.emergencyContactRelation ?? ""}
+          />
+          <InputField
+            label="Telefone — opcional"
+            name="emergencyContactPhone"
+            inputMode="numeric"
+            placeholder="(00) 00000-0000"
+            value={emergencyPhone}
+            onChange={(e) => setEmergencyPhone(maskPhone(e.target.value))}
+          />
+          <InputField
+            label="E-mail — opcional"
+            name="emergencyContactEmail"
+            type="email"
+            defaultValue={customer?.emergencyContactEmail ?? ""}
           />
         </div>
       </section>

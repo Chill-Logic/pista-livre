@@ -51,7 +51,9 @@ import {
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
+  AsaasNotification,
 } from "@/core/ports/payment-read.port";
+import { CustomerNotificationsCard } from "@/components/organisms/customer-notifications-card";
 import { invoiceStatusLabel, paymentMethodLabel } from "@/lib/labels";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
@@ -89,6 +91,14 @@ export default async function CustomerDetailPage({
     "CUSTOMER",
     id,
   );
+
+  // Notificações NO ASAAS (read-through) — best-effort, como as cobranças.
+  let notifications: AsaasNotification[] = [];
+  try {
+    notifications = await container.billing.listNotifications(id);
+  } catch {
+    // Provedor fora do ar: o card explica que não deu para carregar.
+  }
 
   // Charges AT ASAAS (read-through) — includes ones created outside our system.
   // Best-effort: a provider outage must not break the customer page.
@@ -132,6 +142,26 @@ export default async function CustomerDetailPage({
         ] as [string, string][])
       : []),
     ["RG", customer.rg ?? "—"],
+    // Só aparece quando existe: linha vazia em ficha é ruído.
+    ...(customer.emergencyContactName ||
+    customer.emergencyContactPhone ||
+    customer.emergencyContactEmail
+      ? ([
+          [
+            "Contato de emergência",
+            [
+              customer.emergencyContactName,
+              customer.emergencyContactRelation
+                ? `(${customer.emergencyContactRelation})`
+                : null,
+              customer.emergencyContactPhone,
+              customer.emergencyContactEmail,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ],
+        ] as [string, string][])
+      : []),
     [
       "Endereço",
       [
@@ -220,6 +250,12 @@ export default async function CustomerDetailPage({
           />
         </CardContent>
       </Card>
+
+      <CustomerNotificationsCard
+        customerId={id}
+        notifications={notifications}
+        linked={Boolean(customer.asaasCustomerId)}
+      />
 
       <Card>
         <CardHeader>

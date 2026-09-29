@@ -47,6 +47,21 @@ export const createCustomerSchema = z.object({
     "Data de nascimento inválida",
   ),
   rg: optText(40),
+  // Contato de emergência: tudo opcional, mas telefone e e-mail preenchidos
+  // TÊM que ser válidos — é para lá que vai notificação (Asaas) e convite de
+  // assinatura (Clicksign); errado ali é pior que vazio.
+  emergencyContactName: optText(120),
+  emergencyContactRelation: optText(40),
+  emergencyContactPhone: optText(20).refine(
+    (v) => v === null || [10, 11].includes(v.replace(/\D/g, "").length),
+    "Telefone do contato de emergência inválido",
+  ),
+  emergencyContactEmail: optText(160)
+    .transform((v) => (v ? v.toLowerCase() : null))
+    .refine(
+      (v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),
+      "E-mail do contato de emergência inválido",
+    ),
   addressLine: optText(200),
   addressNumber: optText(20),
   neighborhood: optText(120),

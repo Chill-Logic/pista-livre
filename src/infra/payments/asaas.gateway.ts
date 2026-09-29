@@ -5,12 +5,14 @@ import type {
   CreateChargeInput,
   CreateChargeResult,
   CreateTransferInput,
+  NotificationUpdate,
   ParsedWebhook,
   PaymentGateway,
 } from "@/core/ports/payment-gateway.port";
 import type {
   AsaasChargeRef,
   AsaasCustomerRef,
+  AsaasNotification,
   AsaasInvoiceRef,
   AsaasTransaction,
   PaymentReadPort,
@@ -93,6 +95,9 @@ function customerPayload(data: AsaasCustomerData): Record<string, string> {
   if (data.addressNumber) body.addressNumber = data.addressNumber;
   if (data.complement) body.complement = data.complement;
   if (data.province) body.province = data.province;
+  // O Asaas manda cópia das notificações de cobrança para estes endereços.
+  const extra = (data.additionalEmails ?? []).filter(Boolean);
+  if (extra.length) body.additionalEmails = extra.join(",");
   return body;
 }
 
@@ -131,6 +136,45 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       phone: c.mobilePhone ?? c.phone ?? null,
     }));
     return { items, hasMore: Boolean(res.hasMore) };
+  }
+
+  async listCustomerNotifications(
+    asaasCustomerId: string,
+  ): Promise<AsaasNotification[]> {
+    const res = await this.request<{
+      data?: Array<{
+        id: string;
+        event?: string;
+        enabled?: boolean;
+        emailEnabledForCustomer?: boolean;
+        smsEnabledForCustomer?: boolean;
+        whatsappEnabledForCustomer?: boolean;
+        phoneCallEnabledForCustomer?: boolean;
+        scheduleOffset?: number;
+      }>;
+    }>(`/customers/${asaasCustomerId}/notifications`, { method: "GET" });
+
+    return (res.data ?? []).map((n) => ({
+      id: n.id,
+      event: n.event ?? "",
+      enabled: n.enabled ?? false,
+      emailEnabledForCustomer: n.emailEnabledForCustomer ?? false,
+      smsEnabledForCustomer: n.smsEnabledForCustomer ?? false,
+      whatsappEnabledForCustomer: n.whatsappEnabledForCustomer ?? false,
+      phoneCallEnabledForCustomer: n.phoneCallEnabledForCustomer ?? false,
+      scheduleOffset: n.scheduleOffset ?? 0,
+    }));
+  }
+
+  async updateCustomerNotifications(
+    asaasCustomerId: string,
+    notifications: NotificationUpdate[],
+  ): Promise<void> {
+    if (!notifications.length) return;
+    await this.request("/notifications/batch", {
+      method: "PUT",
+      body: { customer: asaasCustomerId, notifications },
+    });
   }
 
   async listCustomerCharges(

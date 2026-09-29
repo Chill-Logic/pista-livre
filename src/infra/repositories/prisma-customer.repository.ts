@@ -35,6 +35,12 @@ function toEntity(row: CustomerRow): Customer {
     birthDate: row.birthDate,
     // Encrypted at rest (see field-cipher) — decrypt on the way out.
     rg: fieldCipher.decrypt(row.rg),
+    // Contato de emergência é de 3ª pessoa, mas da mesma classe de
+    // name/email/phone — fica plaintext, como eles.
+    emergencyContactName: row.emergencyContactName,
+    emergencyContactRelation: row.emergencyContactRelation,
+    emergencyContactPhone: row.emergencyContactPhone,
+    emergencyContactEmail: row.emergencyContactEmail,
     driverLicense: fieldCipher.decrypt(row.driverLicense),
     driverLicenseIssuedAt: row.driverLicenseIssuedAt,
     driverLicenseValidUntil: row.driverLicenseValidUntil,

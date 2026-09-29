@@ -90,7 +90,29 @@ export interface AsaasTransaction {
  * (write, on-demand) so the composition root makes explicit what is queried
  * live vs. what we persist. Balance/statements will live here too.
  */
+/**
+ * Configuração de notificação do cliente NO PROVEDOR (uma por evento). É dado
+ * dele, não nosso: lemos e escrevemos ao vivo (read-through), sem espelho —
+ * mesma regra do saldo, extrato e NF.
+ */
+export interface AsaasNotification {
+  id: string;
+  /** PAYMENT_CREATED, PAYMENT_DUEDATE_WARNING, PAYMENT_OVERDUE… */
+  event: string;
+  enabled: boolean;
+  emailEnabledForCustomer: boolean;
+  smsEnabledForCustomer: boolean;
+  whatsappEnabledForCustomer: boolean;
+  phoneCallEnabledForCustomer: boolean;
+  /** Dias ANTES do vencimento (só faz sentido no aviso de vencimento). */
+  scheduleOffset: number;
+}
+
 export interface PaymentReadPort {
+  /** Notificações configuradas para um cliente do provedor (read-through). */
+  listCustomerNotifications(
+    asaasCustomerId: string,
+  ): Promise<AsaasNotification[]>;
   listCustomers(params?: {
     offset?: number;
     limit?: number;

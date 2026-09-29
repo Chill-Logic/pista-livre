@@ -13,6 +13,10 @@ export interface CreateCustomerData {
   profession: string | null;
   birthDate: Date | null;
   rg: string | null;
+  emergencyContactName: string | null;
+  emergencyContactRelation: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactEmail: string | null;
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;

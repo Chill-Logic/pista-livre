@@ -308,6 +308,20 @@ export function leadActivityTypeLabel(type: string): string {
  * Customer existe porque o contrato precisa dos dados da pessoa, não porque ela
  * já fechou negócio.
  */
+/** Eventos de notificação do Asaas (o "quando avisar"). */
+export const ASAAS_NOTIFICATION_EVENT_LABELS: Record<string, string> = {
+  PAYMENT_CREATED: "Cobrança criada",
+  PAYMENT_UPDATED: "Cobrança alterada",
+  PAYMENT_DUEDATE_WARNING: "Aviso antes do vencimento",
+  PAYMENT_RECEIVED: "Pagamento recebido",
+  PAYMENT_OVERDUE: "Cobrança vencida",
+  SEND_LINHA_DIGITAVEL: "Envio da linha digitável",
+};
+
+export function asaasNotificationEventLabel(event: string): string {
+  return ASAAS_NOTIFICATION_EVENT_LABELS[event] ?? event;
+}
+
 export const CUSTOMER_STATUS_LABELS: Record<string, string> = {
   PROSPECT: "Cadastro",
   ACTIVE: "Cliente",

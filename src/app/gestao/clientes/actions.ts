@@ -45,6 +45,12 @@ function readCustomerInput(formData: FormData): CreateCustomerInput {
     profession: String(formData.get("profession") ?? ""),
     birthDate: String(formData.get("birthDate") ?? ""),
     rg: String(formData.get("rg") ?? ""),
+    emergencyContactName: String(formData.get("emergencyContactName") ?? ""),
+    emergencyContactRelation: String(
+      formData.get("emergencyContactRelation") ?? "",
+    ),
+    emergencyContactPhone: String(formData.get("emergencyContactPhone") ?? ""),
+    emergencyContactEmail: String(formData.get("emergencyContactEmail") ?? ""),
     addressLine: String(formData.get("addressLine") ?? ""),
     addressNumber: String(formData.get("addressNumber") ?? ""),
     neighborhood: String(formData.get("neighborhood") ?? ""),
@@ -53,6 +59,35 @@ function readCustomerInput(formData: FormData): CreateCustomerInput {
     state: String(formData.get("state") ?? ""),
     zip: String(formData.get("zip") ?? ""),
   };
+}
+
+/**
+ * Regrava as notificações do cliente no Asaas — só no clique do "Salvar"
+ * (o card manda a configuração inteira, como está na tela).
+ */
+export async function updateCustomerNotificationsAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const customerId = String(formData.get("customerId") ?? "");
+  const result = await runAction(async () => {
+    await assertStaff();
+    const parsed = JSON.parse(String(formData.get("payload") ?? "[]")) as
+      | Array<Record<string, unknown>>
+      | null;
+    const notifications = (parsed ?? []).map((n) => ({
+      id: String(n.id ?? ""),
+      enabled: Boolean(n.enabled),
+      emailEnabledForCustomer: Boolean(n.emailEnabledForCustomer),
+      smsEnabledForCustomer: Boolean(n.smsEnabledForCustomer),
+      whatsappEnabledForCustomer: Boolean(n.whatsappEnabledForCustomer),
+      phoneCallEnabledForCustomer: Boolean(n.phoneCallEnabledForCustomer),
+      scheduleOffset: Number(n.scheduleOffset ?? 0) || 0,
+    }));
+    await container.billing.updateNotifications(customerId, notifications);
+  });
+  if (result.ok) revalidatePath(`/gestao/clientes/${customerId}`);
+  return result;
 }
 
 export async function createCustomerAction(

@@ -24,7 +24,9 @@ import { signerChannelLabel, signerRoleLabel } from "@/lib/labels";
 /** Alguém já cadastrado que pode virar signatário sem redigitação. */
 export interface SignerCandidate {
   id: string;
-  kind: "customer" | "user";
+  /** "contact" = contato de emergência de um cliente: é OUTRA pessoa, então
+   *  não carrega o elo fino com o cadastro (nem com um usuário). */
+  kind: "customer" | "user" | "contact";
   label: string;
   name: string;
   email: string;
@@ -302,7 +304,14 @@ export function SignatureSignersEditor({
               id: c.id,
               label: c.name,
               // O que o operador procura: de quem é, e o contato que vem junto.
-              hint: [c.kind === "customer" ? "cliente" : "equipe", c.email]
+              hint: [
+                c.kind === "customer"
+                  ? "cliente"
+                  : c.kind === "user"
+                    ? "equipe"
+                    : "contato de emergência",
+                c.email,
+              ]
                 .filter(Boolean)
                 .join(" · "),
             }))}
