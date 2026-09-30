@@ -19,6 +19,7 @@ import {
   ratePeriodLabel,
   rentalStatusLabel,
   rentBillingTimingLabel,
+  rentSeriesHint,
   WEEKDAY_LABELS,
 } from "@/lib/labels";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
@@ -65,6 +66,11 @@ export function RentalForm({
     {},
   );
 
+  // Periodicidade é controlada porque ela decide se existe "dia de cobrança":
+  // só o semanal tem dia fixo; nas outras o dia sai da 1ª cobrança (ver abaixo).
+  const [ratePeriod, setRatePeriod] = useState<string>(
+    rental?.ratePeriod ?? "WEEKLY",
+  );
   const [cautionType, setCautionType] = useState<string>(
     rental?.cautionType ?? NONE,
   );
@@ -180,7 +186,8 @@ export function RentalForm({
           <SelectField
             label="Periodicidade"
             name="ratePeriod"
-            defaultValue={rental?.ratePeriod ?? "WEEKLY"}
+            value={ratePeriod}
+            onValueChange={setRatePeriod}
             options={ratePeriodOptions}
           />
           <div />
@@ -190,16 +197,29 @@ export function RentalForm({
             defaultValue={rental?.paymentMethod ?? NONE}
             options={paymentMethodOptions}
           />
-          <SelectField
-            label="Dia de cobrança"
-            name="paymentWeekday"
-            defaultValue={
-              rental?.paymentWeekday != null
-                ? String(rental.paymentWeekday)
-                : NONE
-            }
-            options={weekdayOptions}
-          />
+          {ratePeriod === "WEEKLY" ? (
+            <SelectField
+              label="Dia de cobrança"
+              name="paymentWeekday"
+              defaultValue={
+                rental?.paymentWeekday != null
+                  ? String(rental.paymentWeekday)
+                  : NONE
+              }
+              options={weekdayOptions}
+            />
+          ) : (
+            // Fora do semanal não há dia a escolher: a série é ancorada na data
+            // da primeira cobrança. O campo vira explicação para o staff não
+            // procurar (nem confiar em) um dia da semana que o agendador ignora.
+            <FormField label="Dia de cobrança">
+              <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                {ratePeriod === "DAILY"
+                  ? "Cobrança diária — não há dia fixo."
+                  : `Definido pela data da 1ª cobrança. ${rentSeriesHint(ratePeriod)}`}
+              </p>
+            </FormField>
+          )}
           <SelectField
             label="Cobrança do aluguel"
             name="rentBillingTiming"

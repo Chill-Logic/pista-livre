@@ -16,6 +16,7 @@ import {
 } from "@/components/atoms/dialog";
 import { InputField } from "@/components/molecules/input-field";
 import { setAutoBillingAction } from "@/app/gestao/locacoes/actions";
+import { rentSeriesHint } from "@/lib/labels";
 import type { ActionState } from "@/lib/action-result";
 
 /**
@@ -28,12 +29,14 @@ export function AutoBillingToggle({
   enabled,
   canEnable,
   timingLabel,
+  ratePeriod,
   nextDueISO,
 }: {
   rentalId: string;
   enabled: boolean;
   canEnable: boolean;
   timingLabel: string;
+  ratePeriod: string;
   nextDueISO: string; // suggested first charge date (yyyy-mm-dd)
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -81,8 +84,8 @@ export function AutoBillingToggle({
           <DialogTitle>Habilitar cobranças automáticas?</DialogTitle>
           <DialogDescription>
             O sistema vai gerar as cobranças de aluguel sozinho ({timingLabel}).
-            Confirme a data da <strong>primeira cobrança</strong> — ela é criada
-            agora, e as próximas seguem a periodicidade da locação.
+            Confirme a data da <strong>primeira cobrança</strong>: ela é criada
+            agora e <strong>ancora toda a série</strong>.
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="space-y-3">
@@ -95,6 +98,9 @@ export function AutoBillingToggle({
             required
             defaultValue={nextDueISO}
           />
+          <p className="text-xs text-muted-foreground">
+            {rentSeriesHint(ratePeriod)}
+          </p>
           {state.error ? (
             <p className="text-sm text-destructive">{state.error}</p>
           ) : null}

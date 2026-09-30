@@ -215,6 +215,60 @@ export function weekdayLabel(day: number | null): string {
   return day == null ? "—" : (WEEKDAY_LABELS[day] ?? String(day));
 }
 
+/** "1 de novembro" — dia+mês da âncora anual, sempre lido em UTC. */
+const dayMonthFmt = new Intl.DateTimeFormat("pt-BR", {
+  day: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
+
+/**
+ * Como se lê o "dia de cobrança" do aluguel.
+ *
+ * Só a periodicidade SEMANAL tem um dia fixo guardado na locação
+ * (`paymentWeekday`). Nas outras, a série é ancorada na data da PRIMEIRA
+ * cobrança e anda de mês em mês (ou de ano em ano) a partir dela — não há campo
+ * a exibir, e o rótulo vem da própria série (`anchor` = último vencimento de
+ * aluguel emitido). Sem nenhuma cobrança ainda, o dia simplesmente não existe.
+ */
+export function billingDayLabel(input: {
+  ratePeriod: string;
+  paymentWeekday: number | null;
+  anchor: Date | null;
+}): string {
+  const { ratePeriod, paymentWeekday, anchor } = input;
+  switch (ratePeriod) {
+    case "DAILY":
+      return "Todos os dias";
+    case "WEEKLY":
+      return weekdayLabel(paymentWeekday);
+    case "MONTHLY":
+      return anchor
+        ? `Todo dia ${new Date(anchor).getUTCDate()}`
+        : "A definir na 1ª cobrança";
+    case "YEARLY":
+      return anchor
+        ? `Todo dia ${dayMonthFmt.format(new Date(anchor))}`
+        : "A definir na 1ª cobrança";
+    default:
+      return "—";
+  }
+}
+
+/** Como a série de cobranças anda a partir da primeira, por periodicidade. */
+export const RENT_SERIES_HINTS: Record<string, string> = {
+  DAILY: "As próximas seguem dia a dia a partir dela.",
+  WEEKLY: "As próximas seguem de 7 em 7 dias a partir dela.",
+  MONTHLY: "As próximas caem no mesmo dia dos meses seguintes.",
+  YEARLY: "As próximas caem na mesma data dos anos seguintes.",
+};
+
+export function rentSeriesHint(period: string): string {
+  return (
+    RENT_SERIES_HINTS[period] ?? "As próximas seguem a periodicidade da locação."
+  );
+}
+
 export const INSPECTION_TYPE_LABELS: Record<string, string> = {
   FULL: "Vistoria completa",
   KM: "Leitura de km",

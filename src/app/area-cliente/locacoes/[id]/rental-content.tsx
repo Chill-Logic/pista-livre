@@ -46,7 +46,7 @@ import {
   paymentMethodLabel,
   ratePeriodLabel,
   ratePeriodSuffix,
-  weekdayLabel,
+  billingDayLabel,
 } from "@/lib/labels";
 import { deleteCustomerInspectionAction } from "@/app/area-cliente/actions";
 
@@ -89,6 +89,7 @@ export async function CustomerRentalContent({
     maintenances,
     maintenanceCategories,
     walletMethods,
+    latestRentDue,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documents.listByOwner("CUSTOMER", customerId),
@@ -99,6 +100,7 @@ export async function CustomerRentalContent({
     container.maintenances.listByRental(id),
     container.documentCategories.listForOwner("MAINTENANCE"),
     container.wallet.listByCustomer(customerId),
+    container.billing.latestRentDueDate(id),
   ]);
 
   // Receipts per maintenance (to view what the customer attached).
@@ -179,7 +181,14 @@ export async function CustomerRentalContent({
       "Forma de pagamento",
       rental.paymentMethod ? paymentMethodLabel(rental.paymentMethod) : "—",
     ],
-    ["Dia de cobrança", weekdayLabel(rental.paymentWeekday)],
+    [
+      "Dia de cobrança",
+      billingDayLabel({
+        ratePeriod: rental.ratePeriod,
+        paymentWeekday: rental.paymentWeekday,
+        anchor: latestRentDue,
+      }),
+    ],
     [
       "Caução",
       rental.cautionType

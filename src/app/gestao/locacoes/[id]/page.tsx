@@ -63,6 +63,7 @@ import {
   ratePeriodSuffix,
   rentBillingTimingLabel,
   weekdayLabel,
+  billingDayLabel,
 } from "@/lib/labels";
 import { paymentAmounts } from "@/core/payments/payment.entity";
 
@@ -97,6 +98,7 @@ export default async function RentalDetailPage({
     vehicleDocs,
     charges,
     signatureRequests,
+    latestRentDue,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documentCategories.listForOwner("RENTAL"),
@@ -107,6 +109,7 @@ export default async function RentalDetailPage({
     container.documents.listByOwner("VEHICLE", rental.vehicle.id),
     container.billing.listChargesByRental(id),
     container.signatureRequests.listByOwner("RENTAL", id),
+    container.billing.latestRentDueDate(id),
   ]);
 
   const nextRentDue = nextRentDueDate(rental, new Date());
@@ -258,7 +261,14 @@ export default async function RentalDetailPage({
       "Forma de pagamento",
       rental.paymentMethod ? paymentMethodLabel(rental.paymentMethod) : "—",
     ],
-    ["Dia de cobrança", weekdayLabel(rental.paymentWeekday)],
+    [
+      "Dia de cobrança",
+      billingDayLabel({
+        ratePeriod: rental.ratePeriod,
+        paymentWeekday: rental.paymentWeekday,
+        anchor: latestRentDue,
+      }),
+    ],
     ["Caução", caution],
     ["Origem", rental.source === "MANUAL" ? "Retroativo (histórico)" : "Sistema"],
     ["Observações", rental.notes ?? "—"],
@@ -459,6 +469,7 @@ export default async function RentalDetailPage({
               enabled={rental.autoBillingEnabled}
               canEnable={rental.status === "ACTIVE"}
               timingLabel={rentBillingTimingLabel(rental.rentBillingTiming)}
+              ratePeriod={rental.ratePeriod}
               nextDueISO={nextRentDueISO}
             />
           </div>
