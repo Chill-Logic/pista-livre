@@ -32,6 +32,9 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
     case "PROPOSAL":
       // PDF de proposta avulsa — a lista é a tela dela.
       return "/gestao/propostas";
+    case "REIMBURSEMENT":
+      // Comprovante do pedido — aparece na fila de análise.
+      return "/gestao/reembolsos";
   }
 }
 

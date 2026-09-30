@@ -119,6 +119,15 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
     return rows.map(toEntity);
   }
 
+  async byIds(ids: string[]): Promise<ReimbursementRequest[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.reimbursementRequest.findMany({
+      where: { id: { in: ids } },
+      include: withRefs,
+    });
+    return rows.map(toEntity);
+  }
+
   countPending(): Promise<number> {
     return this.db.reimbursementRequest.count({ where: { status: "PENDING" } });
   }

@@ -249,6 +249,7 @@ export async function requestReimbursementAction(
   const walletMethodId = String(formData.get("walletMethodId") ?? "");
   const amount = Number(formData.get("amount") ?? 0);
   const reason = String(formData.get("reason") ?? "");
+  const files = formData.getAll("files");
 
   const result = await runAction(async () => {
     const { customerId, rental } = await ownRental(rentalId);
@@ -283,7 +284,7 @@ export async function requestReimbursementAction(
       finalAmount = maintenance.cost;
     }
 
-    await container.reimbursements.request({
+    const request = await container.reimbursements.request({
       customerId,
       rentalId,
       maintenanceId,
@@ -294,6 +295,29 @@ export async function requestReimbursementAction(
       pixKey: method.pixKey,
       pixKeyType: method.pixKeyType,
     });
+
+    // Comprovante OPCIONAL do próprio pedido — é o que o staff olha antes de
+    // aprovar o pix. Anexado depois de criado porque o dono é o pedido.
+    const attachable = files.filter(
+      (f): f is File => f instanceof File && f.size > 0,
+    );
+    if (attachable.length > 0) {
+      const categories =
+        await container.documentCategories.listForOwner("REIMBURSEMENT");
+      const receiptCat =
+        categories.find((c) => c.slug === "recibo") ?? categories[0];
+      for (const file of attachable) {
+        await container.documents.attach({
+          ownerType: "REIMBURSEMENT",
+          ownerId: request.id,
+          categoryId: receiptCat?.id,
+          filename: file.name,
+          contentType: file.type,
+          body: Buffer.from(await file.arrayBuffer()),
+          uploadedByCustomerId: customerId,
+        });
+      }
+    }
   });
 
   if (result.ok) revalidatePath(`/area-cliente/locacoes/${rentalId}`);

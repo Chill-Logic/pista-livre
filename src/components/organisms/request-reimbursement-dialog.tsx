@@ -15,7 +15,9 @@ import {
 import { SelectField } from "@/components/molecules/select-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
+import { Input } from "@/components/atoms/input";
 import { Textarea } from "@/components/atoms/textarea";
+import { FILE_ACCEPT } from "@/core/documents/document.entity";
 import { requestReimbursementAction } from "@/app/area-cliente/actions";
 import { formatCurrency } from "@/lib/format";
 import { pixKeyTypeLabel } from "@/lib/labels";
@@ -134,6 +136,16 @@ export function RequestReimbursementDialog({
                 defaultValue={defaultReason}
                 placeholder="Explique por que está pedindo o reembolso"
               />
+            </FormField>
+
+            {/* Comprovante opcional: `image/*` no accept faz o celular oferecer
+                a câmera junto da galeria/arquivos. */}
+            <FormField label="Recibo / comprovante (opcional)">
+              <Input type="file" name="files" multiple accept={FILE_ACCEPT} />
+              <p className="mt-1 text-xs text-muted-foreground">
+                Tire uma foto na hora ou escolha da galeria. Ajuda a locadora a
+                aprovar mais rápido.
+              </p>
             </FormField>
 
             {state.error ? (

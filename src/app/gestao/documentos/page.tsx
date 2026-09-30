@@ -8,7 +8,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { container } from "@/infra/container";
-import { formatDate } from "@/lib/format";
+import { formatCurrency, formatDate } from "@/lib/format";
 import { DOCUMENT_OWNER_LABELS, leadActivityTypeLabel } from "@/lib/labels";
 import {
   DOCUMENT_OWNER_TYPES,
@@ -45,6 +45,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   LEAD: { seg: "leads" },
   LEAD_ACTIVITY: { seg: "atividades-de-lead", parent: "LEAD" },
   PROPOSAL: { seg: "propostas" },
+  REIMBURSEMENT: { seg: "reembolsos" },
 };
 
 // A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
@@ -92,6 +93,7 @@ export default async function DocumentsPage({
     company,
     activities,
     proposals,
+    reimbursements,
   ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
@@ -103,6 +105,7 @@ export default async function DocumentsPage({
       container.crm.activitiesByIds(idsOf("LEAD_ACTIVITY")),
       // Só a proposta AVULSA é dona do próprio PDF (a de lead fica sob o lead).
       container.proposals.byIds(idsOf("PROPOSAL")),
+      container.reimbursements.byIds(idsOf("REIMBURSEMENT")),
     ]);
 
   // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
@@ -134,6 +137,12 @@ export default async function DocumentsPage({
       proposals.map((p) => [
         p.id,
         `${proposalRecipientName(p)} · ${formatDate(p.createdAt)}`,
+      ]),
+    ),
+    REIMBURSEMENT: new Map(
+      reimbursements.map((r) => [
+        r.id,
+        `${r.customerName ?? "Cliente"} · ${formatCurrency(r.amount)} · ${formatDate(r.createdAt)}`,
       ]),
     ),
   };

@@ -114,6 +114,10 @@ export class ReimbursementService {
     return this.repo.countPending();
   }
 
+  byIds(ids: string[]): Promise<ReimbursementRequest[]> {
+    return this.repo.byIds(ids);
+  }
+
   /**
    * Approve a request: fire the pix transfer at the provider, then persist the
    * transfer id + move to APPROVED (or PAID if the provider already settled it).

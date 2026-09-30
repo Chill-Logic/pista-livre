@@ -152,7 +152,7 @@ export function ReimbursementReviewActions({
           {attachments.length > 0 ? (
             <div className="space-y-2 rounded-md border bg-muted/30 p-3">
               <p className="text-xs font-medium">
-                Anexos da manutenção (confira recibo/valor)
+                Anexos (confira recibo/valor)
               </p>
               <div className="flex flex-wrap gap-2">
                 {attachments.map((a) => (

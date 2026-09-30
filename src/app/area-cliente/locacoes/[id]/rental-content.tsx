@@ -103,6 +103,16 @@ export async function CustomerRentalContent({
     container.billing.latestRentDueDate(id),
   ]);
 
+  // Comprovantes anexados ao próprio pedido de reembolso (opcionais).
+  const reimbursementDocs = await Promise.all(
+    reimbursements.map((r) =>
+      container.documents.listByOwner("REIMBURSEMENT", r.id),
+    ),
+  );
+  const docsByReimbursement = new Map<string, Document[]>(
+    reimbursements.map((r, idx) => [r.id, reimbursementDocs[idx]]),
+  );
+
   // Receipts per maintenance (to view what the customer attached).
   const maintenanceDocs = await Promise.all(
     maintenances.map((m) => container.documents.listByOwner("MAINTENANCE", m.id)),
@@ -584,6 +594,20 @@ export async function CustomerRentalContent({
                       <p className="mt-1 text-xs text-muted-foreground">
                         {r.reason}
                       </p>
+                      {(docsByReimbursement.get(r.id) ?? []).length > 0 ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-muted-foreground">
+                            Anexos:
+                          </span>
+                          {(docsByReimbursement.get(r.id) ?? []).map((doc) => (
+                            <FileViewDownload
+                              key={doc.id}
+                              url={doc.url}
+                              filename={doc.filename}
+                            />
+                          ))}
+                        </div>
+                      ) : null}
                       {r.status === "REJECTED" && r.staffNote ? (
                         <p className="mt-1 text-xs text-destructive">
                           Recusado: {r.staffNote}

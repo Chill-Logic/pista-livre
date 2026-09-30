@@ -396,6 +396,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   LEAD: "Leads (CRM)",
   LEAD_ACTIVITY: "Atividades de lead",
   PROPOSAL: "Propostas",
+  REIMBURSEMENT: "Reembolsos",
 };
 
 export function documentOwnerLabel(ownerType: string): string {

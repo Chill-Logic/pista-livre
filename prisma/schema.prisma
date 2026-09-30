@@ -299,6 +299,7 @@ enum DocumentOwnerType {
   LEAD
   LEAD_ACTIVITY
   PROPOSAL
+  REIMBURSEMENT
 }
 
 enum ProposalStatus {

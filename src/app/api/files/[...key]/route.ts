@@ -57,6 +57,11 @@ async function customerCanRead(
         if (maintenance.performedByCustomerId === customerId) return true;
         return rentalBelongs(maintenance.rentalId);
       }
+      case "REIMBURSEMENT": {
+        // Comprovante que o próprio cliente anexou ao pedido de reembolso.
+        const request = await container.reimbursements.getById(doc.ownerId);
+        return request?.customerId === customerId;
+      }
       case "SUPPLIER":
         return false;
     }

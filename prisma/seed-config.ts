@@ -188,6 +188,8 @@ export async function seedConfig(
     LEAD_ACTIVITY: ["Anexo"],
     // Proposta avulsa (sem lead): o PDF pertence à própria proposta.
     PROPOSAL: ["Proposta"],
+    // Comprovante que o cliente anexa ao PEDIDO de reembolso (opcional).
+    REIMBURSEMENT: ["Recibo"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

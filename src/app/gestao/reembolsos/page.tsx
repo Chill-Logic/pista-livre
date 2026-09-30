@@ -93,9 +93,7 @@ function RequestRow({
       </p>
       {attachments.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">
-            Anexos da manutenção:
-          </span>
+          <span className="text-xs text-muted-foreground">Anexos:</span>
           {attachments.map((a) => (
             <FileViewDownload key={a.url} url={a.url} filename={a.filename} />
           ))}
@@ -115,7 +113,20 @@ export default async function ReimbursementsPage() {
   const pending = all.filter((r) => r.status === "PENDING");
   const history = all.filter((r) => r.status !== "PENDING");
 
-  // Maintenance receipts, so staff can check them (recibo, valor) before paying.
+  // Comprovantes que o staff confere antes de pagar. Vêm de dois lugares: o
+  // anexo do PRÓPRIO pedido (o cliente pode mandar no modal) e, quando o pedido
+  // nasceu de uma manutenção, os recibos daquela manutenção.
+  const attachmentsByRequest = new Map<string, Attachment[]>();
+  await Promise.all(
+    all.map(async (r) => {
+      const docs = await container.documents.listByOwner("REIMBURSEMENT", r.id);
+      attachmentsByRequest.set(
+        r.id,
+        docs.map((d) => ({ url: d.url, filename: d.filename })),
+      );
+    }),
+  );
+
   const maintenanceIds = [
     ...new Set(
       all.map((r) => r.maintenanceId).filter((v): v is string => Boolean(v)),
@@ -131,10 +142,12 @@ export default async function ReimbursementsPage() {
       );
     }),
   );
-  const attachmentsFor = (r: ReimbursementRequest): Attachment[] =>
-    r.maintenanceId
+  const attachmentsFor = (r: ReimbursementRequest): Attachment[] => [
+    ...(attachmentsByRequest.get(r.id) ?? []),
+    ...(r.maintenanceId
       ? (attachmentsByMaintenance.get(r.maintenanceId) ?? [])
-      : [];
+      : []),
+  ];
 
   const hasProcessing = all.some((r) => r.status === "APPROVED");
 

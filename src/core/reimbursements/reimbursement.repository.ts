@@ -47,6 +47,8 @@ export interface ReimbursementRepository {
    */
   listAll(status?: ReimbursementStatus): Promise<ReimbursementRequest[]>;
   countPending(): Promise<number>;
+  /** Pedidos por id (navegador de documentos nomeia as pastas). */
+  byIds(ids: string[]): Promise<ReimbursementRequest[]>;
   update(
     id: string,
     data: UpdateReimbursementData,
