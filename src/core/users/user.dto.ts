@@ -11,6 +11,23 @@ const cpf = z
   .refine(isValidCpf, "CPF inválido")
   .transform(onlyDigits);
 
+// Optional calendar date: blank/absent becomes null, invalid fails validation.
+const birthDate = z
+  .union([z.string(), z.date()])
+  .optional()
+  .nullable()
+  .transform((v) =>
+    v === null || v === undefined || v === "" ? null : new Date(v),
+  )
+  .refine(
+    (v) =>
+      v === null ||
+      (!Number.isNaN(v.getTime()) &&
+        v.getTime() <= Date.now() &&
+        v.getUTCFullYear() >= 1900),
+    "Data de nascimento inválida",
+  );
+
 export const createUserSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z
@@ -19,6 +36,7 @@ export const createUserSchema = z.object({
     .toLowerCase()
     .email("E-mail inválido"),
   cpf,
+  birthDate,
   password: z.string().min(8, "A senha deve ter ao menos 8 caracteres"),
   role: z.enum(USER_ROLES, {
     errorMap: () => ({ message: "Perfil inválido" }),
@@ -29,6 +47,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
   cpf,
+  birthDate,
   role: z.enum(USER_ROLES, {
     errorMap: () => ({ message: "Perfil inválido" }),
   }),
@@ -45,5 +64,7 @@ export interface UpdatePasswordInput extends z.infer<typeof updatePasswordSchema
   targetId: string;
 }
 
-export type CreateUserInput = z.infer<typeof createUserSchema>;
-export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+// z.input (não z.infer): é o que o FORM manda — data como string, CPF mascarado
+// — antes dos transforms do schema.
+export type CreateUserInput = z.input<typeof createUserSchema>;
+export type UpdateUserInput = z.input<typeof updateUserSchema>;

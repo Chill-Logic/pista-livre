@@ -1,3 +1,4 @@
+import type { BirthdayPerson } from "../birthdays/birthday.entity";
 import type { Page, PageQuery } from "../shared/pagination";
 import type { Customer, CustomerStatus } from "./customer.entity";
 
@@ -60,6 +61,8 @@ export interface CustomerRepository {
   /** Refresh "last seen" on activity, throttled (no-op if updated recently). */
   touchLastSeen(id: string): Promise<void>;
   list(filter: ListCustomersFilter): Promise<Page<Customer>>;
+  /** Customers whose birth date falls on this calendar day (1-12 / 1-31). */
+  findBirthdays(month: number, day: number): Promise<BirthdayPerson[]>;
   update(id: string, data: CreateCustomerData): Promise<Customer>;
   updateCnh(
     id: string,

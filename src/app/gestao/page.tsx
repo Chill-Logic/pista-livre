@@ -14,6 +14,7 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { StatCard } from "@/components/molecules/stat-card";
+import { BirthdayBanner } from "@/components/organisms/birthday-banner";
 import { DonutChart } from "@/components/molecules/charts/donut-chart";
 import { BarSeriesChart } from "@/components/molecules/charts/bar-series-chart";
 import { HBarChart, type HBarDatum } from "@/components/molecules/charts/hbar-chart";
@@ -32,10 +33,11 @@ function money(n: number): string {
 const FUNNEL_STAGES = LEAD_STATUSES.filter((s) => s !== "LOST");
 
 export default async function DashboardPage() {
-  const [d, delinq, funnel] = await Promise.all([
+  const [d, delinq, funnel, birthdays] = await Promise.all([
     container.analytics.getDashboard(),
     container.billing.getDelinquencyStats(),
     container.crm.funnel(),
+    container.birthdays.today(),
   ]);
 
   // Saldos read-through — podem estar fora do ar / não configurados.
@@ -126,6 +128,9 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-bold">Painel</h1>
+
+      {/* Aniversariantes — some quando não há ninguém fazendo aniversário. */}
+      <BirthdayBanner birthdays={birthdays} />
 
       {/* KPIs — visão de abertura */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">

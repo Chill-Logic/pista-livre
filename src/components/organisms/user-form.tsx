@@ -48,6 +48,11 @@ export function UserForm() {
               onChange={(e) => setCpf(maskCpf(e.target.value))}
             />
             <InputField
+              label="Data de nascimento"
+              name="birthDate"
+              type="date"
+            />
+            <InputField
               label="Senha"
               name="password"
               type="password"

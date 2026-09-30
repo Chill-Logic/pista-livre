@@ -1,9 +1,11 @@
+import type { BirthdayPerson } from "../birthdays/birthday.entity";
 import type { User, UserRole } from "./user.entity";
 
 export interface CreateUserData {
   name: string;
   email: string;
   cpf: string;
+  birthDate: Date | null;
   passwordHash: string;
   role: UserRole;
 }
@@ -12,6 +14,7 @@ export interface UpdateUserData {
   name: string;
   email: string;
   cpf: string;
+  birthDate: Date | null;
   role: UserRole;
 }
 
@@ -19,6 +22,8 @@ export interface UserRepository {
   create(data: CreateUserData): Promise<User>;
   findById(id: string): Promise<User | null>;
   list(): Promise<User[]>;
+  /** Users whose birth date falls on this calendar day (1-12 / 1-31). */
+  findBirthdays(month: number, day: number): Promise<BirthdayPerson[]>;
   update(id: string, data: UpdateUserData): Promise<User>;
   getPasswordHash(id: string): Promise<string | null>;
   updatePasswordHash(id: string, passwordHash: string): Promise<void>;

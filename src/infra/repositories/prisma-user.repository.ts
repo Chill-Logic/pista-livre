@@ -7,6 +7,7 @@ import type {
   UpdateUserData,
   UserRepository,
 } from "@/core/users/user.repository";
+import type { BirthdayPerson } from "@/core/birthdays/birthday.entity";
 
 function toEntity(row: UserRow): User {
   return {
@@ -15,6 +16,7 @@ function toEntity(row: UserRow): User {
     email: row.email,
     role: row.role as UserRole,
     cpf: fieldCipher.decrypt(row.cpf),
+    birthDate: row.birthDate,
     lastLoginAt: row.lastLoginAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -59,6 +61,19 @@ export class PrismaUserRepository implements UserRepository {
   async list(): Promise<User[]> {
     const rows = await this.db.user.findMany({ orderBy: { name: "asc" } });
     return rows.map(toEntity);
+  }
+
+  // Raw SQL because Prisma can't filter by month/day of a DateTime — mesma
+  // leitura de `birthDate` do repositório de clientes (ver comentário lá).
+  async findBirthdays(month: number, day: number): Promise<BirthdayPerson[]> {
+    return this.db.$queryRaw<BirthdayPerson[]>`
+      SELECT "id", "name", "birthDate"
+      FROM "users"
+      WHERE "birthDate" IS NOT NULL
+        AND EXTRACT(MONTH FROM "birthDate")::int = ${month}
+        AND EXTRACT(DAY FROM "birthDate")::int = ${day}
+      ORDER BY "name" ASC
+    `;
   }
 
   async update(id: string, data: UpdateUserData): Promise<User> {

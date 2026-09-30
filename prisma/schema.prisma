@@ -460,6 +460,9 @@ model User {
   passwordHash String
   role         UserRole @default(AGENT)
   cpf          String?  // nullable p/ registros antigos; obrigatório nas validações novas
+  // Data de nascimento (data de calendário — formatar em UTC). Opcional:
+  // usuários antigos não têm. Alimenta o banner de aniversariantes do painel.
+  birthDate    DateTime?
   lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt

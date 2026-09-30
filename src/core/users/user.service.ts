@@ -39,6 +39,7 @@ export class UserService {
       name: data.name,
       email: data.email,
       cpf: data.cpf,
+      birthDate: data.birthDate,
       role: data.role,
       passwordHash,
     });

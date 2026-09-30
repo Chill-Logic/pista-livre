@@ -7,6 +7,7 @@ import { ConflictError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { onlyDigits } from "@/core/shared/cpf";
 import { paginate, type Page } from "@/core/shared/pagination";
+import type { BirthdayPerson } from "@/core/birthdays/birthday.entity";
 import type { Customer, CustomerStatus } from "@/core/customers/customer.entity";
 import type {
   CreateCustomerData,
@@ -266,6 +267,22 @@ export class PrismaCustomerRepository implements CustomerRepository {
     ]);
 
     return paginate(rows.map(toEntity), total, filter);
+  }
+
+  // Raw SQL because Prisma can't filter by month/day of a DateTime. `birthDate`
+  // is a calendar date stored at midnight UTC in a `timestamp` column, so the
+  // extracted parts ARE the UTC parts — no timezone conversion here (the caller
+  // already resolved "today" in Brasília). Test customers stay out of the feed.
+  async findBirthdays(month: number, day: number): Promise<BirthdayPerson[]> {
+    return this.db.$queryRaw<BirthdayPerson[]>`
+      SELECT "id", "name", "birthDate"
+      FROM "customers"
+      WHERE "birthDate" IS NOT NULL
+        AND "isTest" = false
+        AND EXTRACT(MONTH FROM "birthDate")::int = ${month}
+        AND EXTRACT(DAY FROM "birthDate")::int = ${day}
+      ORDER BY "name" ASC
+    `;
   }
 
   async update(id: string, data: CreateCustomerData): Promise<Customer> {

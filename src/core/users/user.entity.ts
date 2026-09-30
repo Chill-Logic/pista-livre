@@ -9,6 +9,8 @@ export interface User {
   email: string;
   role: UserRole;
   cpf: string | null;
+  /** Birth date (calendar date — format in UTC). null = not collected. */
+  birthDate: Date | null;
   lastLoginAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

@@ -11,6 +11,11 @@ import { maskCpf } from "@/lib/masks";
 import type { ActionState } from "@/lib/action-result";
 import { updateUserAction } from "@/app/gestao/usuarios/actions";
 
+/** Calendar date stored at midnight UTC → the `yyyy-mm-dd` an input wants. */
+function dateInput(date: Date | null): string {
+  return date ? new Date(date).toISOString().slice(0, 10) : "";
+}
+
 export function UserEditForm({
   user,
   canEditRole = true,
@@ -44,6 +49,12 @@ export function UserEditForm({
           placeholder="000.000.000-00"
           value={cpf}
           onChange={(e) => setCpf(maskCpf(e.target.value))}
+        />
+        <InputField
+          label="Data de nascimento"
+          name="birthDate"
+          type="date"
+          defaultValue={dateInput(user.birthDate)}
         />
         <SelectField
           label="Perfil"

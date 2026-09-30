@@ -23,6 +23,7 @@ import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { FinancingService } from "@/core/financings/financing.service";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
+import { BirthdayService } from "@/core/birthdays/birthday.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
 import { BrandService } from "@/core/brands/brand.service";
@@ -159,6 +160,7 @@ export interface Container {
   suppliers: SupplierService;
   financings: FinancingService;
   analytics: AnalyticsService;
+  birthdays: BirthdayService;
   vehicleTypes: VehicleTypeService;
   categories: CategoryService;
   brands: BrandService;
@@ -448,6 +450,7 @@ function build(): Container {
       supplierRepo,
       financingRepo,
     ),
+    birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
     brands: new BrandService(brandRepo),

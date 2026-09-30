@@ -25,6 +25,7 @@ export async function createUserAction(
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
       cpf: String(formData.get("cpf") ?? ""),
+      birthDate: String(formData.get("birthDate") ?? ""),
       password: String(formData.get("password") ?? ""),
       role: formData.get("role") as never,
     });
@@ -59,6 +60,7 @@ export async function updateUserAction(
       name: String(formData.get("name") ?? ""),
       email: String(formData.get("email") ?? ""),
       cpf: String(formData.get("cpf") ?? ""),
+      birthDate: String(formData.get("birthDate") ?? ""),
       role,
     });
   });
