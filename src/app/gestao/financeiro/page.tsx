@@ -17,6 +17,7 @@ import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sy
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
 import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
+import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { PollingRefresh } from "@/components/molecules/polling-refresh";
 import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh";
@@ -120,10 +121,14 @@ export default async function FinanceiroPage({
   ]);
   const custMap = new Map<string, string>();
   for (const c of custPage.items) custMap.set(c.id, c.name);
-  const rentalsByCustomer: Record<string, { id: string; code: string }[]> = {};
+  const rentalsByCustomer: Record<string, RentalOption[]> = {};
   for (const r of allRentals) {
     custMap.set(r.customer.id, r.customer.name);
-    (rentalsByCustomer[r.customer.id] ??= []).push({ id: r.id, code: r.code });
+    (rentalsByCustomer[r.customer.id] ??= []).push({
+      id: r.id,
+      code: r.code,
+      status: r.status,
+    });
   }
   const customers = [...custMap.entries()]
     .map(([id, name]) => ({ id, name }))

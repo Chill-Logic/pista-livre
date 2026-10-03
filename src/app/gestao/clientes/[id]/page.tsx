@@ -57,6 +57,7 @@ import {
 } from "@/lib/charge-view";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { isManualPayment } from "@/core/payments/payment.entity";
 import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import { CustomerNotificationsCard } from "@/components/organisms/customer-notifications-card";
@@ -141,7 +142,7 @@ export default async function CustomerDetailPage({
 
   // NFs do cliente (read-through) + mapa rentalId→código, p/ rotular por locação.
   let invoices: AsaasInvoiceRef[] = [];
-  let customerRentals: { id: string; code: string }[] = [];
+  let customerRentals: RentalOption[] = [];
   const rentalCodeById = new Map<string, string>();
   try {
     const [inv, rentals] = await Promise.all([
@@ -149,7 +150,11 @@ export default async function CustomerDetailPage({
       container.rentals.listByCustomer(id),
     ]);
     invoices = inv;
-    customerRentals = rentals.map((r) => ({ id: r.id, code: r.code }));
+    customerRentals = rentals.map((r) => ({
+      id: r.id,
+      code: r.code,
+      status: r.status,
+    }));
     for (const r of rentals) rentalCodeById.set(r.id, r.code);
   } catch {
     // Asaas indisponível — segue sem a seção de NF.

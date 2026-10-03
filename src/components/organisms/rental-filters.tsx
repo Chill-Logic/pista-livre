@@ -13,8 +13,11 @@ import {
 } from "@/components/atoms/select";
 import { RENTAL_STATUSES } from "@/core/rentals/rental.entity";
 import { rentalStatusLabel } from "@/lib/labels";
+import {
+  ALL_RENTAL_STATUSES,
+  DEFAULT_RENTAL_STATUS,
+} from "@/lib/rental-filters";
 
-const ALL = "all";
 
 export function RentalFilters({
   initial,
@@ -23,14 +26,17 @@ export function RentalFilters({
 }) {
   const router = useRouter();
   const [search, setSearch] = useState(initial.search ?? "");
-  const [status, setStatus] = useState(initial.status || ALL);
+  const [status, setStatus] = useState(
+    initial.status || DEFAULT_RENTAL_STATUS,
+  );
 
   function apply() {
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
-    if (status !== ALL) params.set("status", status);
-    const qs = params.toString();
-    router.push(qs ? `/gestao/locacoes?${qs}` : "/gestao/locacoes");
+    // Sempre explícito, inclusive o default — senão voltar ao "Ativa" depois de
+    // ver "Todos" produziria a mesma URL dos dois.
+    params.set("status", status);
+    router.push(`/gestao/locacoes?${params.toString()}`);
   }
 
   return (
@@ -52,7 +58,7 @@ export function RentalFilters({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={ALL}>Todos os status</SelectItem>
+          <SelectItem value={ALL_RENTAL_STATUSES}>Todos os status</SelectItem>
           {RENTAL_STATUSES.map((s) => (
             <SelectItem key={s} value={s}>
               {rentalStatusLabel(s)}

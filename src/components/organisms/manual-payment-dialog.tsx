@@ -20,6 +20,10 @@ import { FormField } from "@/components/molecules/form-field";
 import { InputField } from "@/components/molecules/input-field";
 import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField } from "@/components/molecules/select-field";
+import {
+  rentalSelectOptions,
+  type RentalOption,
+} from "@/components/molecules/rental-status-badge";
 import { Textarea } from "@/components/atoms/textarea";
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCurrency } from "@/lib/format";
@@ -48,11 +52,6 @@ const METHODS = ["PIX", "BOLETO"] as const;
 const NO_RENTAL = "none";
 const MAX_MB = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
 
-export interface ManualPaymentRentalOption {
-  id: string;
-  code: string;
-}
-
 /**
  * Registrar um pagamento que NÃO passou pelo Asaas — o caso do cliente que cai
  * direto no nosso pix. Coleta os quatro números que a cobrança precisa para
@@ -77,7 +76,7 @@ export function ManualPaymentDialog({
   customers?: CustomerOption[];
   /** Locação fixa. Omitir para escolher entre as do cliente (ou nenhuma). */
   rentalId?: string;
-  rentalsByCustomer?: Record<string, ManualPaymentRentalOption[]>;
+  rentalsByCustomer?: Record<string, RentalOption[]>;
   /** Espécies de anexo (PAYMENT). Sem elas o diálogo não oferece comprovante. */
   categories?: { id: string; name: string }[];
   triggerLabel?: string;
@@ -217,7 +216,7 @@ export function ManualPaymentDialog({
               onValueChange={setPickedRental}
               options={[
                 { value: NO_RENTAL, label: "Sem locação" },
-                ...rentals.map((r) => ({ value: r.id, label: r.code })),
+                ...rentalSelectOptions(rentals),
               ]}
             />
           ) : null}

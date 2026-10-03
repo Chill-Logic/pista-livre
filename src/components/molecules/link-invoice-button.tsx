@@ -4,6 +4,13 @@ import { useActionState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
+import { badgeVariants } from "@/components/atoms/badge";
+import {
+  rentalStatusVariant,
+  type RentalOption,
+} from "@/components/molecules/rental-status-badge";
+import { rentalStatusLabel } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 import {
   Select,
   SelectContent,
@@ -22,7 +29,7 @@ export function LinkInvoiceButton({
 }: {
   invoiceId: string;
   customerId: string;
-  rentals: { id: string; code: string }[];
+  rentals: RentalOption[];
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     linkInvoiceToRentalAction,
@@ -49,7 +56,19 @@ export function LinkInvoiceButton({
         <SelectContent>
           {rentals.map((r) => (
             <SelectItem key={r.id} value={r.id}>
-              {r.code}
+              <span className="flex w-full items-center gap-2">
+                <span className="truncate">{r.code}</span>
+                {/* <span>, não o <Badge> (div): isto também vai dentro do
+                    botão do trigger, que só aceita conteúdo inline. */}
+                <span
+                  className={cn(
+                    badgeVariants({ variant: rentalStatusVariant(r.status) }),
+                    "shrink-0 px-2 py-0 text-[10px]",
+                  )}
+                >
+                  {rentalStatusLabel(r.status)}
+                </span>
+              </span>
             </SelectItem>
           ))}
         </SelectContent>

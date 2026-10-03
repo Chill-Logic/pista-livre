@@ -17,6 +17,10 @@ import {
   type CustomerOption,
 } from "@/components/molecules/customer-combobox";
 import { SelectField } from "@/components/molecules/select-field";
+import {
+  rentalSelectOptions,
+  type RentalOption,
+} from "@/components/molecules/rental-status-badge";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
 import { Textarea } from "@/components/atoms/textarea";
@@ -31,7 +35,7 @@ export function StandaloneInvoiceDialog({
   rentalsByCustomer,
 }: {
   customers: CustomerOption[];
-  rentalsByCustomer: Record<string, { id: string; code: string }[]>;
+  rentalsByCustomer: Record<string, RentalOption[]>;
 }) {
   const [open, setOpen] = useState(false);
   const [customerId, setCustomerId] = useState("");
@@ -91,7 +95,7 @@ export function StandaloneInvoiceDialog({
             onValueChange={setRentalId}
             options={[
               { value: NO_RENTAL, label: "Sem locação" },
-              ...rentals.map((r) => ({ value: r.id, label: r.code })),
+              ...rentalSelectOptions(rentals),
             ]}
           />
 
