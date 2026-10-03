@@ -82,7 +82,10 @@ export function AppSidebar({
         </Link>
       </div>
 
-      <nav className="flex-1 space-y-1 px-3">
+      {/* `min-h-0` é o que faz o scroll funcionar: sem ele o item flex não
+          encolhe abaixo do conteúdo e o `overflow-hidden` do <aside> corta os
+          últimos links em telas baixas, em vez de rolar. */}
+      <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 pb-2">
         {NAV_LINKS.map((link) => {
           const active = isActiveLink(link, pathname);
           const Icon = link.icon;
