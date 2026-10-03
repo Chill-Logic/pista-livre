@@ -35,6 +35,11 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
     case "REIMBURSEMENT":
       // Comprovante do pedido — aparece na fila de análise.
       return "/gestao/reembolsos";
+    case "PAYMENT":
+      // A cobrança não tem tela própria: ela aparece na locação e na ficha do
+      // cliente, que o router.refresh() do diálogo já atualiza. Aqui fica a
+      // tela de dinheiro, que é onde um anexo de pagamento também importa.
+      return "/gestao/financeiro";
   }
 }
 

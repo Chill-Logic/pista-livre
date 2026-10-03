@@ -1,4 +1,5 @@
 import type { RatePeriod } from "../vehicles/vehicle.entity";
+import type { ChargeChannel } from "../payments/payment.entity";
 
 /** Page size for the rentals list (infinite scroll). */
 export const RENTALS_PAGE_SIZE = 12;
@@ -69,6 +70,13 @@ export interface Rental {
   autoBillingEnabled: boolean;
   /** Rent charge timing (prepaid/postpaid). Caução has its own rules. */
   rentBillingTiming: RentBillingTiming;
+  /**
+   * Por onde a automação emite o aluguel: "asaas" (gateway, com fatura/pix) ou
+   * "manual" (só no nosso banco — o cliente paga no nosso pix e o staff dá a
+   * baixa). Mesmos valores de `Payment.provider`, de propósito: o canal É o
+   * provider da cobrança que ele gera.
+   */
+  billingChannel: ChargeChannel;
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */

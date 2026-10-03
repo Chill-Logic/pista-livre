@@ -183,6 +183,20 @@ export interface PaymentGateway {
   /** Delete a charge at the provider (only non-paid charges can be deleted). */
   deleteCharge(externalId: string): Promise<void>;
   /**
+   * Mark a charge as received OUTSIDE the provider ("recebido em dinheiro"):
+   * o cliente pagou no nosso pix/conta. Informa QUANTO e QUANDO, para o
+   * provedor parar de cobrar e os dois lados concordarem na liquidação.
+   */
+  receiveChargeInCash(
+    externalId: string,
+    input: {
+      value: number;
+      paidDate: string; // ISO date (YYYY-MM-DD)
+      /** Avisar o cliente do recebimento. Default: não (já combinamos por fora). */
+      notifyCustomer?: boolean;
+    },
+  ): Promise<{ status: string }>;
+  /**
    * Fire a pix-out transfer (reimbursement payout) to a pix key. Debits the
    * provider account balance; the transfer webhook later settles the status.
    */

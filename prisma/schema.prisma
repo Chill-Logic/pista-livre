@@ -300,6 +300,7 @@ enum DocumentOwnerType {
   LEAD_ACTIVITY
   PROPOSAL
   REIMBURSEMENT
+  PAYMENT
 }
 
 enum ProposalStatus {
@@ -725,6 +726,14 @@ enum RentBillingTiming {
   CYCLE_END // pós-pago
 }
 
+// Por onde a cobrança de aluguel é emitida. ASAAS vai ao gateway (pix/boleto
+// com fatura); MANUAL nasce só no nosso banco — o cliente paga direto no nosso
+// pix e o staff dá a baixa. O Payment resultante leva `provider = "manual"`.
+enum BillingChannel {
+  ASAAS
+  MANUAL
+}
+
 model Rental {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
@@ -743,6 +752,8 @@ model Rental {
   // A caução tem regras próprias (cautionType/…), não usa isto.
   autoBillingEnabled  Boolean        @default(false)
   rentBillingTiming   RentBillingTiming @default(CYCLE_END)
+  // Canal da automação: ASAAS emite no gateway, MANUAL só aqui (pix direto).
+  billingChannel      BillingChannel @default(ASAAS)
   cautionType             CautionType?
   cautionTotal            Decimal?       @db.Decimal(10, 2)
   cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal

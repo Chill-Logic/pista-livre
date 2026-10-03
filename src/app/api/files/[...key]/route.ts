@@ -62,6 +62,14 @@ async function customerCanRead(
         const request = await container.reimbursements.getById(doc.ownerId);
         return request?.customerId === customerId;
       }
+      case "PAYMENT": {
+        // Comprovante/recibo de uma cobrança: o cliente vê os da própria
+        // cobrança (direta ou via locação dele).
+        const payment = await container.billing.findPaymentById(doc.ownerId);
+        if (!payment) return false;
+        if (payment.customerId === customerId) return true;
+        return rentalBelongs(payment.rentalId);
+      }
       case "SUPPLIER":
         return false;
     }

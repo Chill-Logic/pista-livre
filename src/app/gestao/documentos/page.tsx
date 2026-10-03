@@ -8,8 +8,12 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { container } from "@/infra/container";
-import { formatCurrency, formatDate } from "@/lib/format";
-import { DOCUMENT_OWNER_LABELS, leadActivityTypeLabel } from "@/lib/labels";
+import { formatCalendarDate, formatCurrency, formatDate } from "@/lib/format";
+import {
+  DOCUMENT_OWNER_LABELS,
+  leadActivityTypeLabel,
+  paymentPurposeLabel,
+} from "@/lib/labels";
 import {
   DOCUMENT_OWNER_TYPES,
   type Document,
@@ -46,6 +50,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   LEAD_ACTIVITY: { seg: "atividades-de-lead", parent: "LEAD" },
   PROPOSAL: { seg: "propostas" },
   REIMBURSEMENT: { seg: "reembolsos" },
+  PAYMENT: { seg: "pagamentos" },
 };
 
 // A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
@@ -94,6 +99,7 @@ export default async function DocumentsPage({
     activities,
     proposals,
     reimbursements,
+    payments,
   ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
@@ -106,6 +112,7 @@ export default async function DocumentsPage({
       // Só a proposta AVULSA é dona do próprio PDF (a de lead fica sob o lead).
       container.proposals.byIds(idsOf("PROPOSAL")),
       container.reimbursements.byIds(idsOf("REIMBURSEMENT")),
+      container.billing.paymentsByIds(idsOf("PAYMENT")),
     ]);
 
   // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
@@ -143,6 +150,14 @@ export default async function DocumentsPage({
       reimbursements.map((r) => [
         r.id,
         `${r.customerName ?? "Cliente"} · ${formatCurrency(r.amount)} · ${formatDate(r.createdAt)}`,
+      ]),
+    ),
+    PAYMENT: new Map(
+      payments.map((p) => [
+        p.id,
+        `${formatCurrency(p.amount)} · ${paymentPurposeLabel(p.purpose)}${
+          p.dueDate ? ` · venc. ${formatCalendarDate(p.dueDate)}` : ""
+        }`,
       ]),
     ),
   };

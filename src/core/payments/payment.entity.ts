@@ -33,6 +33,22 @@ export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 export const DEFAULT_FINE_PERCENT = 10;
 export const DEFAULT_INTEREST_PERCENT = 1;
 
+/**
+ * `provider` de uma cobrança que NUNCA passou pelo gateway: o cliente paga (ou
+ * pagou) direto no nosso pix/conta. Vive só no nosso banco — sem externalId,
+ * sem pix gerado, sem webhook — mas com os mesmos quatro números das outras
+ * (quanto/quando deveria pagar, quanto/quando pagou), para entrar nas métricas
+ * de pagamento e inadimplência como qualquer cobrança do Asaas.
+ */
+export const MANUAL_PROVIDER = "manual";
+
+/** Canal de emissão de uma cobrança: pelo gateway ou fora dele. */
+export type ChargeChannel = "asaas" | "manual";
+
+export function isManualPayment(p: { provider: string }): boolean {
+  return p.provider === MANUAL_PROVIDER;
+}
+
 /** A payment (charge) as the domain sees it. `amount` is a plain number. */
 export interface Payment {
   id: string;

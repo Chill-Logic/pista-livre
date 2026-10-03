@@ -290,3 +290,102 @@ export async function syncTransferAction(
   if (result.ok) revalidatePath("/gestao/financeiro");
   return result;
 }
+
+/** Revalida as telas onde uma cobrança aparece (as que o form informou). */
+function revalidateChargeViews(rentalId: string | null, customerId: string | null) {
+  revalidatePath("/gestao/financeiro");
+  if (rentalId) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  if (customerId) revalidatePath(`/gestao/clientes/${customerId}`);
+}
+
+/**
+ * Registrar um recebimento FORA do Asaas: o cliente pagou (ou vai pagar) direto
+ * no nosso pix. Guarda quanto/quando deveria pagar e quanto/quando pagou — o
+ * Asaas não é tocado, mas a cobrança conta nas métricas como qualquer outra.
+ */
+export interface ManualPaymentState extends ActionState {
+  /** Id da cobrança criada — o diálogo usa para anexar os comprovantes. */
+  paymentId?: string;
+}
+
+export async function recordManualPaymentAction(
+  _prev: ManualPaymentState,
+  formData: FormData,
+): Promise<ManualPaymentState> {
+  const customerId = String(formData.get("customerId") ?? "").trim();
+  const rentalId = String(formData.get("rentalId") ?? "").trim() || null;
+  const purpose = String(formData.get("purpose") || "RENT") as PaymentPurpose;
+  const method = String(formData.get("method") || "PIX") as PaymentMethod;
+  const amount = Number(formData.get("amount"));
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+  const settled = Boolean(String(formData.get("settled") ?? "").trim());
+  const paidValue = Number(formData.get("paidValue"));
+  const paidAt = String(formData.get("paidAt") ?? "").trim() || null;
+  const note = String(formData.get("label") ?? "").trim() || null;
+
+  let paymentId: string | undefined;
+  const result = await runAction(async () => {
+    await assertStaff();
+    if (!customerId) throw new ValidationError("Selecione um cliente");
+    if (!(amount > 0)) {
+      throw new ValidationError("Informe quanto o cliente deveria pagar");
+    }
+    if (!dueDate) {
+      throw new ValidationError("Informe quando o cliente deveria pagar");
+    }
+    if (settled && !(paidValue > 0)) {
+      throw new ValidationError("Informe o valor recebido");
+    }
+    if (settled && !paidAt) {
+      throw new ValidationError("Informe a data do recebimento");
+    }
+
+    const payment = await container.billing.createCharge({
+      channel: "manual",
+      rentalId,
+      customerId,
+      method,
+      amount,
+      dueDate,
+      purpose,
+      label: note ?? undefined,
+      description: note ?? paymentPurposeLabel(purpose),
+      paidValue: settled ? paidValue : null,
+      paidAt: settled ? paidAt : null,
+    });
+    paymentId = payment.id;
+  });
+
+  if (result.ok) revalidateChargeViews(rentalId, customerId);
+  return { ...result, paymentId };
+}
+
+/**
+ * Dar baixa numa cobrança em aberto paga por fora. Se ela existe no Asaas, é
+ * marcada lá como "recebida em dinheiro" (com valor e data), para o cliente
+ * parar de ser cobrado e os dois lados concordarem.
+ */
+export async function settleChargeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const paymentId = String(formData.get("paymentId") ?? "").trim();
+  const rentalId = String(formData.get("rentalId") ?? "").trim() || null;
+  const customerId = String(formData.get("customerId") ?? "").trim() || null;
+  const paidValue = Number(formData.get("paidValue"));
+  const paidAt = String(formData.get("paidAt") ?? "").trim();
+  const notifyCustomer = Boolean(String(formData.get("notifyCustomer") ?? "").trim());
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    if (!paymentId) throw new ValidationError("Cobrança não informada");
+    await container.billing.settleCharge(paymentId, {
+      paidValue,
+      paidAt,
+      notifyCustomer,
+    });
+  });
+
+  if (result.ok) revalidateChargeViews(rentalId, customerId);
+  return result;
+}

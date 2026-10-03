@@ -24,3 +24,9 @@ export function calendarPartsInBrasilia(reference: Date = new Date()): CalendarP
 
   return { year, month, day };
 }
+
+/** Hoje em Brasília como ISO date (YYYY-MM-DD) — default de inputs de data. */
+export function todayISOInBrasilia(reference: Date = new Date()): string {
+  const { year, month, day } = calendarPartsInBrasilia(reference);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}

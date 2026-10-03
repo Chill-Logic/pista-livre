@@ -1,0 +1,111 @@
+import {
+  asaasChargeAmounts,
+  mapAsaasStatus,
+  paymentAmounts,
+  type ChargeAmounts,
+  type Payment,
+  type PaymentStatus,
+} from "@/core/payments/payment.entity";
+import type {
+  AsaasChargeRef,
+  PixQrCode,
+} from "@/core/ports/payment-read.port";
+import { formatCalendarDate } from "./format";
+import { paymentMethodLabel, paymentPurposeLabel } from "./labels";
+
+/**
+ * Uma linha de cobrança normalizada a partir de QUALQUER das duas fontes: o
+ * read-through do Asaas e as nossas cobranças manuais (pagas direto no nosso
+ * pix, que o Asaas nunca viu). As telas que listam cobranças de um cliente
+ * mostram as duas numa lista só — normalizar aqui é o que impede a ficha, o
+ * portal e a locação de divergirem na apresentação.
+ */
+export interface ChargeRowView {
+  key: string;
+  title: string | null;
+  methodLabel: string;
+  dueDate: Date | string | null;
+  status: PaymentStatus;
+  amounts: ChargeAmounts;
+  paidAtLabel: string | null;
+  meta: string | null;
+  invoiceUrl: string | null;
+  pix: PixQrCode | null;
+  open: boolean;
+  /** Vencimento em ms — só para ordenar. */
+  dueTime: number;
+  /**
+   * A NOSSA linha por trás desta cobrança, quando existe: a manual (que só
+   * existe aqui) ou o elo fino de uma cobrança do Asaas. É o que dá id para
+   * anexo e baixa — uma cobrança criada direto no painel do Asaas não tem.
+   */
+  payment: Payment | null;
+  /** Cobrança do Asaas sem locação vinculada: a gestão pode vinculá-la. */
+  linkableChargeId: string | null;
+}
+
+const isOpenStatus = (s: PaymentStatus) => s === "PENDING" || s === "OVERDUE";
+
+export function asaasChargeRow(
+  c: AsaasChargeRef,
+  rentalCode?: string | null,
+  local?: Payment | null,
+): ChargeRowView {
+  const status = mapAsaasStatus(c.status);
+  return {
+    key: c.id,
+    title: c.description,
+    methodLabel:
+      c.billingType && c.billingType !== "UNDEFINED"
+        ? paymentMethodLabel(c.billingType)
+        : "A definir",
+    dueDate: c.dueDate,
+    status,
+    amounts: asaasChargeAmounts(c),
+    paidAtLabel: c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null,
+    meta: rentalCode ?? null,
+    invoiceUrl: c.invoiceUrl,
+    pix: c.pix ?? null,
+    open: isOpenStatus(status),
+    dueTime: c.dueDate ? Date.parse(c.dueDate) : 0,
+    payment: local ?? null,
+    linkableChargeId: rentalCode ? null : c.id,
+  };
+}
+
+export function manualChargeRow(
+  p: Payment,
+  rentalCode?: string | null,
+): ChargeRowView {
+  return {
+    key: p.id,
+    // A observação do staff ("pix na conta C6") é o rótulo mais útil; sem ela,
+    // a finalidade.
+    title: p.label ?? paymentPurposeLabel(p.purpose),
+    methodLabel: paymentMethodLabel(p.method),
+    dueDate: p.dueDate,
+    status: p.status,
+    amounts: paymentAmounts(p),
+    paidAtLabel: p.paidAt ? formatCalendarDate(p.paidAt) : null,
+    // Deixa explícito que o dinheiro não passou pelo Asaas — não há fatura,
+    // pix a pagar nem lançamento no extrato de lá.
+    meta: ["Fora do Asaas", rentalCode].filter(Boolean).join(" · "),
+    invoiceUrl: null,
+    pix: null,
+    open: isOpenStatus(p.status),
+    dueTime: p.dueDate ? p.dueDate.getTime() : 0,
+    payment: p,
+    linkableChargeId: null,
+  };
+}
+
+/**
+ * Em aberto primeiro (a mais vencida no topo), liquidadas depois (a mais
+ * recente primeiro): a próxima cobrança a pagar fica sempre visível.
+ */
+export function sortChargeRows(rows: ChargeRowView[]): ChargeRowView[] {
+  return [...rows].sort((a, b) => {
+    if (a.open !== b.open) return a.open ? -1 : 1;
+    return a.open ? a.dueTime - b.dueTime : b.dueTime - a.dueTime;
+  });
+}

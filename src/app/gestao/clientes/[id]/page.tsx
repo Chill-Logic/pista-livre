@@ -44,17 +44,24 @@ import {
   isCnhValid,
   type Customer,
 } from "@/core/customers/customer.entity";
-import {
-  asaasChargeAmounts,
-  mapAsaasStatus,
-} from "@/core/payments/payment.entity";
+
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
   AsaasNotification,
 } from "@/core/ports/payment-read.port";
+import {
+  asaasChargeRow,
+  manualChargeRow,
+  sortChargeRows,
+} from "@/lib/charge-view";
+import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import { isManualPayment } from "@/core/payments/payment.entity";
+import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import { CustomerNotificationsCard } from "@/components/organisms/customer-notifications-card";
-import { invoiceStatusLabel, paymentMethodLabel } from "@/lib/labels";
+import { invoiceStatusLabel } from "@/lib/labels";
+
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
@@ -106,7 +113,30 @@ export default async function CustomerDetailPage({
   try {
     asaasCharges = await container.billing.listAsaasChargesForCustomer(id);
   } catch {
-    // Asaas indisponível — segue sem a seção de cobranças.
+    // Asaas indisponível — segue sem as cobranças de lá (as manuais seguem).
+  }
+
+  // NOSSAS cobranças deste cliente (os dois canais). As manuais viram linha
+  // própria (o Asaas não as conhece); as do gateway servem para achar o nosso
+  // id por trás da cobrança do read-through — é ele que habilita anexo e baixa.
+  const localCharges = await container.billing.listChargesForCustomer(id);
+  const manualCharges = localCharges.filter(isManualPayment);
+  const localByExternalId = new Map(
+    localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
+  );
+
+  const [paymentDocs, paymentCategories] = await Promise.all([
+    container.documents.listByOwnerIds(
+      "PAYMENT",
+      localCharges.map((c) => c.id),
+    ),
+    container.documentCategories.listForOwner("PAYMENT"),
+  ]);
+  const docsByPayment = new Map<string, typeof paymentDocs>();
+  for (const doc of paymentDocs) {
+    const list = docsByPayment.get(doc.ownerId) ?? [];
+    list.push(doc);
+    docsByPayment.set(doc.ownerId, list);
   }
 
   // NFs do cliente (read-through) + mapa rentalId→código, p/ rotular por locação.
@@ -124,6 +154,19 @@ export default async function CustomerDetailPage({
   } catch {
     // Asaas indisponível — segue sem a seção de NF.
   }
+
+  const chargeRows = sortChargeRows([
+    ...asaasCharges.map((c) =>
+      asaasChargeRow(
+        c,
+        c.externalReference ? rentalCodeById.get(c.externalReference) : null,
+        localByExternalId.get(c.id),
+      ),
+    ),
+    ...manualCharges.map((c) =>
+      manualChargeRow(c, c.rentalId ? rentalCodeById.get(c.rentalId) : null),
+    ),
+  ]);
 
   const info: [string, string][] = [
     ["E-mail", customer.email],
@@ -259,57 +302,63 @@ export default async function CustomerDetailPage({
       />
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Histórico de cobranças</CardTitle>
+          <ManualPaymentDialog
+            customerId={id}
+            rentalsByCustomer={{ [id]: customerRentals }}
+            categories={paymentCategories}
+          />
         </CardHeader>
         <CardContent>
-          {!customer.asaasCustomerId ? (
+          {chargeRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Cliente ainda não vinculado ao Asaas.
-            </p>
-          ) : asaasCharges.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nenhuma cobrança no Asaas.
+              {customer.asaasCustomerId
+                ? "Nenhuma cobrança no Asaas nem recebimento registrado."
+                : "Nenhum recebimento registrado — e o cliente ainda não foi vinculado ao Asaas."}
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {asaasCharges.map((c) => {
-                const method =
-                  c.billingType && c.billingType !== "UNDEFINED"
-                    ? paymentMethodLabel(c.billingType)
-                    : "A definir";
-                const rentalCode = c.externalReference
-                  ? rentalCodeById.get(c.externalReference)
-                  : null;
-                return (
-                  <ChargeCard
-                    key={c.id}
-                    title={c.description}
-                    methodLabel={method}
-                    dueDate={c.dueDate}
-                    status={mapAsaasStatus(c.status)}
-                    amounts={asaasChargeAmounts(c)}
-                    paidAtLabel={
-                      c.paidDate
-                        ? formatCalendarDate(new Date(c.paidDate))
-                        : null
-                    }
-                    meta={rentalCode}
-                    invoiceUrl={c.invoiceUrl}
-                    invoiceMode="copy"
-                    pix={c.pix}
-                    actions={
-                      !rentalCode ? (
-                        <LinkChargeButton
-                          chargeId={c.id}
-                          customerId={id}
-                          rentals={customerRentals}
-                        />
-                      ) : null
-                    }
-                  />
-                );
-              })}
+              {chargeRows.map((row) => (
+                <ChargeCard
+                  key={row.key}
+                  title={row.title}
+                  methodLabel={row.methodLabel}
+                  dueDate={row.dueDate}
+                  status={row.status}
+                  amounts={row.amounts}
+                  paidAtLabel={row.paidAtLabel}
+                  meta={row.meta}
+                  invoiceUrl={row.invoiceUrl}
+                  invoiceMode="copy"
+                  pix={row.pix}
+                  attachments={
+                    row.payment ? (
+                      <ChargeAttachments
+                        paymentId={row.payment.id}
+                        documents={docsByPayment.get(row.payment.id) ?? []}
+                        categories={paymentCategories}
+                      />
+                    ) : null
+                  }
+                  actions={
+                    row.payment && row.open ? (
+                      <SettleChargeButton
+                        paymentId={row.payment.id}
+                        customerId={id}
+                        amountDue={row.amounts.amount}
+                        atAsaas={Boolean(row.payment.externalId)}
+                      />
+                    ) : row.linkableChargeId ? (
+                      <LinkChargeButton
+                        chargeId={row.linkableChargeId}
+                        customerId={id}
+                        rentals={customerRentals}
+                      />
+                    ) : null
+                  }
+                />
+              ))}
             </ul>
           )}
         </CardContent>

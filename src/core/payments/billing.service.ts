@@ -21,10 +21,14 @@ import type {
 import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
+  MANUAL_PROVIDER,
   chargePrincipal,
+  isManualPayment,
   mapAsaasStatus,
+  type ChargeChannel,
   type Payment,
   type PaymentPurpose,
+  type PaymentStatus,
 } from "./payment.entity";
 import type { PaymentRepository } from "./payment.repository";
 
@@ -67,14 +71,25 @@ export interface CreateChargeCommand {
   rentalId?: string | null; // null = cobrança avulsa (só cliente)
   customerId: string;
   method: PaymentMethod;
-  amount: number;
-  dueDate: string; // ISO date (YYYY-MM-DD)
+  amount: number; // quanto o cliente DEVE pagar
+  dueDate: string; // quando DEVE pagar — ISO date (YYYY-MM-DD)
   purpose: PaymentPurpose;
   label?: string;
   description: string;
   /** Multa (% do valor) e juros (% ao mês) — default aplicado se ausente. */
   finePercent?: number;
   interestPercent?: number;
+  /**
+   * Canal de emissão. "asaas" (default) emite no gateway; "manual" registra a
+   * cobrança só aqui — o cliente paga no nosso pix. É esta a chave que, no dia
+   * em que a automação de aluguel precisar emitir sem tocar no Asaas, muda o
+   * comportamento do job sem duplicar o fluxo.
+   */
+  channel?: ChargeChannel;
+  /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
+  paidValue?: number | null;
+  /** Só no canal manual: quando foi pago — ISO date. */
+  paidAt?: string | null;
 }
 
 /**
@@ -175,6 +190,12 @@ export class BillingService {
    * can attribute the payment back to the right rental/obligation.
    */
   async createCharge(command: CreateChargeCommand): Promise<Payment> {
+    // Canal manual: não há gateway envolvido — a cobrança nasce (e pode já
+    // nascer liquidada) só no nosso banco.
+    if (command.channel === MANUAL_PROVIDER) {
+      return this.createManualCharge(command);
+    }
+
     const asaasCustomerId = await this.resolveAsaasCustomerId(command.customerId);
     const rentalId = command.rentalId ?? null;
     const externalReference = rentalId;
@@ -224,6 +245,155 @@ export class BillingService {
   }
 
   /**
+   * Cobrança FORA do Asaas: o cliente paga direto no nosso pix/conta. Guarda os
+   * mesmos quatro números de qualquer cobrança — quanto e quando DEVERIA pagar
+   * (`amount`/`dueDate`), quanto e quando PAGOU (`paidValue`/`paidAt`) — para
+   * que atraso, falta e inadimplência sejam medidos igual às do gateway.
+   *
+   * Nasce `RECEIVED` quando o pagamento já aconteceu (o caso comum: registro
+   * retroativo) ou `PENDING` quando é só a obrigação lançada — e aí a baixa vem
+   * depois, por `settleCharge`.
+   */
+  private async createManualCharge(
+    command: CreateChargeCommand,
+  ): Promise<Payment> {
+    if (!(command.amount > 0)) {
+      throw new ValidationError("Informe quanto o cliente deveria pagar");
+    }
+    if (!command.dueDate) {
+      throw new ValidationError("Informe quando o cliente deveria pagar");
+    }
+
+    const paidValue = command.paidValue ?? null;
+    const settled = paidValue != null && paidValue > 0;
+    if (settled && !command.paidAt) {
+      throw new ValidationError("Informe a data do pagamento");
+    }
+    // Garante que o cliente existe (e dá 404 limpo) sem criá-lo no Asaas: um
+    // recebimento por fora não é motivo para subir ninguém ao gateway.
+    const customer = await this.customers.findById(command.customerId);
+    if (!customer) throw new NotFoundError("Cliente", command.customerId);
+
+    const rentalId = command.rentalId ?? null;
+    const payment = await this.payments.create({
+      rentalId,
+      customerId: command.customerId,
+      provider: MANUAL_PROVIDER,
+      externalId: null,
+      externalReference: rentalId,
+      purpose: command.purpose,
+      label: command.label ?? null,
+      method: command.method,
+      status: settled ? "RECEIVED" : "PENDING",
+      amount: command.amount,
+      dueDate: new Date(command.dueDate),
+      invoiceUrl: null,
+      // Mesma multa/juros da casa das demais cobranças: o atraso de quem paga
+      // por fora acumula igual ao de quem paga pelo Asaas.
+      finePercent: command.finePercent ?? DEFAULT_FINE_PERCENT,
+      interestPercent: command.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+      ...(settled
+        ? {
+            paidValue,
+            // Nada passou pelo gateway, então não há taxa retida: líquido = bruto.
+            netValue: paidValue,
+            paidAt: new Date(command.paidAt as string),
+          }
+        : {}),
+    });
+
+    this.events.publish({
+      type: "payment.created",
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        customerId: payment.customerId,
+      },
+    });
+    return payment;
+  }
+
+  /**
+   * Dar baixa numa cobrança em aberto que o cliente pagou POR FORA (nosso pix).
+   * Manual → só local. Do Asaas → "recebido em dinheiro" lá também, informando
+   * quanto e quando, para a cobrança sair do fluxo do provedor e o cliente
+   * parar de ser notificado. O valor original (`amount`/`dueDate`) fica
+   * intacto: é a diferença entre ele e o recebido que vira atraso/falta.
+   */
+  async settleCharge(
+    paymentId: string,
+    input: { paidValue: number; paidAt: string; notifyCustomer?: boolean },
+  ): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (payment.status === "RECEIVED" || payment.status === "CONFIRMED") {
+      throw new ValidationError("Esta cobrança já está liquidada");
+    }
+    if (!(input.paidValue > 0)) {
+      throw new ValidationError("Informe o valor recebido");
+    }
+    if (!input.paidAt) throw new ValidationError("Informe a data do recebimento");
+
+    let status: PaymentStatus = "RECEIVED";
+    if (payment.externalId) {
+      const result = await this.gateway.receiveChargeInCash(payment.externalId, {
+        value: input.paidValue,
+        paidDate: input.paidAt,
+        notifyCustomer: input.notifyCustomer ?? false,
+      });
+      status = mapAsaasStatus(result.status);
+    }
+
+    await this.payments.updateDetails(paymentId, {
+      status,
+      paidValue: input.paidValue,
+      // Recebido fora do gateway: não há taxa retida, o líquido é o bruto.
+      netValue: input.paidValue,
+      paidAt: new Date(input.paidAt),
+    });
+
+    this.events.publish({
+      type: "payment.updated",
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        status,
+        customerId: payment.customerId,
+      },
+    });
+  }
+
+  /** Uma cobrança nossa pelo id (autorização de anexo, telas de detalhe). */
+  findPaymentById(id: string): Promise<Payment | null> {
+    return this.payments.findById(id);
+  }
+
+  /** Cobranças por id — nomear as pastas do navegador de documentos. */
+  paymentsByIds(ids: string[]): Promise<Payment[]> {
+    return this.payments.byIds(ids);
+  }
+
+  /**
+   * TODAS as cobranças nossas deste cliente (os dois canais). O read-through do
+   * Asaas não conhece as manuais, e as do gateway não trazem o nosso id — então
+   * as telas cruzam as duas fontes com esta.
+   */
+  listChargesForCustomer(customerId: string): Promise<Payment[]> {
+    return this.payments.listByCustomer(customerId);
+  }
+
+  /**
+   * Cobranças deste cliente que nunca passaram pelo gateway. O read-through do
+   * Asaas não as conhece, então as telas que listam cobranças do cliente
+   * (ficha e portal) mesclam esta fonte com a de lá.
+   */
+  listManualChargesForCustomer(customerId: string): Promise<Payment[]> {
+    return this.payments.listByCustomer(customerId, {
+      provider: MANUAL_PROVIDER,
+    });
+  }
+
+  /**
    * Edit a charge on both sides (value/vencimento). Only non-paid charges can be
    * updated at Asaas. Edits coming FROM Asaas arrive via PAYMENT_UPDATED instead.
    */
@@ -234,7 +404,24 @@ export class BillingService {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
     if (!payment.externalId) {
-      throw new ValidationError("Cobrança sem vínculo no Asaas");
+      // A manual não existe no gateway — corrigir valor/vencimento é só aqui.
+      if (!isManualPayment(payment)) {
+        throw new ValidationError("Cobrança sem vínculo no Asaas");
+      }
+      await this.payments.updateDetails(paymentId, {
+        amount: input.amount,
+        dueDate: new Date(input.dueDate),
+      });
+      this.events.publish({
+        type: "payment.updated",
+        payload: {
+          rentalId: payment.rentalId,
+          paymentId: payment.id,
+          status: payment.status,
+          customerId: payment.customerId,
+        },
+      });
+      return;
     }
 
     const result = await this.gateway.updateCharge(payment.externalId, {

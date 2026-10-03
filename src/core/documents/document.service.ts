@@ -232,6 +232,17 @@ export class DocumentService {
   }
 
   /** All documents across every owner — mirrors the storage bucket contents. */
+  /**
+   * Anexos de VÁRIOS donos do mesmo tipo numa query só — para listas com N
+   * itens (as cobranças de uma locação, por exemplo), em vez de N consultas.
+   */
+  listByOwnerIds(
+    ownerType: DocumentOwnerType,
+    ownerIds: string[],
+  ): Promise<Document[]> {
+    return this.documents.listByOwnerIds(ownerType, ownerIds);
+  }
+
   listAll(): Promise<Document[]> {
     return this.documents.listAll();
   }

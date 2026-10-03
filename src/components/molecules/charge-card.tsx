@@ -49,6 +49,8 @@ export interface ChargeCardProps {
   /** Page-specific buttons (edit/delete/link) rendered before the badge. */
   actions?: ReactNode;
   pix?: PixQrCode | null;
+  /** Anexos da cobrança (comprovante/recibo), renderizados sob a linha. */
+  attachments?: ReactNode;
 }
 
 /**
@@ -70,6 +72,7 @@ export function ChargeCard({
   invoiceMode = "open",
   actions,
   pix,
+  attachments,
 }: ChargeCardProps) {
   const { amount, principal, surcharge, shortfall, isPaid } = amounts;
   return (
@@ -126,6 +129,7 @@ export function ChargeCard({
           )
         ) : null}
       </div>
+      {attachments}
       {pix ? <AsaasChargePix pix={pix} /> : null}
     </li>
   );

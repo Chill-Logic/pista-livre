@@ -20,11 +20,14 @@ import {
 import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
-import { paymentMethodLabel, ratePeriodSuffix } from "@/lib/labels";
+import { ratePeriodSuffix } from "@/lib/labels";
 import {
-  asaasChargeAmounts,
-  mapAsaasStatus,
-} from "@/core/payments/payment.entity";
+  asaasChargeRow,
+  manualChargeRow,
+  sortChargeRows,
+} from "@/lib/charge-view";
+import { isManualPayment } from "@/core/payments/payment.entity";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
@@ -104,11 +107,44 @@ export default async function CustomerHomePage() {
   const financialVisibleFor = (ref: string | null) =>
     !ref || financialByRentalId.get(ref) !== false;
 
-  charges = charges.filter((c) => financialVisibleFor(c.externalReference));
-  const openCharges = charges.filter((c) => {
-    const s = mapAsaasStatus(c.status);
-    return s === "PENDING" || s === "OVERDUE";
-  });
+  // NOSSAS cobranças do cliente. As manuais (pix direto para a locadora) viram
+  // linha própria — o Asaas não as conhece — e aparecem mesmo com o provedor
+  // fora do ar; as do gateway dão o id por trás do read-through, que é o que
+  // permite mostrar os anexos (comprovante/recibo). Tudo só leitura aqui.
+  const localCharges = await container.billing.listChargesForCustomer(
+    customer.id,
+  );
+  const localByExternalId = new Map(
+    localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
+  );
+  const paymentDocs = await container.documents.listByOwnerIds(
+    "PAYMENT",
+    localCharges.map((c) => c.id),
+  );
+  const docsByPayment = new Map<string, typeof paymentDocs>();
+  for (const doc of paymentDocs) {
+    const list = docsByPayment.get(doc.ownerId) ?? [];
+    list.push(doc);
+    docsByPayment.set(doc.ownerId, list);
+  }
+
+  const chargeRows = sortChargeRows([
+    ...charges
+      .filter((c) => financialVisibleFor(c.externalReference))
+      .map((c) =>
+        asaasChargeRow(
+          c,
+          c.externalReference ? rentalCodeById.get(c.externalReference) : null,
+          localByExternalId.get(c.id),
+        ),
+      ),
+    ...localCharges
+      .filter((c) => isManualPayment(c) && financialVisibleFor(c.rentalId))
+      .map((c) =>
+        manualChargeRow(c, c.rentalId ? rentalCodeById.get(c.rentalId) : null),
+      ),
+  ]);
+  const openCharges = chargeRows.filter((r) => r.open);
 
   // O cliente só vê NFs AUTORIZADAS (nunca pendentes/agendadas nem canceladas).
   const authorizedInvoices = invoices.filter(
@@ -170,7 +206,7 @@ export default async function CustomerHomePage() {
       </section>
 
       {/* Cobranças — tudo que é cobrado deste cliente, com pix pra pagar */}
-      {charges.length > 0 ? (
+      {chargeRows.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold text-muted-foreground">
             Cobranças
@@ -185,23 +221,27 @@ export default async function CustomerHomePage() {
             </CardHeader>
             <CardContent>
               <ul className="divide-y divide-border rounded-lg border">
-                {charges.map((c) => (
+                {chargeRows.map((row) => (
                   <ChargeCard
-                    key={c.id}
-                    title={c.description}
-                    methodLabel={
-                      c.billingType && c.billingType !== "UNDEFINED"
-                        ? paymentMethodLabel(c.billingType)
-                        : "A definir"
+                    key={row.key}
+                    title={row.title}
+                    methodLabel={row.methodLabel}
+                    dueDate={row.dueDate}
+                    status={row.status}
+                    amounts={row.amounts}
+                    paidAtLabel={row.paidAtLabel}
+                    meta={row.meta}
+                    invoiceUrl={row.invoiceUrl}
+                    pix={row.pix}
+                    attachments={
+                      row.payment ? (
+                        <ChargeAttachments
+                          paymentId={row.payment.id}
+                          documents={docsByPayment.get(row.payment.id) ?? []}
+                          readOnly
+                        />
+                      ) : null
                     }
-                    dueDate={c.dueDate}
-                    status={mapAsaasStatus(c.status)}
-                    amounts={asaasChargeAmounts(c)}
-                    paidAtLabel={
-                      c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null
-                    }
-                    invoiceUrl={c.invoiceUrl}
-                    pix={c.pix}
                   />
                 ))}
               </ul>

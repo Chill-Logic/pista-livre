@@ -21,6 +21,9 @@ import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refres
 import { ChargeCard } from "@/components/molecules/charge-card";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
+import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import {
   createChargeAction,
   createCautionChargesAction,
@@ -65,7 +68,10 @@ import {
   weekdayLabel,
   billingDayLabel,
 } from "@/lib/labels";
-import { paymentAmounts } from "@/core/payments/payment.entity";
+import {
+  isManualPayment,
+  paymentAmounts,
+} from "@/core/payments/payment.entity";
 
 const DOCUMENT_ACCEPT = FILE_ACCEPT;
 
@@ -111,6 +117,22 @@ export default async function RentalDetailPage({
     container.signatureRequests.listByOwner("RENTAL", id),
     container.billing.latestRentDueDate(id),
   ]);
+
+  // Anexos das cobranças (comprovante de pix, recibo) — numa query só, não uma
+  // por cobrança.
+  const [paymentDocs, paymentCategories] = await Promise.all([
+    container.documents.listByOwnerIds(
+      "PAYMENT",
+      charges.map((c) => c.id),
+    ),
+    container.documentCategories.listForOwner("PAYMENT"),
+  ]);
+  const docsByPayment = new Map<string, typeof paymentDocs>();
+  for (const doc of paymentDocs) {
+    const list = docsByPayment.get(doc.ownerId) ?? [];
+    list.push(doc);
+    docsByPayment.set(doc.ownerId, list);
+  }
 
   const nextRentDue = nextRentDueDate(rental, new Date());
   const nextRentDueISO = nextRentDue
@@ -438,19 +460,26 @@ export default async function RentalDetailPage({
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Cobranças</CardTitle>
-          <ChargeFormDialog
-            rentalId={id}
-            context={{
-              code: rental.code,
-              ratePeriod: rental.ratePeriod,
-              rate: rental.rate,
-              vehicle: rental.vehicle,
-            }}
-            cautionPlan={planCautionCharges(rental)}
-            chargeAction={createChargeAction}
-            cautionAction={createCautionChargesAction}
-            installmentAction={createInstallmentChargesAction}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ManualPaymentDialog
+              customerId={rental.customer.id}
+              rentalId={id}
+              categories={paymentCategories}
+            />
+            <ChargeFormDialog
+              rentalId={id}
+              context={{
+                code: rental.code,
+                ratePeriod: rental.ratePeriod,
+                rate: rental.rate,
+                vehicle: rental.vehicle,
+              }}
+              cautionPlan={planCautionCharges(rental)}
+              chargeAction={createChargeAction}
+              cautionAction={createCautionChargesAction}
+              installmentAction={createInstallmentChargesAction}
+            />
+          </div>
         </CardHeader>
         <CardContent>
           <ChargesLiveRefresh rentalId={id} />
@@ -467,6 +496,7 @@ export default async function RentalDetailPage({
             <AutoBillingToggle
               rentalId={id}
               enabled={rental.autoBillingEnabled}
+              channel={rental.billingChannel}
               canEnable={rental.status === "ACTIVE"}
               timingLabel={rentBillingTimingLabel(rental.rentBillingTiming)}
               ratePeriod={rental.ratePeriod}
@@ -481,6 +511,10 @@ export default async function RentalDetailPage({
             <ul className="divide-y divide-border rounded-lg border">
               {charges.map((c) => {
                 const open = c.status === "PENDING" || c.status === "OVERDUE";
+                const amounts = paymentAmounts(c);
+                // Recebimento por fora: deixa explícito que o dinheiro não
+                // passou pelo Asaas (não há fatura, pix nem extrato de lá).
+                const manual = isManualPayment(c);
                 return (
                   <ChargeCard
                     key={c.id}
@@ -488,14 +522,35 @@ export default async function RentalDetailPage({
                     methodLabel={paymentMethodLabel(c.method)}
                     dueDate={c.dueDate}
                     status={c.status}
-                    amounts={paymentAmounts(c)}
+                    amounts={amounts}
                     paidAtLabel={c.paidAt ? formatCalendarDate(c.paidAt) : null}
+                    meta={
+                      manual
+                        ? ["Fora do Asaas", c.label].filter(Boolean).join(" · ")
+                        : null
+                    }
                     invoiceUrl={c.invoiceUrl}
                     invoiceMode="copy"
                     pix={c.pix}
+                    attachments={
+                      <ChargeAttachments
+                        paymentId={c.id}
+                        documents={docsByPayment.get(c.id) ?? []}
+                        categories={paymentCategories}
+                      />
+                    }
                     actions={
+                      // Valor/vencimento só mudam enquanto NÃO está paga; os
+                      // anexos (acima) seguem livres depois.
                       open ? (
                         <>
+                          <SettleChargeButton
+                            paymentId={c.id}
+                            rentalId={id}
+                            customerId={rental.customer.id}
+                            amountDue={amounts.amount}
+                            atAsaas={Boolean(c.externalId)}
+                          />
                           <EditChargeButton
                             paymentId={c.id}
                             rentalId={id}

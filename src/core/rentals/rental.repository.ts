@@ -1,5 +1,6 @@
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Page, PageQuery } from "../shared/pagination";
+import type { ChargeChannel } from "../payments/payment.entity";
 import type {
   CautionInstallment,
   CautionType,
@@ -59,8 +60,15 @@ export interface RentalRepository {
   list(filter: ListRentalsFilter): Promise<Page<Rental>>;
   update(id: string, data: UpdateRentalData): Promise<Rental>;
   updateStatus(id: string, status: RentalStatus): Promise<Rental>;
-  /** Toggle rent auto-billing (opt-in, set via a dedicated confirmed action). */
-  setAutoBilling(id: string, enabled: boolean): Promise<Rental>;
+  /**
+   * Toggle rent auto-billing (opt-in, set via a dedicated confirmed action).
+   * `channel` só é gravado ao LIGAR — é a decisão que o staff confirma no modal.
+   */
+  setAutoBilling(
+    id: string,
+    enabled: boolean,
+    channel?: ChargeChannel,
+  ): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;

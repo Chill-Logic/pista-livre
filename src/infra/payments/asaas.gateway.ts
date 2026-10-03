@@ -461,6 +461,28 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     };
   }
 
+  /**
+   * "Recebido em dinheiro" no Asaas: a cobrança sai do fluxo de cobrança do
+   * provedor (para de notificar/vencer) registrando o valor e a data que o
+   * cliente de fato pagou por fora.
+   */
+  async receiveChargeInCash(
+    externalId: string,
+    input: { value: number; paidDate: string; notifyCustomer?: boolean },
+  ): Promise<{ status: string }> {
+    const payment = await this.request<{ status: string }>(
+      `/payments/${externalId}/receiveInCash`,
+      {
+        body: {
+          paymentDate: input.paidDate,
+          value: input.value,
+          notifyCustomer: input.notifyCustomer ?? false,
+        },
+      },
+    );
+    return { status: payment.status };
+  }
+
   async issueInvoice(input: {
     asaasCustomerId: string;
     serviceDescription: string;

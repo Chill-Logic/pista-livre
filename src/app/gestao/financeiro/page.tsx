@@ -16,6 +16,7 @@ import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
 import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sync-button";
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
 import { StandaloneInvoiceDialog } from "@/components/organisms/standalone-invoice-dialog";
+import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { PollingRefresh } from "@/components/molecules/polling-refresh";
 import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh";
@@ -111,9 +112,11 @@ export default async function FinanceiroPage({
 
   // Clientes + locações p/ os diálogos de emitir cobrança/NF (cliente por busca,
   // locação opcional). Cobre todos com locação + os primeiros 100 clientes.
-  const [custPage, allRentals] = await Promise.all([
+  const [custPage, allRentals, paymentCategories] = await Promise.all([
     container.customers.list({ page: 1, pageSize: 100 }),
     container.rentals.listAllRentals(),
+    // Espécies de anexo da cobrança (comprovante/recibo/NF).
+    container.documentCategories.listForOwner("PAYMENT"),
   ]);
   const custMap = new Map<string, string>();
   for (const c of custPage.items) custMap.set(c.id, c.name);
@@ -191,6 +194,11 @@ export default async function FinanceiroPage({
           <StandaloneChargeDialog
             customers={customers}
             rentalsByCustomer={rentalsByCustomer}
+          />
+          <ManualPaymentDialog
+            customers={customers}
+            rentalsByCustomer={rentalsByCustomer}
+            categories={paymentCategories}
           />
           <TransferDialog
             customers={customers}

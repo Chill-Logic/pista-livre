@@ -101,6 +101,19 @@ export class PrismaDocumentRepository implements DocumentRepository {
     return rows.map(toEntity);
   }
 
+  async listByOwnerIds(
+    ownerType: DocumentOwnerType,
+    ownerIds: string[],
+  ): Promise<Document[]> {
+    if (ownerIds.length === 0) return [];
+    const rows = await this.db.document.findMany({
+      where: { ownerType, ownerId: { in: ownerIds } },
+      include: documentInclude,
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
+
   async findByExternalId(
     provider: string,
     externalId: string,

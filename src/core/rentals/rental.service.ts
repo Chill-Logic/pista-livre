@@ -12,6 +12,7 @@ import {
   type UpdateRentalInput,
 } from "./rental.dto";
 import { canTransition, type Rental } from "./rental.entity";
+import type { ChargeChannel } from "../payments/payment.entity";
 import type { RentalRepository } from "./rental.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { VehicleStatus } from "../vehicles/vehicle.entity";
@@ -74,15 +75,23 @@ export class RentalService {
     return rental;
   }
 
-  /** Turn rent auto-billing on/off. Only ACTIVE rentals can enable it. */
-  async setAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+  /**
+   * Turn rent auto-billing on/off. Only ACTIVE rentals can enable it.
+   * `channel` ("asaas"/"manual") é a decisão confirmada ao ligar: por onde as
+   * cobranças da série vão sair.
+   */
+  async setAutoBilling(
+    id: string,
+    enabled: boolean,
+    channel?: ChargeChannel,
+  ): Promise<Rental> {
     const rental = await this.getById(id); // 404 if missing
     if (enabled && rental.status !== "ACTIVE") {
       throw new ValidationError(
         "A cobrança automática só pode ser ativada em locações ativas",
       );
     }
-    return this.repo.setAutoBilling(id, enabled);
+    return this.repo.setAutoBilling(id, enabled, channel);
   }
 
   /** ACTIVE rentals with auto-billing on (the daily job's candidates). */

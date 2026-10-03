@@ -33,6 +33,11 @@ export interface DocumentRepository {
     ownerType: DocumentOwnerType,
     ownerId: string,
   ): Promise<Document[]>;
+  /** Documentos de VÁRIOS donos do mesmo tipo, numa query (listas com N itens). */
+  listByOwnerIds(
+    ownerType: DocumentOwnerType,
+    ownerIds: string[],
+  ): Promise<Document[]>;
   findByExternalId(
     provider: string,
     externalId: string,

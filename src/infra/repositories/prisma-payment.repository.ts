@@ -1,8 +1,9 @@
 import type { Payment as PaymentRow, PrismaClient } from "@prisma/client";
-import type {
-  Payment,
-  PaymentPurpose,
-  PaymentStatus,
+import {
+  MANUAL_PROVIDER,
+  type Payment,
+  type PaymentPurpose,
+  type PaymentStatus,
 } from "@/core/payments/payment.entity";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import type {
@@ -54,9 +55,31 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return rows.map(toEntity);
   }
 
+  async listByCustomer(
+    customerId: string,
+    filter?: { provider?: string },
+  ): Promise<Payment[]> {
+    const rows = await this.db.payment.findMany({
+      where: {
+        ...(filter?.provider ? { provider: filter.provider } : {}),
+        // Cobranças antigas podem não ter customerId preenchido — a locação
+        // responde por elas.
+        OR: [{ customerId }, { rental: { customerId } }],
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
+
   async findById(id: string): Promise<Payment | null> {
     const row = await this.db.payment.findUnique({ where: { id } });
     return row ? toEntity(row) : null;
+  }
+
+  async byIds(ids: string[]): Promise<Payment[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.payment.findMany({ where: { id: { in: ids } } });
+    return rows.map(toEntity);
   }
 
   async existsForRentalOnDate(
@@ -100,11 +123,16 @@ export class PrismaPaymentRepository implements PaymentRepository {
     });
     const excluded = new Set(excludedRows.map((c) => c.id));
 
-    // Only charges that actually reached the provider count (elo fino rows).
+    // Contam as cobranças que chegaram ao provedor (elo fino) MAIS as manuais
+    // (pagas no nosso pix, sem externalId): o cliente que paga por fora também
+    // atrasa, e a inadimplência tem que enxergá-lo. Fica de fora só o rascunho
+    // de cobrança do gateway que nunca saiu.
     // Pull the rental's customer too, so exclusion still works on older charges
     // whose customerId column was never filled.
     const rows = await this.db.payment.findMany({
-      where: { externalId: { not: null } },
+      where: {
+        OR: [{ externalId: { not: null } }, { provider: MANUAL_PROVIDER }],
+      },
       select: {
         status: true,
         purpose: true,

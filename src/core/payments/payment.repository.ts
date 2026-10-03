@@ -46,12 +46,31 @@ export interface CreatePaymentData {
   invoiceUrl: string | null;
   finePercent: number | null;
   interestPercent: number | null;
+  /**
+   * Liquidação já conhecida na criação — o caso do recebimento manual
+   * retroativo ("pagou no nosso pix no dia X"). Nas cobranças do gateway isto
+   * chega depois, pelo webhook.
+   */
+  paidValue?: number | null;
+  netValue?: number | null;
+  paidAt?: Date | null;
 }
 
 export interface PaymentRepository {
   create(data: CreatePaymentData): Promise<Payment>;
   listByRental(rentalId: string): Promise<Payment[]>;
+  /**
+   * Cobranças do cliente (nossas linhas), dele direto ou via locação.
+   * `filter.provider` estreita o canal (ex.: só as manuais, que o read-through
+   * do Asaas não conhece).
+   */
+  listByCustomer(
+    customerId: string,
+    filter?: { provider?: string },
+  ): Promise<Payment[]>;
   findById(id: string): Promise<Payment | null>;
+  /** Cobranças por id (nomear pastas no navegador de documentos). */
+  byIds(ids: string[]): Promise<Payment[]>;
   /** Whether a charge of `purpose` already exists for the rental on `dueDate`. */
   existsForRentalOnDate(
     rentalId: string,

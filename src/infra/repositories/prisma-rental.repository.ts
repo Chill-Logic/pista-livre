@@ -3,6 +3,7 @@ import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
+import type { ChargeChannel } from "@/core/payments/payment.entity";
 import type {
   CautionInstallment,
   CautionType,
@@ -50,6 +51,9 @@ function toEntity(row: RentalRow): Rental {
     paymentWeekday: row.paymentWeekday,
     autoBillingEnabled: row.autoBillingEnabled,
     rentBillingTiming: row.rentBillingTiming as RentBillingTiming,
+    // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
+    // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
+    billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -218,10 +222,21 @@ export class PrismaRentalRepository implements RentalRepository {
     return toEntity(row);
   }
 
-  async setAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+  async setAutoBilling(
+    id: string,
+    enabled: boolean,
+    channel?: ChargeChannel,
+  ): Promise<Rental> {
     const row = await this.db.rental.update({
       where: { id },
-      data: { autoBillingEnabled: enabled },
+      data: {
+        autoBillingEnabled: enabled,
+        // Desligar não mexe no canal: ele é a decisão tomada ao ligar, e
+        // preservá-lo deixa o próximo "ligar" pré-selecionado certo.
+        ...(enabled && channel
+          ? { billingChannel: channel === "manual" ? "MANUAL" : "ASAAS" }
+          : {}),
+      },
       include: rentalInclude,
     });
     return toEntity(row);

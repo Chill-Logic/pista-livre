@@ -190,6 +190,9 @@ export async function seedConfig(
     PROPOSAL: ["Proposta"],
     // Comprovante que o cliente anexa ao PEDIDO de reembolso (opcional).
     REIMBURSEMENT: ["Recibo"],
+    // O que prova um pagamento — sobretudo o que entra FORA do Asaas (pix
+    // direto), onde não há fatura do gateway para servir de prova.
+    PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

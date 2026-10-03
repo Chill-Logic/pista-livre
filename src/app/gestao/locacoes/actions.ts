@@ -6,7 +6,10 @@ import { container } from "@/infra/container";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { assertStaff } from "@/lib/staff-auth";
 import { ValidationError } from "@/core/shared/errors";
-import type { PaymentPurpose } from "@/core/payments/payment.entity";
+import type {
+  ChargeChannel,
+  PaymentPurpose,
+} from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { paymentPurposeLabel } from "@/lib/labels";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -472,10 +475,13 @@ export async function setAutoBillingAction(
 ): Promise<ActionState> {
   const rentalId = String(formData.get("rentalId") ?? "");
   const enabled = formData.get("enabled") === "true";
+  // Canal confirmado no modal: pelo Asaas (fatura/pix do gateway) ou fora dele.
+  const channel: ChargeChannel =
+    String(formData.get("channel") ?? "") === "manual" ? "manual" : "asaas";
 
   const result = await runAction(async () => {
     await assertStaff();
-    await container.rentals.setAutoBilling(rentalId, enabled);
+    await container.rentals.setAutoBilling(rentalId, enabled, channel);
   });
 
   if (!result.ok) return result;
@@ -494,6 +500,7 @@ export async function setAutoBillingAction(
         );
         if (!exists) {
           await container.billing.createCharge({
+            channel,
             rentalId,
             customerId: rental.customer.id,
             purpose: "RENT",

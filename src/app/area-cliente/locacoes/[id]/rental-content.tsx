@@ -19,9 +19,12 @@ import type {
   AsaasInvoiceRef,
 } from "@/core/ports/payment-read.port";
 import {
-  asaasChargeAmounts,
-  mapAsaasStatus,
-} from "@/core/payments/payment.entity";
+  asaasChargeRow,
+  manualChargeRow,
+  sortChargeRows,
+} from "@/lib/charge-view";
+import { isManualPayment } from "@/core/payments/payment.entity";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
 import { CustomerMaintenanceAttachButton } from "@/components/organisms/customer-maintenance-attach-button";
@@ -155,6 +158,30 @@ export async function CustomerRentalContent({
   } catch {
     // segue sem as seções financeiras
   }
+  // NOSSAS cobranças do cliente: as manuais (pix direto para a locadora) viram
+  // linha própria e aparecem mesmo com o Asaas fora do ar; as do gateway dão o
+  // id por trás do read-through, que é o que permite mostrar os anexos.
+  const localCharges = await container.billing.listChargesForCustomer(customerId);
+  const localByExternalId = new Map(
+    localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
+  );
+  const paymentDocs = await container.documents.listByOwnerIds(
+    "PAYMENT",
+    localCharges.map((c) => c.id),
+  );
+  const docsByPayment = new Map<string, typeof paymentDocs>();
+  for (const doc of paymentDocs) {
+    const list = docsByPayment.get(doc.ownerId) ?? [];
+    list.push(doc);
+    docsByPayment.set(doc.ownerId, list);
+  }
+
+  const chargeRows = sortChargeRows([
+    ...charges.map((c) => asaasChargeRow(c, null, localByExternalId.get(c.id))),
+    ...localCharges
+      .filter((c) => isManualPayment(c) && c.rentalId === id)
+      .map((c) => manualChargeRow(c)),
+  ]);
   // CRLV do veículo — visível ao locatário só com a locação ATIVA (readonly).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 
@@ -325,29 +352,33 @@ export async function CustomerRentalContent({
         </CardHeader>
         <CardContent>
           <ChargesLiveRefresh rentalId={id} />
-          {charges.length === 0 ? (
+          {chargeRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nenhuma cobrança nesta locação ainda.
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {charges.map((c) => (
+              {chargeRows.map((row) => (
                 <ChargeCard
-                  key={c.id}
-                  title={c.description}
-                  methodLabel={
-                    c.billingType && c.billingType !== "UNDEFINED"
-                      ? paymentMethodLabel(c.billingType)
-                      : "A definir"
+                  key={row.key}
+                  title={row.title}
+                  methodLabel={row.methodLabel}
+                  dueDate={row.dueDate}
+                  status={row.status}
+                  amounts={row.amounts}
+                  paidAtLabel={row.paidAtLabel}
+                  meta={row.meta}
+                  invoiceUrl={row.invoiceUrl}
+                  pix={row.pix}
+                  attachments={
+                    row.payment ? (
+                      <ChargeAttachments
+                        paymentId={row.payment.id}
+                        documents={docsByPayment.get(row.payment.id) ?? []}
+                        readOnly
+                      />
+                    ) : null
                   }
-                  dueDate={c.dueDate}
-                  status={mapAsaasStatus(c.status)}
-                  amounts={asaasChargeAmounts(c)}
-                  paidAtLabel={
-                    c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null
-                  }
-                  invoiceUrl={c.invoiceUrl}
-                  pix={c.pix}
                 />
               ))}
             </ul>

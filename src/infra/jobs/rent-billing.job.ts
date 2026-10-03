@@ -42,6 +42,9 @@ export async function runRentBillingJob(
     for (const due of dates) {
       if (await container.billing.hasRentChargeOn(rental.id, due)) continue;
       await container.billing.createCharge({
+        // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
+        // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
+        channel: rental.billingChannel,
         rentalId: rental.id,
         customerId: rental.customer.id,
         purpose: "RENT",

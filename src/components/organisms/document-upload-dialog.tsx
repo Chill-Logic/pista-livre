@@ -73,6 +73,8 @@ export function DocumentUploadDialog({
   action = attachDocumentsAction,
   allowSignable = true,
   buttonLabel = "Anexar documentos",
+  buttonVariant = "default",
+  buttonSize = "default",
   title = "Anexar documentos",
   description = "Solte os arquivos ou clique para escolher. Depois defina o tipo de cada um e salve tudo de uma vez.",
 }: {
@@ -89,6 +91,8 @@ export function DocumentUploadDialog({
    */
   allowSignable?: boolean;
   buttonLabel?: string;
+  buttonVariant?: "default" | "outline" | "ghost" | "secondary";
+  buttonSize?: "default" | "sm";
   title?: string;
   description?: string;
 }) {
@@ -211,7 +215,9 @@ export function DocumentUploadDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button>{buttonLabel}</Button>
+        <Button variant={buttonVariant} size={buttonSize}>
+          {buttonLabel}
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
