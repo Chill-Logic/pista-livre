@@ -11,6 +11,7 @@ import { Badge } from "@/components/atoms/badge";
 import { RentalStatusBadge } from "@/components/molecules/rental-status-badge";
 import { ReimbursementStatusBadge } from "@/components/molecules/reimbursement-status-badge";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { ReimbursementCard } from "@/components/molecules/reimbursement-card";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { ChargeCard } from "@/components/molecules/charge-card";
@@ -429,6 +430,53 @@ export async function CustomerRentalContent({
       {/* Operacional (vistorias/manutenções/reembolsos/docs): a partir de "Ativa" */}
       {operationalVisible ? (
         <>
+          {/* Reembolsos — primeiro do bloco operacional: é dinheiro do bolso
+              do cliente parado, e ficava escondido no fim da página. */}
+          <Card>
+            <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+              <CardTitle className="text-base">Reembolsos</CardTitle>
+              {interactive && !closed ? (
+                <RequestReimbursementDialog
+                  rentalId={id}
+                  walletMethods={walletMethods}
+                  triggerVariant="default"
+                />
+              ) : null}
+            </CardHeader>
+            <CardContent>
+              {reimbursements.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {interactive && !closed
+                    ? "Pagou algo do veículo do seu bolso? Peça o reembolso aqui."
+                    : "Nenhuma solicitação de reembolso."}
+                </p>
+              ) : (
+                <ul className="divide-y divide-border rounded-lg border">
+                  {reimbursements.map((r) => (
+                    <ReimbursementCard
+                      key={r.id}
+                      request={r}
+                      documents={docsByReimbursement.get(r.id) ?? []}
+                      action={
+                        // Recusado é o único estado que pede ação do cliente.
+                        r.status === "REJECTED" && interactive && !closed ? (
+                          <RequestReimbursementDialog
+                            rentalId={id}
+                            walletMethods={walletMethods}
+                            maintenanceId={r.maintenanceId ?? undefined}
+                            fixedAmount={r.maintenanceId ? r.amount : undefined}
+                            defaultReason={r.reason}
+                            triggerLabel="Pedir de novo"
+                          />
+                        ) : null
+                      }
+                    />
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Vistorias */}
           <Card>
             <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
@@ -586,66 +634,6 @@ export async function CustomerRentalContent({
                       </li>
                     );
                   })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Reembolsos */}
-          <Card>
-            <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
-              <CardTitle className="text-base">Reembolsos</CardTitle>
-              {interactive && !closed ? (
-                <RequestReimbursementDialog
-                  rentalId={id}
-                  walletMethods={walletMethods}
-                />
-              ) : null}
-            </CardHeader>
-            <CardContent>
-              {reimbursements.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma solicitação de reembolso.
-                </p>
-              ) : (
-                <ul className="divide-y divide-border rounded-lg border">
-                  {reimbursements.map((r) => (
-                    <li key={r.id} className="p-3">
-                      <div className="flex items-center gap-3">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">
-                            {formatCurrency(r.amount)}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {formatDateTime(r.createdAt)}
-                          </p>
-                        </div>
-                        <ReimbursementStatusBadge status={r.status} />
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {r.reason}
-                      </p>
-                      {(docsByReimbursement.get(r.id) ?? []).length > 0 ? (
-                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <span className="text-xs text-muted-foreground">
-                            Anexos:
-                          </span>
-                          {(docsByReimbursement.get(r.id) ?? []).map((doc) => (
-                            <FileViewDownload
-                              key={doc.id}
-                              url={doc.url}
-                              filename={doc.filename}
-                            />
-                          ))}
-                        </div>
-                      ) : null}
-                      {r.status === "REJECTED" && r.staffNote ? (
-                        <p className="mt-1 text-xs text-destructive">
-                          Recusado: {r.staffNote}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
                 </ul>
               )}
             </CardContent>

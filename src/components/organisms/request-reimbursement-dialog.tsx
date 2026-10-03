@@ -13,6 +13,10 @@ import {
   DialogTrigger,
 } from "@/components/atoms/dialog";
 import { SelectField } from "@/components/molecules/select-field";
+import {
+  rentalSelectOptions,
+  type RentalOption,
+} from "@/components/molecules/rental-status-badge";
 import { MoneyField } from "@/components/molecules/money-field";
 import { FormField } from "@/components/molecules/form-field";
 import { Input } from "@/components/atoms/input";
@@ -28,24 +32,37 @@ import type { ActionState } from "@/lib/action-result";
  * Portal dialog to request a reimbursement (pix out). The destination is a pix
  * key from the customer's wallet (already validated) — no key typing here. When
  * tied to a maintenance, the amount is LOCKED to the maintenance cost.
+ *
+ * A locação vem fixa (tela da locação) ou é escolhida na hora (home, onde o
+ * cliente pode ter mais de uma). O servidor revalida dono e encerramento de
+ * qualquer jeito — a escolha aqui é conveniência, não autorização.
  */
 export function RequestReimbursementDialog({
   rentalId,
+  rentals,
   walletMethods,
   maintenanceId,
   fixedAmount,
   defaultReason,
   triggerLabel = "Solicitar reembolso",
+  triggerVariant = "outline",
 }: {
-  rentalId: string;
+  rentalId?: string;
+  /** Locações elegíveis, quando não há uma fixa. Uma só é pré-selecionada. */
+  rentals?: RentalOption[];
   walletMethods: WalletMethod[];
   maintenanceId?: string;
   fixedAmount?: number;
   defaultReason?: string;
   triggerLabel?: string;
+  triggerVariant?: "default" | "outline";
 }) {
   const locked = fixedAmount != null;
   const [open, setOpen] = useState(false);
+  const [pickedRental, setPickedRental] = useState(
+    rentalId ?? (rentals?.length === 1 ? rentals[0].id : ""),
+  );
+  const effectiveRentalId = rentalId ?? pickedRental;
   const defaultMethod =
     walletMethods.find((m) => m.isDefault) ?? walletMethods[0];
   const [methodId, setMethodId] = useState(defaultMethod?.id ?? "");
@@ -68,7 +85,7 @@ export function RequestReimbursementDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline">
+        <Button size="sm" variant={triggerVariant}>
           {triggerLabel}
         </Button>
       </DialogTrigger>
@@ -91,7 +108,17 @@ export function RequestReimbursementDialog({
           </div>
         ) : (
           <ActionForm action={dispatch} className="space-y-4">
-            <input type="hidden" name="rentalId" value={rentalId} />
+            <input type="hidden" name="rentalId" value={effectiveRentalId} />
+
+            {!rentalId && rentals && rentals.length > 1 ? (
+              <SelectField
+                label="Locação"
+                value={pickedRental}
+                onValueChange={setPickedRental}
+                placeholder="Escolha a locação"
+                options={rentalSelectOptions(rentals)}
+              />
+            ) : null}
             {maintenanceId ? (
               <input type="hidden" name="maintenanceId" value={maintenanceId} />
             ) : null}
@@ -153,7 +180,10 @@ export function RequestReimbursementDialog({
             ) : null}
 
             <div className="flex justify-end">
-              <Button type="submit" disabled={pending}>
+              <Button
+                type="submit"
+                disabled={pending || !effectiveRentalId}
+              >
                 {pending ? "Enviando…" : "Enviar solicitação"}
               </Button>
             </div>

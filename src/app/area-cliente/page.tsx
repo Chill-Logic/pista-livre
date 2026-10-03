@@ -28,12 +28,18 @@ import {
 } from "@/lib/charge-view";
 import { isManualPayment } from "@/core/payments/payment.entity";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import { ReimbursementCard } from "@/components/molecules/reimbursement-card";
+import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
+import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
 } from "@/core/ports/payment-read.port";
 import type { Rental } from "@/core/rentals/rental.entity";
-import { rentalFinancialVisible } from "@/core/rentals/rental.entity";
+import {
+  rentalFinancialVisible,
+  rentalOperationalVisible,
+} from "@/core/rentals/rental.entity";
 
 function isClosed(status: Rental["status"]): boolean {
   return (
@@ -82,6 +88,42 @@ export default async function CustomerHomePage() {
 
   const current = rentals.filter((r) => !isClosed(r.status));
   const past = rentals.filter((r) => isClosed(r.status));
+
+  // Reembolsos: pedir daqui, sem ter que entrar na locação e rolar até o fim.
+  // Elegíveis = locações já operacionais e não encerradas (a mesma regra da
+  // tela da locação; o servidor revalida na action de qualquer forma).
+  const reimbursableRentals = rentals
+    .filter((r) => rentalOperationalVisible(r.status) && !isClosed(r.status))
+    .map((r) => ({ id: r.id, code: r.code, status: r.status }));
+  const reimbursements = await container.reimbursements.listByCustomer(
+    customer.id,
+  );
+  const reimbursementDocs = await container.documents.listByOwnerIds(
+    "REIMBURSEMENT",
+    reimbursements.map((r) => r.id),
+  );
+  const docsByReimbursement = new Map<string, typeof reimbursementDocs>();
+  for (const doc of reimbursementDocs) {
+    const list = docsByReimbursement.get(doc.ownerId) ?? [];
+    list.push(doc);
+    docsByReimbursement.set(doc.ownerId, list);
+  }
+  const rejectedCount = reimbursements.filter(
+    (r) => r.status === "REJECTED",
+  ).length;
+  // A home mostra os que PEDEM AÇÃO (recusado) ou ainda estão em análise antes
+  // do histórico liquidado, e corta em 5 — a lista inteira fica na locação.
+  const HOME_REIMBURSEMENTS = 5;
+  const actionable = (status: string) =>
+    status === "REJECTED" || status === "PENDING";
+  const homeReimbursements = [...reimbursements].sort((a, b) => {
+    const aa = actionable(a.status);
+    const ba = actionable(b.status);
+    if (aa !== ba) return aa ? -1 : 1;
+    return b.createdAt.getTime() - a.createdAt.getTime();
+  });
+  const hiddenReimbursements =
+    homeReimbursements.length - HOME_REIMBURSEMENTS;
 
   const rentalCodeById = new Map(rentals.map((r) => [r.id, r.code]));
 
@@ -155,6 +197,7 @@ export default async function CustomerHomePage() {
     <div className="space-y-8">
       <ChargesLiveRefresh />
       <InvoicesLiveRefresh />
+      <ReimbursementsLiveRefresh />
       <div>
         <h1 className="text-2xl font-bold">Olá, {customer.name.split(" ")[0]}</h1>
         <p className="text-sm text-muted-foreground">
@@ -201,6 +244,74 @@ export default async function CustomerHomePage() {
                 PHONE: profile.phone,
               }}
             />
+          </CardContent>
+        </Card>
+      </section>
+
+      {/* Reembolsos — pedir e acompanhar sem entrar na locação */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-muted-foreground">
+          Reembolsos
+        </h2>
+        <Card>
+          <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <CardTitle className="text-base">
+              {rejectedCount > 0
+                ? `${rejectedCount} pedido${rejectedCount === 1 ? "" : "s"} recusado${rejectedCount === 1 ? "" : "s"}`
+                : "Pedidos de reembolso"}
+            </CardTitle>
+            {reimbursableRentals.length > 0 ? (
+              <RequestReimbursementDialog
+                rentals={reimbursableRentals}
+                walletMethods={walletMethods}
+                triggerVariant="default"
+              />
+            ) : null}
+          </CardHeader>
+          <CardContent>
+            {reimbursements.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {reimbursableRentals.length > 0
+                  ? "Pagou algo do veículo do seu bolso? Peça o reembolso aqui."
+                  : "Nenhum pedido de reembolso."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-border rounded-lg border">
+                {homeReimbursements.slice(0, HOME_REIMBURSEMENTS).map((r) => (
+                  <ReimbursementCard
+                    key={r.id}
+                    request={r}
+                    documents={docsByReimbursement.get(r.id) ?? []}
+                    meta={r.rentalId ? rentalCodeById.get(r.rentalId) : null}
+                    action={
+                      // Recusado é o único estado que pede ação do cliente:
+                      // corrigir o que faltou e reenviar, já preenchido.
+                      r.status === "REJECTED" &&
+                      r.rentalId &&
+                      reimbursableRentals.some((x) => x.id === r.rentalId) ? (
+                        <RequestReimbursementDialog
+                          rentalId={r.rentalId}
+                          walletMethods={walletMethods}
+                          maintenanceId={r.maintenanceId ?? undefined}
+                          fixedAmount={
+                            r.maintenanceId ? r.amount : undefined
+                          }
+                          defaultReason={r.reason}
+                          triggerLabel="Pedir de novo"
+                        />
+                      ) : null
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+            {hiddenReimbursements > 0 ? (
+              <p className="mt-3 text-xs text-muted-foreground">
+                E mais {hiddenReimbursements} pedido
+                {hiddenReimbursements === 1 ? "" : "s"} — a lista completa fica
+                na página da locação.
+              </p>
+            ) : null}
           </CardContent>
         </Card>
       </section>
