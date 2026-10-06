@@ -81,7 +81,11 @@ export class DebtService {
     });
   }
 
-  /** Edita os dados do empréstimo. O credor é imutável (ver UpdateDebtData). */
+  /**
+   * Edita o empréstimo, credor inclusive (lançar no nome errado acontece, e a
+   * dívida é a mesma — os pagamentos já feitos continuam valendo). O credor é
+   * resolvido do cadastro aqui, como na criação: o form só manda o id.
+   */
   async update(id: string, input: DebtInput): Promise<Debt> {
     const data = debtSchema.parse(input);
     const current = await this.getById(id);
@@ -94,13 +98,15 @@ export class DebtService {
         `Já foram pagos ${brl(current.balance.paid)} desta dívida — o total não pode ficar abaixo disso.`,
       );
     }
-    // OTHER mantém o nome editável; nos demais o snapshot segue o cadastro.
-    const lenderName =
-      current.lenderType === "OTHER"
-        ? (data.lenderName?.trim() || current.lenderName)
-        : current.lenderName;
+    const lender = await this.resolveLender(data.lenderType, {
+      lenderCustomerId: data.lenderCustomerId,
+      lenderSupplierId: data.lenderSupplierId,
+      lenderUserId: data.lenderUserId,
+      lenderName: data.lenderName,
+    });
     return this.repo.update(id, {
-      lenderName,
+      lenderType: data.lenderType,
+      ...lender,
       principal: data.principal,
       interestPercent: data.interestPercent,
       interestPeriod: data.interestPeriod,

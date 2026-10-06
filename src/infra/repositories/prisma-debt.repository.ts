@@ -101,6 +101,10 @@ export class PrismaDebtRepository implements DebtRepository {
     const row = await this.db.debt.update({
       where: { id },
       data: {
+        lenderType: data.lenderType,
+        lenderCustomerId: data.lenderCustomerId,
+        lenderSupplierId: data.lenderSupplierId,
+        lenderUserId: data.lenderUserId,
         lenderName: data.lenderName,
         principal: data.principal,
         interestPercent: data.interestPercent,

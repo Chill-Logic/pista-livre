@@ -47,6 +47,9 @@ export interface LenderOption {
 export interface DebtFormValues {
   id: string;
   lenderType: DebtLenderType;
+  lenderCustomerId: string | null;
+  lenderSupplierId: string | null;
+  lenderUserId: string | null;
   lenderName: string;
   principal: number;
   interestPercent: number | null;
@@ -66,11 +69,11 @@ const LENDER_TYPES: DebtLenderType[] = [
 
 /**
  * Registrar (ou editar) um empréstimo que a empresa TOMOU: de quem, quanto,
- * quando e com quantos % de juros sobre o valor original.
+ * quando e com quantos % de juros.
  *
- * O credor só é escolhido na criação — trocar de credor é outra dívida, não uma
- * edição —, então no modo editar os campos de credor nem aparecem (exceto o nome
- * livre, quando é alguém de fora).
+ * O credor também é editável (lançar no nome errado acontece) — trocar de credor
+ * não mexe nos pagamentos já lançados, que são da mesma dívida. Quem está
+ * escolhido hoje já vem selecionado.
  */
 export function DebtFormDialog({
   customers,
@@ -89,7 +92,7 @@ export function DebtFormDialog({
   const [lenderType, setLenderType] = useState<DebtLenderType>(
     debt?.lenderType ?? "USER",
   );
-  const [customerId, setCustomerId] = useState("");
+  const [customerId, setCustomerId] = useState(debt?.lenderCustomerId ?? "");
   const [principal, setPrincipal] = useState(debt?.principal ?? 0);
   const [interest, setInterest] = useState(
     debt?.interestPercent != null ? String(debt.interestPercent) : "",
@@ -129,13 +132,17 @@ export function DebtFormDialog({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (!next && !editing) {
-          setLenderType("USER");
-          setCustomerId("");
-          setPrincipal(0);
-          setInterest("");
-          setInterestPeriod("TOTAL");
-          setBorrowedAt(today);
+        // Fechar sem salvar descarta o rascunho: reabrir mostra o que está
+        // gravado, não o que foi digitado e abandonado.
+        if (!next) {
+          setLenderType(debt?.lenderType ?? "USER");
+          setCustomerId(debt?.lenderCustomerId ?? "");
+          setPrincipal(debt?.principal ?? 0);
+          setInterest(
+            debt?.interestPercent != null ? String(debt.interestPercent) : "",
+          );
+          setInterestPeriod(debt?.interestPeriod ?? "TOTAL");
+          setBorrowedAt(debt?.borrowedAt ?? today);
         }
       }}
     >
@@ -169,28 +176,17 @@ export function DebtFormDialog({
             <input type="hidden" name="lenderCustomerId" value={customerId} />
           ) : null}
 
-          {editing ? (
-            <p className="text-sm">
-              <span className="text-muted-foreground">Credor: </span>
-              {debt!.lenderName}
-              <span className="text-muted-foreground">
-                {" · "}
-                {DEBT_LENDER_TYPE_LABELS[debt!.lenderType]}
-              </span>
-            </p>
-          ) : (
-            <SelectField
-              label="Quem emprestou"
-              value={lenderType}
-              onValueChange={(v) => setLenderType(v as DebtLenderType)}
-              options={LENDER_TYPES.map((t) => ({
-                value: t,
-                label: DEBT_LENDER_TYPE_LABELS[t],
-              }))}
-            />
-          )}
+          <SelectField
+            label="Quem emprestou"
+            value={lenderType}
+            onValueChange={(v) => setLenderType(v as DebtLenderType)}
+            options={LENDER_TYPES.map((t) => ({
+              value: t,
+              label: DEBT_LENDER_TYPE_LABELS[t],
+            }))}
+          />
 
-          {!editing && lenderType === "CUSTOMER" ? (
+          {lenderType === "CUSTOMER" ? (
             <CustomerCombobox
               label="Cliente"
               options={customers}
@@ -199,20 +195,22 @@ export function DebtFormDialog({
             />
           ) : null}
 
-          {!editing && lenderType === "SUPPLIER" ? (
+          {lenderType === "SUPPLIER" ? (
             <SelectField
               label="Fornecedor"
               name="lenderSupplierId"
               options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
+              defaultValue={debt?.lenderSupplierId ?? undefined}
               placeholder="Selecione o fornecedor"
             />
           ) : null}
 
-          {!editing && lenderType === "USER" ? (
+          {lenderType === "USER" ? (
             <SelectField
               label="Quem da equipe"
               name="lenderUserId"
               options={staff.map((u) => ({ value: u.id, label: u.name }))}
+              defaultValue={debt?.lenderUserId ?? undefined}
               placeholder="Selecione"
             />
           ) : null}

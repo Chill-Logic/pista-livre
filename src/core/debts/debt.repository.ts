@@ -20,15 +20,8 @@ export interface CreateDebtData {
   createdByUserId: string | null;
 }
 
-/** O credor é imutável — trocar de credor é outra dívida, não uma edição. */
-export type UpdateDebtData = Omit<
-  CreateDebtData,
-  | "lenderType"
-  | "lenderCustomerId"
-  | "lenderSupplierId"
-  | "lenderUserId"
-  | "createdByUserId"
->;
+/** Tudo é editável menos quem registrou a dívida (isso é histórico). */
+export type UpdateDebtData = Omit<CreateDebtData, "createdByUserId">;
 
 export interface CreateDebtPaymentData {
   debtId: string;

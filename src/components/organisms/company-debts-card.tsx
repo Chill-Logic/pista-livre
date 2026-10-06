@@ -198,6 +198,9 @@ export function CompanyDebtsCard({
                           debt={{
                             id: debt.id,
                             lenderType: debt.lenderType,
+                            lenderCustomerId: debt.lenderCustomerId,
+                            lenderSupplierId: debt.lenderSupplierId,
+                            lenderUserId: debt.lenderUserId,
                             lenderName: debt.lenderName,
                             principal: debt.principal,
                             interestPercent: debt.interestPercent,
