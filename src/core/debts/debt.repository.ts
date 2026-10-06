@@ -1,5 +1,6 @@
 import type {
   Debt,
+  DebtInterestBase,
   DebtInterestMode,
   DebtInterestPeriod,
   DebtLenderType,
@@ -22,6 +23,7 @@ export interface CreateDebtData {
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
   interestMode: DebtInterestMode;
+  interestBase: DebtInterestBase;
   borrowedAt: Date;
   dueDate: Date | null;
   notes: string | null;

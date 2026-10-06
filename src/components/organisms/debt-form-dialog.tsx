@@ -25,6 +25,7 @@ import {
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCurrency } from "@/lib/format";
 import {
+  DEBT_INTEREST_BASE_LABELS,
   DEBT_INTEREST_MODE_LABELS,
   DEBT_INTEREST_PERIOD_LABELS,
   DEBT_LENDER_TYPE_LABELS,
@@ -33,6 +34,7 @@ import { formatElapsed } from "@/lib/debt-view";
 import {
   debtInterest,
   elapsedPeriods,
+  type DebtInterestBase,
   type DebtInterestMode,
   type DebtInterestPeriod,
   type DebtLenderType,
@@ -71,6 +73,7 @@ export interface DebtFormValues {
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
   interestMode: DebtInterestMode;
+  interestBase: DebtInterestBase;
   /** YYYY-MM-DD (data de calendário). */
   borrowedAt: string;
   dueDate: string | null;
@@ -133,6 +136,9 @@ export function DebtFormDialog({
   );
   const [interestMode, setInterestMode] = useState<DebtInterestMode>(
     debt?.interestMode ?? "SIMPLE",
+  );
+  const [interestBase, setInterestBase] = useState<DebtInterestBase>(
+    debt?.interestBase ?? "PRINCIPAL",
   );
   const today = useState(() => todayISOInBrasilia())[0];
   // Controlado porque a prévia de juros ao mês depende dele.
@@ -222,6 +228,10 @@ export function DebtFormDialog({
     interestPercent: Number(interest) || null,
     interestPeriod,
     interestMode,
+    interestBase,
+    // A prévia é do empréstimo "no papel": sem pagamentos, as duas bases dão o
+    // mesmo número — a diferença aparece quando o primeiro pagamento entra.
+    payments: [],
     borrowedAt: new Date(`${borrowedAt || today}T00:00:00.000Z`),
   };
   const now = new Date();
@@ -246,6 +256,7 @@ export function DebtFormDialog({
           );
           setInterestPeriod(debt?.interestPeriod ?? "TOTAL");
           setInterestMode(debt?.interestMode ?? "SIMPLE");
+          setInterestBase(debt?.interestBase ?? "PRINCIPAL");
           setBorrowedAt(debt?.borrowedAt ?? today);
         }
       }}
@@ -410,6 +421,7 @@ export function DebtFormDialog({
           {/* Como ler o %: acréscimo único ou taxa que corre a cada mês. */}
           <input type="hidden" name="interestPeriod" value={interestPeriod} />
           <input type="hidden" name="interestMode" value={interestMode} />
+          <input type="hidden" name="interestBase" value={interestBase} />
           {Number(interest) > 0 ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <SelectField
@@ -431,23 +443,41 @@ export function DebtFormDialog({
                   },
                 ]}
               />
-              {/* Em TOTAL o acréscimo é único — não há o que compor. */}
+              {/* Em TOTAL o acréscimo é único — não há o que compor nem base
+                  que mude com o tempo. */}
               {interestPeriod === "TOTAL" ? null : (
-                <SelectField
-                  label="Cálculo"
-                  value={interestMode}
-                  onValueChange={(v) => setInterestMode(v as DebtInterestMode)}
-                  options={[
-                    {
-                      value: "SIMPLE",
-                      label: `${DEBT_INTEREST_MODE_LABELS.SIMPLE} (sobre o valor original)`,
-                    },
-                    {
-                      value: "COMPOUND",
-                      label: `${DEBT_INTEREST_MODE_LABELS.COMPOUND} (juros sobre juros)`,
-                    },
-                  ]}
-                />
+                <>
+                  <SelectField
+                    label="Cálculo"
+                    value={interestMode}
+                    onValueChange={(v) => setInterestMode(v as DebtInterestMode)}
+                    options={[
+                      {
+                        value: "SIMPLE",
+                        label: `${DEBT_INTEREST_MODE_LABELS.SIMPLE} (linear)`,
+                      },
+                      {
+                        value: "COMPOUND",
+                        label: `${DEBT_INTEREST_MODE_LABELS.COMPOUND} (juros sobre juros)`,
+                      },
+                    ]}
+                  />
+                  <SelectField
+                    label="Incidem sobre"
+                    value={interestBase}
+                    onValueChange={(v) => setInterestBase(v as DebtInterestBase)}
+                    options={[
+                      {
+                        value: "PRINCIPAL",
+                        label: `${DEBT_INTEREST_BASE_LABELS.PRINCIPAL} (não muda)`,
+                      },
+                      {
+                        value: "OUTSTANDING",
+                        label: `${DEBT_INTEREST_BASE_LABELS.OUTSTANDING} (pagar reduz)`,
+                      },
+                    ]}
+                  />
+                </>
               )}
             </div>
           ) : null}
@@ -466,14 +496,25 @@ export function DebtFormDialog({
                         Cresce {formatCurrency(perPeriod)}{" "}
                         {interestPeriod === "YEARLY" ? "por ano" : "por mês"}
                       </strong>{" "}
-                      enquanto não for quitada — sempre sobre o valor original,
-                      sem compor.
+                      enquanto não for quitada, sem compor.
                     </>
                   ) : (
                     <>
                       <strong>Compostos</strong>: cada{" "}
                       {interestPeriod === "YEARLY" ? "ano" : "mês"} rende sobre o
                       saldo acumulado, então o acréscimo aumenta com o tempo.
+                    </>
+                  )}{" "}
+                  {interestBase === "OUTSTANDING" ? (
+                    <>
+                      Incidem sobre o <strong>saldo devedor</strong>: cada
+                      pagamento quita primeiro os juros corridos e o que sobra
+                      amortiza, reduzindo o que rende daí em diante.
+                    </>
+                  ) : (
+                    <>
+                      Incidem sobre o <strong>valor emprestado</strong>: pagar um
+                      pedaço abate o saldo, mas não o que rende juros.
                     </>
                   )}
                 </>

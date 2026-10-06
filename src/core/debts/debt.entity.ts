@@ -42,6 +42,20 @@ export const DEBT_INTEREST_MODES = ["SIMPLE", "COMPOUND"] as const;
 export type DebtInterestMode = (typeof DEBT_INTEREST_MODES)[number];
 
 /**
+ * Sobre o que os juros incidem:
+ * - PRINCIPAL: o valor ORIGINALMENTE emprestado, do começo ao fim — pagar um
+ *   pedaço abate o saldo devedor, mas não o que rende juros (é o combinado
+ *   informal: "te devolvo os 10 mil com 10%");
+ * - OUTSTANDING: o SALDO DEVEDOR — cada pagamento reduz o que rende juros daí
+ *   em diante, como num financiamento. O pagamento quita primeiro os juros já
+ *   corridos e só o que sobra amortiza.
+ *
+ * Irrelevante em TOTAL (acréscimo único, sem tempo).
+ */
+export const DEBT_INTEREST_BASES = ["PRINCIPAL", "OUTSTANDING"] as const;
+export type DebtInterestBase = (typeof DEBT_INTEREST_BASES)[number];
+
+/**
  * Um credor da dívida. São N: o empréstimo pode ter vindo de um casal ou de dois
  * sócios. NÃO há rateio — a obrigação é uma só; isto são os nomes por trás dela.
  */
@@ -88,6 +102,8 @@ export interface Debt {
   interestPeriod: DebtInterestPeriod;
   /** Juros simples ou compostos (só muda algo quando o % é por período). */
   interestMode: DebtInterestMode;
+  /** Se incidem sobre o valor emprestado ou sobre o saldo devedor. */
+  interestBase: DebtInterestBase;
   borrowedAt: Date;
   dueDate: Date | null;
   notes: string | null;
@@ -173,8 +189,16 @@ export function isRecurringInterest(
 
 type InterestInput = Pick<
   Debt,
-  "principal" | "interestPercent" | "interestPeriod" | "interestMode" | "borrowedAt"
->;
+  | "principal"
+  | "interestPercent"
+  | "interestPeriod"
+  | "interestMode"
+  | "interestBase"
+  | "borrowedAt"
+> & {
+  /** Só a base OUTSTANDING os usa (eles movem o que rende juros). */
+  payments?: Pick<DebtPayment, "amount" | "paidAt">[];
+};
 
 /**
  * Quantos períodos da dívida já correram DESDE O EMPRÉSTIMO até `until` — meses
@@ -187,21 +211,75 @@ export function elapsedPeriods(debt: InterestInput, until: Date): number {
   return debt.interestPeriod === "YEARLY" ? months / 12 : months;
 }
 
+/** Quanto rende uma base por `periods` períodos, simples ou composto. */
+function accrue(
+  base: number,
+  rate: number,
+  periods: number,
+  mode: DebtInterestMode,
+): number {
+  if (base <= 0 || periods <= 0) return 0;
+  return mode === "COMPOUND"
+    ? base * (Math.pow(1 + rate, periods) - 1)
+    : base * rate * periods;
+}
+
 /**
  * Juros em reais até `until`. TOTAL ignora o tempo (acréscimo único); MONTHLY e
- * YEARLY correm desde a data do empréstimo, simples (sobre o valor original) ou
- * compostos (sobre o saldo acumulado), pro rata die nos dois.
+ * YEARLY correm desde a data do empréstimo, pro rata die.
+ *
+ * Base PRINCIPAL: a conta é fechada — tempo × taxa sobre o valor emprestado.
+ * Base OUTSTANDING: a linha do tempo é percorrida de pagamento em pagamento,
+ * porque cada um muda o que rende daí em diante. Cada pagamento quita primeiro
+ * os juros já corridos e só o que sobra amortiza (ordem padrão de um
+ * financiamento); no modo composto, o que ainda não foi pago volta para a base.
  */
 export function debtInterest(debt: InterestInput, until: Date): number {
   if (!debt.interestPercent) return 0;
   const rate = debt.interestPercent / 100;
   if (debt.interestPeriod === "TOTAL") return round2(debt.principal * rate);
 
-  const periods = elapsedPeriods(debt, until);
-  if (debt.interestMode === "COMPOUND") {
-    return round2(debt.principal * (Math.pow(1 + rate, periods) - 1));
+  if (debt.interestBase !== "OUTSTANDING") {
+    return round2(
+      accrue(debt.principal, rate, elapsedPeriods(debt, until), debt.interestMode),
+    );
   }
-  return round2(debt.principal * rate * periods);
+
+  const events = (debt.payments ?? [])
+    .filter((p) => p.paidAt.getTime() < until.getTime())
+    .sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime());
+
+  const periodsBetween = (from: Date, to: Date): number =>
+    elapsedPeriods({ ...debt, borrowedAt: from }, to);
+
+  let cursor = debt.borrowedAt;
+  let principalLeft = debt.principal;
+  let unpaidInterest = 0;
+  let total = 0;
+
+  const advance = (to: Date) => {
+    const base =
+      debt.interestMode === "COMPOUND"
+        ? principalLeft + unpaidInterest // juros sobre juros: o saldo inteiro
+        : principalLeft;
+    const added = accrue(base, rate, periodsBetween(cursor, to), debt.interestMode);
+    unpaidInterest += added;
+    total += added;
+    cursor = to;
+  };
+
+  for (const payment of events) {
+    // Pagamento anterior ao empréstimo (retroativo torto) não anda no tempo.
+    const at =
+      payment.paidAt.getTime() > cursor.getTime() ? payment.paidAt : cursor;
+    advance(at);
+    const towardsInterest = Math.min(payment.amount, unpaidInterest);
+    unpaidInterest -= towardsInterest;
+    principalLeft = Math.max(principalLeft - (payment.amount - towardsInterest), 0);
+  }
+  advance(until);
+
+  return round2(total);
 }
 
 export function debtBalance(
@@ -211,6 +289,7 @@ export function debtBalance(
     | "interestPercent"
     | "interestPeriod"
     | "interestMode"
+    | "interestBase"
     | "borrowedAt"
     | "payments"
   >,

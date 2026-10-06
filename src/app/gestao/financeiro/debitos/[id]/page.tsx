@@ -193,6 +193,7 @@ export default async function DebtDetailPage({
               interestPercent: debt.interestPercent,
               interestPeriod: debt.interestPeriod,
               interestMode: debt.interestMode,
+              interestBase: debt.interestBase,
               borrowedAt: isoDate(debt.borrowedAt),
               dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
               notes: debt.notes,
@@ -240,11 +241,13 @@ export default async function DebtDetailPage({
               >
                 {formatCurrency(b.settled ? b.paid : b.outstanding)}
               </p>
-              {/* Juros simples crescem um valor fixo por período; compostos
-                  mudam a cada período, então não prometemos um número. */}
+              {/* Só anunciamos um valor fixo por período quando ele É fixo:
+                  juros simples sobre o valor emprestado. Composto muda a cada
+                  período, e sobre o saldo devedor muda a cada pagamento. */}
               {!b.settled &&
               isRecurringInterest(debt) &&
-              debt.interestMode === "SIMPLE" ? (
+              debt.interestMode === "SIMPLE" &&
+              debt.interestBase === "PRINCIPAL" ? (
                 <p className="text-xs text-muted-foreground">
                   sobe {formatCurrency(interestPerPeriod(debt))}{" "}
                   {debt.interestPeriod === "YEARLY" ? "por ano" : "por mês"}

@@ -8,6 +8,7 @@ import { formatCurrency } from "@/lib/format";
 import {
   DEBT_INTEREST_PERIOD_LABELS,
   DEBT_INTEREST_PERIOD_UNIT,
+  debtInterestBaseLabel,
   debtInterestModeLabel,
 } from "@/lib/labels";
 
@@ -25,7 +26,10 @@ export function formatElapsed(
   return `${formatPercent(Number(periods.toFixed(1)))} ${unit}`;
 }
 
-/** Quanto a dívida cresce a cada período (só faz sentido em juros simples). */
+/**
+ * Quanto a dívida cresce a cada período — só vale anunciar em juros SIMPLES
+ * sobre o VALOR EMPRESTADO, o único caso em que o acréscimo é fixo.
+ */
 export function interestPerPeriod(
   debt: Pick<Debt, "principal" | "interestPercent">,
 ): number {
@@ -39,7 +43,11 @@ export function interestPerPeriod(
 export function debtInterestLabel(
   debt: Pick<
     Debt,
-    "principal" | "interestPercent" | "interestPeriod" | "interestMode"
+    | "principal"
+    | "interestPercent"
+    | "interestPeriod"
+    | "interestMode"
+    | "interestBase"
   >,
   balance: DebtBalance,
 ): string {
@@ -53,7 +61,9 @@ export function debtInterestLabel(
 
   const mode = debtInterestModeLabel(debt.interestMode);
   const elapsed = formatElapsed(balance.elapsedPeriods ?? 0, debt.interestPeriod);
-  return `${rate} ${period} (${mode}) · ${formatCurrency(balance.interest)} em ${elapsed}${
+  return `${rate} ${period} (${mode} sobre ${debtInterestBaseLabel(
+    debt.interestBase,
+  )}) · ${formatCurrency(balance.interest)} em ${elapsed}${
     balance.settled ? ", congelado na quitação" : ""
   }`;
 }

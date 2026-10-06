@@ -485,6 +485,15 @@ export const DEBT_INTEREST_MODE_LABELS: Record<string, string> = {
   COMPOUND: "compostos",
 };
 
+export const DEBT_INTEREST_BASE_LABELS: Record<string, string> = {
+  PRINCIPAL: "o valor emprestado",
+  OUTSTANDING: "o saldo devedor",
+};
+
+export function debtInterestBaseLabel(base: string): string {
+  return DEBT_INTEREST_BASE_LABELS[base] ?? base;
+}
+
 export function debtInterestModeLabel(mode: string): string {
   return DEBT_INTEREST_MODE_LABELS[mode] ?? mode;
 }

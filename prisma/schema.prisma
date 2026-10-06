@@ -1354,11 +1354,19 @@ enum DebtInterestPeriod {
   YEARLY
 }
 
-// Como os juros por período acumulam: SIMPLE sempre sobre o valor original;
-// COMPOUND sobre o saldo acumulado (juros sobre juros). Irrelevante em TOTAL.
+// Como os juros por período acumulam: SIMPLE linear; COMPOUND juros sobre
+// juros. Irrelevante em TOTAL.
 enum DebtInterestMode {
   SIMPLE
   COMPOUND
+}
+
+// Sobre o que os juros incidem: o valor emprestado (PRINCIPAL, do começo ao
+// fim) ou o saldo devedor (OUTSTANDING, em que cada pagamento reduz o que
+// rende daí em diante). Irrelevante em TOTAL.
+enum DebtInterestBase {
+  PRINCIPAL
+  OUTSTANDING
 }
 
 // Empréstimo TOMADO pela empresa (o outro lado do Payment: aqui nós devemos).
@@ -1377,8 +1385,10 @@ model Debt {
   interestPercent Decimal? @db.Decimal(5, 2)
   // Se o % vale uma vez (TOTAL), ao mês (MONTHLY) ou ao ano (YEARLY).
   interestPeriod  DebtInterestPeriod @default(TOTAL)
-  // Juros simples (sobre o original) ou compostos (sobre o saldo acumulado).
+  // Juros simples (lineares) ou compostos (juros sobre juros).
   interestMode    DebtInterestMode   @default(SIMPLE)
+  // Incidem sobre o valor emprestado ou sobre o saldo devedor.
+  interestBase    DebtInterestBase   @default(PRINCIPAL)
   borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
   dueDate         DateTime? // combinado para quitar (opcional)
   notes           String?

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DEBT_INTEREST_BASES,
   DEBT_INTEREST_MODES,
   DEBT_INTEREST_PERIODS,
   DEBT_LENDER_TYPES,
@@ -68,6 +69,11 @@ export const debtSchema = z.object({
       errorMap: () => ({ message: "Tipo de juros inválido" }),
     })
     .default("SIMPLE"),
+  interestBase: z
+    .enum(DEBT_INTEREST_BASES, {
+      errorMap: () => ({ message: "Base dos juros inválida" }),
+    })
+    .default("PRINCIPAL"),
   borrowedAt: z.coerce
     .date({ invalid_type_error: "Informe a data do empréstimo" })
     .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do empréstimo"),
