@@ -398,6 +398,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   PROPOSAL: "Propostas",
   REIMBURSEMENT: "Reembolsos",
   PAYMENT: "Pagamentos",
+  DEBT: "Dívidas da empresa",
   DEBT_PAYMENT: "Pagamentos de dívida",
 };
 

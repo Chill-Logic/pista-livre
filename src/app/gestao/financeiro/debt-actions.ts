@@ -48,22 +48,29 @@ function debtInput(formData: FormData) {
   };
 }
 
+export interface DebtFormState extends ActionState {
+  /** Id da dívida criada — o diálogo usa para subir os anexos. */
+  debtId?: string;
+}
+
 export async function createDebtAction(
-  _prev: ActionState,
+  _prev: DebtFormState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<DebtFormState> {
+  let debtId: string | undefined;
   const result = await runAction(async () => {
     const staff = await assertStaff();
-    await container.debts.create(debtInput(formData), staff.id);
+    const debt = await container.debts.create(debtInput(formData), staff.id);
+    debtId = debt.id;
   });
   if (result.ok) revalidatePath("/gestao/financeiro");
-  return result;
+  return { ...result, debtId };
 }
 
 export async function updateDebtAction(
-  _prev: ActionState,
+  _prev: DebtFormState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<DebtFormState> {
   const id = String(formData.get("id") ?? "");
   const result = await runAction(async () => {
     await assertStaff();
@@ -80,12 +87,13 @@ export async function deleteDebtAction(
   const id = String(formData.get("id") ?? "");
   const result = await runAction(async () => {
     await assertStaff();
-    // A dívida leva os pagamentos (cascade no banco), então os comprovantes
-    // deles precisam sair aqui — senão ficariam órfãos no bucket.
+    // A dívida leva os pagamentos (cascade no banco), então os anexos — dela e
+    // deles — precisam sair aqui, senão ficariam órfãos no bucket.
     const debt = await container.debts.getById(id);
     for (const payment of debt.payments) {
       await container.documents.deleteByOwner("DEBT_PAYMENT", payment.id);
     }
+    await container.documents.deleteByOwner("DEBT", id);
     await container.debts.delete(id);
   });
   if (result.ok) revalidatePath("/gestao/financeiro");

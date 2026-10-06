@@ -77,6 +77,15 @@ export class PrismaDebtRepository implements DebtRepository {
     return row ? toEntity(row) : null;
   }
 
+  async byIds(ids: string[]): Promise<Debt[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.debt.findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      include: WITH_PAYMENTS,
+    });
+    return rows.map(toEntity);
+  }
+
   async create(data: CreateDebtData): Promise<Debt> {
     const row = await this.db.debt.create({
       data: {

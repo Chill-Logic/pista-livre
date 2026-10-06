@@ -44,7 +44,9 @@ export function CompanyDebtsCard({
   suppliers,
   staff,
   attachments,
+  debtAttachments,
   attachmentCategories,
+  debtAttachmentCategories,
 }: {
   debts: DebtWithBalance[];
   summary: DebtsSummary;
@@ -53,8 +55,12 @@ export function CompanyDebtsCard({
   staff: LenderOption[];
   /** Comprovantes por id de pagamento (DEBT_PAYMENT). */
   attachments: Record<string, Document[]>;
+  /** Anexos da própria dívida por id (DEBT: contrato, nota promissória…). */
+  debtAttachments: Record<string, Document[]>;
   /** Espécies de anexo do pagamento (Comprovante/Recibo/NF/Outro). */
   attachmentCategories: { id: string; name: string }[];
+  /** Espécies de anexo do empréstimo (Comprovante/Contrato/Nota promissória…). */
+  debtAttachmentCategories: { id: string; name: string }[];
 }) {
   const today = new Date();
   // Em aberto primeiro (é o que pede ação); dentro de cada grupo, do mais
@@ -82,6 +88,7 @@ export function CompanyDebtsCard({
           customers={customers}
           suppliers={suppliers}
           staff={staff}
+          categories={debtAttachmentCategories}
         />
       </CardHeader>
       <CardContent className="space-y-4">
@@ -223,7 +230,7 @@ export function CompanyDebtsCard({
                           action={deleteDebtAction}
                           hidden={{ id: debt.id }}
                           title="Excluir este empréstimo?"
-                          description={`Apaga a dívida com ${debt.lenderName} e os ${debt.payments.length} pagamento(s) lançados. Não pode ser desfeito.`}
+                          description={`Apaga a dívida com ${debt.lenderName}, os ${debt.payments.length} pagamento(s) lançados e todos os anexos. Não pode ser desfeito.`}
                         />
                       </div>
                     </div>
@@ -241,6 +248,15 @@ export function CompanyDebtsCard({
                       style={{ width: `${progress}%` }}
                     />
                   </div>
+
+                  {/* Anexos do empréstimo em si (contrato, nota promissória,
+                      comprovante do dinheiro entrando). */}
+                  <ChargeAttachments
+                    ownerType="DEBT"
+                    paymentId={debt.id}
+                    documents={debtAttachments[debt.id] ?? []}
+                    categories={debtAttachmentCategories}
+                  />
 
                   {debt.payments.length > 0 ? (
                     <details className="text-xs">

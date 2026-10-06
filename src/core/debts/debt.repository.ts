@@ -40,6 +40,8 @@ export interface DebtRepository {
   /** Todas as dívidas com seus pagamentos, mais recentes primeiro. */
   list(): Promise<Debt[]>;
   findById(id: string): Promise<Debt | null>;
+  /** Dívidas por id (navegador de documentos rotula a pasta com o credor). */
+  byIds(ids: string[]): Promise<Debt[]>;
   create(data: CreateDebtData): Promise<Debt>;
   update(id: string, data: UpdateDebtData): Promise<Debt>;
   delete(id: string): Promise<void>;

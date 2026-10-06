@@ -146,14 +146,24 @@ export default async function FinanceiroPage({
   const supplierOptions = supplierList.map((s) => ({ id: s.id, name: s.name }));
   const staffOptions = staffList.map((u) => ({ id: u.id, name: u.name }));
 
-  // Comprovantes dos pagamentos das dívidas, numa query só (não N por pagamento).
+  // Anexos das dívidas e dos seus pagamentos, numa query cada (não N por item).
   const debtPaymentIds = debts.flatMap((d) => d.payments.map((p) => p.id));
-  const [debtPaymentDocs, debtPaymentCategories] = await Promise.all([
-    container.documents.listByOwnerIds("DEBT_PAYMENT", debtPaymentIds),
-    container.documentCategories.listForOwner("DEBT_PAYMENT"),
-  ]);
-  const debtAttachments: Record<string, typeof debtPaymentDocs> = {};
+  const [debtPaymentDocs, debtDocs, debtPaymentCategories, debtCategories] =
+    await Promise.all([
+      container.documents.listByOwnerIds("DEBT_PAYMENT", debtPaymentIds),
+      container.documents.listByOwnerIds(
+        "DEBT",
+        debts.map((d) => d.id),
+      ),
+      container.documentCategories.listForOwner("DEBT_PAYMENT"),
+      container.documentCategories.listForOwner("DEBT"),
+    ]);
+  const paymentAttachments: Record<string, typeof debtPaymentDocs> = {};
   for (const doc of debtPaymentDocs) {
+    (paymentAttachments[doc.ownerId] ??= []).push(doc);
+  }
+  const debtAttachments: Record<string, typeof debtDocs> = {};
+  for (const doc of debtDocs) {
     (debtAttachments[doc.ownerId] ??= []).push(doc);
   }
 
@@ -397,8 +407,10 @@ export default async function FinanceiroPage({
         customers={customers}
         suppliers={supplierOptions}
         staff={staffOptions}
-        attachments={debtAttachments}
+        attachments={paymentAttachments}
+        debtAttachments={debtAttachments}
         attachmentCategories={debtPaymentCategories}
+        debtAttachmentCategories={debtCategories}
       />
 
       {/* Transferências emitidas pela plataforma (pix-out) */}

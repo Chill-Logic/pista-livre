@@ -51,6 +51,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   PROPOSAL: { seg: "propostas" },
   REIMBURSEMENT: { seg: "reembolsos" },
   PAYMENT: { seg: "pagamentos" },
+  DEBT: { seg: "dividas" },
   DEBT_PAYMENT: { seg: "pagamentos-de-divida" },
 };
 
@@ -101,6 +102,7 @@ export default async function DocumentsPage({
     proposals,
     reimbursements,
     payments,
+    debts,
     debtPayments,
   ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
@@ -115,6 +117,7 @@ export default async function DocumentsPage({
       container.proposals.byIds(idsOf("PROPOSAL")),
       container.reimbursements.byIds(idsOf("REIMBURSEMENT")),
       container.billing.paymentsByIds(idsOf("PAYMENT")),
+      container.debts.byIds(idsOf("DEBT")),
       container.debts.paymentsByIds(idsOf("DEBT_PAYMENT")),
     ]);
 
@@ -161,6 +164,13 @@ export default async function DocumentsPage({
         `${formatCurrency(p.amount)} · ${paymentPurposeLabel(p.purpose)}${
           p.dueDate ? ` · venc. ${formatCalendarDate(p.dueDate)}` : ""
         }`,
+      ]),
+    ),
+    // Empréstimo que a empresa tomou: o credor identifica a pasta.
+    DEBT: new Map(
+      debts.map((d) => [
+        d.id,
+        `${d.lenderName} · ${formatCurrency(d.principal)} · ${formatCalendarDate(d.borrowedAt)}`,
       ]),
     ),
     // Pagamento de dívida NOSSA: o credor é quem identifica a pasta.

@@ -73,6 +73,7 @@ async function customerCanRead(
       case "SUPPLIER":
       // Dívida da empresa é assunto interno: o cliente nunca vê, nem quando o
       // credor é ele (o comprovante é nosso, não dele).
+      case "DEBT":
       case "DEBT_PAYMENT":
         return false;
     }

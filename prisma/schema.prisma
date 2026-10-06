@@ -301,6 +301,7 @@ enum DocumentOwnerType {
   PROPOSAL
   REIMBURSEMENT
   PAYMENT
+  DEBT
   DEBT_PAYMENT
 }
 

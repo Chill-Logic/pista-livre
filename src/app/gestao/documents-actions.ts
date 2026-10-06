@@ -40,8 +40,9 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
       // cliente, que o router.refresh() do diálogo já atualiza. Aqui fica a
       // tela de dinheiro, que é onde um anexo de pagamento também importa.
       return "/gestao/financeiro";
+    case "DEBT":
     case "DEBT_PAYMENT":
-      // Pagamento de dívida também só aparece no Financeiro (card de débitos).
+      // Dívida e seus pagamentos só aparecem no Financeiro (card de débitos).
       return "/gestao/financeiro";
   }
 }

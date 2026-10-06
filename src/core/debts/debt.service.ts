@@ -151,6 +151,10 @@ export class DebtService {
     });
   }
 
+  byIds(ids: string[]): Promise<Debt[]> {
+    return this.repo.byIds(ids);
+  }
+
   paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]> {
     return this.repo.paymentsByIds(ids);
   }

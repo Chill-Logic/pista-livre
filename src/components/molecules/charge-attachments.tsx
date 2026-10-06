@@ -18,9 +18,9 @@ import {
  * travam quando ela é paga, mas **anexar segue liberado** — o comprovante
  * costuma chegar depois do dinheiro.
  *
- * Serve aos dois lados do dinheiro: a cobrança que emitimos (`PAYMENT`) e o
- * pagamento de uma dívida NOSSA (`DEBT_PAYMENT`) — a mecânica do anexo é a
- * mesma, só muda o dono.
+ * Serve aos dois lados do dinheiro: a cobrança que emitimos (`PAYMENT`), o
+ * empréstimo que tomamos (`DEBT`) e o pagamento dele (`DEBT_PAYMENT`) — a
+ * mecânica do anexo é a mesma, só muda o dono.
  */
 export function ChargeAttachments({
   paymentId,
@@ -34,8 +34,11 @@ export function ChargeAttachments({
   /** Espécies de anexo do dono. Ausente/readOnly esconde o botão de anexar. */
   categories?: { id: string; name: string }[];
   readOnly?: boolean;
-  /** Dono do anexo: a cobrança (default) ou o pagamento de uma dívida nossa. */
-  ownerType?: Extract<DocumentOwnerType, "PAYMENT" | "DEBT_PAYMENT">;
+  /**
+   * Dono do anexo: a cobrança (default), um empréstimo que tomamos ou o
+   * pagamento dele.
+   */
+  ownerType?: Extract<DocumentOwnerType, "PAYMENT" | "DEBT" | "DEBT_PAYMENT">;
 }) {
   if (readOnly && documents.length === 0) return null;
 
@@ -70,8 +73,12 @@ export function ChargeAttachments({
           buttonLabel={documents.length ? "Anexar mais" : "Anexar comprovante"}
           buttonVariant="outline"
           buttonSize="sm"
-          title="Anexar ao pagamento"
-          description="Comprovante do pix, recibo, nota — o que prova este pagamento."
+          title={ownerType === "DEBT" ? "Anexar ao empréstimo" : "Anexar ao pagamento"}
+          description={
+            ownerType === "DEBT"
+              ? "Contrato, nota promissória, comprovante — o que formaliza este empréstimo."
+              : "Comprovante do pix, recibo, nota — o que prova este pagamento."
+          }
         />
       )}
     </div>

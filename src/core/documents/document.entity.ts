@@ -11,6 +11,7 @@ export const DOCUMENT_OWNER_TYPES = [
   "PROPOSAL",
   "REIMBURSEMENT",
   "PAYMENT",
+  "DEBT",
   "DEBT_PAYMENT",
 ] as const;
 
