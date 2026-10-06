@@ -1390,7 +1390,11 @@ model Debt {
   // Incidem sobre o valor emprestado ou sobre o saldo devedor.
   interestBase    DebtInterestBase   @default(PRINCIPAL)
   borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
-  dueDate         DateTime? // combinado para quitar (opcional)
+  dueDate         DateTime? // combinado para pagar (com parcelas, é a 1ª)
+  // Em quantas parcelas foi combinado pagar (1 = à vista). O plano em si é
+  // DERIVADO (total ÷ parcelas, de mês em mês a partir de dueDate) — o
+  // pagamento de verdade continua sendo DebtPayment.
+  installments    Int      @default(1)
   notes           String?
   createdByUserId String?
   createdAt       DateTime @default(now())

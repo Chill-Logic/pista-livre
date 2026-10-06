@@ -83,6 +83,13 @@ export const debtSchema = z.object({
     .nullable()
     .transform((v) => (v === "" || v == null ? null : (v as Date)))
     .refine((d) => d == null || !Number.isNaN(d.getTime()), "Data inválida"),
+  // 1 = à vista. O plano é derivado; aqui só entra o combinado.
+  installments: z.coerce
+    .number()
+    .int("Número de parcelas inválido")
+    .min(1, "No mínimo 1 parcela")
+    .max(360, "No máximo 360 parcelas")
+    .default(1),
   notes: optText(2000),
 });
 

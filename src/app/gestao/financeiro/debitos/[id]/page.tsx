@@ -18,6 +18,7 @@ import { container } from "@/infra/container";
 import { isNotFoundError } from "@/core/shared/errors";
 import { FILE_ACCEPT } from "@/core/documents/document.entity";
 import {
+  debtInstallments,
   isRecurringInterest,
   lendersLabel,
   type DebtLender,
@@ -28,7 +29,10 @@ import {
   formatCurrency,
   formatDateTime,
 } from "@/lib/format";
-import { debtLenderTypeLabel } from "@/lib/labels";
+import {
+  debtInstallmentStatusLabel,
+  debtLenderTypeLabel,
+} from "@/lib/labels";
 import {
   debtInterestLabel,
   interestPerPeriod,
@@ -103,6 +107,7 @@ export default async function DebtDetailPage({
 
   const b = debt.balance;
   const title = lendersLabel(debt.lenders);
+  const installments = debtInstallments(debt, b);
   const overdue = !b.settled && debt.dueDate != null && debt.dueDate < new Date();
   const progress = b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
   const interestLine = debtInterestLabel(debt, b);
@@ -130,8 +135,14 @@ export default async function DebtDetailPage({
     ],
     ["Pegamos em", formatCalendarDate(debt.borrowedAt)],
     [
-      "Combinado para quitar",
+      debt.installments > 1 ? "1ª parcela" : "Combinado para pagar",
       debt.dueDate ? formatCalendarDate(debt.dueDate) : "—",
+    ],
+    [
+      "Parcelas",
+      debt.installments > 1
+        ? `${debt.installments}x · ${installments.filter((i) => i.status === "PAID").length} paga(s)`
+        : "À vista",
     ],
     ["Juros", interestLine],
     ["Registrado por", userName(debt.createdByUserId) ?? "—"],
@@ -196,6 +207,7 @@ export default async function DebtDetailPage({
               interestBase: debt.interestBase,
               borrowedAt: isoDate(debt.borrowedAt),
               dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
+              installments: debt.installments,
               notes: debt.notes,
             }}
           />
@@ -288,6 +300,68 @@ export default async function DebtDetailPage({
           ) : null}
         </CardContent>
       </Card>
+
+      {/* O combinado em parcelas (plano derivado do total ÷ parcelas) */}
+      {installments.length > 1 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Parcelas</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {debt.installments}x a partir de{" "}
+              {formatCalendarDate(debt.dueDate!)}, de mês em mês. É o combinado:
+              os pagamentos lançados vão cobrindo as parcelas em ordem
+              {isRecurringInterest(debt)
+                ? " — e, como os juros ainda correm, os valores são os de hoje."
+                : "."}
+            </p>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border rounded-md border">
+              {installments.map((parcel) => (
+                <li
+                  key={parcel.number}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                >
+                  <span className="text-sm">
+                    <span className="font-medium">
+                      {parcel.number}/{installments.length}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {formatCalendarDate(parcel.dueDate)}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    {parcel.status === "PARTIAL" ? (
+                      <span className="text-xs text-muted-foreground">
+                        {formatCurrency(parcel.paid)} de{" "}
+                        {formatCurrency(parcel.amount)}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-medium tabular-nums">
+                        {formatCurrency(parcel.amount)}
+                      </span>
+                    )}
+                    <Badge
+                      variant={
+                        parcel.status === "PAID"
+                          ? "success"
+                          : parcel.status === "OVERDUE"
+                            ? "destructive"
+                            : parcel.status === "PARTIAL"
+                              ? "warning"
+                              : "neutral"
+                      }
+                    >
+                      {debtInstallmentStatusLabel(parcel.status)}
+                    </Badge>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* O que já devolvemos, pagamento a pagamento */}
       <Card>

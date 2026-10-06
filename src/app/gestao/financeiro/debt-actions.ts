@@ -76,6 +76,7 @@ function debtInput(formData: FormData) {
     // `new Date(null)` seria 1970 — a validação do schema precisa ver o vazio.
     borrowedAt: calendarDate(formData, "borrowedAt") ?? new Date(NaN),
     dueDate: calendarDate(formData, "dueDate"),
+    installments: Number(formData.get("installments") || 1),
     notes: optional(formData, "notes"),
   };
 }

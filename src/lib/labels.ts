@@ -485,6 +485,17 @@ export const DEBT_INTEREST_MODE_LABELS: Record<string, string> = {
   COMPOUND: "compostos",
 };
 
+export const DEBT_INSTALLMENT_STATUS_LABELS: Record<string, string> = {
+  PAID: "Paga",
+  PARTIAL: "Parcial",
+  OVERDUE: "Vencida",
+  OPEN: "A vencer",
+};
+
+export function debtInstallmentStatusLabel(status: string): string {
+  return DEBT_INSTALLMENT_STATUS_LABELS[status] ?? status;
+}
+
 export const DEBT_INTEREST_BASE_LABELS: Record<string, string> = {
   PRINCIPAL: "o valor emprestado",
   OUTSTANDING: "o saldo devedor",

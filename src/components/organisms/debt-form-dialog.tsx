@@ -23,7 +23,7 @@ import {
   type CustomerOption,
 } from "@/components/molecules/customer-combobox";
 import { todayISOInBrasilia } from "@/core/shared/date";
-import { formatCurrency } from "@/lib/format";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import {
   DEBT_INTEREST_BASE_LABELS,
   DEBT_INTEREST_MODE_LABELS,
@@ -77,6 +77,7 @@ export interface DebtFormValues {
   /** YYYY-MM-DD (data de calendário). */
   borrowedAt: string;
   dueDate: string | null;
+  installments: number;
   notes: string | null;
 }
 
@@ -143,6 +144,12 @@ export function DebtFormDialog({
   const today = useState(() => todayISOInBrasilia())[0];
   // Controlado porque a prévia de juros ao mês depende dele.
   const [borrowedAt, setBorrowedAt] = useState(debt?.borrowedAt ?? today);
+  // Parcelas: o plano é só total ÷ N a partir da data combinada, então o
+  // formulário precisa das duas coisas juntas.
+  const [dueDate, setDueDate] = useState(debt?.dueDate ?? "");
+  const [installments, setInstallments] = useState(
+    String(debt?.installments ?? 1),
+  );
   const router = useRouter();
 
   const [files, setFiles] = useState<File[]>([]);
@@ -239,6 +246,19 @@ export function DebtFormDialog({
   const interestValue = debtInterest(previewDebt, now);
   const total = principal + interestValue;
 
+  // "6x de R$ 2.283,10, de 10/11/2026 a 10/04/2027" — o plano é só o total
+  // dividido, então dá para mostrá-lo antes de salvar.
+  const parcels = Math.max(1, Math.trunc(Number(installments) || 1));
+  const installmentPreview = (() => {
+    if (parcels <= 1) return "";
+    if (!dueDate) return "Informe a data da 1ª parcela.";
+    const first = new Date(`${dueDate}T00:00:00.000Z`);
+    const last = new Date(first);
+    last.setUTCMonth(last.getUTCMonth() + parcels - 1);
+    const each = total > 0 ? formatCurrency(total / parcels) : "—";
+    return `${parcels}x de ${each}, de ${formatCalendarDate(first)} a ${formatCalendarDate(last)}.`;
+  })();
+
   return (
     <Dialog
       open={open}
@@ -258,6 +278,8 @@ export function DebtFormDialog({
           setInterestMode(debt?.interestMode ?? "SIMPLE");
           setInterestBase(debt?.interestBase ?? "PRINCIPAL");
           setBorrowedAt(debt?.borrowedAt ?? today);
+          setDueDate(debt?.dueDate ?? "");
+          setInstallments(String(debt?.installments ?? 1));
         }
       }}
     >
@@ -542,11 +564,39 @@ export function DebtFormDialog({
               onChange={(e) => setBorrowedAt(e.target.value)}
             />
             <InputField
-              label="Combinado para quitar (opcional)"
+              label={
+                Number(installments) > 1
+                  ? "1ª parcela em"
+                  : "Combinado para pagar (opcional)"
+              }
               name="dueDate"
               type="date"
-              defaultValue={debt?.dueDate ?? ""}
+              required={Number(installments) > 1}
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
             />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <InputField
+              label="Parcelas"
+              name="installments"
+              type="number"
+              min={1}
+              max={360}
+              value={installments}
+              onChange={(e) => setInstallments(e.target.value)}
+            />
+            {Number(installments) > 1 ? (
+              <p className="self-end text-xs text-muted-foreground">
+                {installmentPreview}
+              </p>
+            ) : (
+              <p className="self-end text-xs text-muted-foreground">
+                1 = à vista. Com mais de uma, a 1ª cai no dia combinado e as
+                demais de mês em mês.
+              </p>
+            )}
           </div>
 
           {!editing && categories ? (

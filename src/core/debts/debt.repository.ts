@@ -26,6 +26,7 @@ export interface CreateDebtData {
   interestBase: DebtInterestBase;
   borrowedAt: Date;
   dueDate: Date | null;
+  installments: number;
   notes: string | null;
   createdByUserId: string | null;
 }

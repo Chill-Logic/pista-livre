@@ -59,6 +59,7 @@ export class DebtService {
 
   async create(input: DebtInput, createdByUserId: string | null): Promise<Debt> {
     const data = debtSchema.parse(input);
+    assertInstallmentsHaveStart(data.installments, data.dueDate);
     const lenders = await this.resolveLenders(data.lenders);
     return this.repo.create({
       lenders,
@@ -69,6 +70,7 @@ export class DebtService {
       interestBase: data.interestBase,
       borrowedAt: data.borrowedAt,
       dueDate: data.dueDate,
+      installments: data.installments,
       notes: data.notes,
       createdByUserId,
     });
@@ -81,6 +83,7 @@ export class DebtService {
    */
   async update(id: string, input: DebtInput): Promise<Debt> {
     const data = debtSchema.parse(input);
+    assertInstallmentsHaveStart(data.installments, data.dueDate);
     const current = await this.getById(id);
     // Baixar o valor abaixo do que já foi pago deixaria a dívida com saldo
     // negativo — o staff teria que apagar um pagamento antes. A conta é a MESMA
@@ -101,6 +104,7 @@ export class DebtService {
       interestBase: data.interestBase,
       borrowedAt: data.borrowedAt,
       dueDate: data.dueDate,
+      installments: data.installments,
       notes: data.notes,
     });
   }
@@ -236,6 +240,18 @@ export class DebtService {
     const name = raw.name?.trim();
     if (!name) throw new ValidationError("Informe o nome de quem emprestou");
     return { ...empty, type: raw.type, name };
+  }
+}
+
+/** Parcelar sem data combinada não tem como virar plano: a 1ª parcela É ela. */
+function assertInstallmentsHaveStart(
+  installments: number,
+  dueDate: Date | null,
+): void {
+  if (installments > 1 && !dueDate) {
+    throw new ValidationError(
+      "Informe a data combinada para pagar — é nela que cai a 1ª parcela.",
+    );
   }
 }
 

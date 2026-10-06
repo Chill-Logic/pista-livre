@@ -14,8 +14,10 @@ import {
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
 import {
+  debtInstallments,
   isRecurringInterest,
   lendersLabel,
+  nextDueDate,
   type DebtWithBalance,
   type DebtsSummary,
 } from "@/core/debts/debt.entity";
@@ -135,8 +137,10 @@ export function CompanyDebtsCard({
           <ul className="divide-y divide-border rounded-md border">
             {ordered.map((debt) => {
               const b = debt.balance;
-              const overdue =
-                !b.settled && debt.dueDate != null && debt.dueDate < today;
+              // Parcelado: o que vence é a PRÓXIMA parcela em aberto.
+              const due = nextDueDate(debt, b, today);
+              const overdue = !b.settled && due != null && due < today;
+              const parcels = debtInstallments(debt, b, today);
               const progress =
                 b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
 
@@ -171,8 +175,11 @@ export function CompanyDebtsCard({
                         {formatCalendarDate(debt.borrowedAt)}
                         {` · ${debtInterestLabel(debt, b).toLowerCase()}`}
                         {` · total ${formatCurrency(b.total)}`}
-                        {debt.dueDate
-                          ? ` · quitar até ${formatCalendarDate(debt.dueDate)}`
+                        {parcels.length > 1
+                          ? ` · ${parcels.filter((p) => p.status === "PAID").length}/${parcels.length} parcelas pagas`
+                          : ""}
+                        {due
+                          ? ` · ${parcels.length > 1 ? "próxima" : "pagar até"} ${formatCalendarDate(due)}`
                           : ""}
                       </p>
                       <p className="text-xs text-muted-foreground">

@@ -105,7 +105,10 @@ export interface Debt {
   /** Se incidem sobre o valor emprestado ou sobre o saldo devedor. */
   interestBase: DebtInterestBase;
   borrowedAt: Date;
+  /** Quando foi combinado pagar — com parcelamento, é a 1ª parcela. */
   dueDate: Date | null;
+  /** Em quantas parcelas foi combinado pagar (1 = à vista). */
+  installments: number;
   notes: string | null;
   createdByUserId: string | null;
   createdAt: Date;
@@ -330,6 +333,79 @@ export function debtBalance(
   };
 }
 
+/** Uma parcela do combinado — PLANO, não lançamento: o pagamento de verdade
+ *  continua sendo `DebtPayment`, e é ele que marca a parcela como paga. */
+export interface DebtInstallment {
+  number: number;
+  dueDate: Date;
+  amount: number;
+  /** Quanto dos pagamentos já feitos cobre esta parcela. */
+  paid: number;
+  status: "PAID" | "PARTIAL" | "OVERDUE" | "OPEN";
+}
+
+/**
+ * O combinado em parcelas: o total dividido por N, a 1ª no próprio dia
+ * combinado (`dueDate`) e as demais de mês em mês. Os pagamentos reais são
+ * distribuídos em cascata (o 1º cobre a 1ª parcela, o que sobrar vai para a
+ * seguinte), então a parcela fica paga quando o dinheiro chega — não importa em
+ * quantos pedaços ele veio.
+ *
+ * É DERIVADO: nada de parcela guardada no banco que possa discordar do saldo.
+ * Com juros correndo, o valor é o de hoje (o total sobe até a quitação).
+ */
+export function debtInstallments(
+  debt: Pick<Debt, "dueDate" | "installments">,
+  balance: Pick<DebtBalance, "total" | "paid">,
+  today: Date = new Date(),
+): DebtInstallment[] {
+  const count = Math.max(1, Math.trunc(debt.installments || 1));
+  if (!debt.dueDate || count < 1) return [];
+
+  const share = round2(balance.total / count);
+  let remainingPaid = balance.paid;
+  const out: DebtInstallment[] = [];
+
+  for (let i = 0; i < count; i++) {
+    // A última absorve o centavo que a divisão deixou para trás.
+    const amount =
+      i === count - 1 ? round2(balance.total - share * (count - 1)) : share;
+    const paid = round2(Math.min(remainingPaid, amount));
+    remainingPaid = round2(Math.max(remainingPaid - paid, 0));
+    const dueDate = addMonthsUTC(debt.dueDate, i);
+    const settled = paid + 0.01 >= amount;
+
+    out.push({
+      number: i + 1,
+      dueDate,
+      amount,
+      paid,
+      status: settled
+        ? "PAID"
+        : dueDate.getTime() < today.getTime()
+          ? "OVERDUE"
+          : paid > 0
+            ? "PARTIAL"
+            : "OPEN",
+    });
+  }
+  return out;
+}
+
+/** A próxima parcela em aberto (ou a data combinada, quando é à vista). */
+export function nextDueDate(
+  debt: Pick<Debt, "dueDate" | "installments">,
+  balance: Pick<DebtBalance, "total" | "paid">,
+  today: Date = new Date(),
+): Date | null {
+  if (!debt.dueDate) return null;
+  if (debt.installments <= 1) return debt.dueDate;
+  const open = debtInstallments(debt, balance, today).find(
+    (i) => i.status !== "PAID",
+  );
+  return open?.dueDate ?? null;
+}
+
 /** Dívida + saldo calculado (o que as telas consomem). */
 export interface DebtWithBalance extends Debt {
   balance: DebtBalance;
@@ -378,7 +454,10 @@ export function summarizeDebts(
     summary.outstanding += b.outstanding;
     if (!b.settled) {
       summary.openCount += 1;
-      if (debt.dueDate && debt.dueDate < today) {
+      // Parcelado: o que vence é a próxima parcela em aberto, não o fim do
+      // plano — uma parcela atrasada já é dívida vencida.
+      const due = nextDueDate(debt, b, today);
+      if (due && due < today) {
         summary.overdueCount += 1;
         summary.overdueAmount += b.outstanding;
       }
