@@ -80,20 +80,32 @@ export async function deleteDebtAction(
   const id = String(formData.get("id") ?? "");
   const result = await runAction(async () => {
     await assertStaff();
+    // A dívida leva os pagamentos (cascade no banco), então os comprovantes
+    // deles precisam sair aqui — senão ficariam órfãos no bucket.
+    const debt = await container.debts.getById(id);
+    for (const payment of debt.payments) {
+      await container.documents.deleteByOwner("DEBT_PAYMENT", payment.id);
+    }
     await container.debts.delete(id);
   });
   if (result.ok) revalidatePath("/gestao/financeiro");
   return result;
 }
 
+export interface DebtPaymentState extends ActionState {
+  /** Id do pagamento criado — o diálogo usa para subir os comprovantes. */
+  debtPaymentId?: string;
+}
+
 /** Um pedaço pago ao credor (são N por dívida, até quitar). */
 export async function addDebtPaymentAction(
-  _prev: ActionState,
+  _prev: DebtPaymentState,
   formData: FormData,
-): Promise<ActionState> {
+): Promise<DebtPaymentState> {
+  let debtPaymentId: string | undefined;
   const result = await runAction(async () => {
     const staff = await assertStaff();
-    await container.debts.addPayment(
+    const payment = await container.debts.addPayment(
       {
         debtId: String(formData.get("debtId") ?? ""),
         amount: Number(formData.get("amount")),
@@ -102,9 +114,10 @@ export async function addDebtPaymentAction(
       },
       staff.id,
     );
+    debtPaymentId = payment.id;
   });
   if (result.ok) revalidatePath("/gestao/financeiro");
-  return result;
+  return { ...result, debtPaymentId };
 }
 
 /** Desfaz um pagamento lançado errado — a dívida volta a dever o valor. */
@@ -115,6 +128,8 @@ export async function deleteDebtPaymentAction(
   const id = String(formData.get("paymentId") ?? "");
   const result = await runAction(async () => {
     await assertStaff();
+    // Comprovantes saem junto (banco + bucket) — sem arquivo órfão.
+    await container.documents.deleteByOwner("DEBT_PAYMENT", id);
     await container.debts.deletePayment(id);
   });
   if (result.ok) revalidatePath("/gestao/financeiro");

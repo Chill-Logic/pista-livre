@@ -51,6 +51,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   PROPOSAL: { seg: "propostas" },
   REIMBURSEMENT: { seg: "reembolsos" },
   PAYMENT: { seg: "pagamentos" },
+  DEBT_PAYMENT: { seg: "pagamentos-de-divida" },
 };
 
 // A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
@@ -100,6 +101,7 @@ export default async function DocumentsPage({
     proposals,
     reimbursements,
     payments,
+    debtPayments,
   ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
@@ -113,6 +115,7 @@ export default async function DocumentsPage({
       container.proposals.byIds(idsOf("PROPOSAL")),
       container.reimbursements.byIds(idsOf("REIMBURSEMENT")),
       container.billing.paymentsByIds(idsOf("PAYMENT")),
+      container.debts.paymentsByIds(idsOf("DEBT_PAYMENT")),
     ]);
 
   // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
@@ -158,6 +161,13 @@ export default async function DocumentsPage({
         `${formatCurrency(p.amount)} · ${paymentPurposeLabel(p.purpose)}${
           p.dueDate ? ` · venc. ${formatCalendarDate(p.dueDate)}` : ""
         }`,
+      ]),
+    ),
+    // Pagamento de dívida NOSSA: o credor é quem identifica a pasta.
+    DEBT_PAYMENT: new Map(
+      debtPayments.map((p) => [
+        p.id,
+        `${formatCurrency(p.amount)} · ${p.lenderName} · ${formatCalendarDate(p.paidAt)}`,
       ]),
     ),
   };

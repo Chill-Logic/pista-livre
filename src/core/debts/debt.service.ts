@@ -13,7 +13,10 @@ import {
   type DebtWithBalance,
   type DebtsSummary,
 } from "./debt.entity";
-import type { DebtRepository } from "./debt.repository";
+import type {
+  DebtPaymentWithLender,
+  DebtRepository,
+} from "./debt.repository";
 
 /** O credor resolvido: qual elo preencher e o nome que vira snapshot. */
 interface ResolvedLender {
@@ -146,6 +149,10 @@ export class DebtService {
       notes: data.notes,
       createdByUserId,
     });
+  }
+
+  paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]> {
+    return this.repo.paymentsByIds(ids);
   }
 
   /** Apaga um pagamento lançado errado (a dívida volta a dever o valor). */

@@ -3,7 +3,11 @@ import { Paperclip } from "lucide-react";
 import { DeleteDocumentButton } from "@/components/molecules/delete-document-button";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
-import { FILE_ACCEPT, type Document } from "@/core/documents/document.entity";
+import {
+  FILE_ACCEPT,
+  type Document,
+  type DocumentOwnerType,
+} from "@/core/documents/document.entity";
 
 /**
  * Anexos de uma cobrança (comprovante de pix, recibo, nota). São o que prova um
@@ -13,18 +17,25 @@ import { FILE_ACCEPT, type Document } from "@/core/documents/document.entity";
  * Fica fora da regra de edição da cobrança de propósito: valor e vencimento
  * travam quando ela é paga, mas **anexar segue liberado** — o comprovante
  * costuma chegar depois do dinheiro.
+ *
+ * Serve aos dois lados do dinheiro: a cobrança que emitimos (`PAYMENT`) e o
+ * pagamento de uma dívida NOSSA (`DEBT_PAYMENT`) — a mecânica do anexo é a
+ * mesma, só muda o dono.
  */
 export function ChargeAttachments({
   paymentId,
   documents,
   categories,
   readOnly = false,
+  ownerType = "PAYMENT",
 }: {
   paymentId: string;
   documents: Document[];
-  /** Espécies de anexo (PAYMENT). Ausente/readOnly esconde o botão de anexar. */
+  /** Espécies de anexo do dono. Ausente/readOnly esconde o botão de anexar. */
   categories?: { id: string; name: string }[];
   readOnly?: boolean;
+  /** Dono do anexo: a cobrança (default) ou o pagamento de uma dívida nossa. */
+  ownerType?: Extract<DocumentOwnerType, "PAYMENT" | "DEBT_PAYMENT">;
 }) {
   if (readOnly && documents.length === 0) return null;
 
@@ -43,7 +54,7 @@ export function ChargeAttachments({
           {readOnly ? null : (
             <DeleteDocumentButton
               documentId={doc.id}
-              ownerType="PAYMENT"
+              ownerType={ownerType}
               ownerId={paymentId}
             />
           )}
@@ -51,7 +62,7 @@ export function ChargeAttachments({
       ))}
       {readOnly || !categories ? null : (
         <DocumentUploadDialog
-          ownerType="PAYMENT"
+          ownerType={ownerType}
           ownerId={paymentId}
           accept={FILE_ACCEPT}
           categories={categories}

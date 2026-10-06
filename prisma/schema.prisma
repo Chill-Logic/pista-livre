@@ -301,6 +301,7 @@ enum DocumentOwnerType {
   PROPOSAL
   REIMBURSEMENT
   PAYMENT
+  DEBT_PAYMENT
 }
 
 enum ProposalStatus {

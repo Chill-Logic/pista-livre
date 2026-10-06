@@ -11,6 +11,7 @@ import type {
 } from "@/core/debts/debt.entity";
 import type {
   CreateDebtData,
+  DebtPaymentWithLender,
   CreateDebtPaymentData,
   DebtRepository,
   UpdateDebtData,
@@ -134,6 +135,18 @@ export class PrismaDebtRepository implements DebtRepository {
       },
     });
     return toPayment(row);
+  }
+
+  async paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.db.debtPayment.findMany({
+      where: { id: { in: [...new Set(ids)] } },
+      include: { debt: { select: { lenderName: true } } },
+    });
+    return rows.map((row) => ({
+      ...toPayment(row),
+      lenderName: row.debt.lenderName,
+    }));
   }
 
   async findPaymentById(id: string): Promise<DebtPayment | null> {

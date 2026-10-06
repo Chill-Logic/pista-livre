@@ -6,6 +6,7 @@ import {
 } from "@/components/atoms/card";
 import { Badge } from "@/components/atoms/badge";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import {
   DebtFormDialog,
   type LenderOption,
@@ -13,6 +14,7 @@ import {
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
 import type { DebtWithBalance, DebtsSummary } from "@/core/debts/debt.entity";
+import type { Document } from "@/core/documents/document.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtLenderTypeLabel } from "@/lib/labels";
 import {
@@ -41,12 +43,18 @@ export function CompanyDebtsCard({
   customers,
   suppliers,
   staff,
+  attachments,
+  attachmentCategories,
 }: {
   debts: DebtWithBalance[];
   summary: DebtsSummary;
   customers: CustomerOption[];
   suppliers: LenderOption[];
   staff: LenderOption[];
+  /** Comprovantes por id de pagamento (DEBT_PAYMENT). */
+  attachments: Record<string, Document[]>;
+  /** Espécies de anexo do pagamento (Comprovante/Recibo/NF/Outro). */
+  attachmentCategories: { id: string; name: string }[];
 }) {
   const today = new Date();
   // Em aberto primeiro (é o que pede ação); dentro de cada grupo, do mais
@@ -189,6 +197,7 @@ export function CompanyDebtsCard({
                             debtId={debt.id}
                             lenderName={debt.lenderName}
                             outstanding={b.outstanding}
+                            categories={attachmentCategories}
                           />
                         )}
                         <DebtFormDialog
@@ -241,25 +250,32 @@ export function CompanyDebtsCard({
                       </summary>
                       <ul className="mt-2 divide-y divide-border rounded-md border">
                         {debt.payments.map((p) => (
-                          <li
-                            key={p.id}
-                            className="flex items-center justify-between gap-2 px-3 py-1.5"
-                          >
-                            <span className="min-w-0">
-                              <span className="font-medium tabular-nums">
-                                {formatCurrency(p.amount)}
+                          <li key={p.id} className="px-3 py-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="min-w-0">
+                                <span className="font-medium tabular-nums">
+                                  {formatCurrency(p.amount)}
+                                </span>
+                                <span className="text-muted-foreground">
+                                  {" · "}
+                                  {formatCalendarDate(p.paidAt)}
+                                  {p.notes ? ` · ${p.notes}` : ""}
+                                </span>
                               </span>
-                              <span className="text-muted-foreground">
-                                {" · "}
-                                {formatCalendarDate(p.paidAt)}
-                                {p.notes ? ` · ${p.notes}` : ""}
-                              </span>
-                            </span>
-                            <ConfirmActionButton
-                              action={deleteDebtPaymentAction}
-                              hidden={{ paymentId: p.id }}
-                              title="Excluir este pagamento?"
-                              description={`O saldo da dívida volta a incluir ${formatCurrency(p.amount)}.`}
+                              <ConfirmActionButton
+                                action={deleteDebtPaymentAction}
+                                hidden={{ paymentId: p.id }}
+                                title="Excluir este pagamento?"
+                                description={`O saldo da dívida volta a incluir ${formatCurrency(p.amount)}. Os comprovantes anexados saem junto.`}
+                              />
+                            </div>
+                            {/* Comprovante costuma chegar depois do dinheiro —
+                                anexar segue liberado mesmo com a dívida quitada. */}
+                            <ChargeAttachments
+                              ownerType="DEBT_PAYMENT"
+                              paymentId={p.id}
+                              documents={attachments[p.id] ?? []}
+                              categories={attachmentCategories}
                             />
                           </li>
                         ))}

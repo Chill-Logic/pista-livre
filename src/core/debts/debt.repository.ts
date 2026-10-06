@@ -31,6 +31,11 @@ export interface CreateDebtPaymentData {
   createdByUserId: string | null;
 }
 
+/** Um pagamento com o nome do credor da dívida (para rotular a pasta/anexo). */
+export interface DebtPaymentWithLender extends DebtPayment {
+  lenderName: string;
+}
+
 export interface DebtRepository {
   /** Todas as dívidas com seus pagamentos, mais recentes primeiro. */
   list(): Promise<Debt[]>;
@@ -39,6 +44,8 @@ export interface DebtRepository {
   update(id: string, data: UpdateDebtData): Promise<Debt>;
   delete(id: string): Promise<void>;
   addPayment(data: CreateDebtPaymentData): Promise<DebtPayment>;
+  /** Pagamentos por id, com o credor junto (navegador de documentos). */
+  paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]>;
   findPaymentById(id: string): Promise<DebtPayment | null>;
   deletePayment(id: string): Promise<void>;
 }

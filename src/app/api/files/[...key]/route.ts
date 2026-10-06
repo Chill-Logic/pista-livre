@@ -71,6 +71,9 @@ async function customerCanRead(
         return rentalBelongs(payment.rentalId);
       }
       case "SUPPLIER":
+      // Dívida da empresa é assunto interno: o cliente nunca vê, nem quando o
+      // credor é ele (o comprovante é nosso, não dele).
+      case "DEBT_PAYMENT":
         return false;
     }
   } catch {

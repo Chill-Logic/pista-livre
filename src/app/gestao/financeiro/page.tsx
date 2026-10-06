@@ -146,6 +146,17 @@ export default async function FinanceiroPage({
   const supplierOptions = supplierList.map((s) => ({ id: s.id, name: s.name }));
   const staffOptions = staffList.map((u) => ({ id: u.id, name: u.name }));
 
+  // Comprovantes dos pagamentos das dívidas, numa query só (não N por pagamento).
+  const debtPaymentIds = debts.flatMap((d) => d.payments.map((p) => p.id));
+  const [debtPaymentDocs, debtPaymentCategories] = await Promise.all([
+    container.documents.listByOwnerIds("DEBT_PAYMENT", debtPaymentIds),
+    container.documentCategories.listForOwner("DEBT_PAYMENT"),
+  ]);
+  const debtAttachments: Record<string, typeof debtPaymentDocs> = {};
+  for (const doc of debtPaymentDocs) {
+    (debtAttachments[doc.ownerId] ??= []).push(doc);
+  }
+
   // Auto-liquida os pix ainda processando (readback) — sem depender do webhook.
   await container.transfers.reconcilePending();
 
@@ -386,6 +397,8 @@ export default async function FinanceiroPage({
         customers={customers}
         suppliers={supplierOptions}
         staff={staffOptions}
+        attachments={debtAttachments}
+        attachmentCategories={debtPaymentCategories}
       />
 
       {/* Transferências emitidas pela plataforma (pix-out) */}
