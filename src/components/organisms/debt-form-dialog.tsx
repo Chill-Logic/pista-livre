@@ -25,11 +25,15 @@ import {
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCurrency } from "@/lib/format";
 import {
+  DEBT_INTEREST_MODE_LABELS,
   DEBT_INTEREST_PERIOD_LABELS,
   DEBT_LENDER_TYPE_LABELS,
 } from "@/lib/labels";
+import { formatElapsed } from "@/lib/debt-view";
 import {
-  elapsedMonths,
+  debtInterest,
+  elapsedPeriods,
+  type DebtInterestMode,
   type DebtInterestPeriod,
   type DebtLenderType,
 } from "@/core/debts/debt.entity";
@@ -66,6 +70,7 @@ export interface DebtFormValues {
   principal: number;
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
+  interestMode: DebtInterestMode;
   /** YYYY-MM-DD (data de calendário). */
   borrowedAt: string;
   dueDate: string | null;
@@ -125,6 +130,9 @@ export function DebtFormDialog({
   );
   const [interestPeriod, setInterestPeriod] = useState<DebtInterestPeriod>(
     debt?.interestPeriod ?? "TOTAL",
+  );
+  const [interestMode, setInterestMode] = useState<DebtInterestMode>(
+    debt?.interestMode ?? "SIMPLE",
   );
   const today = useState(() => todayISOInBrasilia())[0];
   // Controlado porque a prévia de juros ao mês depende dele.
@@ -204,15 +212,21 @@ export function DebtFormDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.ok, state.debtId, router]);
 
-  // Prévia do que será devolvido — o juros em % só vira decisão quando o staff
-  // vê o valor em reais. Em "ao mês" a prévia é a de HOJE: o número cresce
-  // enquanto a dívida não for quitada, e dizer isso evita a surpresa depois.
-  const rate = (principal * (Number(interest) || 0)) / 100;
-  const months =
-    interestPeriod === "MONTHLY"
-      ? elapsedMonths(new Date(`${borrowedAt}T00:00:00.000Z`), new Date())
-      : 0;
-  const interestValue = interestPeriod === "MONTHLY" ? rate * months : rate;
+  // Prévia do que será devolvido — o % só vira decisão quando o staff vê o
+  // valor em reais. Usa a MESMA conta do domínio (nada de fórmula paralela
+  // divergindo da que vale), sempre a partir da data do empréstimo. Em juros
+  // por período a prévia é a de HOJE: o número cresce até a quitação.
+  const perPeriod = (principal * (Number(interest) || 0)) / 100;
+  const previewDebt = {
+    principal,
+    interestPercent: Number(interest) || null,
+    interestPeriod,
+    interestMode,
+    borrowedAt: new Date(`${borrowedAt || today}T00:00:00.000Z`),
+  };
+  const now = new Date();
+  const elapsed = elapsedPeriods(previewDebt, now);
+  const interestValue = debtInterest(previewDebt, now);
   const total = principal + interestValue;
 
   return (
@@ -231,6 +245,7 @@ export function DebtFormDialog({
             debt?.interestPercent != null ? String(debt.interestPercent) : "",
           );
           setInterestPeriod(debt?.interestPeriod ?? "TOTAL");
+          setInterestMode(debt?.interestMode ?? "SIMPLE");
           setBorrowedAt(debt?.borrowedAt ?? today);
         }
       }}
@@ -394,34 +409,73 @@ export function DebtFormDialog({
 
           {/* Como ler o %: acréscimo único ou taxa que corre a cada mês. */}
           <input type="hidden" name="interestPeriod" value={interestPeriod} />
+          <input type="hidden" name="interestMode" value={interestMode} />
           {Number(interest) > 0 ? (
-            <SelectField
-              label="Os juros são"
-              value={interestPeriod}
-              onValueChange={(v) => setInterestPeriod(v as DebtInterestPeriod)}
-              options={[
-                {
-                  value: "TOTAL",
-                  label: `${DEBT_INTEREST_PERIOD_LABELS.TOTAL} (uma vez só)`,
-                },
-                {
-                  value: "MONTHLY",
-                  label: `${DEBT_INTEREST_PERIOD_LABELS.MONTHLY} (corre até quitar)`,
-                },
-              ]}
-            />
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <SelectField
+                label="Os juros são"
+                value={interestPeriod}
+                onValueChange={(v) => setInterestPeriod(v as DebtInterestPeriod)}
+                options={[
+                  {
+                    value: "TOTAL",
+                    label: `${DEBT_INTEREST_PERIOD_LABELS.TOTAL} (uma vez só)`,
+                  },
+                  {
+                    value: "MONTHLY",
+                    label: `${DEBT_INTEREST_PERIOD_LABELS.MONTHLY} (corre até quitar)`,
+                  },
+                  {
+                    value: "YEARLY",
+                    label: `${DEBT_INTEREST_PERIOD_LABELS.YEARLY} (corre até quitar)`,
+                  },
+                ]}
+              />
+              {/* Em TOTAL o acréscimo é único — não há o que compor. */}
+              {interestPeriod === "TOTAL" ? null : (
+                <SelectField
+                  label="Cálculo"
+                  value={interestMode}
+                  onValueChange={(v) => setInterestMode(v as DebtInterestMode)}
+                  options={[
+                    {
+                      value: "SIMPLE",
+                      label: `${DEBT_INTEREST_MODE_LABELS.SIMPLE} (sobre o valor original)`,
+                    },
+                    {
+                      value: "COMPOUND",
+                      label: `${DEBT_INTEREST_MODE_LABELS.COMPOUND} (juros sobre juros)`,
+                    },
+                  ]}
+                />
+              )}
+            </div>
           ) : null}
 
           {principal > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {interestPeriod === "MONTHLY" && rate > 0 ? (
+              {interestPeriod !== "TOTAL" && perPeriod > 0 ? (
                 <>
                   Hoje devolveríamos <strong>{formatCurrency(total)}</strong> (
                   {formatCurrency(principal)} + {formatCurrency(interestValue)} de
-                  juros em {months.toFixed(1).replace(".", ",")} mês(es)).{" "}
-                  <strong>Cresce {formatCurrency(rate)} por mês</strong> enquanto
-                  não for quitada — juros simples sobre o valor original, sem
-                  compor.
+                  juros em {formatElapsed(elapsed, interestPeriod)}, contados
+                  desde a data do empréstimo).{" "}
+                  {interestMode === "SIMPLE" ? (
+                    <>
+                      <strong>
+                        Cresce {formatCurrency(perPeriod)}{" "}
+                        {interestPeriod === "YEARLY" ? "por ano" : "por mês"}
+                      </strong>{" "}
+                      enquanto não for quitada — sempre sobre o valor original,
+                      sem compor.
+                    </>
+                  ) : (
+                    <>
+                      <strong>Compostos</strong>: cada{" "}
+                      {interestPeriod === "YEARLY" ? "ano" : "mês"} rende sobre o
+                      saldo acumulado, então o acréscimo aumenta com o tempo.
+                    </>
+                  )}
                 </>
               ) : (
                 <>

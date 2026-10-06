@@ -18,6 +18,7 @@ import { container } from "@/infra/container";
 import { isNotFoundError } from "@/core/shared/errors";
 import { FILE_ACCEPT } from "@/core/documents/document.entity";
 import {
+  isRecurringInterest,
   lendersLabel,
   type DebtLender,
   type DebtWithBalance,
@@ -28,14 +29,13 @@ import {
   formatDateTime,
 } from "@/lib/format";
 import { debtLenderTypeLabel } from "@/lib/labels";
+import {
+  debtInterestLabel,
+  interestPerPeriod,
+} from "@/lib/debt-view";
 import { deleteDebtAction, deleteDebtPaymentAction } from "../../debt-actions";
 
 export const dynamic = "force-dynamic";
-
-/** "1.5" → "1,5": o % também fala português. */
-function formatPercent(value: number): string {
-  return String(value).replace(".", ",");
-}
 
 /** YYYY-MM-DD para o form de edição (datas de calendário vivem em UTC). */
 function isoDate(date: Date): string {
@@ -105,13 +105,7 @@ export default async function DebtDetailPage({
   const title = lendersLabel(debt.lenders);
   const overdue = !b.settled && debt.dueDate != null && debt.dueDate < new Date();
   const progress = b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
-  const interestLine = !debt.interestPercent
-    ? "Sem juros"
-    : debt.interestPeriod === "MONTHLY"
-      ? `${formatPercent(debt.interestPercent)}% ao mês · ${formatCurrency(b.interest)} em ${formatPercent(
-          Number(b.months!.toFixed(1)),
-        )} mês(es)${b.settled ? " (congelado na quitação)" : ""}`
-      : `${formatPercent(debt.interestPercent)}% sobre o valor original · ${formatCurrency(b.interest)}`;
+  const interestLine = debtInterestLabel(debt, b);
 
   const info: [string, React.ReactNode][] = [
     [
@@ -198,6 +192,7 @@ export default async function DebtDetailPage({
               principal: debt.principal,
               interestPercent: debt.interestPercent,
               interestPeriod: debt.interestPeriod,
+              interestMode: debt.interestMode,
               borrowedAt: isoDate(debt.borrowedAt),
               dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
               notes: debt.notes,
@@ -245,12 +240,14 @@ export default async function DebtDetailPage({
               >
                 {formatCurrency(b.settled ? b.paid : b.outstanding)}
               </p>
+              {/* Juros simples crescem um valor fixo por período; compostos
+                  mudam a cada período, então não prometemos um número. */}
               {!b.settled &&
-              debt.interestPeriod === "MONTHLY" &&
-              debt.interestPercent ? (
+              isRecurringInterest(debt) &&
+              debt.interestMode === "SIMPLE" ? (
                 <p className="text-xs text-muted-foreground">
-                  sobe {formatCurrency((b.principal * debt.interestPercent) / 100)}{" "}
-                  por mês
+                  sobe {formatCurrency(interestPerPeriod(debt))}{" "}
+                  {debt.interestPeriod === "YEARLY" ? "por ano" : "por mês"}
                 </p>
               ) : null}
             </div>

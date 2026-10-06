@@ -19,13 +19,27 @@ export type DebtLenderType = (typeof DEBT_LENDER_TYPES)[number];
 /**
  * Como o % de juros é lido:
  * - TOTAL: uma vez só sobre o valor original ("te devolvo os 5 mil com 10%");
- * - MONTHLY: ao mês, correndo enquanto a dívida não é quitada ("1% ao mês").
+ * - MONTHLY: ao mês, correndo enquanto a dívida não é quitada ("1% ao mês");
+ * - YEARLY: ao ano, idem ("12% ao ano").
  *
- * Nos dois a base é o valor ORIGINAL (juros SIMPLES, não compostos): pagamento
- * parcial abate o saldo, não a base de juros.
+ * O tempo SEMPRE conta a partir da data do empréstimo (`borrowedAt`) — é a única
+ * referência que não muda quando se paga um pedaço.
  */
-export const DEBT_INTEREST_PERIODS = ["TOTAL", "MONTHLY"] as const;
+export const DEBT_INTEREST_PERIODS = ["TOTAL", "MONTHLY", "YEARLY"] as const;
 export type DebtInterestPeriod = (typeof DEBT_INTEREST_PERIODS)[number];
+
+/**
+ * Como os juros acumulam no tempo (irrelevante em TOTAL, que é um acréscimo
+ * único):
+ * - SIMPLE: sempre sobre o valor ORIGINAL (principal × taxa × tempo);
+ * - COMPOUND: sobre o saldo acumulado — juros sobre juros
+ *   (principal × ((1+taxa)^tempo − 1)).
+ *
+ * Em nenhum dos dois o pagamento parcial muda a base: ele abate o saldo devedor,
+ * e os juros seguem medidos do valor original (é o combinado da rua).
+ */
+export const DEBT_INTEREST_MODES = ["SIMPLE", "COMPOUND"] as const;
+export type DebtInterestMode = (typeof DEBT_INTEREST_MODES)[number];
 
 /**
  * Um credor da dívida. São N: o empréstimo pode ter vindo de um casal ou de dois
@@ -70,8 +84,10 @@ export interface Debt {
   principal: number;
   /** Juros SIMPLES sobre o valor original, em % (null = sem juros). */
   interestPercent: number | null;
-  /** Se o % é uma vez só (TOTAL) ou ao mês (MONTHLY). */
+  /** Se o % é uma vez só (TOTAL), ao mês (MONTHLY) ou ao ano (YEARLY). */
   interestPeriod: DebtInterestPeriod;
+  /** Juros simples ou compostos (só muda algo quando o % é por período). */
+  interestMode: DebtInterestMode;
   borrowedAt: Date;
   dueDate: Date | null;
   notes: string | null;
@@ -95,10 +111,11 @@ export interface DebtBalance {
   settled: boolean;
   lastPaymentAt: Date | null;
   /**
-   * Meses que já renderam juros (só em MONTHLY; null nos demais). Congela no dia
-   * da quitação — dívida paga não continua rendendo.
+   * Períodos que já renderam juros, na unidade da própria dívida (meses em
+   * MONTHLY, anos em YEARLY; null em TOTAL). Congela no dia da quitação —
+   * dívida paga não continua rendendo.
    */
-  months: number | null;
+  elapsedPeriods: number | null;
   /** Até quando os juros correram: a quitação, ou hoje se ainda está aberta. */
   accruedUntil: Date | null;
 }
@@ -147,21 +164,56 @@ export function elapsedMonths(start: Date, end: Date): number {
   return whole + Math.max(fraction, 0);
 }
 
-type InterestInput = Pick<Debt, "principal" | "interestPercent" | "interestPeriod" | "borrowedAt">;
+/** Juros que correm no tempo (TOTAL é acréscimo único, não acumula). */
+export function isRecurringInterest(
+  debt: Pick<Debt, "interestPercent" | "interestPeriod">,
+): boolean {
+  return Boolean(debt.interestPercent) && debt.interestPeriod !== "TOTAL";
+}
+
+type InterestInput = Pick<
+  Debt,
+  "principal" | "interestPercent" | "interestPeriod" | "interestMode" | "borrowedAt"
+>;
 
 /**
- * Juros em reais até `until`. TOTAL ignora o tempo (é um acréscimo único);
- * MONTHLY multiplica pelo tempo corrido desde o empréstimo.
+ * Quantos períodos da dívida já correram DESDE O EMPRÉSTIMO até `until` — meses
+ * em MONTHLY, anos em YEARLY (o ano é medido em meses ÷ 12, então 30/04 → 30/10
+ * é meio ano, não "0 anos"). TOTAL não conta tempo.
+ */
+export function elapsedPeriods(debt: InterestInput, until: Date): number {
+  if (debt.interestPeriod === "TOTAL") return 0;
+  const months = elapsedMonths(debt.borrowedAt, until);
+  return debt.interestPeriod === "YEARLY" ? months / 12 : months;
+}
+
+/**
+ * Juros em reais até `until`. TOTAL ignora o tempo (acréscimo único); MONTHLY e
+ * YEARLY correm desde a data do empréstimo, simples (sobre o valor original) ou
+ * compostos (sobre o saldo acumulado), pro rata die nos dois.
  */
 export function debtInterest(debt: InterestInput, until: Date): number {
   if (!debt.interestPercent) return 0;
-  const rate = (debt.principal * debt.interestPercent) / 100;
-  if (debt.interestPeriod !== "MONTHLY") return round2(rate);
-  return round2(rate * elapsedMonths(debt.borrowedAt, until));
+  const rate = debt.interestPercent / 100;
+  if (debt.interestPeriod === "TOTAL") return round2(debt.principal * rate);
+
+  const periods = elapsedPeriods(debt, until);
+  if (debt.interestMode === "COMPOUND") {
+    return round2(debt.principal * (Math.pow(1 + rate, periods) - 1));
+  }
+  return round2(debt.principal * rate * periods);
 }
 
 export function debtBalance(
-  debt: Pick<Debt, "principal" | "interestPercent" | "interestPeriod" | "borrowedAt" | "payments">,
+  debt: Pick<
+    Debt,
+    | "principal"
+    | "interestPercent"
+    | "interestPeriod"
+    | "interestMode"
+    | "borrowedAt"
+    | "payments"
+  >,
   reference: Date = new Date(),
 ): DebtBalance {
   const paid = round2(debt.payments.reduce((sum, p) => sum + p.amount, 0));
@@ -169,13 +221,13 @@ export function debtBalance(
     (latest, p) => (!latest || p.paidAt > latest ? p.paidAt : latest),
     null,
   );
-  const monthly = debt.interestPeriod === "MONTHLY" && Boolean(debt.interestPercent);
+  const recurring = isRecurringInterest(debt);
 
   // Dívida quitada não continua rendendo: os juros param no dia do pagamento
   // que a quitou. Por isso medimos primeiro ATÉ o último pagamento — se ele já
   // cobriu o total daquele dia, é ali que a conta congela.
   let accruedUntil = reference;
-  if (monthly && lastPaymentAt) {
+  if (recurring && lastPaymentAt) {
     const atPayment = round2(debt.principal + debtInterest(debt, lastPaymentAt));
     // Tolerância de 1 centavo: arredondamento de juros não deixa dívida "viva"
     // por R$ 0,01 depois de o credor dar por quitada.
@@ -194,8 +246,8 @@ export function debtBalance(
     outstanding,
     settled: outstanding <= 0.01,
     lastPaymentAt,
-    months: monthly ? elapsedMonths(debt.borrowedAt, accruedUntil) : null,
-    accruedUntil: monthly ? accruedUntil : null,
+    elapsedPeriods: recurring ? elapsedPeriods(debt, accruedUntil) : null,
+    accruedUntil: recurring ? accruedUntil : null,
   };
 }
 

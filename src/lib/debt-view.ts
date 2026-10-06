@@ -1,0 +1,59 @@
+/**
+ * Como as telas descrevem os juros de uma dívida. Fica num lugar só para a
+ * lista, o detalhe e o diálogo contarem a MESMA história — a conta é do domínio
+ * (`debtBalance`), aqui é só a frase.
+ */
+import type { Debt, DebtBalance } from "@/core/debts/debt.entity";
+import { formatCurrency } from "@/lib/format";
+import {
+  DEBT_INTEREST_PERIOD_LABELS,
+  DEBT_INTEREST_PERIOD_UNIT,
+  debtInterestModeLabel,
+} from "@/lib/labels";
+
+/** "1.5" → "1,5": o % também fala português. */
+export function formatPercent(value: number): string {
+  return String(value).replace(".", ",");
+}
+
+/** "5,2 mês(es)" / "1,5 ano(s)" — o tempo corrido na unidade da dívida. */
+export function formatElapsed(
+  periods: number,
+  interestPeriod: Debt["interestPeriod"],
+): string {
+  const unit = DEBT_INTEREST_PERIOD_UNIT[interestPeriod] ?? "período(s)";
+  return `${formatPercent(Number(periods.toFixed(1)))} ${unit}`;
+}
+
+/** Quanto a dívida cresce a cada período (só faz sentido em juros simples). */
+export function interestPerPeriod(
+  debt: Pick<Debt, "principal" | "interestPercent">,
+): number {
+  return ((debt.interestPercent ?? 0) * debt.principal) / 100;
+}
+
+/**
+ * A frase dos juros: "1,5% ao mês (compostos) · R$ 905,47 em 3 mês(es)".
+ * Em dívida quitada avisa que a conta congelou ali.
+ */
+export function debtInterestLabel(
+  debt: Pick<
+    Debt,
+    "principal" | "interestPercent" | "interestPeriod" | "interestMode"
+  >,
+  balance: DebtBalance,
+): string {
+  if (!debt.interestPercent) return "Sem juros";
+
+  const rate = `${formatPercent(debt.interestPercent)}%`;
+  const period = DEBT_INTEREST_PERIOD_LABELS[debt.interestPeriod];
+  if (debt.interestPeriod === "TOTAL") {
+    return `${rate} ${period} · ${formatCurrency(balance.interest)}`;
+  }
+
+  const mode = debtInterestModeLabel(debt.interestMode);
+  const elapsed = formatElapsed(balance.elapsedPeriods ?? 0, debt.interestPeriod);
+  return `${rate} ${period} (${mode}) · ${formatCurrency(balance.interest)} em ${elapsed}${
+    balance.settled ? ", congelado na quitação" : ""
+  }`;
+}

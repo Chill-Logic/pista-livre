@@ -471,7 +471,23 @@ export function debtLenderTypeLabel(type: string): string {
 export const DEBT_INTEREST_PERIOD_LABELS: Record<string, string> = {
   TOTAL: "sobre o valor original",
   MONTHLY: "ao mês",
+  YEARLY: "ao ano",
 };
+
+/** Unidade de tempo da dívida, para "em 5,2 mês(es)" / "em 1,5 ano(s)". */
+export const DEBT_INTEREST_PERIOD_UNIT: Record<string, string> = {
+  MONTHLY: "mês(es)",
+  YEARLY: "ano(s)",
+};
+
+export const DEBT_INTEREST_MODE_LABELS: Record<string, string> = {
+  SIMPLE: "simples",
+  COMPOUND: "compostos",
+};
+
+export function debtInterestModeLabel(mode: string): string {
+  return DEBT_INTEREST_MODE_LABELS[mode] ?? mode;
+}
 
 export function debtInterestPeriodLabel(period: string): string {
   return DEBT_INTEREST_PERIOD_LABELS[period] ?? period;

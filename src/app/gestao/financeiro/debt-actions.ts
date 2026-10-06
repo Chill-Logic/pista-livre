@@ -7,7 +7,10 @@ import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { safeInternalPath } from "@/lib/safe-redirect";
 import { ValidationError } from "@/core/shared/errors";
-import type { DebtInterestPeriod } from "@/core/debts/debt.entity";
+import type {
+  DebtInterestMode,
+  DebtInterestPeriod,
+} from "@/core/debts/debt.entity";
 import type { DebtLenderInput } from "@/core/debts/debt.dto";
 
 /**
@@ -63,6 +66,9 @@ function debtInput(formData: FormData) {
     interestPeriod: String(
       formData.get("interestPeriod") || "TOTAL",
     ) as DebtInterestPeriod,
+    interestMode: String(
+      formData.get("interestMode") || "SIMPLE",
+    ) as DebtInterestMode,
     // `new Date(null)` seria 1970 — a validação do schema precisa ver o vazio.
     borrowedAt: calendarDate(formData, "borrowedAt") ?? new Date(NaN),
     dueDate: calendarDate(formData, "dueDate"),

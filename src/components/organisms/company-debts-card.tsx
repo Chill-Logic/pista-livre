@@ -14,17 +14,14 @@ import {
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
 import {
+  isRecurringInterest,
   lendersLabel,
   type DebtWithBalance,
   type DebtsSummary,
 } from "@/core/debts/debt.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtLenderTypeLabel } from "@/lib/labels";
-
-/** "1.5" → "1,5": o % também fala português. */
-function formatPercent(value: number): string {
-  return String(value).replace(".", ",");
-}
+import { debtInterestLabel } from "@/lib/debt-view";
 
 /**
  * Débitos da empresa: quanto a Pista Livre já pegou emprestado, com quem, quando,
@@ -65,7 +62,7 @@ export function CompanyDebtsCard({
   // Dívidas com juros ao mês ainda em aberto: o total mostrado é o de hoje e
   // sobe sozinho amanhã — a tela precisa dizer isso.
   const growing = debts.filter(
-    (d) => !d.balance.settled && d.interestPeriod === "MONTHLY" && d.interestPercent,
+    (d) => !d.balance.settled && isRecurringInterest(d),
   ).length;
 
   return (
@@ -125,8 +122,8 @@ export function CompanyDebtsCard({
 
         {growing > 0 ? (
           <p className="text-xs text-muted-foreground">
-            {growing} dívida(s) com juros ao mês em aberto — os valores são os de
-            hoje e sobem a cada mês até a quitação.
+            {growing} dívida(s) com juros correndo — os valores são os de hoje e
+            sobem até a quitação.
           </p>
         ) : null}
 
@@ -172,11 +169,7 @@ export function CompanyDebtsCard({
                       <p className="text-xs text-muted-foreground">
                         {formatCurrency(b.principal)} em{" "}
                         {formatCalendarDate(debt.borrowedAt)}
-                        {debt.interestPercent
-                          ? debt.interestPeriod === "MONTHLY"
-                            ? ` · juros ${formatPercent(debt.interestPercent)}% ao mês (${formatCurrency(b.interest)} em ${formatPercent(Number(b.months!.toFixed(1)))} mês(es)${b.settled ? ", congelado na quitação" : ""})`
-                            : ` · juros ${formatPercent(debt.interestPercent)}% (${formatCurrency(b.interest)})`
-                          : " · sem juros"}
+                        {` · ${debtInterestLabel(debt, b).toLowerCase()}`}
                         {` · total ${formatCurrency(b.total)}`}
                         {debt.dueDate
                           ? ` · quitar até ${formatCalendarDate(debt.dueDate)}`
