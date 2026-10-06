@@ -14,25 +14,19 @@ import {
   type DebtsSummary,
 } from "./debt.entity";
 import type {
+  DebtLenderData,
   DebtPaymentWithLender,
   DebtRepository,
 } from "./debt.repository";
-
-/** O credor resolvido: qual elo preencher e o nome que vira snapshot. */
-interface ResolvedLender {
-  lenderCustomerId: string | null;
-  lenderSupplierId: string | null;
-  lenderUserId: string | null;
-  lenderName: string;
-}
 
 /**
  * Empréstimos TOMADOS pela empresa. Mede quanto a locadora já pegou, com quem,
  * quando, quanto já devolveu e quanto ainda falta — tudo local, sem gateway.
  *
- * O nome do credor é SEMPRE resolvido aqui a partir do cadastro (nunca vem do
- * formulário, que só manda o id): assim o snapshot é confiável e um id inventado
- * no cliente não cria uma dívida com nome livre.
+ * O nome de cada credor é SEMPRE resolvido aqui a partir do cadastro (nunca vem
+ * do formulário, que só manda o id): assim o snapshot é confiável e um id
+ * inventado no cliente não cria uma dívida com nome livre. São N credores — um
+ * casal, dois sócios — sem rateio: a obrigação é uma só.
  */
 export class DebtService {
   constructor(
@@ -65,15 +59,9 @@ export class DebtService {
 
   async create(input: DebtInput, createdByUserId: string | null): Promise<Debt> {
     const data = debtSchema.parse(input);
-    const lender = await this.resolveLender(data.lenderType, {
-      lenderCustomerId: data.lenderCustomerId,
-      lenderSupplierId: data.lenderSupplierId,
-      lenderUserId: data.lenderUserId,
-      lenderName: data.lenderName,
-    });
+    const lenders = await this.resolveLenders(data.lenders);
     return this.repo.create({
-      lenderType: data.lenderType,
-      ...lender,
+      lenders,
       principal: data.principal,
       interestPercent: data.interestPercent,
       interestPeriod: data.interestPeriod,
@@ -101,15 +89,9 @@ export class DebtService {
         `Já foram pagos ${brl(current.balance.paid)} desta dívida — o total não pode ficar abaixo disso.`,
       );
     }
-    const lender = await this.resolveLender(data.lenderType, {
-      lenderCustomerId: data.lenderCustomerId,
-      lenderSupplierId: data.lenderSupplierId,
-      lenderUserId: data.lenderUserId,
-      lenderName: data.lenderName,
-    });
+    const lenders = await this.resolveLenders(data.lenders);
     return this.repo.update(id, {
-      lenderType: data.lenderType,
-      ...lender,
+      lenders,
       principal: data.principal,
       interestPercent: data.interestPercent,
       interestPeriod: data.interestPeriod,
@@ -159,50 +141,97 @@ export class DebtService {
     return this.repo.paymentsByIds(ids);
   }
 
-  /** Apaga um pagamento lançado errado (a dívida volta a dever o valor). */
-  async deletePayment(paymentId: string): Promise<void> {
+  /**
+   * Apaga um pagamento lançado errado (a dívida volta a dever o valor).
+   * Devolve a dívida afetada — quem chamou precisa dela para revalidar a tela.
+   */
+  async deletePayment(paymentId: string): Promise<{ debtId: string }> {
     const payment = await this.repo.findPaymentById(paymentId);
     if (!payment) throw new NotFoundError("DebtPayment", paymentId);
     await this.repo.deletePayment(paymentId);
+    return { debtId: payment.debtId };
   }
 
-  private async resolveLender(
-    lenderType: DebtLenderType,
+  /**
+   * Resolve a lista de credores pelo cadastro, na ordem informada. Repetir o
+   * mesmo credor é barrado (seria o mesmo nome duas vezes na dívida).
+   */
+  private async resolveLenders(
     raw: {
-      lenderCustomerId: string | null;
-      lenderSupplierId: string | null;
-      lenderUserId: string | null;
-      lenderName: string | null;
-    },
-  ): Promise<ResolvedLender> {
-    const empty: ResolvedLender = {
-      lenderCustomerId: null,
-      lenderSupplierId: null,
-      lenderUserId: null,
-      lenderName: "",
-    };
+      type: DebtLenderType;
+      customerId: string | null;
+      supplierId: string | null;
+      userId: string | null;
+      name: string | null;
+    }[],
+  ): Promise<DebtLenderData[]> {
+    const resolved: DebtLenderData[] = [];
+    const seen = new Set<string>();
 
-    if (lenderType === "CUSTOMER") {
-      if (!raw.lenderCustomerId) throw new ValidationError("Selecione o cliente");
-      const customer = await this.customers.findById(raw.lenderCustomerId);
-      if (!customer) throw new NotFoundError("Customer", raw.lenderCustomerId);
-      return { ...empty, lenderCustomerId: customer.id, lenderName: customer.name };
+    for (const entry of raw) {
+      const lender = await this.resolveLender(entry);
+      // Mesma pessoa duas vezes: por id quando é da base, por nome quando é de
+      // fora (minúsculas, porque "Fulano" e "fulano" são o mesmo credor).
+      const key =
+        lender.customerId ??
+        lender.supplierId ??
+        lender.userId ??
+        `other:${lender.name.toLowerCase()}`;
+      if (seen.has(key)) {
+        throw new ValidationError(
+          `${lender.name} está repetido na lista de credores`,
+        );
+      }
+      seen.add(key);
+      resolved.push(lender);
     }
-    if (lenderType === "SUPPLIER") {
-      if (!raw.lenderSupplierId) throw new ValidationError("Selecione o fornecedor");
-      const supplier = await this.suppliers.findById(raw.lenderSupplierId);
-      if (!supplier) throw new NotFoundError("Supplier", raw.lenderSupplierId);
-      return { ...empty, lenderSupplierId: supplier.id, lenderName: supplier.name };
+
+    if (resolved.length === 0) {
+      throw new ValidationError("Informe ao menos um credor");
     }
-    if (lenderType === "USER") {
-      if (!raw.lenderUserId) throw new ValidationError("Selecione quem é da equipe");
-      const user = await this.users.findById(raw.lenderUserId);
-      if (!user) throw new NotFoundError("User", raw.lenderUserId);
-      return { ...empty, lenderUserId: user.id, lenderName: user.name };
+    return resolved;
+  }
+
+  private async resolveLender(raw: {
+    type: DebtLenderType;
+    customerId: string | null;
+    supplierId: string | null;
+    userId: string | null;
+    name: string | null;
+  }): Promise<DebtLenderData> {
+    const empty = { customerId: null, supplierId: null, userId: null };
+
+    if (raw.type === "CUSTOMER") {
+      if (!raw.customerId) throw new ValidationError("Selecione o cliente");
+      const customer = await this.customers.findById(raw.customerId);
+      if (!customer) throw new NotFoundError("Customer", raw.customerId);
+      return {
+        ...empty,
+        type: raw.type,
+        customerId: customer.id,
+        name: customer.name,
+      };
     }
-    const name = raw.lenderName?.trim();
+    if (raw.type === "SUPPLIER") {
+      if (!raw.supplierId) throw new ValidationError("Selecione o fornecedor");
+      const supplier = await this.suppliers.findById(raw.supplierId);
+      if (!supplier) throw new NotFoundError("Supplier", raw.supplierId);
+      return {
+        ...empty,
+        type: raw.type,
+        supplierId: supplier.id,
+        name: supplier.name,
+      };
+    }
+    if (raw.type === "USER") {
+      if (!raw.userId) throw new ValidationError("Selecione quem é da equipe");
+      const user = await this.users.findById(raw.userId);
+      if (!user) throw new NotFoundError("User", raw.userId);
+      return { ...empty, type: raw.type, userId: user.id, name: user.name };
+    }
+    const name = raw.name?.trim();
     if (!name) throw new ValidationError("Informe o nome de quem emprestou");
-    return { ...empty, lenderName: name };
+    return { ...empty, type: raw.type, name };
   }
 }
 

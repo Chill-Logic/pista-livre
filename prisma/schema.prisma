@@ -1360,13 +1360,8 @@ model Debt {
   // única; enforcement (NOT NULL, filtro em query) é Fatia 4.
   companyId String?
   id        String         @id @default(cuid())
-  lenderType DebtLenderType
-  // Elo fino com quem já está na base (null quando lenderType = OTHER).
-  lenderCustomerId String?
-  lenderSupplierId String?
-  lenderUserId     String?
-  // Snapshot do nome do credor: a lista não depende do cadastro continuar lá.
-  lenderName String
+  // Credores: N por dívida (um casal que emprestou junto, dois sócios…).
+  // Ver DebtLender — o valor NÃO é rateado entre eles, a dívida é uma só.
   // Valor originalmente emprestado.
   principal Decimal @db.Decimal(10, 2)
   // Juros SIMPLES sobre o valor original, em % (opcional, null = sem juros).
@@ -1381,12 +1376,34 @@ model Debt {
   updatedAt       DateTime @updatedAt
 
   payments DebtPayment[]
+  lenders  DebtLender[]
 
-  @@index([lenderCustomerId])
-  @@index([lenderSupplierId])
-  @@index([lenderUserId])
   @@index([companyId])
   @@map("debts")
+}
+
+// Um credor de uma dívida. São N: o empréstimo pode vir de um casal ou de dois
+// sócios, e o nome de todos precisa aparecer. Não há rateio — a obrigação é
+// única, estes são os nomes por trás dela.
+model DebtLender {
+  id     String         @id @default(cuid())
+  debtId String
+  type   DebtLenderType
+  // Elo fino com quem já está na base (null quando type = OTHER).
+  customerId String?
+  supplierId String?
+  userId     String?
+  // Snapshot do nome: a lista não depende do cadastro continuar lá.
+  name      String
+  createdAt DateTime @default(now())
+
+  debt Debt @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([debtId])
+  @@index([customerId])
+  @@index([supplierId])
+  @@index([userId])
+  @@map("debt_lenders")
 }
 
 // Cada pagamento feito ao credor. São N por dívida (um pouco hoje, um pouco

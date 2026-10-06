@@ -7,6 +7,7 @@ import { Breadcrumbs, type Crumb } from "@/components/molecules/breadcrumbs";
 import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
+import { lendersLabel } from "@/core/debts/debt.entity";
 import { container } from "@/infra/container";
 import { formatCalendarDate, formatCurrency, formatDate } from "@/lib/format";
 import {
@@ -170,7 +171,7 @@ export default async function DocumentsPage({
     DEBT: new Map(
       debts.map((d) => [
         d.id,
-        `${d.lenderName} · ${formatCurrency(d.principal)} · ${formatCalendarDate(d.borrowedAt)}`,
+        `${lendersLabel(d.lenders)} · ${formatCurrency(d.principal)} · ${formatCalendarDate(d.borrowedAt)}`,
       ]),
     ),
     // Pagamento de dívida NOSSA: o credor é quem identifica a pasta.

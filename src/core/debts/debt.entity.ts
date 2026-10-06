@@ -27,6 +27,29 @@ export type DebtLenderType = (typeof DEBT_LENDER_TYPES)[number];
 export const DEBT_INTEREST_PERIODS = ["TOTAL", "MONTHLY"] as const;
 export type DebtInterestPeriod = (typeof DEBT_INTEREST_PERIODS)[number];
 
+/**
+ * Um credor da dívida. São N: o empréstimo pode ter vindo de um casal ou de dois
+ * sócios. NÃO há rateio — a obrigação é uma só; isto são os nomes por trás dela.
+ */
+export interface DebtLender {
+  id: string;
+  type: DebtLenderType;
+  /** Elo fino com quem já está na base (null quando type = OTHER). */
+  customerId: string | null;
+  supplierId: string | null;
+  userId: string | null;
+  /** Snapshot do nome: a lista não depende do cadastro continuar existindo. */
+  name: string;
+}
+
+/** "Fulano", "Fulano e Beltrano", "Fulano, Beltrano e Sicrano". */
+export function lendersLabel(lenders: Pick<DebtLender, "name">[]): string {
+  const names = lenders.map((l) => l.name).filter(Boolean);
+  if (names.length === 0) return "Sem credor";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
 /** Um pagamento feito ao credor (são N por dívida — amortização em pedaços). */
 export interface DebtPayment {
   id: string;
@@ -41,13 +64,8 @@ export interface DebtPayment {
 export interface Debt {
   id: string;
   companyId: string | null;
-  lenderType: DebtLenderType;
-  /** Elo fino com quem já está na base (null quando lenderType = OTHER). */
-  lenderCustomerId: string | null;
-  lenderSupplierId: string | null;
-  lenderUserId: string | null;
-  /** Snapshot do nome: a lista não depende do cadastro continuar existindo. */
-  lenderName: string;
+  /** Quem emprestou (1..N, na ordem em que foram informados). */
+  lenders: DebtLender[];
   /** Valor originalmente emprestado. */
   principal: number;
   /** Juros SIMPLES sobre o valor original, em % (null = sem juros). */

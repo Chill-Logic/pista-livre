@@ -4,32 +4,26 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
+import Link from "next/link";
 import { Badge } from "@/components/atoms/badge";
-import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
-import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import { Button } from "@/components/atoms/button";
 import {
   DebtFormDialog,
   type LenderOption,
 } from "@/components/organisms/debt-form-dialog";
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
-import type { DebtWithBalance, DebtsSummary } from "@/core/debts/debt.entity";
-import type { Document } from "@/core/documents/document.entity";
+import {
+  lendersLabel,
+  type DebtWithBalance,
+  type DebtsSummary,
+} from "@/core/debts/debt.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtLenderTypeLabel } from "@/lib/labels";
-import {
-  deleteDebtAction,
-  deleteDebtPaymentAction,
-} from "@/app/gestao/financeiro/debt-actions";
 
 /** "1.5" → "1,5": o % também fala português. */
 function formatPercent(value: number): string {
   return String(value).replace(".", ",");
-}
-
-/** YYYY-MM-DD para o defaultValue dos inputs de data (datas de calendário, UTC). */
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /**
@@ -43,8 +37,8 @@ export function CompanyDebtsCard({
   customers,
   suppliers,
   staff,
-  attachments,
-  debtAttachments,
+  debtDocCount,
+  paymentDocCount,
   attachmentCategories,
   debtAttachmentCategories,
 }: {
@@ -53,13 +47,13 @@ export function CompanyDebtsCard({
   customers: CustomerOption[];
   suppliers: LenderOption[];
   staff: LenderOption[];
-  /** Comprovantes por id de pagamento (DEBT_PAYMENT). */
-  attachments: Record<string, Document[]>;
-  /** Anexos da própria dívida por id (DEBT: contrato, nota promissória…). */
-  debtAttachments: Record<string, Document[]>;
-  /** Espécies de anexo do pagamento (Comprovante/Recibo/NF/Outro). */
+  /** Quantos anexos cada dívida tem (DEBT), por id — só o número na lista. */
+  debtDocCount: Record<string, number>;
+  /** Quantos anexos os pagamentos de cada dívida somam, por id da dívida. */
+  paymentDocCount: Record<string, number>;
+  /** Espécies de anexo do pagamento (o diálogo de pagar sobe comprovante). */
   attachmentCategories: { id: string; name: string }[];
-  /** Espécies de anexo do empréstimo (Comprovante/Contrato/Nota promissória…). */
+  /** Espécies de anexo do empréstimo (o diálogo de registrar sobe contrato). */
   debtAttachmentCategories: { id: string; name: string }[];
 }) {
   const today = new Date();
@@ -154,10 +148,19 @@ export function CompanyDebtsCard({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {debt.lenderName}
-                        <Badge variant="neutral">
-                          {debtLenderTypeLabel(debt.lenderType)}
-                        </Badge>
+                        <Link
+                          href={`/gestao/financeiro/debitos/${debt.id}`}
+                          className="truncate hover:text-primary"
+                        >
+                          {lendersLabel(debt.lenders)}
+                        </Link>
+                        {/* Um selo por TIPO presente (um casal de clientes vira
+                            um selo só, não dois iguais). */}
+                        {[...new Set(debt.lenders.map((l) => l.type))].map((t) => (
+                          <Badge key={t} variant="neutral">
+                            {debtLenderTypeLabel(t)}
+                          </Badge>
+                        ))}
                         {b.settled ? (
                           <Badge variant="success">Quitado</Badge>
                         ) : overdue ? (
@@ -179,11 +182,13 @@ export function CompanyDebtsCard({
                           ? ` · quitar até ${formatCalendarDate(debt.dueDate)}`
                           : ""}
                       </p>
-                      {debt.notes ? (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          {debt.notes}
-                        </p>
-                      ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        {debt.payments.length} pagamento(s) ·{" "}
+                        {formatCurrency(b.paid)} devolvido(s)
+                        {debtDocCount[debt.id] || paymentDocCount[debt.id]
+                          ? ` · ${(debtDocCount[debt.id] ?? 0) + (paymentDocCount[debt.id] ?? 0)} anexo(s)`
+                          : ""}
+                      </p>
                     </div>
                     <div className="flex items-start gap-2">
                       <div className="text-right">
@@ -198,40 +203,22 @@ export function CompanyDebtsCard({
                           {formatCurrency(b.settled ? b.paid : b.outstanding)}
                         </p>
                       </div>
+                      {/* Ações rápidas; o resto (editar, excluir, anexos,
+                          pagamento a pagamento) mora na tela da dívida. */}
                       <div className="flex items-center gap-1">
                         {b.settled ? null : (
                           <DebtPaymentDialog
                             debtId={debt.id}
-                            lenderName={debt.lenderName}
+                            lenderName={lendersLabel(debt.lenders)}
                             outstanding={b.outstanding}
                             categories={attachmentCategories}
                           />
                         )}
-                        <DebtFormDialog
-                          customers={customers}
-                          suppliers={suppliers}
-                          staff={staff}
-                          debt={{
-                            id: debt.id,
-                            lenderType: debt.lenderType,
-                            lenderCustomerId: debt.lenderCustomerId,
-                            lenderSupplierId: debt.lenderSupplierId,
-                            lenderUserId: debt.lenderUserId,
-                            lenderName: debt.lenderName,
-                            principal: debt.principal,
-                            interestPercent: debt.interestPercent,
-                            interestPeriod: debt.interestPeriod,
-                            borrowedAt: isoDate(debt.borrowedAt),
-                            dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
-                            notes: debt.notes,
-                          }}
-                        />
-                        <ConfirmActionButton
-                          action={deleteDebtAction}
-                          hidden={{ id: debt.id }}
-                          title="Excluir este empréstimo?"
-                          description={`Apaga a dívida com ${debt.lenderName}, os ${debt.payments.length} pagamento(s) lançados e todos os anexos. Não pode ser desfeito.`}
-                        />
+                        <Button asChild variant="ghost" size="sm">
+                          <Link href={`/gestao/financeiro/debitos/${debt.id}`}>
+                            Abrir
+                          </Link>
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -248,60 +235,6 @@ export function CompanyDebtsCard({
                       style={{ width: `${progress}%` }}
                     />
                   </div>
-
-                  {/* Anexos do empréstimo em si (contrato, nota promissória,
-                      comprovante do dinheiro entrando). */}
-                  <ChargeAttachments
-                    ownerType="DEBT"
-                    paymentId={debt.id}
-                    documents={debtAttachments[debt.id] ?? []}
-                    categories={debtAttachmentCategories}
-                  />
-
-                  {debt.payments.length > 0 ? (
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted-foreground">
-                        {debt.payments.length} pagamento(s) ·{" "}
-                        {formatCurrency(b.paid)} devolvido(s)
-                      </summary>
-                      <ul className="mt-2 divide-y divide-border rounded-md border">
-                        {debt.payments.map((p) => (
-                          <li key={p.id} className="px-3 py-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="min-w-0">
-                                <span className="font-medium tabular-nums">
-                                  {formatCurrency(p.amount)}
-                                </span>
-                                <span className="text-muted-foreground">
-                                  {" · "}
-                                  {formatCalendarDate(p.paidAt)}
-                                  {p.notes ? ` · ${p.notes}` : ""}
-                                </span>
-                              </span>
-                              <ConfirmActionButton
-                                action={deleteDebtPaymentAction}
-                                hidden={{ paymentId: p.id }}
-                                title="Excluir este pagamento?"
-                                description={`O saldo da dívida volta a incluir ${formatCurrency(p.amount)}. Os comprovantes anexados saem junto.`}
-                              />
-                            </div>
-                            {/* Comprovante costuma chegar depois do dinheiro —
-                                anexar segue liberado mesmo com a dívida quitada. */}
-                            <ChargeAttachments
-                              ownerType="DEBT_PAYMENT"
-                              paymentId={p.id}
-                              documents={attachments[p.id] ?? []}
-                              categories={attachmentCategories}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Nenhum pagamento lançado ainda.
-                    </p>
-                  )}
                 </li>
               );
             })}

@@ -1,0 +1,386 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Badge } from "@/components/atoms/badge";
+import { Button } from "@/components/atoms/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/atoms/card";
+import { ChargeAttachments } from "@/components/molecules/charge-attachments";
+import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
+import { DocumentUploadDialog } from "@/components/organisms/document-upload-dialog";
+import { DocumentsList } from "@/components/organisms/documents-list";
+import { DebtFormDialog } from "@/components/organisms/debt-form-dialog";
+import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
+import { container } from "@/infra/container";
+import { isNotFoundError } from "@/core/shared/errors";
+import { FILE_ACCEPT } from "@/core/documents/document.entity";
+import {
+  lendersLabel,
+  type DebtLender,
+  type DebtWithBalance,
+} from "@/core/debts/debt.entity";
+import {
+  formatCalendarDate,
+  formatCurrency,
+  formatDateTime,
+} from "@/lib/format";
+import { debtLenderTypeLabel } from "@/lib/labels";
+import { deleteDebtAction, deleteDebtPaymentAction } from "../../debt-actions";
+
+export const dynamic = "force-dynamic";
+
+/** "1.5" → "1,5": o % também fala português. */
+function formatPercent(value: number): string {
+  return String(value).replace(".", ",");
+}
+
+/** YYYY-MM-DD para o form de edição (datas de calendário vivem em UTC). */
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Link para a ficha do credor, quando ele é alguém da base. */
+function lenderHref(lender: DebtLender): string | null {
+  if (lender.customerId) return `/gestao/clientes/${lender.customerId}`;
+  if (lender.supplierId) return `/gestao/fornecedores/${lender.supplierId}`;
+  if (lender.userId) return `/gestao/usuarios/${lender.userId}`;
+  return null;
+}
+
+/**
+ * Tela de uma dívida da empresa: o empréstimo inteiro num lugar só — quanto
+ * pegamos, de quem, como os juros correm, o que já devolvemos (pagamento a
+ * pagamento, com os comprovantes) e os papéis que o formalizam.
+ *
+ * O card do Financeiro é a lista (visão de carteira); aqui mora o detalhe.
+ */
+export default async function DebtDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  let debt: DebtWithBalance;
+  try {
+    debt = await container.debts.getById(id);
+  } catch (error) {
+    // Pelo código, não por instanceof: a classe não atravessa os bundles.
+    if (isNotFoundError(error)) notFound();
+    throw error;
+  }
+
+  const [
+    debtDocs,
+    debtCategories,
+    paymentDocs,
+    paymentCategories,
+    customerPage,
+    suppliers,
+    users,
+  ] = await Promise.all([
+    container.documents.listByOwner("DEBT", id),
+    container.documentCategories.listForOwner("DEBT"),
+    container.documents.listByOwnerIds(
+      "DEBT_PAYMENT",
+      debt.payments.map((p) => p.id),
+    ),
+    container.documentCategories.listForOwner("DEBT_PAYMENT"),
+    container.customers.list({ page: 1, pageSize: 100 }),
+    container.suppliers.list(),
+    container.users.list(),
+  ]);
+
+  const attachmentsByPayment: Record<string, typeof paymentDocs> = {};
+  for (const doc of paymentDocs) {
+    (attachmentsByPayment[doc.ownerId] ??= []).push(doc);
+  }
+  const userName = (userId: string | null) =>
+    userId ? (users.find((u) => u.id === userId)?.name ?? null) : null;
+
+  const b = debt.balance;
+  const title = lendersLabel(debt.lenders);
+  const overdue = !b.settled && debt.dueDate != null && debt.dueDate < new Date();
+  const progress = b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
+  const interestLine = !debt.interestPercent
+    ? "Sem juros"
+    : debt.interestPeriod === "MONTHLY"
+      ? `${formatPercent(debt.interestPercent)}% ao mês · ${formatCurrency(b.interest)} em ${formatPercent(
+          Number(b.months!.toFixed(1)),
+        )} mês(es)${b.settled ? " (congelado na quitação)" : ""}`
+      : `${formatPercent(debt.interestPercent)}% sobre o valor original · ${formatCurrency(b.interest)}`;
+
+  const info: [string, React.ReactNode][] = [
+    [
+      debt.lenders.length > 1 ? "Credores" : "Credor",
+      <span key="l" className="flex flex-col gap-0.5">
+        {debt.lenders.map((lender) => {
+          const href = lenderHref(lender);
+          return (
+            <span key={lender.id} className="flex items-center gap-2">
+              {href ? (
+                <Link href={href} className="hover:text-primary">
+                  {lender.name}
+                </Link>
+              ) : (
+                lender.name
+              )}
+              <Badge variant="neutral">{debtLenderTypeLabel(lender.type)}</Badge>
+            </span>
+          );
+        })}
+      </span>,
+    ],
+    ["Pegamos em", formatCalendarDate(debt.borrowedAt)],
+    [
+      "Combinado para quitar",
+      debt.dueDate ? formatCalendarDate(debt.dueDate) : "—",
+    ],
+    ["Juros", interestLine],
+    ["Registrado por", userName(debt.createdByUserId) ?? "—"],
+    ["Registrado em", formatDateTime(debt.createdAt)],
+    [
+      "Último pagamento",
+      b.lastPaymentAt ? formatCalendarDate(b.lastPaymentAt) : "—",
+    ],
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button asChild variant="link" className="px-0 text-muted-foreground">
+            <Link href="/gestao/financeiro">← Financeiro</Link>
+          </Button>
+          <h1 className="text-2xl font-bold">{title}</h1>
+          {[...new Set(debt.lenders.map((l) => l.type))].map((t) => (
+            <Badge key={t} variant="neutral">
+              {debtLenderTypeLabel(t)}
+            </Badge>
+          ))}
+          {b.settled ? (
+            <Badge variant="success">Quitado</Badge>
+          ) : overdue ? (
+            <Badge variant="destructive">Vencido</Badge>
+          ) : (
+            <Badge variant="warning">Em aberto</Badge>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {b.settled ? null : (
+            <DebtPaymentDialog
+              debtId={debt.id}
+              lenderName={title}
+              outstanding={b.outstanding}
+              categories={paymentCategories}
+            />
+          )}
+          <DebtFormDialog
+            customers={customerPage.items.map((c) => ({
+              id: c.id,
+              name: c.name,
+            }))}
+            suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+            staff={users.map((u) => ({ id: u.id, name: u.name }))}
+            editTriggerLabel="Editar"
+            debt={{
+              id: debt.id,
+              lenders: debt.lenders.map((l) => ({
+                type: l.type,
+                customerId: l.customerId ?? "",
+                supplierId: l.supplierId ?? "",
+                userId: l.userId ?? "",
+                name: l.name,
+              })),
+              principal: debt.principal,
+              interestPercent: debt.interestPercent,
+              interestPeriod: debt.interestPeriod,
+              borrowedAt: isoDate(debt.borrowedAt),
+              dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
+              notes: debt.notes,
+            }}
+          />
+          <ConfirmActionButton
+            action={deleteDebtAction}
+            hidden={{ id: debt.id, returnTo: "/gestao/financeiro" }}
+            title="Excluir este empréstimo?"
+            description={`Apaga a dívida com ${title}, os ${debt.payments.length} pagamento(s) lançados e todos os anexos. Não pode ser desfeito.`}
+            triggerLabel="Excluir"
+          />
+        </div>
+      </div>
+
+      {/* Quanto se deve hoje */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Saldo</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div>
+              <p className="text-xs text-muted-foreground">Pegamos</p>
+              <p className="text-xl font-bold">{formatCurrency(b.principal)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Juros</p>
+              <p className="text-xl font-bold">{formatCurrency(b.interest)}</p>
+              <p className="text-xs text-muted-foreground">{interestLine}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Total a devolver</p>
+              <p className="text-xl font-bold">{formatCurrency(b.total)}</p>
+              <p className="text-xs text-muted-foreground">
+                {formatCurrency(b.paid)} já devolvido(s)
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">
+                {b.settled ? "Pago" : "Falta"}
+              </p>
+              <p
+                className={`text-xl font-bold ${b.settled ? "" : "text-destructive"}`}
+              >
+                {formatCurrency(b.settled ? b.paid : b.outstanding)}
+              </p>
+              {!b.settled &&
+              debt.interestPeriod === "MONTHLY" &&
+              debt.interestPercent ? (
+                <p className="text-xs text-muted-foreground">
+                  sobe {formatCurrency((b.principal * debt.interestPercent) / 100)}{" "}
+                  por mês
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <div
+            className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+            role="presentation"
+          >
+            <div
+              className={`h-full rounded-full ${b.settled ? "bg-success" : "bg-primary"}`}
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Detalhes</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {info.map(([label, value], i) => (
+              <div key={i}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="text-sm font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {debt.notes ? (
+            <div className="mt-4">
+              <dt className="text-xs text-muted-foreground">Observação</dt>
+              <dd className="whitespace-pre-wrap text-sm">{debt.notes}</dd>
+            </div>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {/* O que já devolvemos, pagamento a pagamento */}
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Pagamentos</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              {debt.payments.length} lançamento(s) · {formatCurrency(b.paid)} de{" "}
+              {formatCurrency(b.total)}
+            </p>
+          </div>
+          {b.settled ? null : (
+            <DebtPaymentDialog
+              debtId={debt.id}
+              lenderName={title}
+              outstanding={b.outstanding}
+              categories={paymentCategories}
+            />
+          )}
+        </CardHeader>
+        <CardContent>
+          {debt.payments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nenhum pagamento lançado ainda.
+            </p>
+          ) : (
+            <ul className="divide-y divide-border rounded-md border">
+              {debt.payments.map((p) => (
+                <li key={p.id} className="p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium tabular-nums">
+                        {formatCurrency(p.amount)}
+                        <span className="font-normal text-muted-foreground">
+                          {" · "}
+                          {formatCalendarDate(p.paidAt)}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {[p.notes, userName(p.createdByUserId)]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
+                      </p>
+                    </div>
+                    <ConfirmActionButton
+                      action={deleteDebtPaymentAction}
+                      hidden={{ paymentId: p.id }}
+                      title="Excluir este pagamento?"
+                      description={`O saldo da dívida volta a incluir ${formatCurrency(p.amount)}. Os comprovantes anexados saem junto.`}
+                    />
+                  </div>
+                  {/* Comprovante costuma chegar depois do dinheiro — anexar
+                      segue liberado mesmo com a dívida quitada. */}
+                  <ChargeAttachments
+                    ownerType="DEBT_PAYMENT"
+                    paymentId={p.id}
+                    documents={attachmentsByPayment[p.id] ?? []}
+                    categories={paymentCategories}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Os papéis do empréstimo em si */}
+      <Card>
+        <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Documentos do empréstimo</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Contrato de mútuo, nota promissória, comprovante da entrada.
+            </p>
+          </div>
+          <DocumentUploadDialog
+            ownerType="DEBT"
+            ownerId={debt.id}
+            categories={debtCategories}
+            accept={FILE_ACCEPT}
+            allowSignable={false}
+            buttonLabel="Anexar documentos"
+          />
+        </CardHeader>
+        <CardContent>
+          <DocumentsList
+            documents={debtDocs}
+            ownerType="DEBT"
+            ownerId={debt.id}
+            categories={debtCategories}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

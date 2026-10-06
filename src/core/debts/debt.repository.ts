@@ -5,12 +5,18 @@ import type {
   DebtPayment,
 } from "./debt.entity";
 
+/** Credor resolvido pelo serviço (nome já conferido no cadastro). */
+export interface DebtLenderData {
+  type: DebtLenderType;
+  customerId: string | null;
+  supplierId: string | null;
+  userId: string | null;
+  name: string;
+}
+
 export interface CreateDebtData {
-  lenderType: DebtLenderType;
-  lenderCustomerId: string | null;
-  lenderSupplierId: string | null;
-  lenderUserId: string | null;
-  lenderName: string;
+  /** 1..N credores, na ordem informada. */
+  lenders: DebtLenderData[];
   principal: number;
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
@@ -20,7 +26,8 @@ export interface CreateDebtData {
   createdByUserId: string | null;
 }
 
-/** Tudo é editável menos quem registrou a dívida (isso é histórico). */
+/** Tudo é editável menos quem registrou a dívida (isso é histórico). Os
+ *  credores são SUBSTITUÍDOS pela lista enviada (não é um merge). */
 export type UpdateDebtData = Omit<CreateDebtData, "createdByUserId">;
 
 export interface CreateDebtPaymentData {
@@ -31,7 +38,7 @@ export interface CreateDebtPaymentData {
   createdByUserId: string | null;
 }
 
-/** Um pagamento com o nome do credor da dívida (para rotular a pasta/anexo). */
+/** Um pagamento com os credores da dívida (para rotular a pasta/anexo). */
 export interface DebtPaymentWithLender extends DebtPayment {
   lenderName: string;
 }

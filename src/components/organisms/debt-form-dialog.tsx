@@ -51,13 +51,18 @@ export interface LenderOption {
   name: string;
 }
 
+/** Um credor no formulário: o tipo + quem é (id da base ou nome livre). */
+export interface LenderDraft {
+  type: DebtLenderType;
+  customerId: string;
+  supplierId: string;
+  userId: string;
+  name: string;
+}
+
 export interface DebtFormValues {
   id: string;
-  lenderType: DebtLenderType;
-  lenderCustomerId: string | null;
-  lenderSupplierId: string | null;
-  lenderUserId: string | null;
-  lenderName: string;
+  lenders: LenderDraft[];
   principal: number;
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
@@ -74,13 +79,22 @@ const LENDER_TYPES: DebtLenderType[] = [
   "OTHER",
 ];
 
+const EMPTY_LENDER: LenderDraft = {
+  type: "USER",
+  customerId: "",
+  supplierId: "",
+  userId: "",
+  name: "",
+};
+
 /**
  * Registrar (ou editar) um empréstimo que a empresa TOMOU: de quem, quanto,
  * quando e com quantos % de juros.
  *
- * O credor também é editável (lançar no nome errado acontece) — trocar de credor
- * não mexe nos pagamentos já lançados, que são da mesma dívida. Quem está
- * escolhido hoje já vem selecionado.
+ * São N credores (um casal, dois sócios): a lista é dinâmica e o valor NÃO é
+ * rateado — a dívida é uma só, estes são os nomes por trás dela. Os credores
+ * também são editáveis (lançar no nome errado acontece) e trocá-los não mexe nos
+ * pagamentos já lançados. Quem está escolhido hoje já vem selecionado.
  */
 export function DebtFormDialog({
   customers,
@@ -88,6 +102,7 @@ export function DebtFormDialog({
   staff,
   debt,
   categories,
+  editTriggerLabel,
 }: {
   customers: CustomerOption[];
   suppliers: LenderOption[];
@@ -96,13 +111,14 @@ export function DebtFormDialog({
   debt?: DebtFormValues;
   /** Espécies de anexo (DEBT). Só valem ao criar — depois anexa-se na linha. */
   categories?: { id: string; name: string }[];
+  /** Rótulo do gatilho na edição (default: só o lápis, para listas). */
+  editTriggerLabel?: string;
 }) {
   const editing = Boolean(debt);
   const [open, setOpen] = useState(false);
-  const [lenderType, setLenderType] = useState<DebtLenderType>(
-    debt?.lenderType ?? "USER",
+  const [lenders, setLenders] = useState<LenderDraft[]>(
+    debt?.lenders?.length ? debt.lenders : [EMPTY_LENDER],
   );
-  const [customerId, setCustomerId] = useState(debt?.lenderCustomerId ?? "");
   const [principal, setPrincipal] = useState(debt?.principal ?? 0);
   const [interest, setInterest] = useState(
     debt?.interestPercent != null ? String(debt.interestPercent) : "",
@@ -123,6 +139,13 @@ export function DebtFormDialog({
   // Qual dívida já teve os anexos processados — evita o efeito reenviar os
   // arquivos a cada render enquanto o estado da action continua `ok`.
   const handledRef = useRef<string | null>(null);
+
+  /** Altera um credor da lista no lugar (os demais seguem iguais). */
+  function updateLender(index: number, patch: Partial<LenderDraft>) {
+    setLenders((prev) =>
+      prev.map((lender, i) => (i === index ? { ...lender, ...patch } : lender)),
+    );
+  }
 
   const [state, dispatch, pending] = useActionState<DebtFormState, FormData>(
     editing ? updateDebtAction : createDebtAction,
@@ -202,8 +225,7 @@ export function DebtFormDialog({
         // Fechar sem salvar descarta o rascunho: reabrir mostra o que está
         // gravado, não o que foi digitado e abandonado.
         if (!next) {
-          setLenderType(debt?.lenderType ?? "USER");
-          setCustomerId(debt?.lenderCustomerId ?? "");
+          setLenders(debt?.lenders?.length ? debt.lenders : [EMPTY_LENDER]);
           setPrincipal(debt?.principal ?? 0);
           setInterest(
             debt?.interestPercent != null ? String(debt.interestPercent) : "",
@@ -215,9 +237,13 @@ export function DebtFormDialog({
     >
       <DialogTrigger asChild>
         {editing ? (
-          <Button variant="ghost" size="icon" title="Editar dívida">
-            <Pencil className="h-4 w-4" />
-          </Button>
+          editTriggerLabel ? (
+            <Button variant="outline">{editTriggerLabel}</Button>
+          ) : (
+            <Button variant="ghost" size="icon" title="Editar dívida">
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )
         ) : (
           <Button variant="outline">
             <Plus className="mr-1 h-4 w-4" />
@@ -238,60 +264,112 @@ export function DebtFormDialog({
 
         <ActionForm action={dispatch} className="space-y-4">
           {editing ? <input type="hidden" name="id" value={debt!.id} /> : null}
-          <input type="hidden" name="lenderType" value={lenderType} />
-          {lenderType === "CUSTOMER" ? (
-            <input type="hidden" name="lenderCustomerId" value={customerId} />
-          ) : null}
+          {/* Credores vão como JSON: a lista é dinâmica, então não dá para
+              mapear em campos fixos do form. */}
+          <input type="hidden" name="lenders" value={JSON.stringify(lenders)} />
 
-          <SelectField
-            label="Quem emprestou"
-            value={lenderType}
-            onValueChange={(v) => setLenderType(v as DebtLenderType)}
-            options={LENDER_TYPES.map((t) => ({
-              value: t,
-              label: DEBT_LENDER_TYPE_LABELS[t],
-            }))}
-          />
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium">
+                {lenders.length > 1 ? "Quem emprestou (N pessoas)" : "Quem emprestou"}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setLenders((prev) => [...prev, EMPTY_LENDER])}
+              >
+                <Plus className="mr-1 h-3.5 w-3.5" />
+                Adicionar credor
+              </Button>
+            </div>
 
-          {lenderType === "CUSTOMER" ? (
-            <CustomerCombobox
-              label="Cliente"
-              options={customers}
-              value={customerId}
-              onChange={setCustomerId}
-            />
-          ) : null}
+            {lenders.map((lender, index) => (
+              <div
+                key={index}
+                className="space-y-3 rounded-md border p-3"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    Credor {index + 1}
+                  </span>
+                  {lenders.length > 1 ? (
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() =>
+                        setLenders((prev) => prev.filter((_, i) => i !== index))
+                      }
+                      aria-label={`Remover credor ${index + 1}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
 
-          {lenderType === "SUPPLIER" ? (
-            <SelectField
-              label="Fornecedor"
-              name="lenderSupplierId"
-              options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
-              defaultValue={debt?.lenderSupplierId ?? undefined}
-              placeholder="Selecione o fornecedor"
-            />
-          ) : null}
+                <SelectField
+                  label="Tipo"
+                  value={lender.type}
+                  onValueChange={(v) =>
+                    updateLender(index, {
+                      // Trocar o tipo limpa quem estava escolhido no anterior.
+                      ...EMPTY_LENDER,
+                      type: v as DebtLenderType,
+                    })
+                  }
+                  options={LENDER_TYPES.map((t) => ({
+                    value: t,
+                    label: DEBT_LENDER_TYPE_LABELS[t],
+                  }))}
+                />
 
-          {lenderType === "USER" ? (
-            <SelectField
-              label="Quem da equipe"
-              name="lenderUserId"
-              options={staff.map((u) => ({ value: u.id, label: u.name }))}
-              defaultValue={debt?.lenderUserId ?? undefined}
-              placeholder="Selecione"
-            />
-          ) : null}
+                {lender.type === "CUSTOMER" ? (
+                  <CustomerCombobox
+                    label="Cliente"
+                    options={customers}
+                    value={lender.customerId}
+                    onChange={(id) => updateLender(index, { customerId: id })}
+                  />
+                ) : null}
 
-          {lenderType === "OTHER" ? (
-            <InputField
-              label="Nome de quem emprestou"
-              name="lenderName"
-              required
-              maxLength={160}
-              defaultValue={debt?.lenderName ?? ""}
-              placeholder="Ex.: Banco X, tio do sócio, investidor"
-            />
-          ) : null}
+                {lender.type === "SUPPLIER" ? (
+                  <SelectField
+                    label="Fornecedor"
+                    value={lender.supplierId || undefined}
+                    onValueChange={(id) => updateLender(index, { supplierId: id })}
+                    options={suppliers.map((s) => ({
+                      value: s.id,
+                      label: s.name,
+                    }))}
+                    placeholder="Selecione o fornecedor"
+                  />
+                ) : null}
+
+                {lender.type === "USER" ? (
+                  <SelectField
+                    label="Quem da equipe"
+                    value={lender.userId || undefined}
+                    onValueChange={(id) => updateLender(index, { userId: id })}
+                    options={staff.map((u) => ({ value: u.id, label: u.name }))}
+                    placeholder="Selecione"
+                  />
+                ) : null}
+
+                {lender.type === "OTHER" ? (
+                  <InputField
+                    label="Nome de quem emprestou"
+                    required
+                    maxLength={160}
+                    value={lender.name}
+                    onChange={(e) =>
+                      updateLender(index, { name: e.target.value })
+                    }
+                    placeholder="Ex.: Banco X, tio do sócio, investidor"
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <MoneyField

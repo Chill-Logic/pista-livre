@@ -17,15 +17,25 @@ const optId = z
   .nullable()
   .transform((v) => (v && v.length ? v : null));
 
-export const debtSchema = z.object({
-  lenderType: z.enum(DEBT_LENDER_TYPES, {
+/** Um credor informado pelo formulário: o tipo + o id de quem já está na base
+ *  (ou, para credor de fora, o nome livre). O NOME dos demais vem do cadastro. */
+export const debtLenderSchema = z.object({
+  type: z.enum(DEBT_LENDER_TYPES, {
     errorMap: () => ({ message: "Escolha de quem é o empréstimo" }),
   }),
-  lenderCustomerId: optId,
-  lenderSupplierId: optId,
-  lenderUserId: optId,
-  /** Só é exigido para credor de fora; nos demais o nome vem do cadastro. */
-  lenderName: optText(160),
+  customerId: optId,
+  supplierId: optId,
+  userId: optId,
+  name: optText(160),
+});
+
+export type DebtLenderInput = z.input<typeof debtLenderSchema>;
+
+export const debtSchema = z.object({
+  lenders: z
+    .array(debtLenderSchema)
+    .min(1, "Informe ao menos um credor")
+    .max(10, "No máximo 10 credores por empréstimo"),
   principal: z.coerce
     .number()
     .positive("Informe quanto foi emprestado")

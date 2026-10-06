@@ -1,13 +1,16 @@
 import type {
   Debt as DebtRow,
+  DebtLender as DebtLenderRow,
   DebtPayment as DebtPaymentRow,
   PrismaClient,
 } from "@prisma/client";
-import type {
-  Debt,
-  DebtInterestPeriod,
-  DebtLenderType,
-  DebtPayment,
+import {
+  lendersLabel,
+  type Debt,
+  type DebtInterestPeriod,
+  type DebtLender,
+  type DebtLenderType,
+  type DebtPayment,
 } from "@/core/debts/debt.entity";
 import type {
   CreateDebtData,
@@ -17,7 +20,21 @@ import type {
   UpdateDebtData,
 } from "@/core/debts/debt.repository";
 
-type RowWithPayments = DebtRow & { payments: DebtPaymentRow[] };
+type RowWithPayments = DebtRow & {
+  payments: DebtPaymentRow[];
+  lenders: DebtLenderRow[];
+};
+
+function toLender(row: DebtLenderRow): DebtLender {
+  return {
+    id: row.id,
+    type: row.type as DebtLenderType,
+    customerId: row.customerId,
+    supplierId: row.supplierId,
+    userId: row.userId,
+    name: row.name,
+  };
+}
 
 function toPayment(row: DebtPaymentRow): DebtPayment {
   return {
@@ -35,11 +52,7 @@ function toEntity(row: RowWithPayments): Debt {
   return {
     id: row.id,
     companyId: row.companyId,
-    lenderType: row.lenderType as DebtLenderType,
-    lenderCustomerId: row.lenderCustomerId,
-    lenderSupplierId: row.lenderSupplierId,
-    lenderUserId: row.lenderUserId,
-    lenderName: row.lenderName,
+    lenders: row.lenders.map(toLender),
     principal: row.principal.toNumber(),
     interestPercent: row.interestPercent ? row.interestPercent.toNumber() : null,
     interestPeriod: row.interestPeriod as DebtInterestPeriod,
@@ -53,9 +66,13 @@ function toEntity(row: RowWithPayments): Debt {
   };
 }
 
-/** Pagamentos sempre do mais recente para o mais antigo (como a tela mostra). */
+/**
+ * Pagamentos do mais recente para o mais antigo (como a tela mostra); credores
+ * na ordem em que foram informados (o 1º é o principal na fala do dia a dia).
+ */
 const WITH_PAYMENTS = {
   payments: { orderBy: { paidAt: "desc" } },
+  lenders: { orderBy: { createdAt: "asc" } },
 } as const;
 
 export class PrismaDebtRepository implements DebtRepository {
@@ -89,11 +106,7 @@ export class PrismaDebtRepository implements DebtRepository {
   async create(data: CreateDebtData): Promise<Debt> {
     const row = await this.db.debt.create({
       data: {
-        lenderType: data.lenderType,
-        lenderCustomerId: data.lenderCustomerId,
-        lenderSupplierId: data.lenderSupplierId,
-        lenderUserId: data.lenderUserId,
-        lenderName: data.lenderName,
+        lenders: { create: data.lenders },
         principal: data.principal,
         interestPercent: data.interestPercent,
         interestPeriod: data.interestPeriod,
@@ -111,11 +124,9 @@ export class PrismaDebtRepository implements DebtRepository {
     const row = await this.db.debt.update({
       where: { id },
       data: {
-        lenderType: data.lenderType,
-        lenderCustomerId: data.lenderCustomerId,
-        lenderSupplierId: data.lenderSupplierId,
-        lenderUserId: data.lenderUserId,
-        lenderName: data.lenderName,
+        // A lista enviada SUBSTITUI os credores (não é merge): editar é dizer
+        // quem são, não acrescentar.
+        lenders: { deleteMany: {}, create: data.lenders },
         principal: data.principal,
         interestPercent: data.interestPercent,
         interestPeriod: data.interestPeriod,
@@ -150,11 +161,11 @@ export class PrismaDebtRepository implements DebtRepository {
     if (ids.length === 0) return [];
     const rows = await this.db.debtPayment.findMany({
       where: { id: { in: [...new Set(ids)] } },
-      include: { debt: { select: { lenderName: true } } },
+      include: { debt: { include: { lenders: { orderBy: { createdAt: "asc" } } } } },
     });
     return rows.map((row) => ({
       ...toPayment(row),
-      lenderName: row.debt.lenderName,
+      lenderName: lendersLabel(row.debt.lenders),
     }));
   }
 

@@ -42,6 +42,15 @@ export class UnauthorizedError extends DomainError {
   readonly httpStatus = 401;
 }
 
+/**
+ * "Não encontrado?" — pelo CÓDIGO, não por `instanceof` (ver acima: a identidade
+ * de classe não atravessa os grafos de módulo do Next). É o que uma página usa
+ * para virar 404 em vez de 500.
+ */
+export function isNotFoundError(error: unknown): error is NotFoundError {
+  return isDomainError(error) && error.code === "NOT_FOUND";
+}
+
 export function isDomainError(error: unknown): error is DomainError {
   if (error instanceof DomainError) return true;
   // Fallback: duck-type on the discriminating fields. Next compiles server code

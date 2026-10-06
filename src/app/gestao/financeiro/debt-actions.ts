@@ -1,13 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { container } from "@/infra/container";
 import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
-import type {
-  DebtInterestPeriod,
-  DebtLenderType,
-} from "@/core/debts/debt.entity";
+import { safeInternalPath } from "@/lib/safe-redirect";
+import { ValidationError } from "@/core/shared/errors";
+import type { DebtInterestPeriod } from "@/core/debts/debt.entity";
+import type { DebtLenderInput } from "@/core/debts/debt.dto";
 
 /**
  * Débitos da empresa (empréstimos TOMADOS). Movem dinheiro nosso só no papel —
@@ -15,6 +16,12 @@ import type {
  * `assertStaff()` é a primeira linha dentro do `runAction` (o middleware guarda
  * a rota, não a action).
  */
+
+/** Revalida o Financeiro e, quando se sabe qual, a tela da dívida. */
+function revalidateDebtViews(debtId?: string | null): void {
+  revalidatePath("/gestao/financeiro");
+  if (debtId) revalidatePath(`/gestao/financeiro/debitos/${debtId}`);
+}
 
 function optional(formData: FormData, key: string): string | null {
   const value = String(formData.get(key) ?? "").trim();
@@ -27,15 +34,30 @@ function calendarDate(formData: FormData, key: string): Date | null {
   return value ? new Date(value) : null;
 }
 
-/** Os campos do empréstimo, lidos do form (o credor o serviço resolve). */
+/**
+ * Os credores vêm como JSON (lista dinâmica no formulário). Só o formato é
+ * conferido aqui — QUEM é cada um, e o nome que vale, o serviço resolve pelo
+ * cadastro.
+ */
+function lendersInput(formData: FormData): DebtLenderInput[] {
+  const raw = String(formData.get("lenders") ?? "");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw || "[]");
+  } catch {
+    throw new ValidationError("Lista de credores inválida");
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new ValidationError("Informe ao menos um credor");
+  }
+  return parsed as DebtLenderInput[];
+}
+
+/** Os campos do empréstimo, lidos do form (os credores o serviço resolve). */
 function debtInput(formData: FormData) {
   const interest = optional(formData, "interestPercent");
   return {
-    lenderType: String(formData.get("lenderType") || "OTHER") as DebtLenderType,
-    lenderCustomerId: optional(formData, "lenderCustomerId"),
-    lenderSupplierId: optional(formData, "lenderSupplierId"),
-    lenderUserId: optional(formData, "lenderUserId"),
-    lenderName: optional(formData, "lenderName"),
+    lenders: lendersInput(formData),
     principal: Number(formData.get("principal")),
     interestPercent: interest == null ? null : Number(interest),
     interestPeriod: String(
@@ -63,7 +85,7 @@ export async function createDebtAction(
     const debt = await container.debts.create(debtInput(formData), staff.id);
     debtId = debt.id;
   });
-  if (result.ok) revalidatePath("/gestao/financeiro");
+  if (result.ok) revalidateDebtViews(debtId);
   return { ...result, debtId };
 }
 
@@ -76,7 +98,7 @@ export async function updateDebtAction(
     await assertStaff();
     await container.debts.update(id, debtInput(formData));
   });
-  if (result.ok) revalidatePath("/gestao/financeiro");
+  if (result.ok) revalidateDebtViews(id);
   return result;
 }
 
@@ -85,6 +107,10 @@ export async function deleteDebtAction(
   formData: FormData,
 ): Promise<ActionState> {
   const id = String(formData.get("id") ?? "");
+  // Excluir a partir da tela de detalhe tem que sair dela (a página some).
+  const returnTo = formData.get("returnTo")
+    ? safeInternalPath(formData.get("returnTo"), "/gestao/financeiro")
+    : null;
   const result = await runAction(async () => {
     await assertStaff();
     // A dívida leva os pagamentos (cascade no banco), então os anexos — dela e
@@ -96,7 +122,9 @@ export async function deleteDebtAction(
     await container.documents.deleteByOwner("DEBT", id);
     await container.debts.delete(id);
   });
-  if (result.ok) revalidatePath("/gestao/financeiro");
+  if (!result.ok) return result;
+  revalidatePath("/gestao/financeiro");
+  if (returnTo) redirect(returnTo);
   return result;
 }
 
@@ -124,7 +152,7 @@ export async function addDebtPaymentAction(
     );
     debtPaymentId = payment.id;
   });
-  if (result.ok) revalidatePath("/gestao/financeiro");
+  if (result.ok) revalidateDebtViews(String(formData.get("debtId") ?? ""));
   return { ...result, debtPaymentId };
 }
 
@@ -134,12 +162,13 @@ export async function deleteDebtPaymentAction(
   formData: FormData,
 ): Promise<ActionState> {
   const id = String(formData.get("paymentId") ?? "");
+  let debtId: string | null = null;
   const result = await runAction(async () => {
     await assertStaff();
     // Comprovantes saem junto (banco + bucket) — sem arquivo órfão.
     await container.documents.deleteByOwner("DEBT_PAYMENT", id);
-    await container.debts.deletePayment(id);
+    debtId = (await container.debts.deletePayment(id)).debtId;
   });
-  if (result.ok) revalidatePath("/gestao/financeiro");
+  if (result.ok) revalidateDebtViews(debtId);
   return result;
 }

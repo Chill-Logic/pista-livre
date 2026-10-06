@@ -146,7 +146,8 @@ export default async function FinanceiroPage({
   const supplierOptions = supplierList.map((s) => ({ id: s.id, name: s.name }));
   const staffOptions = staffList.map((u) => ({ id: u.id, name: u.name }));
 
-  // Anexos das dívidas e dos seus pagamentos, numa query cada (não N por item).
+  // A lista mostra só QUANTOS anexos existem (o conteúdo é da tela da dívida):
+  // duas queries agregadas, não N por item.
   const debtPaymentIds = debts.flatMap((d) => d.payments.map((p) => p.id));
   const [debtPaymentDocs, debtDocs, debtPaymentCategories, debtCategories] =
     await Promise.all([
@@ -158,13 +159,18 @@ export default async function FinanceiroPage({
       container.documentCategories.listForOwner("DEBT_PAYMENT"),
       container.documentCategories.listForOwner("DEBT"),
     ]);
-  const paymentAttachments: Record<string, typeof debtPaymentDocs> = {};
-  for (const doc of debtPaymentDocs) {
-    (paymentAttachments[doc.ownerId] ??= []).push(doc);
-  }
-  const debtAttachments: Record<string, typeof debtDocs> = {};
+  const debtDocCount: Record<string, number> = {};
   for (const doc of debtDocs) {
-    (debtAttachments[doc.ownerId] ??= []).push(doc);
+    debtDocCount[doc.ownerId] = (debtDocCount[doc.ownerId] ?? 0) + 1;
+  }
+  // Anexo de pagamento conta para a DÍVIDA dele (é o número que a linha mostra).
+  const debtOfPayment = new Map(
+    debts.flatMap((d) => d.payments.map((p) => [p.id, d.id] as const)),
+  );
+  const paymentDocCount: Record<string, number> = {};
+  for (const doc of debtPaymentDocs) {
+    const debtId = debtOfPayment.get(doc.ownerId);
+    if (debtId) paymentDocCount[debtId] = (paymentDocCount[debtId] ?? 0) + 1;
   }
 
   // Auto-liquida os pix ainda processando (readback) — sem depender do webhook.
@@ -407,8 +413,8 @@ export default async function FinanceiroPage({
         customers={customers}
         suppliers={supplierOptions}
         staff={staffOptions}
-        attachments={paymentAttachments}
-        debtAttachments={debtAttachments}
+        debtDocCount={debtDocCount}
+        paymentDocCount={paymentDocCount}
         attachmentCategories={debtPaymentCategories}
         debtAttachmentCategories={debtCategories}
       />
