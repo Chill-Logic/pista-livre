@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEBT_LENDER_TYPES } from "./debt.entity";
+import { DEBT_INTEREST_PERIODS, DEBT_LENDER_TYPES } from "./debt.entity";
 
 const optText = (max: number) =>
   z
@@ -42,6 +42,12 @@ export const debtSchema = z.object({
     }),
   // `invalid_type_error` não cobre um Date inválido (zod usa `invalid_date`),
   // por isso o refine — senão a mensagem sairia em inglês.
+  // Como ler o %: uma vez só (default, compatível com o que já existia) ou ao mês.
+  interestPeriod: z
+    .enum(DEBT_INTEREST_PERIODS, {
+      errorMap: () => ({ message: "Periodicidade dos juros inválida" }),
+    })
+    .default("TOTAL"),
   borrowedAt: z.coerce
     .date({ invalid_type_error: "Informe a data do empréstimo" })
     .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do empréstimo"),

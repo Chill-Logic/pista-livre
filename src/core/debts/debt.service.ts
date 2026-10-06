@@ -4,6 +4,7 @@ import type { SupplierRepository } from "../suppliers/supplier.repository";
 import type { UserRepository } from "../users/user.repository";
 import { debtPaymentSchema, debtSchema, type DebtInput, type DebtPaymentInput } from "./debt.dto";
 import {
+  debtBalance,
   summarizeDebts,
   withBalance,
   type Debt,
@@ -40,7 +41,8 @@ export class DebtService {
 
   async list(): Promise<DebtWithBalance[]> {
     const debts = await this.repo.list();
-    return debts.map(withBalance);
+    // `map(withBalance)` passaria o índice como data de referência.
+    return debts.map((debt) => withBalance(debt));
   }
 
   /** Lista + totais numa passada só (as duas coisas que a tela mostra junto). */
@@ -71,6 +73,7 @@ export class DebtService {
       ...lender,
       principal: data.principal,
       interestPercent: data.interestPercent,
+      interestPeriod: data.interestPeriod,
       borrowedAt: data.borrowedAt,
       dueDate: data.dueDate,
       notes: data.notes,
@@ -83,8 +86,9 @@ export class DebtService {
     const data = debtSchema.parse(input);
     const current = await this.getById(id);
     // Baixar o valor abaixo do que já foi pago deixaria a dívida com saldo
-    // negativo — o staff teria que apagar um pagamento antes.
-    const total = data.principal + (data.interestPercent ?? 0) * data.principal / 100;
+    // negativo — o staff teria que apagar um pagamento antes. A conta é a MESMA
+    // do saldo (juros ao mês inclusos), simulada com os valores novos.
+    const { total } = debtBalance({ ...data, payments: current.payments });
     if (total + 0.01 < current.balance.paid) {
       throw new ValidationError(
         `Já foram pagos ${brl(current.balance.paid)} desta dívida — o total não pode ficar abaixo disso.`,
@@ -99,6 +103,7 @@ export class DebtService {
       lenderName,
       principal: data.principal,
       interestPercent: data.interestPercent,
+      interestPeriod: data.interestPeriod,
       borrowedAt: data.borrowedAt,
       dueDate: data.dueDate,
       notes: data.notes,

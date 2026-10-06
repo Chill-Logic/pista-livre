@@ -5,6 +5,7 @@ import type {
 } from "@prisma/client";
 import type {
   Debt,
+  DebtInterestPeriod,
   DebtLenderType,
   DebtPayment,
 } from "@/core/debts/debt.entity";
@@ -40,6 +41,7 @@ function toEntity(row: RowWithPayments): Debt {
     lenderName: row.lenderName,
     principal: row.principal.toNumber(),
     interestPercent: row.interestPercent ? row.interestPercent.toNumber() : null,
+    interestPeriod: row.interestPeriod as DebtInterestPeriod,
     borrowedAt: row.borrowedAt,
     dueDate: row.dueDate,
     notes: row.notes,
@@ -84,6 +86,7 @@ export class PrismaDebtRepository implements DebtRepository {
         lenderName: data.lenderName,
         principal: data.principal,
         interestPercent: data.interestPercent,
+        interestPeriod: data.interestPeriod,
         borrowedAt: data.borrowedAt,
         dueDate: data.dueDate,
         notes: data.notes,
@@ -101,6 +104,7 @@ export class PrismaDebtRepository implements DebtRepository {
         lenderName: data.lenderName,
         principal: data.principal,
         interestPercent: data.interestPercent,
+        interestPeriod: data.interestPeriod,
         borrowedAt: data.borrowedAt,
         dueDate: data.dueDate,
         notes: data.notes,

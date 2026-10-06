@@ -1,4 +1,9 @@
-import type { Debt, DebtLenderType, DebtPayment } from "./debt.entity";
+import type {
+  Debt,
+  DebtInterestPeriod,
+  DebtLenderType,
+  DebtPayment,
+} from "./debt.entity";
 
 export interface CreateDebtData {
   lenderType: DebtLenderType;
@@ -8,6 +13,7 @@ export interface CreateDebtData {
   lenderName: string;
   principal: number;
   interestPercent: number | null;
+  interestPeriod: DebtInterestPeriod;
   borrowedAt: Date;
   dueDate: Date | null;
   notes: string | null;

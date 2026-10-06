@@ -1343,6 +1343,13 @@ enum DebtLenderType {
   OTHER
 }
 
+// Como o % de juros de uma dívida é lido: uma vez só sobre o valor original
+// (TOTAL) ou ao mês, correndo enquanto não é quitada (MONTHLY).
+enum DebtInterestPeriod {
+  TOTAL
+  MONTHLY
+}
+
 // Empréstimo TOMADO pela empresa (o outro lado do Payment: aqui nós devemos).
 // O saldo nunca é guardado — é derivado do principal + juros menos a soma dos
 // `DebtPayment`, para não existirem duas verdades sobre quanto falta pagar.
@@ -1362,6 +1369,8 @@ model Debt {
   principal Decimal @db.Decimal(10, 2)
   // Juros SIMPLES sobre o valor original, em % (opcional, null = sem juros).
   interestPercent Decimal? @db.Decimal(5, 2)
+  // Se o % vale uma vez (TOTAL) ou ao mês (MONTHLY).
+  interestPeriod  DebtInterestPeriod @default(TOTAL)
   borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
   dueDate         DateTime? // combinado para quitar (opcional)
   notes           String?

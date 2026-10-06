@@ -20,6 +20,11 @@ import {
   deleteDebtPaymentAction,
 } from "@/app/gestao/financeiro/debt-actions";
 
+/** "1.5" → "1,5": o % também fala português. */
+function formatPercent(value: number): string {
+  return String(value).replace(".", ",");
+}
+
 /** YYYY-MM-DD para o defaultValue dos inputs de data (datas de calendário, UTC). */
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
@@ -49,6 +54,11 @@ export function CompanyDebtsCard({
   const ordered = [...debts].sort(
     (a, b) => Number(a.balance.settled) - Number(b.balance.settled),
   );
+  // Dívidas com juros ao mês ainda em aberto: o total mostrado é o de hoje e
+  // sobe sozinho amanhã — a tela precisa dizer isso.
+  const growing = debts.filter(
+    (d) => !d.balance.settled && d.interestPeriod === "MONTHLY" && d.interestPercent,
+  ).length;
 
   return (
     <Card>
@@ -80,7 +90,7 @@ export function CompanyDebtsCard({
             <p className="text-xl font-bold">{formatCurrency(summary.total)}</p>
             <p className="text-xs text-muted-foreground">
               {summary.interest > 0
-                ? `${formatCurrency(summary.interest)} de juros`
+                ? `${formatCurrency(summary.interest)} de juros${growing > 0 ? " · hoje" : ""}`
                 : "sem juros"}
             </p>
           </div>
@@ -103,6 +113,13 @@ export function CompanyDebtsCard({
             </p>
           </div>
         </div>
+
+        {growing > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            {growing} dívida(s) com juros ao mês em aberto — os valores são os de
+            hoje e sobem a cada mês até a quitação.
+          </p>
+        ) : null}
 
         {ordered.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -138,7 +155,9 @@ export function CompanyDebtsCard({
                         {formatCurrency(b.principal)} em{" "}
                         {formatCalendarDate(debt.borrowedAt)}
                         {debt.interestPercent
-                          ? ` · juros ${debt.interestPercent}% (${formatCurrency(b.interest)})`
+                          ? debt.interestPeriod === "MONTHLY"
+                            ? ` · juros ${formatPercent(debt.interestPercent)}% ao mês (${formatCurrency(b.interest)} em ${formatPercent(Number(b.months!.toFixed(1)))} mês(es)${b.settled ? ", congelado na quitação" : ""})`
+                            : ` · juros ${formatPercent(debt.interestPercent)}% (${formatCurrency(b.interest)})`
                           : " · sem juros"}
                         {` · total ${formatCurrency(b.total)}`}
                         {debt.dueDate
@@ -182,6 +201,7 @@ export function CompanyDebtsCard({
                             lenderName: debt.lenderName,
                             principal: debt.principal,
                             interestPercent: debt.interestPercent,
+                            interestPeriod: debt.interestPeriod,
                             borrowedAt: isoDate(debt.borrowedAt),
                             dueDate: debt.dueDate ? isoDate(debt.dueDate) : null,
                             notes: debt.notes,

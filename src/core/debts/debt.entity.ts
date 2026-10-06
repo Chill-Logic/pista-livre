@@ -16,6 +16,17 @@ export const DEBT_LENDER_TYPES = [
 ] as const;
 export type DebtLenderType = (typeof DEBT_LENDER_TYPES)[number];
 
+/**
+ * Como o % de juros é lido:
+ * - TOTAL: uma vez só sobre o valor original ("te devolvo os 5 mil com 10%");
+ * - MONTHLY: ao mês, correndo enquanto a dívida não é quitada ("1% ao mês").
+ *
+ * Nos dois a base é o valor ORIGINAL (juros SIMPLES, não compostos): pagamento
+ * parcial abate o saldo, não a base de juros.
+ */
+export const DEBT_INTEREST_PERIODS = ["TOTAL", "MONTHLY"] as const;
+export type DebtInterestPeriod = (typeof DEBT_INTEREST_PERIODS)[number];
+
 /** Um pagamento feito ao credor (são N por dívida — amortização em pedaços). */
 export interface DebtPayment {
   id: string;
@@ -41,6 +52,8 @@ export interface Debt {
   principal: number;
   /** Juros SIMPLES sobre o valor original, em % (null = sem juros). */
   interestPercent: number | null;
+  /** Se o % é uma vez só (TOTAL) ou ao mês (MONTHLY). */
+  interestPeriod: DebtInterestPeriod;
   borrowedAt: Date;
   dueDate: Date | null;
   notes: string | null;
@@ -56,13 +69,20 @@ export interface DebtBalance {
   principal: number;
   /** Juros em reais (0 quando a dívida não tem juros). */
   interest: number;
-  /** principal + juros: o total combinado a pagar. */
+  /** principal + juros: o total a pagar hoje. */
   total: number;
   paid: number;
   /** Nunca negativo: pagar a mais não vira crédito, só quita. */
   outstanding: number;
   settled: boolean;
   lastPaymentAt: Date | null;
+  /**
+   * Meses que já renderam juros (só em MONTHLY; null nos demais). Congela no dia
+   * da quitação — dívida paga não continua rendendo.
+   */
+  months: number | null;
+  /** Até quando os juros correram: a quitação, ou hoje se ainda está aberta. */
+  accruedUntil: Date | null;
 }
 
 /** Centavos, sempre — dinheiro não carrega resíduo de ponto flutuante. */
@@ -70,37 +90,94 @@ function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Soma meses a uma data em UTC, aparando o dia que não existe no mês destino. */
+function addMonthsUTC(date: Date, months: number): Date {
+  const day = date.getUTCDate();
+  const shifted = new Date(date.getTime());
+  shifted.setUTCDate(1);
+  shifted.setUTCMonth(shifted.getUTCMonth() + months);
+  // 31/01 + 1 mês = 28/02 (e não 03/03, que é o que o rollover daria).
+  const lastDay = new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  shifted.setUTCDate(Math.min(day, lastDay));
+  return shifted;
+}
+
 /**
- * Juros são SIMPLES e sobre o valor ORIGINAL (não ao mês, não compostos): o
- * combinado da rua é "te devolvo os 5 mil com 10%". Se um dia aparecer juros ao
- * mês, entra como outro campo — não como outra leitura deste.
+ * Meses corridos entre duas datas, com a sobra proporcional aos dias (pro rata
+ * die) — meio mês de atraso cobra meio mês de juros, em vez de pular de 1 para 2
+ * no virar do dia. Conta por mês de CALENDÁRIO (01/09 → 01/10 é exatamente 1),
+ * não por blocos de 30 dias.
  */
-export function debtInterest(debt: Pick<Debt, "principal" | "interestPercent">): number {
+export function elapsedMonths(start: Date, end: Date): number {
+  if (end.getTime() <= start.getTime()) return 0;
+  let whole =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+    (end.getUTCMonth() - start.getUTCMonth());
+  if (whole < 0) whole = 0;
+  let anniversary = addMonthsUTC(start, whole);
+  // O dia do mês pode deixar o aniversário à frente do fim (ex.: dia 20 → 12).
+  while (anniversary.getTime() > end.getTime() && whole > 0) {
+    whole -= 1;
+    anniversary = addMonthsUTC(start, whole);
+  }
+  const nextAnniversary = addMonthsUTC(start, whole + 1);
+  const monthSpan = nextAnniversary.getTime() - anniversary.getTime();
+  const fraction =
+    monthSpan > 0 ? (end.getTime() - anniversary.getTime()) / monthSpan : 0;
+  return whole + Math.max(fraction, 0);
+}
+
+type InterestInput = Pick<Debt, "principal" | "interestPercent" | "interestPeriod" | "borrowedAt">;
+
+/**
+ * Juros em reais até `until`. TOTAL ignora o tempo (é um acréscimo único);
+ * MONTHLY multiplica pelo tempo corrido desde o empréstimo.
+ */
+export function debtInterest(debt: InterestInput, until: Date): number {
   if (!debt.interestPercent) return 0;
-  return round2((debt.principal * debt.interestPercent) / 100);
+  const rate = (debt.principal * debt.interestPercent) / 100;
+  if (debt.interestPeriod !== "MONTHLY") return round2(rate);
+  return round2(rate * elapsedMonths(debt.borrowedAt, until));
 }
 
 export function debtBalance(
-  debt: Pick<Debt, "principal" | "interestPercent" | "payments">,
+  debt: Pick<Debt, "principal" | "interestPercent" | "interestPeriod" | "borrowedAt" | "payments">,
+  reference: Date = new Date(),
 ): DebtBalance {
-  const interest = debtInterest(debt);
-  const total = round2(debt.principal + interest);
   const paid = round2(debt.payments.reduce((sum, p) => sum + p.amount, 0));
-  const outstanding = round2(Math.max(total - paid, 0));
   const lastPaymentAt = debt.payments.reduce<Date | null>(
     (latest, p) => (!latest || p.paidAt > latest ? p.paidAt : latest),
     null,
   );
+  const monthly = debt.interestPeriod === "MONTHLY" && Boolean(debt.interestPercent);
+
+  // Dívida quitada não continua rendendo: os juros param no dia do pagamento
+  // que a quitou. Por isso medimos primeiro ATÉ o último pagamento — se ele já
+  // cobriu o total daquele dia, é ali que a conta congela.
+  let accruedUntil = reference;
+  if (monthly && lastPaymentAt) {
+    const atPayment = round2(debt.principal + debtInterest(debt, lastPaymentAt));
+    // Tolerância de 1 centavo: arredondamento de juros não deixa dívida "viva"
+    // por R$ 0,01 depois de o credor dar por quitada.
+    if (paid + 0.01 >= atPayment) accruedUntil = lastPaymentAt;
+  }
+
+  const interest = debtInterest(debt, accruedUntil);
+  const total = round2(debt.principal + interest);
+  const outstanding = round2(Math.max(total - paid, 0));
+
   return {
     principal: debt.principal,
     interest,
     total,
     paid,
     outstanding,
-    // Tolerância de 1 centavo: arredondamento de juros não deixa dívida "viva"
-    // por R$ 0,01 depois de o credor dar por quitada.
     settled: outstanding <= 0.01,
     lastPaymentAt,
+    months: monthly ? elapsedMonths(debt.borrowedAt, accruedUntil) : null,
+    accruedUntil: monthly ? accruedUntil : null,
   };
 }
 
@@ -109,8 +186,8 @@ export interface DebtWithBalance extends Debt {
   balance: DebtBalance;
 }
 
-export function withBalance(debt: Debt): DebtWithBalance {
-  return { ...debt, balance: debtBalance(debt) };
+export function withBalance(debt: Debt, reference: Date = new Date()): DebtWithBalance {
+  return { ...debt, balance: debtBalance(debt, reference) };
 }
 
 /** Totais da operação: quanto já pegamos, quanto já devolvemos, quanto falta. */

@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
 import { assertStaff } from "@/lib/staff-auth";
 import { runAction, type ActionState } from "@/lib/action-result";
-import type { DebtLenderType } from "@/core/debts/debt.entity";
+import type {
+  DebtInterestPeriod,
+  DebtLenderType,
+} from "@/core/debts/debt.entity";
 
 /**
  * Débitos da empresa (empréstimos TOMADOS). Movem dinheiro nosso só no papel —
@@ -35,6 +38,9 @@ function debtInput(formData: FormData) {
     lenderName: optional(formData, "lenderName"),
     principal: Number(formData.get("principal")),
     interestPercent: interest == null ? null : Number(interest),
+    interestPeriod: String(
+      formData.get("interestPeriod") || "TOTAL",
+    ) as DebtInterestPeriod,
     // `new Date(null)` seria 1970 — a validação do schema precisa ver o vazio.
     borrowedAt: calendarDate(formData, "borrowedAt") ?? new Date(NaN),
     dueDate: calendarDate(formData, "dueDate"),

@@ -464,3 +464,13 @@ export const DEBT_LENDER_TYPE_LABELS: Record<string, string> = {
 export function debtLenderTypeLabel(type: string): string {
   return DEBT_LENDER_TYPE_LABELS[type] ?? type;
 }
+
+// Como ler o % de juros de um débito da empresa.
+export const DEBT_INTEREST_PERIOD_LABELS: Record<string, string> = {
+  TOTAL: "sobre o valor original",
+  MONTHLY: "ao mês",
+};
+
+export function debtInterestPeriodLabel(period: string): string {
+  return DEBT_INTEREST_PERIOD_LABELS[period] ?? period;
+}

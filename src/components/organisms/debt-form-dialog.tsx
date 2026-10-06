@@ -24,8 +24,15 @@ import {
 } from "@/components/molecules/customer-combobox";
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCurrency } from "@/lib/format";
-import { DEBT_LENDER_TYPE_LABELS } from "@/lib/labels";
-import type { DebtLenderType } from "@/core/debts/debt.entity";
+import {
+  DEBT_INTEREST_PERIOD_LABELS,
+  DEBT_LENDER_TYPE_LABELS,
+} from "@/lib/labels";
+import {
+  elapsedMonths,
+  type DebtInterestPeriod,
+  type DebtLenderType,
+} from "@/core/debts/debt.entity";
 import {
   createDebtAction,
   updateDebtAction,
@@ -43,6 +50,7 @@ export interface DebtFormValues {
   lenderName: string;
   principal: number;
   interestPercent: number | null;
+  interestPeriod: DebtInterestPeriod;
   /** YYYY-MM-DD (data de calendário). */
   borrowedAt: string;
   dueDate: string | null;
@@ -86,7 +94,12 @@ export function DebtFormDialog({
   const [interest, setInterest] = useState(
     debt?.interestPercent != null ? String(debt.interestPercent) : "",
   );
+  const [interestPeriod, setInterestPeriod] = useState<DebtInterestPeriod>(
+    debt?.interestPeriod ?? "TOTAL",
+  );
   const today = useState(() => todayISOInBrasilia())[0];
+  // Controlado porque a prévia de juros ao mês depende dele.
+  const [borrowedAt, setBorrowedAt] = useState(debt?.borrowedAt ?? today);
   const router = useRouter();
 
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(
@@ -101,8 +114,14 @@ export function DebtFormDialog({
   }, [state.ok, router]);
 
   // Prévia do que será devolvido — o juros em % só vira decisão quando o staff
-  // vê o valor em reais.
-  const interestValue = (principal * (Number(interest) || 0)) / 100;
+  // vê o valor em reais. Em "ao mês" a prévia é a de HOJE: o número cresce
+  // enquanto a dívida não for quitada, e dizer isso evita a surpresa depois.
+  const rate = (principal * (Number(interest) || 0)) / 100;
+  const months =
+    interestPeriod === "MONTHLY"
+      ? elapsedMonths(new Date(`${borrowedAt}T00:00:00.000Z`), new Date())
+      : 0;
+  const interestValue = interestPeriod === "MONTHLY" ? rate * months : rate;
   const total = principal + interestValue;
 
   return (
@@ -115,6 +134,8 @@ export function DebtFormDialog({
           setCustomerId("");
           setPrincipal(0);
           setInterest("");
+          setInterestPeriod("TOTAL");
+          setBorrowedAt(today);
         }
       }}
     >
@@ -215,7 +236,7 @@ export function DebtFormDialog({
               defaultValue={debt?.principal}
               onValueChange={setPrincipal}
             />
-            <FormField label="Juros sobre o valor original (%) — opcional">
+            <FormField label="Juros (%) — opcional">
               <Input
                 name="interestPercent"
                 inputMode="decimal"
@@ -228,13 +249,48 @@ export function DebtFormDialog({
             </FormField>
           </div>
 
+          {/* Como ler o %: acréscimo único ou taxa que corre a cada mês. */}
+          <input type="hidden" name="interestPeriod" value={interestPeriod} />
+          {Number(interest) > 0 ? (
+            <SelectField
+              label="Os juros são"
+              value={interestPeriod}
+              onValueChange={(v) => setInterestPeriod(v as DebtInterestPeriod)}
+              options={[
+                {
+                  value: "TOTAL",
+                  label: `${DEBT_INTEREST_PERIOD_LABELS.TOTAL} (uma vez só)`,
+                },
+                {
+                  value: "MONTHLY",
+                  label: `${DEBT_INTEREST_PERIOD_LABELS.MONTHLY} (corre até quitar)`,
+                },
+              ]}
+            />
+          ) : null}
+
           {principal > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Devolveremos <strong>{formatCurrency(total)}</strong>
-              {interestValue > 0
-                ? ` (${formatCurrency(principal)} + ${formatCurrency(interestValue)} de juros)`
-                : " (sem juros)"}
-              . Juros simples sobre o valor original — não é ao mês.
+              {interestPeriod === "MONTHLY" && rate > 0 ? (
+                <>
+                  Hoje devolveríamos <strong>{formatCurrency(total)}</strong> (
+                  {formatCurrency(principal)} + {formatCurrency(interestValue)} de
+                  juros em {months.toFixed(1).replace(".", ",")} mês(es)).{" "}
+                  <strong>Cresce {formatCurrency(rate)} por mês</strong> enquanto
+                  não for quitada — juros simples sobre o valor original, sem
+                  compor.
+                </>
+              ) : (
+                <>
+                  Devolveremos <strong>{formatCurrency(total)}</strong>
+                  {interestValue > 0
+                    ? ` (${formatCurrency(principal)} + ${formatCurrency(interestValue)} de juros)`
+                    : " (sem juros)"}
+                  {interestValue > 0
+                    ? ". Acréscimo único sobre o valor original."
+                    : "."}
+                </>
+              )}
             </p>
           ) : null}
 
@@ -244,7 +300,8 @@ export function DebtFormDialog({
               name="borrowedAt"
               type="date"
               required
-              defaultValue={debt?.borrowedAt ?? today}
+              value={borrowedAt}
+              onChange={(e) => setBorrowedAt(e.target.value)}
             />
             <InputField
               label="Combinado para quitar (opcional)"
