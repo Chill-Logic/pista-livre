@@ -452,3 +452,15 @@ export const SIGNATURE_SIGNER_STATUS_LABELS: Record<string, string> = {
 export function signatureSignerStatusLabel(status: string): string {
   return SIGNATURE_SIGNER_STATUS_LABELS[status] ?? status;
 }
+
+// De quem a empresa pegou emprestado (débitos no Financeiro).
+export const DEBT_LENDER_TYPE_LABELS: Record<string, string> = {
+  CUSTOMER: "Cliente",
+  SUPPLIER: "Fornecedor",
+  USER: "Equipe",
+  OTHER: "Outro",
+};
+
+export function debtLenderTypeLabel(type: string): string {
+  return DEBT_LENDER_TYPE_LABELS[type] ?? type;
+}

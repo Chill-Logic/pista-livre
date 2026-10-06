@@ -20,6 +20,7 @@ import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialo
 import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { PollingRefresh } from "@/components/molecules/polling-refresh";
+import { CompanyDebtsCard } from "@/components/organisms/company-debts-card";
 import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh";
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
@@ -133,6 +134,17 @@ export default async function FinanceiroPage({
   const customers = [...custMap.entries()]
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // Débitos da empresa (empréstimos tomados) + quem pode ter emprestado. Dado
+  // 100% local — nenhum provedor é consultado aqui.
+  const [{ debts, summary: debtsSummary }, supplierList, staffList] =
+    await Promise.all([
+      container.debts.listWithSummary(),
+      container.suppliers.list(),
+      container.users.list(),
+    ]);
+  const supplierOptions = supplierList.map((s) => ({ id: s.id, name: s.name }));
+  const staffOptions = staffList.map((u) => ({ id: u.id, name: u.name }));
 
   // Auto-liquida os pix ainda processando (readback) — sem depender do webhook.
   await container.transfers.reconcilePending();
@@ -366,6 +378,15 @@ export default async function FinanceiroPage({
           </div>
         </CardContent>
       </Card>
+
+      {/* Débitos da empresa — o espelho da inadimplência: aqui nós devemos */}
+      <CompanyDebtsCard
+        debts={debts}
+        summary={debtsSummary}
+        customers={customers}
+        suppliers={supplierOptions}
+        staff={staffOptions}
+      />
 
       {/* Transferências emitidas pela plataforma (pix-out) */}
       {emittedTransfers.length > 0 ? (

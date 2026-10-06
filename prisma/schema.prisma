@@ -1332,3 +1332,65 @@ model SignatureRequestSigner {
   @@index([requestId])
   @@map("signature_request_signers")
 }
+
+// Quem emprestou dinheiro PARA a locadora. O credor pode já estar na base
+// (cliente, fornecedor ou alguém da equipe) ou ser alguém de fora (OTHER) —
+// nesse caso só guardamos o nome.
+enum DebtLenderType {
+  CUSTOMER
+  SUPPLIER
+  USER
+  OTHER
+}
+
+// Empréstimo TOMADO pela empresa (o outro lado do Payment: aqui nós devemos).
+// O saldo nunca é guardado — é derivado do principal + juros menos a soma dos
+// `DebtPayment`, para não existirem duas verdades sobre quanto falta pagar.
+model Debt {
+  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à empresa
+  // única; enforcement (NOT NULL, filtro em query) é Fatia 4.
+  companyId String?
+  id        String         @id @default(cuid())
+  lenderType DebtLenderType
+  // Elo fino com quem já está na base (null quando lenderType = OTHER).
+  lenderCustomerId String?
+  lenderSupplierId String?
+  lenderUserId     String?
+  // Snapshot do nome do credor: a lista não depende do cadastro continuar lá.
+  lenderName String
+  // Valor originalmente emprestado.
+  principal Decimal @db.Decimal(10, 2)
+  // Juros SIMPLES sobre o valor original, em % (opcional, null = sem juros).
+  interestPercent Decimal? @db.Decimal(5, 2)
+  borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
+  dueDate         DateTime? // combinado para quitar (opcional)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  payments DebtPayment[]
+
+  @@index([lenderCustomerId])
+  @@index([lenderSupplierId])
+  @@index([lenderUserId])
+  @@index([companyId])
+  @@map("debts")
+}
+
+// Cada pagamento feito ao credor. São N por dívida (um pouco hoje, um pouco
+// amanhã) — é a soma deles que diz se a dívida está quitada.
+model DebtPayment {
+  id              String   @id @default(cuid())
+  debtId          String
+  amount          Decimal  @db.Decimal(10, 2)
+  paidAt          DateTime // dia do pagamento (data de calendário, UTC)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  debt Debt @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([debtId])
+  @@map("debt_payments")
+}

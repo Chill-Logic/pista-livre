@@ -107,6 +107,7 @@ export async function seedConfig(
     "contracts",
     "contract_templates",
     "payments",
+    "debts",
     "reimbursement_requests",
     "documents",
     "inspections",

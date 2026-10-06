@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { DEBT_LENDER_TYPES } from "./debt.entity";
+
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length ? v : null));
+
+const optId = z
+  .string()
+  .trim()
+  .optional()
+  .nullable()
+  .transform((v) => (v && v.length ? v : null));
+
+export const debtSchema = z.object({
+  lenderType: z.enum(DEBT_LENDER_TYPES, {
+    errorMap: () => ({ message: "Escolha de quem é o empréstimo" }),
+  }),
+  lenderCustomerId: optId,
+  lenderSupplierId: optId,
+  lenderUserId: optId,
+  /** Só é exigido para credor de fora; nos demais o nome vem do cadastro. */
+  lenderName: optText(160),
+  principal: z.coerce
+    .number()
+    .positive("Informe quanto foi emprestado")
+    .max(99_999_999, "Valor acima do limite"),
+  // Juros simples sobre o valor original. Opcional (a maioria dos empréstimos
+  // entre conhecidos não tem) e limitado pelo DECIMAL(5,2) da coluna.
+  interestPercent: z
+    .union([z.coerce.number(), z.literal("")])
+    .optional()
+    .nullable()
+    .transform((v) => (v === "" || v == null ? null : Number(v)))
+    .refine((v) => v == null || (v >= 0 && v <= 999.99), {
+      message: "Juros inválidos",
+    }),
+  // `invalid_type_error` não cobre um Date inválido (zod usa `invalid_date`),
+  // por isso o refine — senão a mensagem sairia em inglês.
+  borrowedAt: z.coerce
+    .date({ invalid_type_error: "Informe a data do empréstimo" })
+    .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do empréstimo"),
+  dueDate: z
+    .union([z.coerce.date(), z.literal("")])
+    .optional()
+    .nullable()
+    .transform((v) => (v === "" || v == null ? null : (v as Date)))
+    .refine((d) => d == null || !Number.isNaN(d.getTime()), "Data inválida"),
+  notes: optText(2000),
+});
+
+export type DebtInput = z.input<typeof debtSchema>;
+
+export const debtPaymentSchema = z.object({
+  debtId: z.string().min(1, "Dívida é obrigatória"),
+  amount: z.coerce
+    .number()
+    .positive("Informe quanto foi pago")
+    .max(99_999_999, "Valor acima do limite"),
+  paidAt: z.coerce
+    .date({ invalid_type_error: "Informe a data do pagamento" })
+    .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do pagamento"),
+  notes: optText(500),
+});
+
+export type DebtPaymentInput = z.input<typeof debtPaymentSchema>;
