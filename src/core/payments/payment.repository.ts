@@ -56,6 +56,18 @@ export interface CreatePaymentData {
   paidAt?: Date | null;
 }
 
+/**
+ * Uma cobrança em aberto com DE QUEM ela é. A tela do Financeiro lista
+ * cobranças de clientes diferentes de uma vez, então o nome e a locação têm que
+ * vir na mesma consulta — senão é um N+1 só para escrever o cabeçalho da linha.
+ */
+export interface OpenCharge {
+  payment: Payment;
+  customerId: string | null;
+  customerName: string;
+  rentalCode: string | null;
+}
+
 export interface PaymentRepository {
   create(data: CreatePaymentData): Promise<Payment>;
   listByRental(rentalId: string): Promise<Payment[]>;
@@ -98,6 +110,12 @@ export interface PaymentRepository {
     },
   ): Promise<PaymentSummary>;
   deleteById(id: string): Promise<void>;
+  /**
+   * Cobranças NOSSAS ainda em aberto que vencem no dia informado (data de
+   * calendário). Mesmo recorte da inadimplência: só o que chegou ao provedor ou
+   * nasceu manual, sem os clientes fora das métricas.
+   */
+  listOpenDueOn(day: Date): Promise<OpenCharge[]>;
   /** Aggregate delinquency metrics over our tracked charges. */
   delinquencyStats(): Promise<DelinquencyStats>;
 }

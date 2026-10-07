@@ -24,7 +24,7 @@ import {
 } from "@/core/debts/debt.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtKindLabel, debtLenderTypeLabel } from "@/lib/labels";
-import { debtInterestLabel } from "@/lib/debt-view";
+import { debtInterestLabel, lowerFirst } from "@/lib/debt-view";
 
 /**
  * Débitos da empresa: quanto a Pista Livre já pegou emprestado, com quem, quando,
@@ -197,7 +197,9 @@ export function CompanyDebtsCard({
                           : ""}
                         {formatCurrency(b.principal)} em{" "}
                         {formatCalendarDate(debt.borrowedAt)}
-                        {` · ${debtInterestLabel(debt, b).toLowerCase()}`}
+                        {/* Só a 1ª letra minúscula: `toLowerCase()` na frase
+                            inteira comia o "R$" do valor dos juros. */}
+                        {` · ${lowerFirst(debtInterestLabel(debt, b))}`}
                         {` · total ${formatCurrency(b.total)}`}
                         {parcels.length > 1
                           ? ` · ${parcels.filter((p) => p.status === "PAID").length}/${parcels.length} parcelas pagas`

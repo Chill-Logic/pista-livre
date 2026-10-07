@@ -26,6 +26,15 @@ export function debtVehicleOptions(
   }));
 }
 
+/**
+ * Minúscula só na 1ª letra, para encaixar a frase no meio de outra. Existe
+ * porque `toLowerCase()` na frase inteira estragaria o que vem formatado
+ * dentro dela — "R$ 768,41" virava "r$ 768,41".
+ */
+export function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /** "1.5" → "1,5": o % também fala português. */
 export function formatPercent(value: number): string {
   return String(value).replace(".", ",");

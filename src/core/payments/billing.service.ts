@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { onlyDigits } from "../shared/cpf";
+import { todayCalendarInBrasilia } from "../shared/date";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Customer } from "../customers/customer.entity";
 import type { CustomerRepository } from "../customers/customer.repository";
@@ -492,6 +493,15 @@ export class BillingService {
   /** Delinquency (inadimplência) metrics over our tracked charges. */
   getDelinquencyStats() {
     return this.payments.delinquencyStats();
+  }
+
+  /**
+   * As cobranças que vencem HOJE e seguem em aberto — a fila de recebimento do
+   * dia. "Hoje" é o dia de Brasília, não o relógio UTC do servidor: às 21h o
+   * sistema já estaria listando as de amanhã.
+   */
+  listChargesDueToday() {
+    return this.payments.listOpenDueOn(todayCalendarInBrasilia());
   }
 
   /**

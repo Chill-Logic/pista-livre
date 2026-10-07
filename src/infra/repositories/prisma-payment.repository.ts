@@ -9,6 +9,7 @@ import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import type {
   CreatePaymentData,
   DelinquencyStats,
+  OpenCharge,
   PaymentRepository,
   PaymentSummary,
 } from "@/core/payments/payment.repository";
@@ -113,6 +114,57 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
   async deleteById(id: string): Promise<void> {
     await this.db.payment.delete({ where: { id } });
+  }
+
+  async listOpenDueOn(day: Date): Promise<OpenCharge[]> {
+    // `dueDate` é data de calendário (meia-noite UTC); a janela é o dia inteiro.
+    const start = new Date(
+      Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()),
+    );
+    const end = new Date(start.getTime() + 86_400_000);
+
+    const rows = await this.db.payment.findMany({
+      where: {
+        dueDate: { gte: start, lt: end },
+        status: { in: ["PENDING", "OVERDUE"] },
+        // Mesmo recorte da inadimplência: o que chegou ao provedor mais o que
+        // nasceu manual. Fica de fora o rascunho que nunca saiu.
+        OR: [{ externalId: { not: null } }, { provider: MANUAL_PROVIDER }],
+      },
+      // `Payment.customerId` é escalar (não há relação com Customer), então o
+      // dono vem numa segunda consulta, por id — e não um findUnique por linha.
+      include: { rental: { select: { code: true, customerId: true } } },
+      orderBy: { createdAt: "asc" },
+    });
+
+    // Cobrança antiga pode não ter `customerId`: o dono vem da locação.
+    const ownerOf = (row: (typeof rows)[number]) =>
+      row.customerId ?? row.rental?.customerId ?? null;
+
+    const ownerIds = [
+      ...new Set(rows.map(ownerOf).filter((id): id is string => Boolean(id))),
+    ];
+    const owners = ownerIds.length
+      ? await this.db.customer.findMany({
+          where: { id: { in: ownerIds } },
+          select: { id: true, name: true, excludeFromMetrics: true },
+        })
+      : [];
+    const ownerById = new Map(owners.map((c) => [c.id, c]));
+
+    const out: OpenCharge[] = [];
+    for (const row of rows) {
+      const ownerId = ownerOf(row);
+      const owner = ownerId ? ownerById.get(ownerId) : null;
+      if (owner?.excludeFromMetrics) continue; // cliente fora das métricas
+      out.push({
+        payment: toEntity(row),
+        customerId: ownerId,
+        customerName: owner?.name ?? "Sem cliente",
+        rentalCode: row.rental?.code ?? null,
+      });
+    }
+    return out;
   }
 
   async delinquencyStats(): Promise<DelinquencyStats> {
