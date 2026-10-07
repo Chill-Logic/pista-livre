@@ -1,5 +1,6 @@
 import type { PaymentMethod } from "../ports/payment-gateway.port";
 import type { AsaasChargeRef, PixQrCode } from "../ports/payment-read.port";
+import { calendarPartsInBrasilia } from "../shared/date";
 
 export const PAYMENT_STATUSES = [
   "PENDING",
@@ -81,8 +82,12 @@ const DAY_MS = 86_400_000;
  * the same config we send to the provider. Mirrors how Asaas charges an overdue
  * pix/boleto (the provider doesn't expose the running total for unpaid charges):
  * a one-time fine when overdue, plus monthly interest prorated per day late.
- * Returns 0 before the due date. Days are counted in UTC calendar terms —
- * dueDate is stored at UTC midnight and the server runs in UTC.
+ *
+ * O atraso é contado em DIAS DE CALENDÁRIO DE BRASÍLIA: `dueDate` é uma data de
+ * calendário (meia-noite UTC) e "hoje" tem que ser o dia do locatário, não o do
+ * servidor. Lendo o dia em UTC, toda cobrança que vence hoje passava a acumular
+ * multa às 21h de Brasília — três horas antes de estar atrasada. Vence hoje =
+ * ainda em dia; multa e juros começam no dia SEGUINTE ao vencimento.
  */
 export function accruedSurcharge(
   value: number,
@@ -98,11 +103,8 @@ export function accruedSurcharge(
     due.getUTCMonth(),
     due.getUTCDate(),
   );
-  const nowUtc = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
+  const today = calendarPartsInBrasilia(now);
+  const nowUtc = Date.UTC(today.year, today.month - 1, today.day);
   const daysLate = Math.floor((nowUtc - dueUtc) / DAY_MS);
   if (daysLate <= 0) return 0;
   const fine = value * ((finePercent ?? 0) / 100);

@@ -1,4 +1,5 @@
 import type { Rental } from "./rental.entity";
+import { calendarPartsInBrasilia } from "../shared/date";
 
 /** Strip a date to its UTC calendar day (00:00 UTC). */
 function utcDay(d: Date): Date {
@@ -9,6 +10,17 @@ function utcDay(d: Date): Date {
 }
 
 /**
+ * "Hoje" para o agendamento: o dia de calendário em BRASÍLIA, devolvido como
+ * data UTC (é assim que vencimento é guardado). O servidor roda em UTC, então
+ * ler o dia dele faria a locadora virar o dia às 21h — e uma locação DIÁRIA
+ * emitiria a cobrança de amanhã ainda hoje à noite.
+ */
+function today(now: Date): Date {
+  const { year, month, day } = calendarPartsInBrasilia(now);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/**
  * Next rent due date on/after `from`, per the contract periodicity and anchor
  * (weekly → paymentWeekday, else the day/month of the start date). The
  * prepaid/postpaid timing is documented on the rental and surfaced to the user
@@ -16,7 +28,7 @@ function utcDay(d: Date): Date {
  * Returns a UTC calendar date, or null if the periodicity is unknown.
  */
 export function nextRentDueDate(rental: Rental, from: Date): Date | null {
-  const f = utcDay(from);
+  const f = today(from);
   const start = utcDay(rental.startDate);
 
   switch (rental.ratePeriod) {
@@ -70,6 +82,25 @@ export function addRentPeriod(date: Date, ratePeriod: string): Date {
   return d;
 }
 
+/**
+ * Duração do ciclo em dias (aproximada para mês/ano — serve só para limitar a
+ * antecedência, não para calcular vencimento).
+ */
+function cycleDays(ratePeriod: string): number {
+  switch (ratePeriod) {
+    case "DAILY":
+      return 1;
+    case "WEEKLY":
+      return 7;
+    case "MONTHLY":
+      return 28;
+    case "YEARLY":
+      return 365;
+    default:
+      return 1;
+  }
+}
+
 /** Limite de iterações do planejador — série muito antiga não vira laço longo. */
 const MAX_SCHEDULE_STEPS = 400;
 
@@ -78,12 +109,18 @@ const MAX_SCHEDULE_STEPS = 400;
  *
  * É a regra da cobrança automática isolada do gateway. Três decisões moram aqui:
  *
- * 1. **Horizonte em dias** (e não "N cobranças") se adapta à periodicidade: em
- *    diária devolve os próximos dias (o cliente vê tudo em aberto e paga quando
- *    tem dinheiro no bolso); em semanal/mensal, uma de cada vez.
- * 2. **Sempre pelo menos uma à frente** quando a série está vencida — é o
- *    comportamento de sempre, e sem isso o semanal/mensal perderia antecedência
- *    (a próxima só apareceria a 3 dias do vencimento).
+ * 1. **Horizonte em dias, limitado a UM CICLO.** A janela em dias dá antecedência
+ *    (a cobrança sai alguns dias antes de vencer) sem virar lote: ela nunca
+ *    passa de um ciclo, então sai **uma cobrança de cada vez** em qualquer
+ *    periodicidade. Sem esse teto, uma locação DIÁRIA com janela de 3 dias
+ *    emitia 4 pix de uma vez no momento em que a automação era ligada — o
+ *    locatário abria o portal e via uma pilha de cobranças em aberto.
+ * 2. **Série ATRASADA sempre anda**, mesmo que a próxima caia além do horizonte
+ *    — senão uma série que ficou para trás travava de vez. Atrasada é a PRÓXIMA
+ *    cobrança já ser devida (vence hoje ou antes). Enquanto ela está no futuro,
+ *    a série está em dia e só a janela decide quando emitir: adiantar ali seria
+ *    cobrar um ciclo que ainda nem aconteceu (o padrão é pós-pago). Sem nenhuma
+ *    cobrança ainda, a primeira sai de qualquer jeito — é o começo da série.
  * 3. **Nada no passado.** Se o serviço ficou fora do ar, o aluguel daqueles dias
  *    é devido, mas emitir cobranças retroativas em lote — já vencidas, com multa
  *    e juros automáticos — é decisão de negócio, não de job. A janela já absorve
@@ -98,28 +135,34 @@ export function plannedRentDueDates(input: {
   max: number;
 }): { dates: Date[]; skippedPast: number } {
   const { rental, lastDue, now, horizonDays, max } = input;
-  const today = utcDay(now);
-  const horizon = utcDay(now);
-  horizon.setUTCDate(horizon.getUTCDate() + horizonDays);
-
-  // Série vencida (ou ainda sem nenhuma cobrança) = a próxima é devida agora,
-  // mesmo que caia além do horizonte.
-  const lapsed = !lastDue || today.getTime() >= utcDay(lastDue).getTime();
+  const todayDate = today(now);
+  // A antecedência nunca ultrapassa um ciclo: em diária isso zera a janela (só
+  // a do dia), em semanal/mensal não muda nada (o ciclo é bem maior que ela).
+  const effectiveHorizon = Math.min(horizonDays, cycleDays(rental.ratePeriod) - 1);
+  const horizon = today(now);
+  horizon.setUTCDate(horizon.getUTCDate() + Math.max(0, effectiveHorizon));
 
   let due = lastDue
     ? addRentPeriod(lastDue, rental.ratePeriod)
     : nextRentDueDate(rental, now);
+
+  // Atrasada = a PRÓXIMA cobrança já deveria existir (vence hoje ou antes), não
+  // "a anterior ficou para trás" — numa mensal a anterior sempre está no
+  // passado, e olhar para ela emitia a do mês seguinte 26 dias antes da hora.
+  // Sem nenhuma cobrança ainda, a primeira sai de qualquer jeito (início da série).
+  const behind =
+    !lastDue || (due != null && due.getTime() <= todayDate.getTime());
 
   const dates: Date[] = [];
   let skippedPast = 0;
   for (let step = 0; step < MAX_SCHEDULE_STEPS; step += 1) {
     if (!due || dates.length >= max) break;
 
-    if (due.getTime() < today.getTime()) {
+    if (due.getTime() < todayDate.getTime()) {
       skippedPast += 1;
     } else {
       const withinHorizon = due.getTime() <= horizon.getTime();
-      const firstOfLapsedSeries = dates.length === 0 && lapsed;
+      const firstOfLapsedSeries = dates.length === 0 && behind;
       if (!withinHorizon && !firstOfLapsedSeries) break;
       dates.push(due);
     }

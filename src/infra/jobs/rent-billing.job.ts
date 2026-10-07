@@ -3,11 +3,11 @@ import { plannedRentDueDates } from "@/core/rentals/rent-schedule";
 import { buildChargeDescription } from "@/lib/charge-description";
 
 /**
- * Quantos DIAS à frente manter cobrança já emitida. Um horizonte em dias (e não
- * "N cobranças") se adapta sozinho à periodicidade: em diária o cliente vê os
- * próximos dias em aberto e paga quando tem dinheiro no bolso — que é o ponto de
- * cobrar diariamente; em semanal/mensal continua saindo uma por vez, porque a
- * próxima só cai dentro do horizonte quando falta pouco pra ela.
+ * Quantos DIAS à frente manter cobrança já emitida — a antecedência com que a
+ * cobrança aparece antes de vencer. O planejador limita essa janela a UM CICLO
+ * (ver `plannedRentDueDates`), então em qualquer periodicidade sai uma cobrança
+ * de cada vez: 3 dias de antecedência no semanal/mensal, e na diária só a do
+ * próprio dia.
  */
 const LOOKAHEAD_DAYS = 3;
 
