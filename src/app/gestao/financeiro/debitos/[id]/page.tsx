@@ -23,6 +23,7 @@ import {
   debtRemainingInstallments,
   isRecurringInterest,
   lendersLabel,
+  paymentAmortization,
   type DebtLender,
   type DebtWithBalance,
 } from "@/core/debts/debt.entity";
@@ -454,7 +455,13 @@ export default async function DebtDetailPage({
             <CardTitle>Pagamentos</CardTitle>
             <p className="text-xs text-muted-foreground">
               {debt.payments.length} lançamento(s) · {formatCurrency(b.paid)} de{" "}
-              {formatCurrency(b.total)}
+              {formatCurrency(b.total)} abatidos
+              {b.surcharge > 0
+                ? ` · ${formatCurrency(b.surcharge)} em multa/juros (saiu do caixa, não abateu)`
+                : ""}
+              {b.discount > 0
+                ? ` · ${formatCurrency(b.discount)} de desconto`
+                : ""}
             </p>
           </div>
           {b.settled ? null : (
@@ -484,6 +491,20 @@ export default async function DebtDetailPage({
                           {formatCalendarDate(p.paidAt)}
                         </span>
                       </p>
+                      {/* Só aparece quando o que saiu difere do que abateu —
+                          no lançamento normal os dois são o mesmo número. */}
+                      {p.surcharge > 0 || p.discount > 0 ? (
+                        <p className="text-xs text-warning-foreground">
+                          {formatCurrency(paymentAmortization(p))} abateram a
+                          dívida
+                          {p.surcharge > 0
+                            ? ` · ${formatCurrency(p.surcharge)} de multa/juros`
+                            : ""}
+                          {p.discount > 0
+                            ? ` · ${formatCurrency(p.discount)} de desconto`
+                            : ""}
+                        </p>
+                      ) : null}
                       <p className="text-xs text-muted-foreground">
                         {[p.notes, userName(p.createdByUserId)]
                           .filter(Boolean)
@@ -494,7 +515,7 @@ export default async function DebtDetailPage({
                       action={deleteDebtPaymentAction}
                       hidden={{ paymentId: p.id }}
                       title="Excluir este pagamento?"
-                      description={`O saldo da dívida volta a incluir ${formatCurrency(p.amount)}. Os comprovantes anexados saem junto.`}
+                      description={`O saldo da dívida volta a incluir ${formatCurrency(paymentAmortization(p))}. Os comprovantes anexados saem junto.`}
                     />
                   </div>
                   {/* Comprovante costuma chegar depois do dinheiro — anexar

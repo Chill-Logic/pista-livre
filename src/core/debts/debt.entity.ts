@@ -91,11 +91,33 @@ export function lendersLabel(lenders: Pick<DebtLender, "name">[]): string {
 export interface DebtPayment {
   id: string;
   debtId: string;
+  /** Dinheiro que SAIU do caixa neste lançamento. */
   amount: number;
+  /**
+   * Quanto do `amount` foi multa/juros do atraso. Saiu do caixa, mas NÃO abate
+   * a dívida — é taxa, não amortização. Sem isto, pagar R$ 900 numa parcela de
+   * R$ 876,20 por causa de multa derrubaria o saldo em R$ 900.
+   */
+  surcharge: number;
+  /** Desconto obtido do credor: abate a dívida SEM ter saído do caixa. */
+  discount: number;
   paidAt: Date;
   notes: string | null;
   createdByUserId: string | null;
   createdAt: Date;
+}
+
+/**
+ * Quanto DA DÍVIDA este pagamento abateu — o que vale para o saldo, e não o
+ * que saiu do caixa: a multa/juros não amortiza nada, o desconto amortiza sem
+ * dinheiro. Pagamento antigo (sem os dois) devolve o próprio valor.
+ */
+export function paymentAmortization(
+  payment: Pick<DebtPayment, "amount" | "surcharge" | "discount">,
+): number {
+  return round2(
+    payment.amount - (payment.surcharge ?? 0) + (payment.discount ?? 0),
+  );
 }
 
 export interface Debt {
@@ -144,7 +166,14 @@ export interface DebtBalance {
   interest: number;
   /** principal + juros: o total a pagar hoje. */
   total: number;
+  /** Quanto da DÍVIDA já foi abatido (sem a multa, com o desconto). */
   paid: number;
+  /** Dinheiro que saiu do caixa (com a multa, sem o desconto). */
+  disbursed: number;
+  /** Multa/juros pagos ao credor — saiu do caixa e não abateu nada. */
+  surcharge: number;
+  /** Descontos obtidos — abateram sem dinheiro sair. */
+  discount: number;
   /** Nunca negativo: pagar a mais não vira crédito, só quita. */
   outstanding: number;
   settled: boolean;
@@ -220,7 +249,7 @@ type InterestInput = Pick<
   | "borrowedAt"
 > & {
   /** Só a base OUTSTANDING os usa (eles movem o que rende juros). */
-  payments?: Pick<DebtPayment, "amount" | "paidAt">[];
+  payments?: Pick<DebtPayment, "amount" | "paidAt" | "surcharge" | "discount">[];
 };
 
 /**
@@ -296,9 +325,16 @@ export function debtInterest(debt: InterestInput, until: Date): number {
     const at =
       payment.paidAt.getTime() > cursor.getTime() ? payment.paidAt : cursor;
     advance(at);
-    const towardsInterest = Math.min(payment.amount, unpaidInterest);
+    // O que move o saldo é o abatimento: a multa paga ao credor não amortiza
+    // nada e, portanto, não reduz o que rende juros daqui para a frente.
+    const amortized = paymentAmortization({
+      amount: payment.amount,
+      surcharge: payment.surcharge ?? 0,
+      discount: payment.discount ?? 0,
+    });
+    const towardsInterest = Math.min(amortized, unpaidInterest);
     unpaidInterest -= towardsInterest;
-    principalLeft = Math.max(principalLeft - (payment.amount - towardsInterest), 0);
+    principalLeft = Math.max(principalLeft - (amortized - towardsInterest), 0);
   }
   advance(until);
 
@@ -318,7 +354,17 @@ export function debtBalance(
   >,
   reference: Date = new Date(),
 ): DebtBalance {
-  const paid = round2(debt.payments.reduce((sum, p) => sum + p.amount, 0));
+  // O saldo anda pelo ABATIMENTO, não pelo desembolso.
+  const paid = round2(
+    debt.payments.reduce((sum, p) => sum + paymentAmortization(p), 0),
+  );
+  const disbursed = round2(debt.payments.reduce((sum, p) => sum + p.amount, 0));
+  const surcharge = round2(
+    debt.payments.reduce((sum, p) => sum + (p.surcharge ?? 0), 0),
+  );
+  const discount = round2(
+    debt.payments.reduce((sum, p) => sum + (p.discount ?? 0), 0),
+  );
   const lastPaymentAt = debt.payments.reduce<Date | null>(
     (latest, p) => (!latest || p.paidAt > latest ? p.paidAt : latest),
     null,
@@ -345,6 +391,9 @@ export function debtBalance(
     interest,
     total,
     paid,
+    disbursed,
+    surcharge,
+    discount,
     outstanding,
     settled: outstanding <= 0.01,
     lastPaymentAt,

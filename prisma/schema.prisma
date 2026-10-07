@@ -1438,7 +1438,13 @@ model DebtLender {
 model DebtPayment {
   id              String   @id @default(cuid())
   debtId          String
+  // Dinheiro que SAIU do caixa neste lançamento.
   amount          Decimal  @db.Decimal(10, 2)
+  // Quanto do `amount` foi multa/juros do atraso: saiu do caixa mas NÃO abate
+  // a dívida (é taxa, não amortização).
+  surcharge       Decimal  @db.Decimal(10, 2) @default(0)
+  // Desconto obtido do credor: abate a dívida SEM ter saído do caixa.
+  discount        Decimal  @db.Decimal(10, 2) @default(0)
   paidAt          DateTime // dia do pagamento (data de calendário, UTC)
   notes           String?
   createdByUserId String?

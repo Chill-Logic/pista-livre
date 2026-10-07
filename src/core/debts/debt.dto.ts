@@ -105,12 +105,23 @@ export const debtSchema = z.object({
 
 export type DebtInput = z.input<typeof debtSchema>;
 
+const money0 = (label: string) =>
+  z.coerce
+    .number()
+    .min(0, label)
+    .max(99_999_999, "Valor acima do limite")
+    .default(0);
+
 export const debtPaymentSchema = z.object({
   debtId: z.string().min(1, "Dívida é obrigatória"),
   amount: z.coerce
     .number()
     .positive("Informe quanto foi pago")
     .max(99_999_999, "Valor acima do limite"),
+  // Parte do `amount` que foi multa/juros: sai do caixa e não abate a dívida.
+  surcharge: money0("Multa/juros inválidos"),
+  // Abate a dívida sem sair do caixa.
+  discount: money0("Desconto inválido"),
   paidAt: z.coerce
     .date({ invalid_type_error: "Informe a data do pagamento" })
     .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do pagamento"),

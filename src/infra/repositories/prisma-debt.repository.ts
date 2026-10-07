@@ -44,6 +44,8 @@ function toPayment(row: DebtPaymentRow): DebtPayment {
     id: row.id,
     debtId: row.debtId,
     amount: row.amount.toNumber(),
+    surcharge: row.surcharge.toNumber(),
+    discount: row.discount.toNumber(),
     paidAt: row.paidAt,
     notes: row.notes,
     createdByUserId: row.createdByUserId,
@@ -179,6 +181,8 @@ export class PrismaDebtRepository implements DebtRepository {
       data: {
         debtId: data.debtId,
         amount: data.amount,
+        surcharge: data.surcharge,
+        discount: data.discount,
         paidAt: data.paidAt,
         notes: data.notes,
         createdByUserId: data.createdByUserId,

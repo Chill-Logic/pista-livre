@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Paperclip, X } from "lucide-react";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
+import { Checkbox } from "@/components/atoms/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +17,7 @@ import { Textarea } from "@/components/atoms/textarea";
 import { FormField } from "@/components/molecules/form-field";
 import { InputField } from "@/components/molecules/input-field";
 import { MoneyField } from "@/components/molecules/money-field";
+import { MoneyInput } from "@/components/molecules/money-input";
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCurrency } from "@/lib/format";
 import {
@@ -75,6 +77,13 @@ export function DebtPaymentDialog({
   const [open, setOpen] = useState(false);
   const suggested = defaultAmount ?? outstanding;
   const [amount, setAmount] = useState(suggested);
+  // A caixa libera lançar valor diferente do combinado. A DIREÇÃO da diferença
+  // pré-preenche os campos (pagou a mais = multa/juros; a menos = desconto),
+  // mas quem confirma é quem lança: "a mais" também pode ser amortização — que
+  // abate a dívida e não é taxa —, e inferir sozinho erraria esse caso.
+  const [adjusted, setAdjusted] = useState(false);
+  const [surcharge, setSurcharge] = useState(0);
+  const [discount, setDiscount] = useState(0);
   const today = useState(() => defaultPaidAt ?? todayISOInBrasilia())[0];
   const router = useRouter();
 
@@ -93,6 +102,9 @@ export function DebtPaymentDialog({
   );
 
   function reset() {
+    setAdjusted(false);
+    setSurcharge(0);
+    setDiscount(0);
     setFiles([]);
     setUploadError(null);
     handledRef.current = null;
@@ -138,7 +150,21 @@ export function DebtPaymentDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.ok, state.debtPaymentId, router]);
 
-  const remaining = outstanding - amount;
+  const diff = Math.round((amount - suggested) * 100) / 100;
+  // Pré-preenchimento pela direção, refeito sempre que o valor pago muda (uma
+  // edição manual dos campos sobrevive, porque ela não mexe na diferença).
+  useEffect(() => {
+    if (!adjusted) return;
+    setSurcharge(diff > 0 ? diff : 0);
+    setDiscount(diff < 0 ? -diff : 0);
+  }, [adjusted, diff]);
+
+  // O que de fato abate a dívida: a multa saiu do caixa sem amortizar nada, o
+  // desconto amortiza sem ter saído. É este número que o saldo enxerga.
+  const amortized =
+    Math.round((amount - (adjusted ? surcharge : 0) + (adjusted ? discount : 0)) * 100) /
+    100;
+  const remaining = Math.round((outstanding - amortized) * 100) / 100;
 
   return (
     <Dialog
@@ -191,6 +217,59 @@ export function DebtPaymentDialog({
               defaultValue={today}
             />
           </div>
+
+          {/* A ideia é do dono: uma caixa que libera lançar valor diferente do
+              combinado, em vez de obrigar a "redondar" o pagamento. */}
+          <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+            <Checkbox
+              className="mt-0.5"
+              checked={adjusted}
+              onChange={(e) => setAdjusted(e.target.checked)}
+            />
+            <span>
+              Pago com desconto ou juros
+              <span className="block text-xs text-muted-foreground">
+                Marque quando o que saiu não é o valor da parcela: multa e juros
+                do atraso saem do caixa mas <strong>não abatem</strong> a dívida;
+                desconto abate <strong>sem</strong> sair do caixa.
+              </span>
+            </span>
+          </label>
+
+          {adjusted ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormField label="Multa/juros pagos (R$)">
+                <MoneyInput value={surcharge} onChange={setSurcharge} />
+              </FormField>
+              <FormField label="Desconto obtido (R$)">
+                <MoneyInput value={discount} onChange={setDiscount} />
+              </FormField>
+            </div>
+          ) : null}
+          <input
+            type="hidden"
+            name="surcharge"
+            value={adjusted ? surcharge.toFixed(2) : "0"}
+          />
+          <input
+            type="hidden"
+            name="discount"
+            value={adjusted ? discount.toFixed(2) : "0"}
+          />
+
+          {adjusted && amortized !== amount ? (
+            <p className="text-xs text-muted-foreground">
+              Saem {formatCurrency(amount)} do caixa e{" "}
+              <strong>{formatCurrency(amortized)}</strong> abatem a dívida
+              {surcharge > 0
+                ? ` — ${formatCurrency(surcharge)} foram multa/juros, que não amortizam`
+                : ""}
+              {discount > 0
+                ? ` — ${formatCurrency(discount)} de desconto abatem sem sair do caixa`
+                : ""}
+              .
+            </p>
+          ) : null}
 
           {amount > 0 && remaining > 0.01 ? (
             <p className="text-xs text-muted-foreground">

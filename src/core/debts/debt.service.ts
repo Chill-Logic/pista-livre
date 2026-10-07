@@ -6,6 +6,7 @@ import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import { debtPaymentSchema, debtSchema, type DebtInput, type DebtPaymentInput } from "./debt.dto";
 import {
   debtBalance,
+  paymentAmortization,
   summarizeDebts,
   withBalance,
   type Debt,
@@ -145,14 +146,25 @@ export class DebtService {
     if (debt.balance.settled) {
       throw new ValidationError("Esta dívida já está quitada.");
     }
-    if (data.amount > debt.balance.outstanding + 0.01) {
+    if (data.surcharge > data.amount) {
       throw new ValidationError(
-        `Falta ${brl(debt.balance.outstanding)} para quitar — informe no máximo esse valor.`,
+        "A multa/juros não pode ser maior que o valor pago — ela é uma PARTE do que saiu.",
+      );
+    }
+    // O teto é o ABATIMENTO, não o desembolso: pagar R$ 900 numa parcela de
+    // R$ 876,20 é legítimo quando R$ 23,80 foram multa — o que não pode é
+    // abater da dívida mais do que ela deve.
+    const amortized = paymentAmortization(data);
+    if (amortized > debt.balance.outstanding + 0.01) {
+      throw new ValidationError(
+        `Falta ${brl(debt.balance.outstanding)} para quitar — este lançamento abateria ${brl(amortized)}.`,
       );
     }
     return this.repo.addPayment({
       debtId: data.debtId,
       amount: data.amount,
+      surcharge: data.surcharge,
+      discount: data.discount,
       paidAt: data.paidAt,
       notes: data.notes,
       createdByUserId,

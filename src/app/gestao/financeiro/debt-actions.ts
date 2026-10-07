@@ -161,6 +161,8 @@ export async function addDebtPaymentAction(
       {
         debtId: String(formData.get("debtId") ?? ""),
         amount: Number(formData.get("amount")),
+        surcharge: Number(formData.get("surcharge") || 0),
+        discount: Number(formData.get("discount") || 0),
         paidAt: calendarDate(formData, "paidAt") ?? new Date(NaN),
         notes: optional(formData, "notes"),
       },

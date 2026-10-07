@@ -44,6 +44,10 @@ export type UpdateDebtData = Omit<CreateDebtData, "createdByUserId">;
 export interface CreateDebtPaymentData {
   debtId: string;
   amount: number;
+  /** Quanto do valor foi multa/juros (não abate a dívida). */
+  surcharge: number;
+  /** Desconto obtido (abate sem sair do caixa). */
+  discount: number;
   paidAt: Date;
   notes: string | null;
   createdByUserId: string | null;
