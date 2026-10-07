@@ -3,6 +3,19 @@
  * payment gateway. First adapter: Banco Inter (`extrato.read`). No mirror/ledger
  * — data is fetched live, like the Asaas read-through.
  */
+/**
+ * Quem está do outro lado do lançamento: o PAGADOR num crédito, o RECEBEDOR num
+ * débito. Só vem quando a origem detalha (no Inter, o extrato COMPLETO) — o
+ * extrato simples diz "Pix recebido" e nada mais, o que não identifica ninguém.
+ */
+export interface BankCounterparty {
+  name: string | null;
+  /** CPF/CNPJ como veio (o banco decide se mascara). */
+  document: string | null;
+  /** Identificador fim-a-fim do pix, quando houver. */
+  endToEndId: string | null;
+}
+
 export interface BankTransaction {
   /** Calendar date (YYYY-MM-DD) of the entry. */
   date: string | null;
@@ -14,6 +27,10 @@ export interface BankTransaction {
   amount: number;
   title: string | null;
   description: string | null;
+  /** Id da transação na origem, quando ela devolve um. */
+  transactionId?: string | null;
+  /** Quem pagou/recebeu, quando a origem informa. */
+  counterparty?: BankCounterparty | null;
 }
 
 export interface BankReadPort {

@@ -2,6 +2,10 @@ import { request as nodeHttpsRequest } from "node:https";
 import { createHash, randomUUID } from "node:crypto";
 import { URL } from "node:url";
 import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
+import {
+  toBankTransaction,
+  type RawInterTransaction,
+} from "./inter-statement";
 import type {
   BankConnectionInfo,
   BankProvider,
@@ -12,6 +16,7 @@ import type {
 } from "@/core/ports/transfer-gateway.port";
 import type {
   BankReadPort,
+  BankCounterparty,
   BankTransaction,
 } from "@/core/ports/bank-read.port";
 import type {
@@ -54,6 +59,11 @@ interface CachedToken {
 
 /** Refresh a bit before the real expiry so an in-flight call never uses a dead token. */
 const EXPIRY_SKEW_MS = 60_000;
+
+/** Paginação do extrato completo (0-based). O teto evita que um período
+ *  absurdo vire uma consulta sem fim. */
+const DETAILED_STATEMENT_PAGE_SIZE = 100;
+const DETAILED_STATEMENT_MAX_PAGES = 50;
 
 /** Some stores/env vars keep PEMs with escaped "\n" — turn those into real newlines. */
 function normalizePem(value: string): string {
@@ -202,8 +212,32 @@ export class InterBankProvider
     }
   }
 
-  /** Statement in a date range (`GET /banking/v2/extrato`, scope `extrato.read`). */
+  /**
+   * Statement in a date range. Tenta o extrato **COMPLETO**
+   * (`GET /banking/v2/extrato/completo`, paginado) porque é o único que traz
+   * `detalhes` — e é lá que está QUEM pagou. O extrato simples diz "Pix
+   * recebido" e um valor, o que não identifica ninguém.
+   *
+   * Cai no `/extrato` simples se o completo falhar (escopo não concedido,
+   * indisponibilidade): a tela do Financeiro continua de pé, só sem o pagador.
+   */
   async getStatement(range: {
+    start: string;
+    end: string;
+  }): Promise<{ items: BankTransaction[] }> {
+    try {
+      return await this.getDetailedStatement(range);
+    } catch (error) {
+      console.warn(
+        "[inter] extrato completo indisponível, usando o simples:",
+        error instanceof Error ? error.message : error,
+      );
+      return this.getSimpleStatement(range);
+    }
+  }
+
+  /** `GET /banking/v2/extrato` — sem `detalhes`, logo sem pagador. */
+  private async getSimpleStatement(range: {
     start: string;
     end: string;
   }): Promise<{ items: BankTransaction[] }> {
@@ -217,28 +251,58 @@ export class InterBankProvider
       );
     }
     try {
-      const b = JSON.parse(res.body) as {
-        transacoes?: Array<{
-          dataEntrada?: string;
-          tipoTransacao?: string;
-          tipoOperacao?: string;
-          valor?: number | string;
-          titulo?: string;
-          descricao?: string;
-        }>;
-      };
-      const items: BankTransaction[] = (b.transacoes ?? []).map((t) => ({
-        date: t.dataEntrada ?? null,
-        type: t.tipoTransacao ?? null,
-        operation: t.tipoOperacao === "C" || t.tipoOperacao === "D" ? t.tipoOperacao : null,
-        amount: toNumber(t.valor),
-        title: t.titulo ?? null,
-        description: t.descricao ?? null,
-      }));
-      return { items };
+      const b = JSON.parse(res.body) as { transacoes?: RawInterTransaction[] };
+      return { items: (b.transacoes ?? []).map(toBankTransaction) };
     } catch {
       return { items: [] };
     }
+  }
+
+  /**
+   * `GET /banking/v2/extrato/completo` — paginado (0-based). Percorre as
+   * páginas até acabar, com teto para um período absurdo não virar uma consulta
+   * infinita.
+   */
+  private async getDetailedStatement(range: {
+    start: string;
+    end: string;
+  }): Promise<{ items: BankTransaction[] }> {
+    const config = await this.requireConfig();
+    const items: BankTransaction[] = [];
+
+    for (let page = 0; page < DETAILED_STATEMENT_MAX_PAGES; page++) {
+      const query =
+        `?dataInicio=${encodeURIComponent(range.start)}` +
+        `&dataFim=${encodeURIComponent(range.end)}` +
+        `&pagina=${page}&tamanhoPagina=${DETAILED_STATEMENT_PAGE_SIZE}`;
+      const res = await this.authedGetRetry(
+        config,
+        `/banking/v2/extrato/completo${query}`,
+      );
+      if (res.status < 200 || res.status >= 300) {
+        throw new ValidationError(
+          parseInterError(res.body) ??
+            `Falha ao consultar o extrato completo no Inter (${res.status}).`,
+        );
+      }
+
+      const body = JSON.parse(res.body) as {
+        transacoes?: RawInterTransaction[];
+        totalPaginas?: number;
+        ultimaPagina?: boolean;
+      };
+      const batch = body.transacoes ?? [];
+      items.push(...batch.map(toBankTransaction));
+
+      const totalPages = Number(body.totalPaginas ?? 0);
+      const isLast =
+        body.ultimaPagina === true ||
+        batch.length < DETAILED_STATEMENT_PAGE_SIZE ||
+        (totalPages > 0 && page >= totalPages - 1);
+      if (isLast) break;
+    }
+
+    return { items };
   }
 
   /**

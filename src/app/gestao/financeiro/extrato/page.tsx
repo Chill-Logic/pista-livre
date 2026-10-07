@@ -187,6 +187,15 @@ export default async function ExtratoPage({
                       </TableCell>
                       <TableCell className="text-sm">
                         {line.originalDescription || "—"}
+                        {/* Quem pagou/recebeu, quando o banco informa (extrato
+                            completo do Inter). Fica numa linha própria, e não
+                            emendado na descrição da origem: aquele texto é a
+                            prova do banco e também compõe a chave da nota. */}
+                        {line.counterparty ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {line.counterparty}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         <StatementNoteInput

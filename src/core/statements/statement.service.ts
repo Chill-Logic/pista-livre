@@ -20,6 +20,16 @@ import {
 } from "./statement.entity";
 import type { StatementRepository } from "./statement.repository";
 
+/** "Fulano · 123.456.789-00" — o que a tela e a planilha mostram na coluna de
+ *  quem pagou/recebeu. Só o que veio: o banco decide o que informa. */
+function counterpartyLabel(
+  party: { name: string | null; document: string | null } | null | undefined,
+): string | null {
+  if (!party) return null;
+  const parts = [party.name, party.document].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 /** Teto de segurança do extrato do Asaas: 50 páginas × 100 = 5.000 linhas. */
 const MAX_PAGES = 50;
 const PAGE = 100;
@@ -301,6 +311,9 @@ export class StatementService {
           date: t.date ? t.date.slice(0, 10) : null,
           type: t.type,
           originalDescription: t.description ?? "",
+          // O extrato do Asaas não diz quem pagou (a cobrança diz, e ela vive
+          // noutra tela) — a coluna fica vazia nesta origem.
+          counterparty: null,
           note: null,
           suggestion: null,
           amount: t.value,
@@ -336,6 +349,7 @@ export class StatementService {
         date: t.date ? t.date.slice(0, 10) : null,
         type: t.type,
         originalDescription,
+        counterparty: counterpartyLabel(t.counterparty),
         note: null,
         suggestion: null,
         amount: t.operation === "D" ? -t.amount : t.amount,
@@ -360,6 +374,9 @@ export class StatementService {
       { header: "Descrição", width: 55 },
       { header: "Valor", width: 16, money: true },
     ];
+    // Só o Inter devolve quem pagou/recebeu (extrato completo); no Asaas a
+    // coluna seria uma fileira de vazios.
+    if (source === "INTER") cols.push({ header: "Pagador/Recebedor", width: 40 });
     if (source === "ASAAS") cols.push({ header: "Saldo", width: 16, money: true });
     return cols;
   }
@@ -376,6 +393,7 @@ export class StatementService {
         effectiveDescription(line),
         line.amount,
       ];
+      if (source === "INTER") row.push(line.counterparty ?? "");
       if (source === "ASAAS") row.push(line.balance);
       return row;
     });

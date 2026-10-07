@@ -24,6 +24,12 @@ export interface StatementLine {
   type: string | null;
   /** Descrição da ORIGEM, como veio (nunca sobrescrita — é a prova). */
   originalDescription: string;
+  /**
+   * Quem pagou (crédito) ou recebeu (débito), quando a origem informa.
+   * Fica FORA de `originalDescription` de propósito: a chave da nota é composta
+   * dos textos da linha, e mexer neles orfanaria toda descrição já salva.
+   */
+  counterparty: string | null;
   /** Nossa descrição persistida, se já escreveram uma. */
   note: string | null;
   /**
