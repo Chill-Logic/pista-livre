@@ -193,7 +193,7 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
         label: "Chave pix de recebimento",
         secret: false,
         required: false,
-        help: "Chave da conta Inter que RECEBE pix. Só necessária para o webhook de pix recebido (saldo vivo ao receber). Exige o escopo webhook.write.",
+        help: "Chave da conta Inter que RECEBE pix, EXATAMENTE como está registrada no banco: CPF/CNPJ só dígitos, telefone com +55, e-mail em minúsculas, ou a chave aleatória. Vai no caminho da URL do webhook — formato diferente = recusa. Só necessária para o webhook de pix recebido; exige o escopo webhook.write.",
       },
     ],
   },

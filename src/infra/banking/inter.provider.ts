@@ -364,7 +364,7 @@ export class InterBankProvider
     callbackUrl: string,
   ): Promise<{ url: string | null }> {
     const config = await this.requireConfig();
-    const chave = config.pixReceivingKey?.trim();
+    const chave = normalizeReceivingKey(config.pixReceivingKey);
     if (!chave) return { url: null };
     const res = await this.authedRequest(config, {
       method: "PUT",
@@ -720,6 +720,22 @@ function toNumber(v: number | string | undefined | null): number {
  * Format a pix key for Inter's `destinatario.chave` (it infers the type from the
  * shape). Digits for CPF/CNPJ, E.164 (+55…) for phone, as-is for email/EVP.
  */
+/**
+ * A chave de recebimento vai no CAMINHO da URL e precisa bater EXATAMENTE com a
+ * que está registrada no banco. Tiramos só a máscara de CPF/CNPJ — que é o que
+ * se digita por reflexo e o que o banco nunca guarda — e deixamos o resto
+ * intacto: e-mail, chave aleatória e telefone não têm formatação "óbvia" para
+ * remover, e adivinhar ali quebraria uma chave que estava certa.
+ */
+function normalizeReceivingKey(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return "";
+  const digits = trimmed.replace(/\D/g, "");
+  const masked = /^[\d.\-/\s]+$/.test(trimmed);
+  if (masked && (digits.length === 11 || digits.length === 14)) return digits;
+  return trimmed;
+}
+
 function formatPixKey(type: TransferPixKeyType, key: string): string {
   const trimmed = key.trim();
   if (type === "EMAIL" || type === "EVP") return trimmed;
