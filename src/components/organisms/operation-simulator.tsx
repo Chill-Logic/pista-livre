@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Minus, Plus, Trash2, Link2 } from "lucide-react";
+import { FileText, Minus, Plus, Trash2, Link2 } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -21,62 +21,29 @@ import {
   TableRow,
 } from "@/components/atoms/table";
 import { formatCurrency } from "@/lib/format";
-import { WEEKS_PER_MONTH } from "@/core/rentals/rental.entity";
+import {
+  decodeProjectionState,
+  encodeProjectionState,
+  projectOperation,
+  PROJECTION_DEFAULTS,
+  type ProjectionExtraRow,
+  type ProjectionRealRow,
+  type ProjectionVehicle,
+} from "@/core/projections/projection";
 
-export interface SimFinancing {
-  monthly: number;
-  remaining: number;
-}
+// A forma dos dados é a do domínio: a conta da tela e a do PDF do contador são
+// a MESMA função (`projectOperation`), então não há espaço para divergirem.
+export type SimFinancing = ProjectionVehicle["financings"][number];
+export type SimVehicle = ProjectionVehicle;
 
-export interface SimVehicle {
-  id: string;
-  label: string;
-  plate: string;
-  rented: boolean;
-  /** Preço real em R$/semana (tarifa do veículo; senão, o da locação). */
-  weeklyRent: number | null;
-  supplierMonthly: number;
-  financings: SimFinancing[];
-}
+type RealRow = ProjectionRealRow;
 
-interface RealRow {
-  id: string;
-  active: boolean;
-  rent: number;
-  maint: number;
-  suppliers: number;
-  finance: number; // R$/mês (editável; nasce do somatório real)
-}
-
-interface ExtraRow {
+/** A linha hipotética ganha uma chave estável para editar/remover na tela. */
+interface ExtraRow extends ProjectionExtraRow {
   key: string;
-  label: string;
-  active: boolean;
-  rent: number;
-  maint: number;
-  suppliers: number;
-  finance: number;
-  qty: number;
 }
 
 const QUICK = [3, 6, 12, 24];
-
-// --- URL state (base64url JSON so the whole simulation is shareable) ---
-function encode(obj: unknown): string {
-  const json = JSON.stringify(obj);
-  return btoa(unescape(encodeURIComponent(json)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-function decode(s: string): Record<string, unknown> | null {
-  try {
-    const b = s.replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(decodeURIComponent(escape(atob(b))));
-  } catch {
-    return null;
-  }
-}
 
 /** Percentage of `part` over `total` ("—" when total is 0). */
 function pct(part: number, total: number): string {
@@ -86,7 +53,7 @@ function pct(part: number, total: number): string {
 
 export function OperationSimulator({
   vehicles,
-  defaultWeeklyRent = 450,
+  defaultWeeklyRent = PROJECTION_DEFAULTS.weeklyRent,
   defaultMonthlyMaintenance,
   defaultCompanyMonthly,
   worst,
@@ -99,56 +66,26 @@ export function OperationSimulator({
   worst: { label: string; plate: string; totalCost: number; months: number } | null;
   initialSim?: string;
 }) {
-  const parsed = useRef(initialSim ? decode(initialSim) : null).current;
-  const baseMaint = Math.round(defaultMonthlyMaintenance);
+  // Um ponto de verdade só: `?sim=` (ou a frota real) vira estado aqui, e a
+  // conta sai de `projectOperation` — a mesma função que o PDF do contador usa.
+  const initial = useRef(
+    decodeProjectionState(initialSim, vehicles, {
+      rent: defaultWeeklyRent,
+      maint: Math.round(defaultMonthlyMaintenance),
+      company: Math.round(defaultCompanyMonthly),
+      months: PROJECTION_DEFAULTS.months,
+    }),
+  ).current;
 
-  const [rent, setRent] = useState<number>((parsed?.r as number) ?? defaultWeeklyRent);
-  const [maint, setMaint] = useState<number>((parsed?.m as number) ?? baseMaint);
-  const [company, setCompany] = useState<number>(
-    (parsed?.c as number) ?? Math.round(defaultCompanyMonthly),
+  const [rent, setRent] = useState(initial.rent);
+  const [maint, setMaint] = useState(initial.maint);
+  const [company, setCompany] = useState(initial.company);
+  const [months, setMonths] = useState(initial.months);
+  const [rows, setRows] = useState<RealRow[]>(initial.rows);
+  const [extras, setExtras] = useState<ExtraRow[]>(() =>
+    initial.extras.map((e, i) => ({ ...e, key: `x${i}` })),
   );
-  const [months, setMonths] = useState<number>((parsed?.mo as number) ?? 12);
-
-  const [rows, setRows] = useState<RealRow[]>(() => {
-    const ov = (parsed?.rows as Record<string, number[]>) ?? {};
-    return vehicles.map((v) => {
-      const realFinance = v.financings.reduce((s, f) => s + f.monthly, 0);
-      const o = ov[v.id];
-      return o
-        ? {
-            id: v.id,
-            active: !!o[0],
-            rent: o[1],
-            maint: o[2],
-            suppliers: o[3],
-            finance: o[4] ?? realFinance,
-          }
-        : {
-            id: v.id,
-            active: v.rented,
-            // Tarifa do veículo (ou a da locação); o default é o último recurso.
-            rent: v.weeklyRent ?? defaultWeeklyRent,
-            maint: baseMaint,
-            suppliers: v.supplierMonthly,
-            finance: realFinance,
-          };
-    });
-  });
-
-  const [extras, setExtras] = useState<ExtraRow[]>(() => {
-    const ex = (parsed?.ex as unknown[][]) ?? [];
-    return ex.map((e, i) => ({
-      key: `x${i}`,
-      label: String(e[0] ?? "Veículo adicional"),
-      active: !!e[1],
-      rent: Number(e[2]) || 0,
-      maint: Number(e[3]) || 0,
-      suppliers: Number(e[4]) || 0,
-      finance: Number(e[5]) || 0,
-      qty: Number(e[6]) || 1,
-    }));
-  });
-  const extraSeq = useRef(extras.length);
+  const extraSeq = useRef(initial.extras.length);
 
   function remetrificar() {
     setRows((prev) => prev.map((r) => ({ ...r, rent, maint })));
@@ -178,96 +115,44 @@ export function OperationSimulator({
     setExtras((prev) => prev.filter((r) => r.key !== key));
   }
 
-  // Aluguel semanal: mês = 4 semanas. Custos mensais: N meses cheios.
-  const weeks = months * WEEKS_PER_MONTH;
-  const periodMonths = months;
+  // O estado inteiro da simulação — é ele que vai para a URL e para o relatório.
+  const state = useMemo(
+    () => ({ rent, maint, company, months, rows, extras }),
+    [rent, maint, company, months, rows, extras],
+  );
 
+  // A conta vem do domínio. Os nomes em português abaixo são só a vitrine da
+  // tela; o cálculo é o mesmo que o PDF do contador usa.
   const result = useMemo(() => {
-    // Real fleet rows (qty = 1). Maintenance only when rented; fixed costs always.
-    const real = rows.map((r) => {
-      const v = vehicles.find((x) => x.id === r.id)!;
-      const revenue = r.active ? r.rent * weeks : 0;
-      const maintenance = r.active ? r.maint * periodMonths : 0;
-      const suppliers = r.suppliers * periodMonths;
-      const financing = r.finance * periodMonths;
-      const cost = maintenance + suppliers + financing;
-      return {
-        key: r.id,
-        label: v.label,
-        plate: v.plate,
-        active: r.active,
-        rent: r.rent,
-        maint: r.maint,
-        suppliers: r.suppliers,
-        finance: r.finance,
-        maintenance,
-        suppliersCost: suppliers,
-        financing,
-        cost,
-        result: revenue - cost,
-        revenue,
-      };
-    });
-    // Extra (hypothetical) rows with qty.
-    const extra = extras.map((r) => {
-      const revenue = r.active ? r.rent * weeks * r.qty : 0;
-      const maintenance = (r.active ? r.maint * periodMonths : 0) * r.qty;
-      const suppliers = r.suppliers * periodMonths * r.qty;
-      const financing = r.finance * periodMonths * r.qty;
-      const cost = maintenance + suppliers + financing;
-      return { ...r, maintenance, suppliersCost: suppliers, financing, cost, revenue, result: revenue - cost };
-    });
-
-    const all = [...real, ...extra];
-    const faturamento = all.reduce((s, r) => s + r.revenue, 0);
-    const manutencao = all.reduce((s, r) => s + r.maintenance, 0);
-    const fornecedores = all.reduce((s, r) => s + r.suppliersCost, 0);
-    const financiamento = all.reduce((s, r) => s + r.financing, 0);
-    const empresa = company * periodMonths;
-    const custos = manutencao + fornecedores + financiamento + empresa;
+    const t = projectOperation(state, vehicles);
     return {
-      real,
-      extra,
-      faturamento,
-      manutencao,
-      fornecedores,
-      financiamento,
-      empresa,
-      custos,
-      lucro: faturamento - custos,
+      real: t.real,
+      extra: t.extra,
+      faturamento: t.revenue,
+      custos: t.costs,
+      lucro: t.profit,
+      manutencao: t.maintenance,
+      fornecedores: t.suppliers,
+      financiamento: t.financing,
+      empresa: t.company,
     };
-  }, [rows, extras, vehicles, weeks, periodMonths, company]);
+  }, [state, vehicles]);
 
   // Keep the URL in sync so the whole simulation is shareable.
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const sim = {
-      r: rent,
-      m: maint,
-      c: company,
-      mo: months,
-      rows: Object.fromEntries(
-        rows.map((r) => [
-          r.id,
-          [r.active ? 1 : 0, r.rent, r.maint, r.suppliers, r.finance],
-        ]),
-      ),
-      ex: extras.map((e) => [
-        e.label,
-        e.active ? 1 : 0,
-        e.rent,
-        e.maint,
-        e.suppliers,
-        e.finance,
-        e.qty,
-      ]),
-    };
     const url = new URL(window.location.href);
-    url.searchParams.set("sim", encode(sim));
+    url.searchParams.set("sim", encodeProjectionState(state));
     window.history.replaceState(null, "", url.toString());
     setCopied(false);
-  }, [rent, maint, company, months, rows, extras]);
+  }, [state]);
+
+  /** Abre o relatório técnico (PDF) do cenário que está na tela agora. */
+  function openReport() {
+    const q = new URLSearchParams({ sim: encodeProjectionState(state) });
+    window.open(`/api/projections/report?${q.toString()}`, "_blank");
+  }
 
   async function copyLink() {
     try {
@@ -290,10 +175,15 @@ export function OperationSimulator({
             os custos fixos.
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={copyLink}>
-          <Link2 className="mr-1 h-4 w-4" />
-          {copied ? "Copiado!" : "Copiar link"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={copyLink}>
+            <Link2 className="mr-1 h-4 w-4" />
+            {copied ? "Copiado!" : "Copiar link"}
+          </Button>
+          <Button type="button" size="sm" onClick={openReport}>
+            <FileText className="mr-1 h-4 w-4" /> Relatório para o contador
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Base de métricas */}
@@ -464,33 +354,35 @@ export function OperationSimulator({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {result.extra.map((r) => (
-                    <TableRow key={r.key}>
+                  {result.extra.map((r, i) => (
+                    // A chave de edição é a do estado (estável entre remoções),
+                    // não a da linha calculada (que é posicional).
+                    <TableRow key={extras[i].key}>
                       <TableCell>
-                        <Input value={r.label} onChange={(e) => patchExtra(r.key, { label: e.target.value })} className="h-8 w-36" />
+                        <Input value={r.label} onChange={(e) => patchExtra(extras[i].key, { label: e.target.value })} className="h-8 w-36" />
                       </TableCell>
                       <TableCell className="text-center">
-                        <Checkbox checked={r.active} onChange={(e) => patchExtra(r.key, { active: e.target.checked })} />
+                        <Checkbox checked={r.active} onChange={(e) => patchExtra(extras[i].key, { active: e.target.checked })} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyInput value={r.rent} onChange={(v) => patchExtra(r.key, { rent: v })} className="ml-auto h-8 w-28 text-right" />
+                        <MoneyInput value={r.rent} onChange={(v) => patchExtra(extras[i].key, { rent: v })} className="ml-auto h-8 w-28 text-right" />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyInput value={r.maint} onChange={(v) => patchExtra(r.key, { maint: v })} className="ml-auto h-8 w-28 text-right" />
+                        <MoneyInput value={r.maint} onChange={(v) => patchExtra(extras[i].key, { maint: v })} className="ml-auto h-8 w-28 text-right" />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyInput value={r.suppliers} onChange={(v) => patchExtra(r.key, { suppliers: v })} className="ml-auto h-8 w-28 text-right" />
+                        <MoneyInput value={r.suppliers} onChange={(v) => patchExtra(extras[i].key, { suppliers: v })} className="ml-auto h-8 w-28 text-right" />
                       </TableCell>
                       <TableCell className="text-right">
-                        <MoneyInput value={r.finance} onChange={(v) => patchExtra(r.key, { finance: v })} className="ml-auto h-8 w-28 text-right" />
+                        <MoneyInput value={r.finance} onChange={(v) => patchExtra(extras[i].key, { finance: v })} className="ml-auto h-8 w-28 text-right" />
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center justify-center gap-1">
-                          <Button type="button" variant="outline" size="icon" className="h-7 w-7" aria-label="Menos" onClick={() => patchExtra(r.key, { qty: Math.max(0, r.qty - 1) })}>
+                          <Button type="button" variant="outline" size="icon" className="h-7 w-7" aria-label="Menos" onClick={() => patchExtra(extras[i].key, { qty: Math.max(0, r.qty - 1) })}>
                             <Minus className="h-3.5 w-3.5" />
                           </Button>
                           <span className="w-6 text-center text-sm tabular-nums">{r.qty}</span>
-                          <Button type="button" variant="outline" size="icon" className="h-7 w-7" aria-label="Mais" onClick={() => patchExtra(r.key, { qty: r.qty + 1 })}>
+                          <Button type="button" variant="outline" size="icon" className="h-7 w-7" aria-label="Mais" onClick={() => patchExtra(extras[i].key, { qty: r.qty + 1 })}>
                             <Plus className="h-3.5 w-3.5" />
                           </Button>
                         </div>
@@ -510,7 +402,7 @@ export function OperationSimulator({
                         {pct(r.maintenance, result.manutencao)}
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" aria-label="Remover" onClick={() => removeExtra(r.key)}>
+                        <Button type="button" variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" aria-label="Remover" onClick={() => removeExtra(extras[i].key)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </TableCell>

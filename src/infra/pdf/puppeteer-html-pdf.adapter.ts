@@ -1,7 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import puppeteer from "puppeteer";
-import type { HtmlPdfRenderer } from "@/core/ports/html-pdf.port";
+import type {
+  HtmlPdfOptions,
+  HtmlPdfRenderer,
+} from "@/core/ports/html-pdf.port";
 
 // Logo (data URI, memoizado) — embutido no topo de todo PDF. Se o arquivo não
 // existir, segue sem logo (fail-soft).
@@ -43,17 +46,25 @@ const PAGE_CSS = `
   hr { display: none; }
 `;
 
-function wrap(html: string, title: string): string {
+function wrap(html: string, title: string, extraCss?: string): string {
   const logo = getLogo();
   const header = logo
     ? `<div class="pl-logo"><img src="${logo}" alt="Pista Livre"></div>`
     : "";
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${title}</title><style>${PAGE_CSS}</style></head><body>${header}${html}</body></html>`;
+  // O CSS do chamador vem DEPOIS do base: mesma especificidade, última regra
+  // ganha — um relatório reveste o estilo de contrato sem fork do adapter.
+  const css = extraCss ? `${PAGE_CSS}\n${extraCss}` : PAGE_CSS;
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${title}</title><style>${css}</style></head><body>${header}${html}</body></html>`;
 }
+
+/** Rodapé com "página X de Y" (Chromium exige estilo inline aqui). */
+const FOOTER = `<div style="width:100%;font-family:Arial,sans-serif;font-size:8pt;color:#71717a;padding:0 18mm;text-align:right;">
+  <span class="pageNumber"></span> de <span class="totalPages"></span>
+</div>`;
 
 /** HTML → PDF via headless Chromium. Launches per call (low volume admin use). */
 export class PuppeteerHtmlPdf implements HtmlPdfRenderer {
-  async fromHtml(html: string, meta?: { title?: string }): Promise<Buffer> {
+  async fromHtml(html: string, meta?: HtmlPdfOptions): Promise<Buffer> {
     const browser = await puppeteer.launch({
       headless: true,
       args: [
@@ -67,13 +78,20 @@ export class PuppeteerHtmlPdf implements HtmlPdfRenderer {
     });
     try {
       const page = await browser.newPage();
-      await page.setContent(wrap(html, meta?.title ?? "Contrato"), {
+      await page.setContent(wrap(html, meta?.title ?? "Contrato", meta?.css), {
         waitUntil: "load",
       });
       const pdf = await page.pdf({
         format: "A4",
         printBackground: true,
         margin: { top: "20mm", bottom: "20mm", left: "18mm", right: "18mm" },
+        ...(meta?.pageNumbers
+          ? {
+              displayHeaderFooter: true,
+              headerTemplate: "<span></span>",
+              footerTemplate: FOOTER,
+            }
+          : {}),
       });
       return Buffer.from(pdf);
     } finally {

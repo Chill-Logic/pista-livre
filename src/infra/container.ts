@@ -27,6 +27,7 @@ import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { FinancingService } from "@/core/financings/financing.service";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
+import { ProjectionReportService } from "@/core/projections/projection-report.service";
 import { BirthdayService } from "@/core/birthdays/birthday.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
@@ -182,6 +183,7 @@ export interface Container {
   transfers: TransferService;
   debts: DebtService;
   statements: StatementService;
+  projectionReports: ProjectionReportService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -440,6 +442,15 @@ function build(): Container {
     ];
   };
 
+  const analytics = new AnalyticsService(
+    vehicleRepo,
+    rentalRepo,
+    maintenanceRepo,
+    inspectionRepo,
+    supplierRepo,
+    financingRepo,
+  );
+
   // Ports -> use-case services.
   return {
     vehicles: new VehicleService(
@@ -505,14 +516,7 @@ function build(): Container {
     maintenances: new MaintenanceService(maintenanceRepo),
     suppliers: new SupplierService(supplierRepo),
     financings: new FinancingService(financingRepo),
-    analytics: new AnalyticsService(
-      vehicleRepo,
-      rentalRepo,
-      maintenanceRepo,
-      inspectionRepo,
-      supplierRepo,
-      financingRepo,
-    ),
+    analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
     categories: new CategoryService(categoryRepo),
@@ -538,6 +542,14 @@ function build(): Container {
     debts: new DebtService(debtRepo, customerRepo, supplierRepo, userRepo),
     // Extrato para conferir/exportar: read-through nas origens, nosso só o que
     // escrevemos (descrição por lançamento) e o .xlsx guardado.
+    // Relatório técnico da projeção (PDF p/ contador/investidor): usa a MESMA
+    // conta da tela e a cerca de premissas, custo realizado e inadimplência.
+    projectionReports: new ProjectionReportService(
+      analytics,
+      paymentRepo,
+      companyRepo,
+      htmlPdf,
+    ),
     statements: new StatementService(
       new PrismaStatementRepository(prisma),
       paymentReader,
