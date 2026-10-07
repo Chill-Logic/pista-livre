@@ -33,6 +33,17 @@ import {
 
 const MAX_MB = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
 
+/**
+ * "venceu 02/10/2026" × "vence 02/11/2026": 48 opções com a mesma cara escondem
+ * quais já passaram do dia — que são exatamente as que pedem ação. O verbo no
+ * passado é o que distingue sem precisar de selo dentro do select.
+ */
+function dueVerb(status: OpenInstallment["status"]): string {
+  if (status === "OVERDUE") return "venceu";
+  if (status === "PARTIAL") return "parcial, vence";
+  return "vence";
+}
+
 /** Opção "não é parcela nenhuma" do seletor (Radix não aceita valor vazio). */
 const OTHER_AMOUNT = "__other__";
 
@@ -272,9 +283,11 @@ export function DebtPaymentDialog({
               options={[
                 ...parcels.map((i) => ({
                   value: String(i.number),
-                  label: `Parcela ${i.number}/${i.count} · vence ${formatCalendarDate(
-                    i.dueDate,
-                  )} · ${formatCurrency(i.amountDue)}`,
+                  label: `Parcela ${i.number}/${i.count} · ${dueVerb(
+                    i.status,
+                  )} ${formatCalendarDate(i.dueDate)} · ${formatCurrency(
+                    i.amountDue,
+                  )}`,
                 })),
                 { value: OTHER_AMOUNT, label: "Outro valor (fora do plano)" },
               ]}

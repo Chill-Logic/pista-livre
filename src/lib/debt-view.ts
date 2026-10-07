@@ -37,6 +37,9 @@ export function debtVehicleOptions(
  */
 export interface OpenInstallment {
   number: number;
+  /** VENCIDA / PARCIAL / A vencer — sem isto, 48 opções iguais escondem quais
+   *  já passaram do dia, que são justamente as que pedem ação. */
+  status: DebtInstallment["status"];
   /** Total de parcelas do plano (para o rótulo "7/48"). */
   count: number;
   /** YYYY-MM-DD — alimenta o input de data direto. */
@@ -55,6 +58,7 @@ export function openInstallments(parcels: DebtInstallment[]): OpenInstallment[] 
     .filter((p) => p.status !== "PAID")
     .map((p) => ({
       number: p.number,
+      status: p.status,
       count: parcels.length,
       dueDate: p.dueDate.toISOString().slice(0, 10),
       amountDue: Math.round((p.amount - p.paid) * 100) / 100,

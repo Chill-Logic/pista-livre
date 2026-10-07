@@ -16,7 +16,6 @@ import type {
 } from "@/core/ports/transfer-gateway.port";
 import type {
   BankReadPort,
-  BankCounterparty,
   BankTransaction,
 } from "@/core/ports/bank-read.port";
 import type {
