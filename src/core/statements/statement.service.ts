@@ -1,0 +1,389 @@
+import { ValidationError, NotFoundError } from "../shared/errors";
+import type { PaymentReadPort } from "../ports/payment-read.port";
+import type { BankReadPort } from "../ports/bank-read.port";
+import type { FileStorage } from "../ports/storage.port";
+import type {
+  SpreadsheetColumn,
+  SpreadsheetWriter,
+} from "../ports/spreadsheet.port";
+import {
+  buildStatementFileName,
+  buildSuggestionIndex,
+  effectiveDescription,
+  interTransactionKey,
+  statementSourceSlug,
+  suggestionFor,
+  type EmittedPix,
+  type StatementExport,
+  type StatementLine,
+  type StatementSourceKind,
+} from "./statement.entity";
+import type { StatementRepository } from "./statement.repository";
+
+/** Teto de segurança do extrato do Asaas: 50 páginas × 100 = 5.000 linhas. */
+const MAX_PAGES = 50;
+const PAGE = 100;
+
+/** Período consultado (datas de calendário, YYYY-MM-DD). */
+export interface StatementPeriod {
+  start: string;
+  end: string;
+}
+
+export interface StatementView {
+  source: StatementSourceKind;
+  lines: StatementLine[];
+  /** A origem tem mais linhas do que o teto de páginas devolveu. */
+  truncated: boolean;
+  /** Mensagem quando a origem não respondeu (fora do ar / não configurada). */
+  error: string | null;
+}
+
+/** `YYYY-MM-DD` → Date à meia-noite UTC (data de calendário, sem deslizar dia). */
+function calendarDate(iso: string): Date {
+  return new Date(`${iso.slice(0, 10)}T00:00:00.000Z`);
+}
+
+function isIsoDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/**
+ * O extrato para conferir e exportar. O extrato em si continua READ-THROUGH
+ * (Asaas e Inter ao vivo, sem espelho local): o que esta camada persiste é só o
+ * que é nosso — a descrição que a gestão escreve para cada lançamento e o
+ * arquivo .xlsx já exportado, que fica guardado para ser rebaixado idêntico.
+ *
+ * As descrições são casadas pela CHAVE da transação (id no Asaas, chave composta
+ * no Inter), então sobrevivem a qualquer reconsulta do período.
+ */
+export class StatementService {
+  constructor(
+    private readonly repo: StatementRepository,
+    private readonly asaas: PaymentReadPort,
+    private readonly bank: BankReadPort,
+    private readonly storage: FileStorage,
+    private readonly spreadsheet: SpreadsheetWriter,
+    /** Pix que NÓS emitimos (transferências + reembolsos), p/ sugerir descrição. */
+    private readonly listEmittedPix: () => Promise<EmittedPix[]>,
+    /** Rótulo PT do código de tipo da origem (vive na borda, não no domínio). */
+    private readonly typeLabel: (code: string | null) => string,
+  ) {}
+
+  /**
+   * Extrato de UMA origem no período, com as nossas descrições já aplicadas.
+   * Falha de provedor não derruba a tela: volta em `error` para a aba dizer o
+   * que houve (a outra aba continua utilizável).
+   */
+  async load(
+    source: StatementSourceKind,
+    period: StatementPeriod,
+  ): Promise<StatementView> {
+    try {
+      const { lines, truncated } = await this.fetchLines(source, period);
+      return { source, lines, truncated, error: null };
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Não foi possível consultar o extrato";
+      return { source, lines: [], truncated: false, error: message };
+    }
+  }
+
+  /** Grava (ou apaga, quando o texto fica vazio) a nossa descrição da linha. */
+  async saveNote(input: {
+    source: StatementSourceKind;
+    transactionKey: string;
+    note: string;
+    transactionDate: string | null;
+    amount: number | null;
+    originalDescription: string | null;
+    userId: string | null;
+  }): Promise<void> {
+    const key = input.transactionKey.trim();
+    if (!key) throw new ValidationError("Lançamento inválido");
+    const note = input.note.trim().slice(0, 500);
+
+    await this.repo.saveNote({
+      source: input.source,
+      transactionKey: key,
+      note,
+      transactionDate:
+        input.transactionDate && isIsoDate(input.transactionDate)
+          ? calendarDate(input.transactionDate)
+          : null,
+      amount: input.amount,
+      originalDescription: input.originalDescription,
+      createdByUserId: input.userId,
+    });
+  }
+
+  /**
+   * Gera a planilha de cada origem pedida, guarda no bucket e registra a
+   * exportação. O download é separado (`readExport`) justamente porque o
+   * arquivo fica salvo: o mesmo .xlsx pode ser baixado de novo meses depois.
+   *
+   * Cada origem é INDEPENDENTE: se o banco de uma estiver fora do ar, a outra
+   * ainda é exportada e a falha volta em `failures` — um provedor instável não
+   * pode anular o extrato que já está pronto. Só estoura quando NENHUMA saiu.
+   */
+  async export(input: {
+    sources: StatementSourceKind[];
+    period: StatementPeriod;
+    userId: string | null;
+    userName: string | null;
+  }): Promise<{
+    exports: StatementExport[];
+    failures: { source: StatementSourceKind; message: string }[];
+  }> {
+    const sources = input.sources.filter((s, i, all) => all.indexOf(s) === i);
+    if (sources.length === 0) {
+      throw new ValidationError("Escolha ao menos uma origem para exportar");
+    }
+    this.assertPeriod(input.period);
+
+    const exports: StatementExport[] = [];
+    const failures: { source: StatementSourceKind; message: string }[] = [];
+
+    for (const source of sources) {
+      try {
+        exports.push(await this.exportOne(source, input));
+      } catch (error) {
+        failures.push({
+          source,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Não foi possível exportar esta origem",
+        });
+      }
+    }
+
+    if (exports.length === 0) {
+      throw new ValidationError(
+        failures.map((f) => f.message).join(" · ") ||
+          "Não foi possível exportar",
+      );
+    }
+    return { exports, failures };
+  }
+
+  /** Uma origem: consulta, monta a planilha, guarda o arquivo e registra. */
+  private async exportOne(
+    source: StatementSourceKind,
+    input: {
+      period: StatementPeriod;
+      userId: string | null;
+      userName: string | null;
+    },
+  ): Promise<StatementExport> {
+    const { lines } = await this.fetchLines(source, input.period);
+    const buffer = await this.spreadsheet.write([
+      {
+        name: source === "ASAAS" ? "Asaas" : "Inter",
+        columns: this.columnsFor(source),
+        rows: this.rowsFor(source, lines),
+      },
+    ]);
+
+    // O instante é resolvido por arquivo: exportar as duas origens gera dois
+    // nomes, cada um com o seu carimbo (e nunca um nome repetido).
+    const exportedAt = new Date();
+    const fileName = buildStatementFileName({
+      source,
+      start: input.period.start,
+      end: input.period.end,
+      exportedAt,
+    });
+    const stored = await this.storage.put({
+      namespace: `extratos/${statementSourceSlug(source)}`,
+      filename: fileName,
+      contentType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      body: buffer,
+    });
+
+    return this.repo.createExport({
+      source,
+      startDate: calendarDate(input.period.start),
+      endDate: calendarDate(input.period.end),
+      exportedAt,
+      fileName,
+      storageKey: stored.key,
+      rowCount: lines.length,
+      size: stored.size,
+      createdByUserId: input.userId,
+      createdByName: input.userName,
+    });
+  }
+
+  listExports(limit = 50): Promise<StatementExport[]> {
+    return this.repo.listExports(limit);
+  }
+
+  /** O arquivo guardado, para rebaixar exatamente o que foi entregue antes. */
+  async readExport(
+    id: string,
+  ): Promise<{ record: StatementExport; bytes: Buffer }> {
+    const record = await this.repo.findExportById(id);
+    if (!record) throw new NotFoundError("StatementExport", id);
+    const bytes = await this.storage.read(record.storageKey);
+    if (!bytes) {
+      throw new NotFoundError("StatementExport file", record.storageKey);
+    }
+    return { record, bytes };
+  }
+
+  /** Apaga a exportação e o arquivo — nada de registro apontando p/ bucket vazio. */
+  async deleteExport(id: string): Promise<void> {
+    const record = await this.repo.findExportById(id);
+    if (!record) throw new NotFoundError("StatementExport", id);
+    await this.storage.delete(record.storageKey).catch(() => undefined);
+    await this.repo.deleteExport(id);
+  }
+
+  // --- interno -------------------------------------------------------------
+
+  private assertPeriod(period: StatementPeriod): void {
+    if (!isIsoDate(period.start) || !isIsoDate(period.end)) {
+      throw new ValidationError("Informe o período (início e fim)");
+    }
+    if (period.start > period.end) {
+      throw new ValidationError("O início do período é depois do fim");
+    }
+  }
+
+  /** Busca a origem ao vivo e aplica nota + sugestão. Propaga falha do provedor. */
+  private async fetchLines(
+    source: StatementSourceKind,
+    period: StatementPeriod,
+  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+    this.assertPeriod(period);
+    const raw =
+      source === "ASAAS"
+        ? await this.fetchAsaas(period)
+        : await this.fetchInter(period);
+
+    const [notes, emitted] = await Promise.all([
+      this.repo.notesByKeys(
+        source,
+        raw.lines.map((l) => l.key),
+      ),
+      this.listEmittedPix().catch(() => [] as EmittedPix[]),
+    ]);
+    const byKey = new Map(notes.map((n) => [n.transactionKey, n.note]));
+    const suggestions = buildSuggestionIndex(emitted);
+
+    const lines = raw.lines.map((line) => ({
+      ...line,
+      note: byKey.get(line.key) ?? null,
+      suggestion: suggestionFor(suggestions, source, line.date, line.amount),
+    }));
+    return { lines, truncated: raw.truncated };
+  }
+
+  private async fetchAsaas(
+    period: StatementPeriod,
+  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+    const lines: StatementLine[] = [];
+    let truncated = false;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const { items, hasMore } = await this.asaas.listTransactions({
+        offset: page * PAGE,
+        limit: PAGE,
+        startDate: period.start,
+        finishDate: period.end,
+      });
+      for (const t of items) {
+        lines.push({
+          key: t.id,
+          date: t.date ? t.date.slice(0, 10) : null,
+          type: t.type,
+          originalDescription: t.description ?? "",
+          note: null,
+          suggestion: null,
+          amount: t.value,
+          balance: t.balance,
+        });
+      }
+      if (!hasMore) break;
+      truncated = page === MAX_PAGES - 1;
+    }
+    return { lines, truncated };
+  }
+
+  private async fetchInter(
+    period: StatementPeriod,
+  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+    const { items } = await this.bank.getStatement({
+      start: period.start,
+      end: period.end,
+    });
+    // Lançamentos idênticos no mesmo dia são distinguidos pela ocorrência — é
+    // o que a chave composta usa para não fundir dois pix iguais numa nota só.
+    const seen = new Map<string, number>();
+    const lines = items.map((t) => {
+      const base = interTransactionKey(t, 0);
+      const occurrence = seen.get(base) ?? 0;
+      seen.set(base, occurrence + 1);
+      const title = t.title?.trim() ?? "";
+      const detail = t.description?.trim() ?? "";
+      const originalDescription =
+        detail && detail !== title ? [title, detail].filter(Boolean).join(" — ") : title;
+      return {
+        key: interTransactionKey(t, occurrence),
+        date: t.date ? t.date.slice(0, 10) : null,
+        type: t.type,
+        originalDescription,
+        note: null,
+        suggestion: null,
+        amount: t.operation === "D" ? -t.amount : t.amount,
+        balance: null,
+      } satisfies StatementLine;
+    });
+    // O Inter devolve do mais antigo para o mais novo; a tela e a planilha
+    // mostram o mais recente primeiro, igual ao Asaas.
+    lines.sort(
+      (a, b) =>
+        new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
+    );
+    return { lines, truncated: false };
+  }
+
+  private columnsFor(source: StatementSourceKind): SpreadsheetColumn[] {
+    const origem = source === "ASAAS" ? "Asaas" : "Inter";
+    const cols: SpreadsheetColumn[] = [
+      { header: "Data", width: 14 },
+      { header: "Tipo", width: 22 },
+      { header: `Descrição (${origem})`, width: 55 },
+      { header: "Descrição", width: 55 },
+      { header: "Valor", width: 16, money: true },
+    ];
+    if (source === "ASAAS") cols.push({ header: "Saldo", width: 16, money: true });
+    return cols;
+  }
+
+  private rowsFor(
+    source: StatementSourceKind,
+    lines: StatementLine[],
+  ): (string | number | null)[][] {
+    return lines.map((line) => {
+      const row: (string | number | null)[] = [
+        line.date ? formatBrDate(line.date) : "",
+        this.typeLabel(line.type),
+        line.originalDescription,
+        effectiveDescription(line),
+        line.amount,
+      ];
+      if (source === "ASAAS") row.push(line.balance);
+      return row;
+    });
+  }
+}
+
+/** "2026-09-01" → "01/09/2026" (a planilha é lida por brasileiros). */
+function formatBrDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${day}/${month}/${year}`;
+}

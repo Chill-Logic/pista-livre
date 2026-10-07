@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { FileSpreadsheet } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/card";
 import { Button } from "@/components/atoms/button";
 import { Badge } from "@/components/atoms/badge";
@@ -11,7 +12,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/atoms/table";
-import { ExportStatementDialog } from "@/components/organisms/export-statement-dialog";
 import { SyncChargesButton } from "@/components/molecules/sync-charges-button";
 import { ReimbursementSyncButton } from "@/components/molecules/reimbursement-sync-button";
 import { StandaloneChargeDialog } from "@/components/organisms/standalone-charge-dialog";
@@ -253,7 +253,11 @@ export default async function FinanceiroPage({
             customers={customers}
             rentalsByCustomer={rentalsByCustomer}
           />
-          <ExportStatementDialog inicio={start} fim={end} />
+          <Button asChild variant="outline">
+            <Link href={`/gestao/financeiro/extrato?inicio=${start}&fim=${end}`}>
+              <FileSpreadsheet className="mr-1 h-4 w-4" /> Exportar extrato
+            </Link>
+          </Button>
         </div>
       </div>
 
@@ -498,7 +502,9 @@ export default async function FinanceiroPage({
             Visão gerencial de caixa (não contábil). Transferências entre as
             contas da empresa aparecem marcadas como{" "}
             <strong>internas</strong>. Para a contabilidade, envie o extrato{" "}
-            <strong>por conta</strong> (botões de exportar acima).
+            <strong>por conta</strong> — em{" "}
+            <strong>Exportar extrato</strong> dá para descrever cada lançamento
+            antes de gerar a planilha.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">

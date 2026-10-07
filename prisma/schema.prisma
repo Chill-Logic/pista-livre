@@ -1447,3 +1447,62 @@ model DebtPayment {
   @@index([debtId])
   @@map("debt_payments")
 }
+
+// De qual conta veio a linha do extrato. Cresce com C6 etc.
+enum StatementSourceKind {
+  ASAAS
+  INTER
+}
+
+// NOSSA descrição para uma linha do extrato. O extrato em si é read-through
+// (vem ao vivo do Asaas/Inter, nunca é espelhado); o que persistimos é só o
+// texto que a gestão escreve para dar sentido contábil à linha — por isso a
+// tabela guarda a CHAVE da transação, não a transação.
+//
+// `transactionKey` é estável por origem: no Asaas é o id da transação; no Inter
+// (o extrato v2 não devolve id) é a chave composta derivada em
+// `interTransactionKey` — ver statement.entity.ts.
+model StatementNote {
+  // Escopo de empresa (multi-tenant Fatia 3): nullable + backfill.
+  companyId      String?
+  id             String              @id @default(cuid())
+  source         StatementSourceKind
+  transactionKey String
+  note           String
+  // Snapshot da linha no momento em que a descrição foi escrita — serve de
+  // auditoria (a chave sozinha não conta o que era aquele lançamento).
+  transactionDate     DateTime? // data de calendário (UTC)
+  amount              Decimal?  @db.Decimal(12, 2)
+  originalDescription String?
+  createdByUserId     String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([source, transactionKey])
+  @@index([companyId])
+  @@map("statement_notes")
+}
+
+// Uma exportação de extrato já feita. O arquivo .xlsx fica no bucket e a linha
+// guarda o nome com que foi gerado — então a mesma planilha pode ser baixada de
+// novo meses depois, exatamente como o contador recebeu.
+model StatementExport {
+  companyId       String?
+  id              String              @id @default(cuid())
+  source          StatementSourceKind
+  // Período exportado (datas de calendário, UTC).
+  startDate       DateTime
+  endDate         DateTime
+  // Instante da exportação — é dele que sai o yyyymmddhhmmss do nome.
+  exportedAt      DateTime            @default(now())
+  fileName        String
+  storageKey      String
+  rowCount        Int
+  size            Int
+  createdByUserId String?
+  createdByName   String?
+
+  @@index([companyId])
+  @@index([exportedAt])
+  @@map("statement_exports")
+}

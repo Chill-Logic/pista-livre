@@ -118,6 +118,8 @@ export async function seedConfig(
     "inspection_policy",
     "plans",
     "questionnaire_sessions",
+    "statement_notes",
+    "statement_exports",
   ];
   let scoped = 0;
   for (const table of COMPANY_SCOPED_TABLES) {

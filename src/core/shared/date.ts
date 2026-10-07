@@ -30,3 +30,28 @@ export function todayISOInBrasilia(reference: Date = new Date()): string {
   const { year, month, day } = calendarPartsInBrasilia(reference);
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
+
+/**
+ * Instante como carimbo compacto `YYYYMMDDHHmmss` em Brasília — prefixo dos
+ * nomes de arquivo exportados, para ordenarem sozinhos e dizerem ao operador
+ * (que está no fuso de Brasília) exatamente quando aquela planilha saiu.
+ */
+export function stampInBrasilia(reference: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(reference);
+
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((p) => p.type === type)?.value ?? "00";
+
+  // "24" aparece à meia-noite em alguns runtimes com hour12:false.
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}${get("month")}${get("day")}${hour}${get("minute")}${get("second")}`;
+}

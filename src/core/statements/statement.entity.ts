@@ -1,0 +1,178 @@
+import { stampInBrasilia } from "../shared/date";
+
+/** De qual conta a linha veio. Cresce com C6 etc. */
+export type StatementSourceKind = "ASAAS" | "INTER";
+
+export const STATEMENT_SOURCES: StatementSourceKind[] = ["ASAAS", "INTER"];
+
+/** Pedaço `<origem>` do nome do arquivo exportado. */
+export function statementSourceSlug(source: StatementSourceKind): string {
+  return source.toLowerCase();
+}
+
+/**
+ * Uma linha do extrato de UMA origem, já normalizada e com a nossa descrição
+ * junto. O extrato em si continua read-through: o que é nosso aqui é `note`
+ * (escrita pela gestão) e `suggestion` (derivada de um pix que nós emitimos).
+ */
+export interface StatementLine {
+  /** Chave estável da transação na origem — é por ela que a nota é casada. */
+  key: string;
+  /** Data de calendário (YYYY-MM-DD) ou null quando a origem não devolveu. */
+  date: string | null;
+  /** Código de tipo da origem (PIX, TRANSFER, PAGAMENTO…). */
+  type: string | null;
+  /** Descrição da ORIGEM, como veio (nunca sobrescrita — é a prova). */
+  originalDescription: string;
+  /** Nossa descrição persistida, se já escreveram uma. */
+  note: string | null;
+  /**
+   * Descrição que o sistema conhece sem ninguém digitar: quando a linha é um
+   * pix que NÓS emitimos (transferência/reembolso), é a nossa descrição dele.
+   */
+  suggestion: string | null;
+  /** Com sinal: negativo = saída. */
+  amount: number;
+  /** Saldo após o lançamento, quando a origem devolve (Asaas). */
+  balance: number | null;
+}
+
+/** O texto que vai para a coluna "Descrição" (nossa) da planilha. */
+export function effectiveDescription(line: StatementLine): string {
+  return line.note ?? line.suggestion ?? "";
+}
+
+/** Nossa descrição por lançamento, persistida. */
+export interface StatementNote {
+  id: string;
+  source: StatementSourceKind;
+  transactionKey: string;
+  note: string;
+  createdByUserId: string | null;
+  updatedAt: Date;
+}
+
+/** Uma exportação já feita — o arquivo continua no bucket, rebaixável. */
+export interface StatementExport {
+  id: string;
+  source: StatementSourceKind;
+  /** Período exportado (YYYY-MM-DD). */
+  startDate: string;
+  endDate: string;
+  exportedAt: Date;
+  fileName: string;
+  storageKey: string;
+  rowCount: number;
+  size: number;
+  createdByUserId: string | null;
+  createdByName: string | null;
+}
+
+/**
+ * Chave estável de uma linha do Inter. O extrato v2 do banco não devolve id de
+ * transação, então a chave é composta pelo que identifica o lançamento (dia,
+ * sentido, valor em centavos, tipo e textos) mais a posição entre lançamentos
+ * IDÊNTICOS do mesmo dia — dois pix iguais no mesmo dia continuam sendo duas
+ * linhas distintas. É determinística: o passado não muda no extrato, então a
+ * mesma consulta recompõe as mesmas chaves e reencontra as descrições.
+ */
+export function interTransactionKey(
+  t: {
+    date: string | null;
+    type: string | null;
+    operation: "C" | "D" | null;
+    amount: number;
+    title: string | null;
+    description: string | null;
+  },
+  occurrence: number,
+): string {
+  const cents = Math.round(Math.abs(t.amount) * 100);
+  const parts = [
+    t.date ?? "",
+    t.operation ?? "",
+    String(cents),
+    t.type ?? "",
+    t.title ?? "",
+    t.description ?? "",
+  ];
+  return `${parts.join("|")}#${occurrence}`;
+}
+
+/** Um pix que NÓS emitimos (transferência ou reembolso), para casar no extrato. */
+export interface EmittedPix {
+  source: StatementSourceKind;
+  /** Data de calendário (YYYY-MM-DD). */
+  date: string;
+  /** Positivo — o sinal vem da linha do extrato. */
+  amount: number;
+  /** Nossa descrição (carrega o "· por <usuário>"). */
+  description: string;
+}
+
+function matchKey(
+  source: StatementSourceKind,
+  date: string | null,
+  amount: number,
+): string {
+  return `${source}|${(date ?? "").slice(0, 10)}|${Math.round(Math.abs(amount) * 100)}`;
+}
+
+/**
+ * Índice (origem, dia, valor) → nossa descrição, com APENAS os casamentos sem
+ * ambiguidade: se dois pix nossos batem na mesma chave, nenhum entra — é melhor
+ * a linha ficar sem sugestão do que ganhar a descrição do pix errado.
+ */
+export function buildSuggestionIndex(
+  emitted: EmittedPix[],
+): Map<string, string> {
+  const count = new Map<string, number>();
+  const desc = new Map<string, string>();
+  for (const e of emitted) {
+    const k = matchKey(e.source, e.date, e.amount);
+    count.set(k, (count.get(k) ?? 0) + 1);
+    desc.set(k, e.description);
+  }
+  const index = new Map<string, string>();
+  for (const [k, n] of count) {
+    const value = desc.get(k);
+    if (n === 1 && value) index.set(k, value);
+  }
+  return index;
+}
+
+/** Sugestão para uma linha de SAÍDA, ou null (entrada/sem casamento único). */
+export function suggestionFor(
+  index: Map<string, string>,
+  source: StatementSourceKind,
+  date: string | null,
+  amount: number,
+): string | null {
+  if (amount >= 0) return null; // só saída: o pix que emitimos sai da conta
+  return index.get(matchKey(source, date, amount)) ?? null;
+}
+
+/** "2026-09-01" → "01_09_2026" (pedaço de período do nome do arquivo). */
+function fileDate(iso: string): string {
+  const [year, month, day] = iso.slice(0, 10).split("-");
+  return `${day}_${month}_${year}`;
+}
+
+/**
+ * Nome do arquivo exportado:
+ * `yyyymmddhhmmss-extrato-<origem>-dd_mm_yyyy-a-dd_mm_yyyy.xlsx`
+ *
+ * O carimbo inicial é o INSTANTE da exportação (em Brasília) — duas exportações
+ * do mesmo período no mesmo dia não colidem, e a pasta ordena sozinha por
+ * quando o arquivo saiu, não pelo período que ele cobre.
+ */
+export function buildStatementFileName(input: {
+  source: StatementSourceKind;
+  start: string;
+  end: string;
+  exportedAt: Date;
+}): string {
+  const stamp = stampInBrasilia(input.exportedAt);
+  const origem = statementSourceSlug(input.source);
+  return `${stamp}-extrato-${origem}-${fileDate(input.start)}-a-${fileDate(input.end)}.xlsx`;
+}

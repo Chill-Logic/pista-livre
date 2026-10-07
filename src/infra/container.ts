@@ -14,6 +14,10 @@ import { ContractSigningService } from "@/core/contracts/contract-signing.servic
 import { PrismaProposalTemplateRepository } from "./repositories/prisma-proposal-template.repository";
 import { PrismaProposalRepository } from "./repositories/prisma-proposal.repository";
 import { pickLatestMileage } from "@/lib/maintenance-view";
+import { transactionTypeLabel } from "@/lib/labels";
+import { PrismaStatementRepository } from "./repositories/prisma-statement.repository";
+import { ExcelJsSpreadsheet } from "./spreadsheet/exceljs-spreadsheet.adapter";
+import type { EmittedPix } from "@/core/statements/statement.entity";
 import {
   InspectionRequirementService,
   InspectionService,
@@ -36,6 +40,7 @@ import { BillingService } from "@/core/payments/billing.service";
 import { ReimbursementService } from "@/core/reimbursements/reimbursement.service";
 import { TransferService } from "@/core/transfers/transfer.service";
 import { DebtService } from "@/core/debts/debt.service";
+import { StatementService } from "@/core/statements/statement.service";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
 import { SignatureRequestService } from "@/core/signatures/signature-request.service";
@@ -176,6 +181,7 @@ export interface Container {
   reimbursements: ReimbursementService;
   transfers: TransferService;
   debts: DebtService;
+  statements: StatementService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -381,6 +387,59 @@ function build(): Container {
     crm,
   );
 
+  const reimbursements = new ReimbursementService(
+    reimbursementRepo,
+    transferGateway,
+    eventBus,
+    inter, // read-back reader (settles Inter pix by authoritative status)
+  );
+  const transfers = new TransferService(
+    transferRepo,
+    // Executors: Inter pays third parties; Asaas only sweeps to own Inter/C6.
+    { INTER: inter, ASAAS: asaas },
+    {
+      INTER: async () => (await inter.getBalance())?.available ?? null,
+      ASAAS: async () => asaas.getBalance(),
+    },
+    paymentReader, // DICT lookup (Asaas)
+    // Read-back per source: each provider only knows the pix that left IT.
+    { INTER: inter, ASAAS: asaas },
+    companyRepo, // enforces the Asaas sweep rule (own accounts only)
+    eventBus,
+  );
+
+  // Extrato: os pix que NÓS emitimos (transferências + reembolsos aprovados),
+  // para o extrato sugerir a nossa descrição no lugar do "Pix enviado" do banco.
+  // Vive aqui porque cruza três domínios — o serviço de extrato só recebe a
+  // lista pronta, sem conhecer transferência nem reembolso.
+  const listEmittedPix = async (): Promise<EmittedPix[]> => {
+    const [sent, refunds] = await Promise.all([
+      transfers.listAll(),
+      reimbursements.listAll(),
+    ]);
+    const day = (d: Date): string => d.toISOString().slice(0, 10);
+    return [
+      ...sent
+        .filter((t) => t.externalTransferId)
+        .map((t) => ({
+          source: (t.sourceAccount === "ASAAS" ? "ASAAS" : "INTER") as
+            | "ASAAS"
+            | "INTER",
+          date: day(t.createdAt),
+          amount: t.amount,
+          description: t.description,
+        })),
+      ...refunds
+        .filter((r) => r.status === "APPROVED" || r.status === "PAID")
+        .map((r) => ({
+          source: "INTER" as const,
+          date: day(r.reviewedAt ?? r.createdAt),
+          amount: r.amount,
+          description: `Reembolso: ${r.reason}`,
+        })),
+    ];
+  };
+
   // Ports -> use-case services.
   return {
     vehicles: new VehicleService(
@@ -472,29 +531,22 @@ function build(): Container {
       eventBus,
       rentalRepo,
     ),
-    reimbursements: new ReimbursementService(
-      reimbursementRepo,
-      transferGateway,
-      eventBus,
-      inter, // read-back reader (settles Inter pix by authoritative status)
-    ),
-    transfers: new TransferService(
-      transferRepo,
-      // Executors: Inter pays third parties; Asaas only sweeps to own Inter/C6.
-      { INTER: inter, ASAAS: asaas },
-      {
-        INTER: async () => (await inter.getBalance())?.available ?? null,
-        ASAAS: async () => asaas.getBalance(),
-      },
-      paymentReader, // DICT lookup (Asaas)
-      // Read-back per source: each provider only knows the pix that left IT.
-      { INTER: inter, ASAAS: asaas },
-      companyRepo, // enforces the Asaas sweep rule (own accounts only)
-      eventBus,
-    ),
+    reimbursements,
+    transfers,
     // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
     // partir do cadastro — por isso os três repos de credor).
     debts: new DebtService(debtRepo, customerRepo, supplierRepo, userRepo),
+    // Extrato para conferir/exportar: read-through nas origens, nosso só o que
+    // escrevemos (descrição por lançamento) e o .xlsx guardado.
+    statements: new StatementService(
+      new PrismaStatementRepository(prisma),
+      paymentReader,
+      inter,
+      storage,
+      new ExcelJsSpreadsheet(),
+      listEmittedPix,
+      transactionTypeLabel,
+    ),
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,
     signatureProvider,

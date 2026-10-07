@@ -512,3 +512,13 @@ export function debtInterestModeLabel(mode: string): string {
 export function debtInterestPeriodLabel(period: string): string {
   return DEBT_INTEREST_PERIOD_LABELS[period] ?? period;
 }
+
+/** Rótulo da origem de uma linha de extrato. */
+export const STATEMENT_SOURCE_LABELS: Record<string, string> = {
+  ASAAS: "Asaas",
+  INTER: "Banco Inter",
+};
+
+export function statementSourceLabel(source: string): string {
+  return STATEMENT_SOURCE_LABELS[source] ?? source;
+}
