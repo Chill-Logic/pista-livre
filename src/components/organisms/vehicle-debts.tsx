@@ -140,8 +140,6 @@ export function VehicleDebts({
         staff={staff}
         vehicles={vehicles}
         defaultVehicleId={vehicleId}
-        defaultKind="FINANCING"
-        triggerLabel="Registrar financiamento"
         categories={attachmentCategories}
       />
     </div>

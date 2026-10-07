@@ -141,7 +141,7 @@ export function DebtFormDialog({
   defaultVehicleId?: string;
   /** Natureza já escolhida (a tela do veículo abre em Financiamento). */
   defaultKind?: DebtKind;
-  /** Rótulo do gatilho ao criar (default: "Registrar empréstimo"). */
+  /** Rótulo do gatilho ao criar (default: "Registrar dívida"). */
   triggerLabel?: string;
   /** Presente = modo edição. */
   debt?: DebtFormValues;
@@ -345,19 +345,20 @@ export function DebtFormDialog({
         ) : (
           <Button variant="outline">
             <Plus className="mr-1 h-4 w-4" />
-            {triggerLabel ?? "Registrar empréstimo"}
+            {triggerLabel ?? "Registrar dívida"}
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {editing ? "Editar empréstimo" : "Registrar empréstimo tomado"}
+            {editing ? "Editar dívida" : "Registrar dívida"}
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Dinheiro que a Pista Livre pegou emprestado. Os pagamentos ao credor
-          são lançados depois, um a um, até quitar.
+          Dinheiro que a Pista Livre deve — financiamento de veículo,
+          empréstimo, acordo. Os pagamentos ao credor são lançados depois, um a
+          um, até quitar.
         </p>
 
         <ActionForm action={dispatch} className="space-y-4">
@@ -476,7 +477,7 @@ export function DebtFormDialog({
           <input type="hidden" name="vehicleId" value={vehicleId} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <SelectField
-              label="Natureza"
+              label="Tipo de dívida"
               value={kind}
               onValueChange={(v) => {
                 const next = v as DebtKind;

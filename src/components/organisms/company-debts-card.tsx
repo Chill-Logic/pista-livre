@@ -78,8 +78,9 @@ export function CompanyDebtsCard({
         <div>
           <CardTitle>Débitos da empresa</CardTitle>
           <p className="text-xs text-muted-foreground">
-            Empréstimos que a Pista Livre tomou — de clientes, fornecedores ou da
-            equipe. Nada aqui é emitido no Asaas.
+            Dívidas que a Pista Livre tomou — empréstimo de cliente, fornecedor
+            ou da equipe e financiamento de veículo. Nada aqui é emitido no
+            Asaas.
           </p>
         </div>
         <DebtFormDialog
@@ -96,7 +97,7 @@ export function CompanyDebtsCard({
             <p className="text-xs text-muted-foreground">Já pegamos emprestado</p>
             <p className="text-xl font-bold">{formatCurrency(summary.borrowed)}</p>
             <p className="text-xs text-muted-foreground">
-              {summary.count} empréstimo(s)
+              {summary.count} dívida(s)
             </p>
           </div>
           <div>
