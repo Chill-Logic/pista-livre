@@ -113,7 +113,6 @@ export async function seedConfig(
     "inspections",
     "maintenances",
     "suppliers",
-    "financings",
     "inspection_requirements",
     "inspection_policy",
     "plans",

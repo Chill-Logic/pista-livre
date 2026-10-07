@@ -26,10 +26,7 @@ export default async function ProjectionsPage({
     rented: v.status === "RENTED",
     weeklyRent: v.weeklyRent,
     supplierMonthly: v.supplierMonthly,
-    financings: v.financings.map((f) => ({
-      monthly: f.monthlyAmount,
-      remaining: f.remainingInstallments,
-    })),
+    financings: v.financings,
   }));
 
   return (

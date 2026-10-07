@@ -6,10 +6,6 @@ import type { RentalStatus } from "../rentals/rental.entity";
 import type { MaintenanceRepository } from "../maintenances/maintenance.repository";
 import type { InspectionRepository } from "../inspections/inspection.repository";
 import type { SupplierRepository } from "../suppliers/supplier.repository";
-import type {
-  FinancingRepository,
-  FinancingTerm,
-} from "../financings/financing.repository";
 import type { DebtRepository } from "../debts/debt.repository";
 import { debtCostTerms } from "../debts/debt-cost";
 import { todayCalendarInBrasilia } from "../shared/date";
@@ -50,8 +46,12 @@ export interface VehicleRankRow {
   currentKm: number | null;
   /** Real monthly cost of this vehicle's suppliers (active links). */
   supplierMonthly: number;
-  /** Active financings (monthly + remaining) — for the projection. */
-  financings: FinancingTerm[];
+  /**
+   * Parcelas que pesam neste veículo (R$/mês + meses restantes), para a
+   * projeção. Vêm das DÍVIDAS marcadas como custo — o `Financing` legado, que
+   * era a outra fonte, não existe mais.
+   */
+  financings: { monthly: number; remaining: number }[];
   /**
    * Preço normalizado em R$/semana: a TARIFA do veículo manda; sem tarifa, o da
    * locação ATIVA e, na falta dela, o da última locação. Null = sem preço algum.
@@ -157,7 +157,6 @@ export class AnalyticsService {
     private readonly maintenances: MaintenanceRepository,
     private readonly inspections: InspectionRepository,
     private readonly suppliers: SupplierRepository,
-    private readonly financings: FinancingRepository,
     private readonly debts: DebtRepository,
   ) {}
 
@@ -169,7 +168,6 @@ export class AnalyticsService {
       insps,
       companyMonthlySuppliers,
       vehicleSupplierMap,
-      financingMap,
       allDebts,
     ] = await Promise.all([
       this.vehicles.listAll(),
@@ -178,7 +176,6 @@ export class AnalyticsService {
       this.inspections.listAll(),
       this.suppliers.companyMonthlyTotal(),
       this.suppliers.vehicleMonthlyByVehicle(),
-      this.financings.activeByVehicle(),
       this.debts.list(),
     ]);
 
@@ -398,13 +395,10 @@ export class AnalyticsService {
           lastInspection,
           currentKm: best?.km ?? null,
           supplierMonthly: vehicleSupplierMap.get(v.id) ?? 0,
-          financings: [
-            ...(financingMap.get(v.id) ?? []),
-            ...(debtTerms.byVehicle.get(v.id) ?? []).map((t) => ({
-              monthlyAmount: t.monthly,
-              remainingInstallments: t.remaining,
-            })),
-          ],
+          financings: (debtTerms.byVehicle.get(v.id) ?? []).map((t) => ({
+            monthly: t.monthly,
+            remaining: t.remaining,
+          })),
           weeklyRent: weeklyRentByVehicle.get(v.id) ?? null,
         };
       })

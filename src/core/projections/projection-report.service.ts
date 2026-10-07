@@ -62,10 +62,7 @@ export class ProjectionReportService {
       rented: v.status === "RENTED",
       weeklyRent: v.weeklyRent,
       supplierMonthly: v.supplierMonthly,
-      financings: v.financings.map((f) => ({
-        monthly: f.monthlyAmount,
-        remaining: f.remainingInstallments,
-      })),
+      financings: v.financings,
     }));
 
     const defaults = {
@@ -322,8 +319,8 @@ function financingRows(d: DashboardData): {
     v.financings.map((f) => ({
       label: v.label,
       plate: v.plate,
-      monthly: f.monthlyAmount,
-      remaining: f.remainingInstallments,
+      monthly: f.monthly,
+      remaining: f.remaining,
     })),
   );
 }

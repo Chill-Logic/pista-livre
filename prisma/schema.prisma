@@ -711,7 +711,6 @@ model Vehicle {
   inspections   Inspection[]
   maintenances  Maintenance[]
   supplierLinks VehicleSupplier[]
-  financings    Financing[]
   debts         Debt[]
 
   @@index([status])
@@ -1169,28 +1168,6 @@ model VehicleSupplier {
   @@index([vehicleId])
   @@index([supplierId])
   @@map("vehicle_suppliers")
-}
-
-// Active financing on a vehicle: monthly installment + remaining installments.
-// Only `active` ones count in the projection, for min(horizon, remaining).
-model Financing {
-  // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
-  // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id                    String   @id @default(cuid())
-  vehicleId             String
-  label                 String?
-  monthlyAmount         Decimal  @db.Decimal(10, 2)
-  remainingInstallments Int
-  active                Boolean  @default(true)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-
-  @@index([vehicleId])
-  @@index([companyId])
-  @@map("financings")
 }
 
 // Singleton inspection cadence policy (global default). Values also feed the

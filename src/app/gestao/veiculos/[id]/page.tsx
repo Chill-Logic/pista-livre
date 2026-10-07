@@ -11,7 +11,6 @@ import { VehicleDetailsCard } from "@/components/organisms/vehicle-details-card"
 import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
-import { VehicleFinancings } from "@/components/organisms/vehicle-financings";
 import { VehicleDebts } from "@/components/organisms/vehicle-debts";
 import { VehicleSuppliers } from "@/components/organisms/vehicle-suppliers";
 import { maintenanceRow, pickLatestMileage } from "@/lib/maintenance-view";
@@ -44,7 +43,6 @@ export default async function VehicleDetailPage({
     maintenances,
     inspReading,
     maintReading,
-    financings,
     supplierLinks,
     allSuppliers,
     debts,
@@ -59,7 +57,6 @@ export default async function VehicleDetailPage({
     container.maintenances.listByVehicle(id),
     container.inspections.latestMileageReading(id),
     container.maintenances.latestMileageReading(id),
-    container.financings.listByVehicle(id),
     container.suppliers.linksByVehicle(id),
     container.suppliers.list(),
     container.debts.listByVehicle(id),
@@ -174,32 +171,18 @@ export default async function VehicleDetailPage({
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Financiamentos (legado)</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Substituído por Dívidas do veículo — recadastre aqui em cima para
-              ganhar pagamentos, anexos e saldo.
-            </p>
-          </CardHeader>
-          <CardContent>
-            <VehicleFinancings vehicleId={vehicle.id} financings={financings} />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Fornecedores do veículo</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <VehicleSuppliers
-              vehicleId={vehicle.id}
-              links={supplierLinks}
-              available={availableSuppliers}
-            />
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Fornecedores do veículo</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <VehicleSuppliers
+            vehicleId={vehicle.id}
+            links={supplierLinks}
+            available={availableSuppliers}
+          />
+        </CardContent>
+      </Card>
 
       <VehicleDocuments
         vehicleId={vehicle.id}
