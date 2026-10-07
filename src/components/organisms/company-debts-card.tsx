@@ -154,7 +154,9 @@ export function CompanyDebtsCard({
                 <li key={debt.id} className="space-y-2 p-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      {/* <span>, não <p>: Badge é <div>, e <div> dentro de <p>
+                          é HTML inválido (quebra a hidratação). */}
+                      <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         <Link
                           href={`/gestao/financeiro/debitos/${debt.id}`}
                           className="truncate hover:text-primary"
@@ -187,7 +189,7 @@ export function CompanyDebtsCard({
                         ) : (
                           <Badge variant="warning">Em aberto</Badge>
                         )}
-                      </p>
+                      </span>
                       <p className="text-xs text-muted-foreground">
                         {debt.vehicleId
                           ? `${vehicleLabel.get(debt.vehicleId) ?? "Veículo"} · `

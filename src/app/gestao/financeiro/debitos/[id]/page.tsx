@@ -31,7 +31,10 @@ import {
   formatCurrency,
   formatDateTime,
 } from "@/lib/format";
-import { todayCalendarInBrasilia } from "@/core/shared/date";
+import {
+  todayCalendarInBrasilia,
+  todayISOInBrasilia,
+} from "@/core/shared/date";
 import {
   debtInstallmentStatusLabel,
   debtKindLabel,
@@ -114,19 +117,20 @@ export default async function DebtDetailPage({
 
   const b = debt.balance;
   const title = lendersLabel(debt.lenders);
-  const installments = debtInstallments(debt, b);
-  const overdue = !b.settled && debt.dueDate != null && debt.dueDate < new Date();
+  // "Hoje" é o dia da locadora, não o relógio UTC do servidor: às 21h o
+  // `new Date()` já estaria em amanhã e uma parcela que vence hoje apareceria
+  // vencida.
+  const todayDate = todayCalendarInBrasilia();
+  const todayISO = todayISOInBrasilia();
+  const installments = debtInstallments(debt, b, todayDate);
+  const overdue = !b.settled && debt.dueDate != null && debt.dueDate < todayDate;
   const vehicle = debt.vehicleId
     ? (vehicles.find((v) => v.id === debt.vehicleId) ?? null)
     : null;
   // O que a projeção lê desta dívida — as MESMAS funções que alimentam o
   // relatório, para a tela não contar outra história.
   const monthlyCost = debtMonthlyCost(debt, b);
-  const remaining = debtRemainingInstallments(
-    debt,
-    b,
-    todayCalendarInBrasilia(),
-  );
+  const remaining = debtRemainingInstallments(debt, b, todayDate);
   const progress = b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
   const interestLine = debtInterestLabel(debt, b);
 
@@ -405,6 +409,36 @@ export default async function DebtDetailPage({
                     >
                       {debtInstallmentStatusLabel(parcel.status)}
                     </Badge>
+                    {parcel.status === "PAID" || b.settled ? null : (
+                      <DebtPaymentDialog
+                        debtId={debt.id}
+                        lenderName={title}
+                        outstanding={b.outstanding}
+                        categories={paymentCategories}
+                        triggerLabel="Pagar"
+                        subject={`Parcela ${parcel.number}/${installments.length}`}
+                        // O que falta NESTA parcela (uma parcial já abatida
+                        // não é cobrada de novo), nunca mais que o saldo.
+                        defaultAmount={Math.min(
+                          Math.round((parcel.amount - parcel.paid) * 100) / 100,
+                          b.outstanding,
+                        )}
+                        // "A data certa": a parcela vencida foi paga no dia em
+                        // que venceu (registro retroativo, o caso comum); a que
+                        // ainda não venceu só pode estar sendo paga hoje.
+                        defaultPaidAt={
+                          parcel.dueDate < todayDate
+                            ? isoDate(parcel.dueDate)
+                            : todayISO
+                        }
+                        earlierOpenCount={
+                          installments.filter(
+                            (p) =>
+                              p.number < parcel.number && p.status !== "PAID",
+                          ).length
+                        }
+                      />
+                    )}
                   </span>
                 </li>
               ))}

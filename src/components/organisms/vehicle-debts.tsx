@@ -70,7 +70,10 @@ export function VehicleDebts({
                 className="flex flex-wrap items-start justify-between gap-3 p-3"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {/* <span>, não <p>: Badge renderiza <div>, e <div> dentro de
+                      <p> é HTML inválido — o parser do browser fecha o <p> e a
+                      hidratação quebra. */}
+                  <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                     <Link
                       href={`/gestao/financeiro/debitos/${debt.id}`}
                       className="truncate hover:text-primary"
@@ -88,7 +91,7 @@ export function VehicleDebts({
                     {!debt.countsAsCost ? (
                       <Badge variant="warning">Fora do custo</Badge>
                     ) : null}
-                  </p>
+                  </span>
                   <p className="text-xs text-muted-foreground">
                     {formatCurrency(b.principal)} em{" "}
                     {formatCalendarDate(debt.borrowedAt)}

@@ -45,16 +45,37 @@ export function DebtPaymentDialog({
   lenderName,
   outstanding,
   categories,
+  defaultAmount,
+  defaultPaidAt,
+  triggerLabel,
+  subject,
+  earlierOpenCount = 0,
 }: {
   debtId: string;
   lenderName: string;
   outstanding: number;
   /** Espécies de anexo (DEBT_PAYMENT). Sem elas o diálogo não oferece anexo. */
   categories?: { id: string; name: string }[];
+  /** Valor sugerido (default: quitar tudo). Sempre editável. */
+  defaultAmount?: number;
+  /** Data sugerida, YYYY-MM-DD (default: hoje). Sempre editável. */
+  defaultPaidAt?: string;
+  /** Rótulo do gatilho (default: "Registrar pagamento"). */
+  triggerLabel?: string;
+  /** O que está sendo pago, quando não é a dívida inteira ("Parcela 7/48"). */
+  subject?: string;
+  /**
+   * Quantas parcelas ANTERIORES seguem em aberto. O pagamento é um lançamento
+   * no livro-razão, não um carimbo numa parcela: a cascata cobre sempre da mais
+   * antiga para a frente. Se há anteriores abertas, o diálogo diz isso — senão
+   * quem clicou em "Pagar" na parcela 7 acharia que quitou a 7.
+   */
+  earlierOpenCount?: number;
 }) {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState(0);
-  const today = useState(() => todayISOInBrasilia())[0];
+  const suggested = defaultAmount ?? outstanding;
+  const [amount, setAmount] = useState(suggested);
+  const today = useState(() => defaultPaidAt ?? todayISOInBrasilia())[0];
   const router = useRouter();
 
   const [files, setFiles] = useState<File[]>([]);
@@ -130,17 +151,26 @@ export function DebtPaymentDialog({
     >
       <DialogTrigger asChild>
         <Button variant="outline" size="sm">
-          Registrar pagamento
+          {triggerLabel ?? "Registrar pagamento"}
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Pagar {lenderName}</DialogTitle>
+          <DialogTitle>
+            {subject ? `${subject} — ${lenderName}` : `Pagar ${lenderName}`}
+          </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           Falta <strong>{formatCurrency(outstanding)}</strong> para quitar. Pode
           pagar em pedaços — cada lançamento abate do saldo.
         </p>
+        {earlierOpenCount > 0 ? (
+          <p className="text-xs text-warning-foreground">
+            Há {earlierOpenCount} parcela(s) anterior(es) em aberto. O
+            lançamento cobre sempre da mais antiga para a frente, então este
+            valor vai quitar a mais antiga primeiro.
+          </p>
+        ) : null}
 
         <ActionForm action={dispatch} className="space-y-4">
           <input type="hidden" name="debtId" value={debtId} />
@@ -150,7 +180,7 @@ export function DebtPaymentDialog({
               label="Quanto pagamos (R$)"
               name="amount"
               required
-              defaultValue={outstanding}
+              defaultValue={suggested}
               onValueChange={setAmount}
             />
             <InputField

@@ -24,6 +24,12 @@ export function ActionForm({
     <form
       {...rest}
       onSubmit={(e) => {
+        // Um <form> dentro de um diálogo é PORTAL no DOM, mas segue sendo
+        // filho na árvore do React — e o submit dele sobe até aqui. Sem este
+        // guarda, o handler abaixo dá `preventDefault` no submit alheio e a
+        // action daquele form nunca roda (foi o que matou o "Excluir" dentro
+        // de uma linha editável). Só tratamos o nosso próprio submit.
+        if (e.target !== e.currentTarget) return;
         onSubmit?.(e);
         if (e.defaultPrevented) return;
         e.preventDefault();
