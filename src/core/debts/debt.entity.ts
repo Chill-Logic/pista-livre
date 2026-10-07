@@ -7,6 +7,15 @@
  * para não existirem duas verdades sobre quanto ainda falta pagar.
  */
 
+/**
+ * A NATUREZA da dívida — rótulo, e só. Três coisas que parecem uma e não são:
+ * `kind` diz o QUE é, `vehicleId` diz DE QUEM é, `countsAsCost` diz se PESA na
+ * conta. Dívida de veículo nem sempre é financiamento (pode ser o empréstimo
+ * que pagou o conserto dele), e financiamento nem sempre deve entrar no custo.
+ */
+export const DEBT_KINDS = ["LOAN", "FINANCING", "OTHER"] as const;
+export type DebtKind = (typeof DEBT_KINDS)[number];
+
 /** De quem a empresa pegou emprestado. */
 export const DEBT_LENDER_TYPES = [
   "CUSTOMER",
@@ -94,6 +103,17 @@ export interface Debt {
   companyId: string | null;
   /** Quem emprestou (1..N, na ordem em que foram informados). */
   lenders: DebtLender[];
+  /** Que natureza tem (rótulo) — não infere dono nem custo. */
+  kind: DebtKind;
+  /** A que veículo se refere (null = dívida da empresa). Só atribuição. */
+  vehicleId: string | null;
+  /**
+   * Se a parcela entra no custo mensal da projeção e do relatório. É decisão
+   * explícita de quem cadastra: empréstimo de capital de giro pode não ser
+   * custo da operação, e financiamento de banco quase sempre é. Depende de
+   * haver plano (`dueDate`) — sem quando, não há valor mensal.
+   */
+  countsAsCost: boolean;
   /** Valor originalmente emprestado. */
   principal: number;
   /** Juros SIMPLES sobre o valor original, em % (null = sem juros). */
@@ -404,6 +424,45 @@ export function nextDueDate(
     (i) => i.status !== "PAID",
   );
   return open?.dueDate ?? null;
+}
+
+/**
+ * O desembolso MENSAL do plano: o total dividido pelas parcelas. É o número que
+ * a projeção soma como custo do mês — e, num financiamento cadastrado com a
+ * parcela fechada do carnê (principal = parcela × N, sem juros no sistema), ele
+ * devolve exatamente a parcela que o banco cobra.
+ */
+export function debtMonthlyCost(
+  debt: Pick<Debt, "dueDate" | "installments">,
+  balance: Pick<DebtBalance, "total">,
+): number {
+  if (!debt.dueDate) return 0; // sem data combinada não há plano mensal
+  const count = Math.max(1, Math.trunc(debt.installments || 1));
+  return round2(balance.total / count);
+}
+
+/**
+ * Quantas parcelas ainda vão sair do caixa a partir de hoje — é com isto que a
+ * projeção para de cobrar a parcela depois que o financiamento acaba.
+ *
+ * Mede pela DATA (as que ainda não venceram), não pelo livro-razão: assim o
+ * número está certo mesmo que ninguém lance um pagamento sequer, e não envelhece
+ * sozinho como um campo digitado. O ledger entra só como TETO — quem pagou
+ * adiantado não segue devendo a parcela no papel.
+ */
+export function debtRemainingInstallments(
+  debt: Pick<Debt, "dueDate" | "installments">,
+  balance: Pick<DebtBalance, "total" | "paid" | "settled">,
+  today: Date = new Date(),
+): number {
+  if (balance.settled) return 0;
+  const parcels = debtInstallments(debt, balance, today);
+  if (parcels.length === 0) return 0;
+  const future = parcels.filter(
+    (p) => p.dueDate.getTime() >= today.getTime(),
+  ).length;
+  const unpaid = parcels.filter((p) => p.status !== "PAID").length;
+  return Math.min(future, unpaid);
 }
 
 /** Dívida + saldo calculado (o que as telas consomem). */

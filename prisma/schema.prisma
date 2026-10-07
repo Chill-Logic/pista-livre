@@ -712,6 +712,7 @@ model Vehicle {
   maintenances  Maintenance[]
   supplierLinks VehicleSupplier[]
   financings    Financing[]
+  debts         Debt[]
 
   @@index([status])
   @@index([categoryId])
@@ -1369,6 +1370,16 @@ enum DebtInterestBase {
   OUTSTANDING
 }
 
+// A NATUREZA da dívida — rótulo, e só. Não decide dinheiro nenhum: quem diz se
+// a parcela pesa na projeção é `countsAsCost`, e a quem ela pertence é
+// `vehicleId`. Separados de propósito: uma dívida de veículo nem sempre é
+// financiamento (pode ser o empréstimo que pagou o conserto dele).
+enum DebtKind {
+  LOAN
+  FINANCING
+  OTHER
+}
+
 // Empréstimo TOMADO pela empresa (o outro lado do Payment: aqui nós devemos).
 // O saldo nunca é guardado — é derivado do principal + juros menos a soma dos
 // `DebtPayment`, para não existirem duas verdades sobre quanto falta pagar.
@@ -1389,6 +1400,16 @@ model Debt {
   interestMode    DebtInterestMode   @default(SIMPLE)
   // Incidem sobre o valor emprestado ou sobre o saldo devedor.
   interestBase    DebtInterestBase   @default(PRINCIPAL)
+  // Natureza (rótulo na tela e no relatório) — NÃO infere custo nem dono.
+  kind            DebtKind @default(LOAN)
+  // A quem a dívida se refere. null = dívida da empresa (capital de giro).
+  // Preenchido NÃO significa financiamento: é só atribuição (ver `kind`).
+  vehicleId       String?
+  // Se a parcela entra no custo mensal da projeção/relatório. Decisão
+  // explícita: empréstimo de sócio para capital de giro pode não ser custo da
+  // operação, e financiamento de banco quase sempre é. Exige plano de parcelas
+  // (dueDate + installments) — sem plano não existe valor mensal.
+  countsAsCost    Boolean  @default(false)
   borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
   dueDate         DateTime? // combinado para pagar (com parcelas, é a 1ª)
   // Em quantas parcelas foi combinado pagar (1 = à vista). O plano em si é
@@ -1402,8 +1423,12 @@ model Debt {
 
   payments DebtPayment[]
   lenders  DebtLender[]
+  // O veículo pode ser excluído; a dívida continua existindo (o dinheiro foi
+  // pego de verdade), só perde a atribuição.
+  vehicle  Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
+  @@index([vehicleId])
   @@map("debts")
 }
 

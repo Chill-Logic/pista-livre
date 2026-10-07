@@ -32,6 +32,17 @@ export function todayISOInBrasilia(reference: Date = new Date()): string {
 }
 
 /**
+ * Hoje em Brasília como DATA DE CALENDÁRIO (meia-noite UTC) — comparável com as
+ * datas que o banco guarda assim (vencimento, parcela, validade). Usar
+ * `new Date()` aqui faria o sistema virar o dia às 21h, três horas antes da
+ * locadora.
+ */
+export function todayCalendarInBrasilia(reference: Date = new Date()): Date {
+  const { year, month, day } = calendarPartsInBrasilia(reference);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/**
  * Instante como carimbo compacto `YYYYMMDDHHmmss` em Brasília — prefixo dos
  * nomes de arquivo exportados, para ordenarem sozinhos e dizerem ao operador
  * (que está no fuso de Brasília) exatamente quando aquela planilha saiu.

@@ -449,6 +449,7 @@ function build(): Container {
     inspectionRepo,
     supplierRepo,
     financingRepo,
+    debtRepo,
   );
 
   // Ports -> use-case services.
@@ -539,7 +540,13 @@ function build(): Container {
     transfers,
     // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
     // partir do cadastro — por isso os três repos de credor).
-    debts: new DebtService(debtRepo, customerRepo, supplierRepo, userRepo),
+    debts: new DebtService(
+      debtRepo,
+      customerRepo,
+      supplierRepo,
+      userRepo,
+      vehicleRepo,
+    ),
     // Extrato para conferir/exportar: read-through nas origens, nosso só o que
     // escrevemos (descrição por lançamento) e o .xlsx guardado.
     // Relatório técnico da projeção (PDF p/ contador/investidor): usa a MESMA

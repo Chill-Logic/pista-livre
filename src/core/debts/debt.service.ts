@@ -2,6 +2,7 @@ import { NotFoundError, ValidationError } from "../shared/errors";
 import type { CustomerRepository } from "../customers/customer.repository";
 import type { SupplierRepository } from "../suppliers/supplier.repository";
 import type { UserRepository } from "../users/user.repository";
+import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import { debtPaymentSchema, debtSchema, type DebtInput, type DebtPaymentInput } from "./debt.dto";
 import {
   debtBalance,
@@ -34,6 +35,7 @@ export class DebtService {
     private readonly customers: CustomerRepository,
     private readonly suppliers: SupplierRepository,
     private readonly users: UserRepository,
+    private readonly vehicles: VehicleRepository,
   ) {}
 
   async list(): Promise<DebtWithBalance[]> {
@@ -51,6 +53,12 @@ export class DebtService {
     return { debts, summary: summarizeDebts(debts) };
   }
 
+  /** Dívidas atribuídas a um veículo — a seção na tela dele. */
+  async listByVehicle(vehicleId: string): Promise<DebtWithBalance[]> {
+    const debts = await this.repo.listByVehicle(vehicleId);
+    return debts.map((debt) => withBalance(debt));
+  }
+
   async getById(id: string): Promise<DebtWithBalance> {
     const debt = await this.repo.findById(id);
     if (!debt) throw new NotFoundError("Debt", id);
@@ -60,9 +68,14 @@ export class DebtService {
   async create(input: DebtInput, createdByUserId: string | null): Promise<Debt> {
     const data = debtSchema.parse(input);
     assertInstallmentsHaveStart(data.installments, data.dueDate);
+    assertCostHasPlan(data.countsAsCost, data.dueDate);
+    await this.assertVehicleExists(data.vehicleId);
     const lenders = await this.resolveLenders(data.lenders);
     return this.repo.create({
       lenders,
+      kind: data.kind,
+      vehicleId: data.vehicleId,
+      countsAsCost: data.countsAsCost,
       principal: data.principal,
       interestPercent: data.interestPercent,
       interestPeriod: data.interestPeriod,
@@ -84,6 +97,8 @@ export class DebtService {
   async update(id: string, input: DebtInput): Promise<Debt> {
     const data = debtSchema.parse(input);
     assertInstallmentsHaveStart(data.installments, data.dueDate);
+    assertCostHasPlan(data.countsAsCost, data.dueDate);
+    await this.assertVehicleExists(data.vehicleId);
     const current = await this.getById(id);
     // Baixar o valor abaixo do que já foi pago deixaria a dívida com saldo
     // negativo — o staff teria que apagar um pagamento antes. A conta é a MESMA
@@ -97,6 +112,9 @@ export class DebtService {
     const lenders = await this.resolveLenders(data.lenders);
     return this.repo.update(id, {
       lenders,
+      kind: data.kind,
+      vehicleId: data.vehicleId,
+      countsAsCost: data.countsAsCost,
       principal: data.principal,
       interestPercent: data.interestPercent,
       interestPeriod: data.interestPeriod,
@@ -158,6 +176,13 @@ export class DebtService {
     if (!payment) throw new NotFoundError("DebtPayment", paymentId);
     await this.repo.deletePayment(paymentId);
     return { debtId: payment.debtId };
+  }
+
+  /** O veículo da atribuição tem que existir (o form só manda o id). */
+  private async assertVehicleExists(vehicleId: string | null): Promise<void> {
+    if (!vehicleId) return;
+    const vehicle = await this.vehicles.findById(vehicleId);
+    if (!vehicle) throw new NotFoundError("Vehicle", vehicleId);
   }
 
   /**
@@ -251,6 +276,19 @@ function assertInstallmentsHaveStart(
   if (installments > 1 && !dueDate) {
     throw new ValidationError(
       "Informe a data combinada para pagar — é nela que cai a 1ª parcela.",
+    );
+  }
+}
+
+/**
+ * Entrar na conta de custos exige saber QUANDO se paga: o valor mensal é o
+ * total dividido pelo plano, e sem data combinada não existe plano — a dívida
+ * entraria valendo zero por mês, mentindo para quem marcou a caixa.
+ */
+function assertCostHasPlan(countsAsCost: boolean, dueDate: Date | null): void {
+  if (countsAsCost && !dueDate) {
+    throw new ValidationError(
+      "Para entrar no custo mensal, informe a data de pagamento (a 1ª parcela) — é ela que diz quando o dinheiro sai.",
     );
   }
 }

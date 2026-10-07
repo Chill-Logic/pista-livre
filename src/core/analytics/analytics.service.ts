@@ -10,6 +10,9 @@ import type {
   FinancingRepository,
   FinancingTerm,
 } from "../financings/financing.repository";
+import type { DebtRepository } from "../debts/debt.repository";
+import { debtCostTerms } from "../debts/debt-cost";
+import { todayCalendarInBrasilia } from "../shared/date";
 
 export interface NamedCount {
   key: string;
@@ -80,6 +83,12 @@ export interface DashboardData {
   activeRentals: number;
   /** Σ active COMPANY suppliers (fixed monthly overhead). */
   companyMonthlySuppliers: number;
+  /**
+   * Σ das parcelas mensais de dívidas SEM veículo marcadas como custo — o
+   * empréstimo que a operação paga todo mês. Soma ao overhead na projeção;
+   * fica separado para a tela poder dizer de onde veio o número.
+   */
+  companyMonthlyDebts: number;
   conservative: ConservativeBase;
   maintenance: {
     totalCost: number;
@@ -149,6 +158,7 @@ export class AnalyticsService {
     private readonly inspections: InspectionRepository,
     private readonly suppliers: SupplierRepository,
     private readonly financings: FinancingRepository,
+    private readonly debts: DebtRepository,
   ) {}
 
   async getDashboard(): Promise<DashboardData> {
@@ -160,6 +170,7 @@ export class AnalyticsService {
       companyMonthlySuppliers,
       vehicleSupplierMap,
       financingMap,
+      allDebts,
     ] = await Promise.all([
       this.vehicles.listAll(),
       this.rentals.listAll(),
@@ -168,7 +179,14 @@ export class AnalyticsService {
       this.suppliers.companyMonthlyTotal(),
       this.suppliers.vehicleMonthlyByVehicle(),
       this.financings.activeByVehicle(),
+      this.debts.list(),
     ]);
+
+    // Dívidas marcadas como custo entram na MESMA conta do financiamento: as de
+    // veículo, na linha dele; as da empresa, no overhead. O que decide é o
+    // `countsAsCost` de cada uma — ter veículo não basta (a dívida pode ser o
+    // empréstimo que pagou um conserto, e não um custo recorrente da operação).
+    const debtTerms = debtCostTerms(allDebts, todayCalendarInBrasilia());
 
     const activeRentals = rentals.filter((r) => r.status === "ACTIVE");
 
@@ -380,7 +398,13 @@ export class AnalyticsService {
           lastInspection,
           currentKm: best?.km ?? null,
           supplierMonthly: vehicleSupplierMap.get(v.id) ?? 0,
-          financings: financingMap.get(v.id) ?? [],
+          financings: [
+            ...(financingMap.get(v.id) ?? []),
+            ...(debtTerms.byVehicle.get(v.id) ?? []).map((t) => ({
+              monthlyAmount: t.monthly,
+              remainingInstallments: t.remaining,
+            })),
+          ],
           weeklyRent: weeklyRentByVehicle.get(v.id) ?? null,
         };
       })
@@ -391,6 +415,7 @@ export class AnalyticsService {
       fleet,
       activeRentals: activeRentals.length,
       companyMonthlySuppliers,
+      companyMonthlyDebts: debtTerms.companyMonthly,
       conservative,
       maintenance: {
         totalCost,

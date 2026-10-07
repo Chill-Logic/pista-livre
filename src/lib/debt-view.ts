@@ -12,6 +12,20 @@ import {
   debtInterestModeLabel,
 } from "@/lib/labels";
 
+/**
+ * A frota como o diálogo de dívida precisa dela ("Honda Pop · ABC1D23"). Num
+ * lugar só porque três telas abrem o mesmo diálogo — Financeiro, detalhe da
+ * dívida e a do próprio veículo.
+ */
+export function debtVehicleOptions(
+  vehicles: { id: string; plate: string; brand: { name: string }; model: { name: string } }[],
+): { id: string; label: string }[] {
+  return vehicles.map((v) => ({
+    id: v.id,
+    label: `${v.brand.name} ${v.model.name} · ${v.plate}`,
+  }));
+}
+
 /** "1.5" → "1,5": o % também fala português. */
 export function formatPercent(value: number): string {
   return String(value).replace(".", ",");

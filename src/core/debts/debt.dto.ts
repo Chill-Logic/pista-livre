@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   DEBT_INTEREST_BASES,
+  DEBT_KINDS,
   DEBT_INTEREST_MODES,
   DEBT_INTEREST_PERIODS,
   DEBT_LENDER_TYPES,
@@ -37,6 +38,15 @@ export const debtLenderSchema = z.object({
 export type DebtLenderInput = z.input<typeof debtLenderSchema>;
 
 export const debtSchema = z.object({
+  // Natureza (rótulo), dono (atribuição) e peso na conta são TRÊS campos
+  // separados: nenhum é inferido do outro.
+  kind: z
+    .enum(DEBT_KINDS, {
+      errorMap: () => ({ message: "Natureza do débito inválida" }),
+    })
+    .default("LOAN"),
+  vehicleId: optId,
+  countsAsCost: z.boolean().default(false),
   lenders: z
     .array(debtLenderSchema)
     .min(1, "Informe ao menos um credor")

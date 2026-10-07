@@ -24,10 +24,12 @@ import {
 } from "@/components/molecules/customer-combobox";
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { Checkbox } from "@/components/atoms/checkbox";
 import {
   DEBT_INTEREST_BASE_LABELS,
   DEBT_INTEREST_MODE_LABELS,
   DEBT_INTEREST_PERIOD_LABELS,
+  DEBT_KIND_LABELS,
   DEBT_LENDER_TYPE_LABELS,
 } from "@/lib/labels";
 import { formatElapsed } from "@/lib/debt-view";
@@ -37,6 +39,7 @@ import {
   type DebtInterestBase,
   type DebtInterestMode,
   type DebtInterestPeriod,
+  type DebtKind,
   type DebtLenderType,
 } from "@/core/debts/debt.entity";
 import {
@@ -66,9 +69,18 @@ export interface LenderDraft {
   name: string;
 }
 
+/** Um veículo ao qual a dívida pode ser atribuída. */
+export interface VehicleOption {
+  id: string;
+  label: string;
+}
+
 export interface DebtFormValues {
   id: string;
   lenders: LenderDraft[];
+  kind: DebtKind;
+  vehicleId: string | null;
+  countsAsCost: boolean;
   principal: number;
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
@@ -87,6 +99,9 @@ const LENDER_TYPES: DebtLenderType[] = [
   "USER",
   "OTHER",
 ];
+
+/** Radix não aceita item de valor vazio — "sem veículo" precisa de um código. */
+const NO_VEHICLE = "__none__";
 
 const EMPTY_LENDER: LenderDraft = {
   type: "USER",
@@ -112,10 +127,22 @@ export function DebtFormDialog({
   debt,
   categories,
   editTriggerLabel,
+  vehicles = [],
+  defaultVehicleId,
+  defaultKind,
+  triggerLabel,
 }: {
   customers: CustomerOption[];
   suppliers: LenderOption[];
   staff: LenderOption[];
+  /** Frota, para atribuir a dívida a um veículo (vazio = só da empresa). */
+  vehicles?: VehicleOption[];
+  /** Veículo já escolhido — o diálogo aberto a partir da tela dele. */
+  defaultVehicleId?: string;
+  /** Natureza já escolhida (a tela do veículo abre em Financiamento). */
+  defaultKind?: DebtKind;
+  /** Rótulo do gatilho ao criar (default: "Registrar empréstimo"). */
+  triggerLabel?: string;
   /** Presente = modo edição. */
   debt?: DebtFormValues;
   /** Espécies de anexo (DEBT). Só valem ao criar — depois anexa-se na linha. */
@@ -127,6 +154,15 @@ export function DebtFormDialog({
   const [open, setOpen] = useState(false);
   const [lenders, setLenders] = useState<LenderDraft[]>(
     debt?.lenders?.length ? debt.lenders : [EMPTY_LENDER],
+  );
+  const [kind, setKind] = useState<DebtKind>(
+    debt?.kind ?? defaultKind ?? "LOAN",
+  );
+  const [vehicleId, setVehicleId] = useState(
+    debt?.vehicleId ?? defaultVehicleId ?? "",
+  );
+  const [countsAsCost, setCountsAsCost] = useState(
+    debt?.countsAsCost ?? defaultKind === "FINANCING",
   );
   const [principal, setPrincipal] = useState(debt?.principal ?? 0);
   const [interest, setInterest] = useState(
@@ -259,6 +295,17 @@ export function DebtFormDialog({
     return `${parcels}x de ${each}, de ${formatCalendarDate(first)} a ${formatCalendarDate(last)}.`;
   })();
 
+  // O que a projeção leria daqui: o total dividido pelo plano, até a última
+  // parcela. É a mesma conta de `debtMonthlyCost`, refeita sobre o rascunho do
+  // formulário — que ainda não é uma dívida salva com saldo.
+  const monthlyCost = dueDate && total > 0 ? total / parcels : 0;
+  const lastParcelLabel = (() => {
+    if (!dueDate) return "";
+    const last = new Date(`${dueDate}T00:00:00.000Z`);
+    last.setUTCMonth(last.getUTCMonth() + parcels - 1);
+    return formatCalendarDate(last);
+  })();
+
   return (
     <Dialog
       open={open}
@@ -270,6 +317,9 @@ export function DebtFormDialog({
         // gravado, não o que foi digitado e abandonado.
         if (!next) {
           setLenders(debt?.lenders?.length ? debt.lenders : [EMPTY_LENDER]);
+          setKind(debt?.kind ?? defaultKind ?? "LOAN");
+          setVehicleId(debt?.vehicleId ?? defaultVehicleId ?? "");
+          setCountsAsCost(debt?.countsAsCost ?? defaultKind === "FINANCING");
           setPrincipal(debt?.principal ?? 0);
           setInterest(
             debt?.interestPercent != null ? String(debt.interestPercent) : "",
@@ -295,7 +345,7 @@ export function DebtFormDialog({
         ) : (
           <Button variant="outline">
             <Plus className="mr-1 h-4 w-4" />
-            Registrar empréstimo
+            {triggerLabel ?? "Registrar empréstimo"}
           </Button>
         )}
       </DialogTrigger>
@@ -417,6 +467,39 @@ export function DebtFormDialog({
                 ) : null}
               </div>
             ))}
+          </div>
+
+          {/* Natureza e veículo são campos SEPARADOS de propósito: uma dívida
+              de veículo nem sempre é financiamento (pode ser o empréstimo que
+              pagou o conserto dele), e financiamento não é sempre do banco. */}
+          <input type="hidden" name="kind" value={kind} />
+          <input type="hidden" name="vehicleId" value={vehicleId} />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <SelectField
+              label="Natureza"
+              value={kind}
+              onValueChange={(v) => {
+                const next = v as DebtKind;
+                setKind(next);
+                // Financiamento quase sempre é custo recorrente — a caixa vem
+                // marcada, mas segue sendo decisão de quem cadastra.
+                if (next === "FINANCING") setCountsAsCost(true);
+              }}
+              options={[
+                { value: "LOAN", label: DEBT_KIND_LABELS.LOAN },
+                { value: "FINANCING", label: DEBT_KIND_LABELS.FINANCING },
+                { value: "OTHER", label: DEBT_KIND_LABELS.OTHER },
+              ]}
+            />
+            <SelectField
+              label="Veículo (opcional)"
+              value={vehicleId || NO_VEHICLE}
+              onValueChange={(v) => setVehicleId(v === NO_VEHICLE ? "" : v)}
+              options={[
+                { value: NO_VEHICLE, label: "Nenhum — dívida da empresa" },
+                ...vehicles.map((v) => ({ value: v.id, label: v.label })),
+              ]}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -598,6 +681,30 @@ export function DebtFormDialog({
               </p>
             )}
           </div>
+
+          {/* A ÚNICA coisa que decide se esta dívida pesa na projeção. Fica
+              longe da natureza e do veículo de propósito: nem todo débito de
+              veículo é custo recorrente da operação. */}
+          <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+            <Checkbox
+              name="countsAsCost"
+              className="mt-0.5"
+              checked={countsAsCost}
+              onChange={(e) => setCountsAsCost(e.target.checked)}
+            />
+            <span>
+              Entra no custo mensal da operação
+              <span className="block text-xs text-muted-foreground">
+                {countsAsCost && monthlyCost > 0 && dueDate
+                  ? `Pesa ${formatCurrency(monthlyCost)}/mês na projeção${
+                      lastParcelLabel ? `, até ${lastParcelLabel}` : ""
+                    }${vehicleId ? " na linha deste veículo" : " no custo fixo da empresa"}.`
+                  : countsAsCost && !dueDate
+                    ? "Informe a data de pagamento — é ela que diz quando o dinheiro sai."
+                    : "Desmarcado, o débito é registrado e cobrado normalmente, mas não aparece na projeção nem no relatório de custos."}
+              </span>
+            </span>
+          </label>
 
           {!editing && categories ? (
             <FormField label="Anexos (opcional)">

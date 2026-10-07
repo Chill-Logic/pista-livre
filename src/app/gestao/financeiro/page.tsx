@@ -31,6 +31,7 @@ import {
   type EmittedPix,
   type StatementSource,
 } from "@/lib/statement";
+import { debtVehicleOptions } from "@/lib/debt-view";
 import { transferSourceLabel } from "@/core/transfers/transfer.entity";
 import { syncTransferAction } from "./actions";
 import type { AsaasTransaction } from "@/core/ports/payment-read.port";
@@ -137,11 +138,12 @@ export default async function FinanceiroPage({
 
   // Débitos da empresa (empréstimos tomados) + quem pode ter emprestado. Dado
   // 100% local — nenhum provedor é consultado aqui.
-  const [{ debts, summary: debtsSummary }, supplierList, staffList] =
+  const [{ debts, summary: debtsSummary }, supplierList, staffList, fleet] =
     await Promise.all([
       container.debts.listWithSummary(),
       container.suppliers.list(),
       container.users.list(),
+      container.vehicles.listAll(),
     ]);
   const supplierOptions = supplierList.map((s) => ({ id: s.id, name: s.name }));
   const staffOptions = staffList.map((u) => ({ id: u.id, name: u.name }));
@@ -417,6 +419,7 @@ export default async function FinanceiroPage({
         customers={customers}
         suppliers={supplierOptions}
         staff={staffOptions}
+        vehicles={debtVehicleOptions(fleet)}
         debtDocCount={debtDocCount}
         paymentDocCount={paymentDocCount}
         attachmentCategories={debtPaymentCategories}

@@ -45,7 +45,10 @@ export default async function ProjectionsPage({
       <OperationSimulator
         vehicles={simVehicles}
         defaultMonthlyMaintenance={d.conservative.monthlyPerVehicle}
-        defaultCompanyMonthly={d.companyMonthlySuppliers}
+        defaultCompanyMonthly={
+          d.companyMonthlySuppliers + d.companyMonthlyDebts
+        }
+        companyDebtsMonthly={d.companyMonthlyDebts}
         worst={d.conservative.worstVehicle}
         initialSim={sim}
       />

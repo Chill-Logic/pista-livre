@@ -1,6 +1,7 @@
 import type {
   Debt,
   DebtInterestBase,
+  DebtKind,
   DebtInterestMode,
   DebtInterestPeriod,
   DebtLenderType,
@@ -19,6 +20,11 @@ export interface DebtLenderData {
 export interface CreateDebtData {
   /** 1..N credores, na ordem informada. */
   lenders: DebtLenderData[];
+  kind: DebtKind;
+  /** Veículo a que a dívida se refere (null = da empresa). */
+  vehicleId: string | null;
+  /** Se a parcela pesa no custo mensal da projeção. */
+  countsAsCost: boolean;
   principal: number;
   interestPercent: number | null;
   interestPeriod: DebtInterestPeriod;
@@ -52,6 +58,8 @@ export interface DebtRepository {
   /** Todas as dívidas com seus pagamentos, mais recentes primeiro. */
   list(): Promise<Debt[]>;
   findById(id: string): Promise<Debt | null>;
+  /** Dívidas atribuídas a um veículo (seção na tela dele). */
+  listByVehicle(vehicleId: string): Promise<Debt[]>;
   /** Dívidas por id (navegador de documentos rotula a pasta com o credor). */
   byIds(ids: string[]): Promise<Debt[]>;
   create(data: CreateDebtData): Promise<Debt>;

@@ -10,6 +10,7 @@ import { Button } from "@/components/atoms/button";
 import {
   DebtFormDialog,
   type LenderOption,
+  type VehicleOption,
 } from "@/components/organisms/debt-form-dialog";
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
@@ -22,7 +23,7 @@ import {
   type DebtsSummary,
 } from "@/core/debts/debt.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
-import { debtLenderTypeLabel } from "@/lib/labels";
+import { debtKindLabel, debtLenderTypeLabel } from "@/lib/labels";
 import { debtInterestLabel } from "@/lib/debt-view";
 
 /**
@@ -36,6 +37,7 @@ export function CompanyDebtsCard({
   customers,
   suppliers,
   staff,
+  vehicles,
   debtDocCount,
   paymentDocCount,
   attachmentCategories,
@@ -46,6 +48,8 @@ export function CompanyDebtsCard({
   customers: CustomerOption[];
   suppliers: LenderOption[];
   staff: LenderOption[];
+  /** Frota, para atribuir a dívida a um veículo. */
+  vehicles: VehicleOption[];
   /** Quantos anexos cada dívida tem (DEBT), por id — só o número na lista. */
   debtDocCount: Record<string, number>;
   /** Quantos anexos os pagamentos de cada dívida somam, por id da dívida. */
@@ -56,6 +60,7 @@ export function CompanyDebtsCard({
   debtAttachmentCategories: { id: string; name: string }[];
 }) {
   const today = new Date();
+  const vehicleLabel = new Map(vehicles.map((v) => [v.id, v.label]));
   // Em aberto primeiro (é o que pede ação); dentro de cada grupo, do mais
   // recente para o mais antigo (a lista já vem assim do repositório).
   const ordered = [...debts].sort(
@@ -81,6 +86,7 @@ export function CompanyDebtsCard({
           customers={customers}
           suppliers={suppliers}
           staff={staff}
+          vehicles={vehicles}
           categories={debtAttachmentCategories}
         />
       </CardHeader>
@@ -162,6 +168,18 @@ export function CompanyDebtsCard({
                             {debtLenderTypeLabel(t)}
                           </Badge>
                         ))}
+                        {/* Natureza só aparece quando não é o caso comum —
+                            um selo "Empréstimo" em toda linha seria ruído. */}
+                        {debt.kind !== "LOAN" ? (
+                          <Badge variant="neutral">
+                            {debtKindLabel(debt.kind)}
+                          </Badge>
+                        ) : null}
+                        {/* Financiamento que não pesa na projeção: provável
+                            esquecimento, e um custo esquecido infla o lucro. */}
+                        {debt.kind === "FINANCING" && !debt.countsAsCost ? (
+                          <Badge variant="warning">Fora do custo</Badge>
+                        ) : null}
                         {b.settled ? (
                           <Badge variant="success">Quitado</Badge>
                         ) : overdue ? (
@@ -171,6 +189,9 @@ export function CompanyDebtsCard({
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">
+                        {debt.vehicleId
+                          ? `${vehicleLabel.get(debt.vehicleId) ?? "Veículo"} · `
+                          : ""}
                         {formatCurrency(b.principal)} em{" "}
                         {formatCalendarDate(debt.borrowedAt)}
                         {` · ${debtInterestLabel(debt, b).toLowerCase()}`}

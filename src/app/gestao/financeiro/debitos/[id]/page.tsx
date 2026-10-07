@@ -19,6 +19,8 @@ import { isNotFoundError } from "@/core/shared/errors";
 import { FILE_ACCEPT } from "@/core/documents/document.entity";
 import {
   debtInstallments,
+  debtMonthlyCost,
+  debtRemainingInstallments,
   isRecurringInterest,
   lendersLabel,
   type DebtLender,
@@ -29,12 +31,15 @@ import {
   formatCurrency,
   formatDateTime,
 } from "@/lib/format";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
 import {
   debtInstallmentStatusLabel,
+  debtKindLabel,
   debtLenderTypeLabel,
 } from "@/lib/labels";
 import {
   debtInterestLabel,
+  debtVehicleOptions,
   interestPerPeriod,
 } from "@/lib/debt-view";
 import { deleteDebtAction, deleteDebtPaymentAction } from "../../debt-actions";
@@ -85,6 +90,7 @@ export default async function DebtDetailPage({
     customerPage,
     suppliers,
     users,
+    vehicles,
   ] = await Promise.all([
     container.documents.listByOwner("DEBT", id),
     container.documentCategories.listForOwner("DEBT"),
@@ -96,6 +102,7 @@ export default async function DebtDetailPage({
     container.customers.list({ page: 1, pageSize: 100 }),
     container.suppliers.list(),
     container.users.list(),
+    container.vehicles.listAll(),
   ]);
 
   const attachmentsByPayment: Record<string, typeof paymentDocs> = {};
@@ -109,6 +116,17 @@ export default async function DebtDetailPage({
   const title = lendersLabel(debt.lenders);
   const installments = debtInstallments(debt, b);
   const overdue = !b.settled && debt.dueDate != null && debt.dueDate < new Date();
+  const vehicle = debt.vehicleId
+    ? (vehicles.find((v) => v.id === debt.vehicleId) ?? null)
+    : null;
+  // O que a projeção lê desta dívida — as MESMAS funções que alimentam o
+  // relatório, para a tela não contar outra história.
+  const monthlyCost = debtMonthlyCost(debt, b);
+  const remaining = debtRemainingInstallments(
+    debt,
+    b,
+    todayCalendarInBrasilia(),
+  );
   const progress = b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
   const interestLine = debtInterestLabel(debt, b);
 
@@ -132,6 +150,33 @@ export default async function DebtDetailPage({
           );
         })}
       </span>,
+    ],
+    ["Natureza", debtKindLabel(debt.kind)],
+    [
+      "Veículo",
+      vehicle ? (
+        <Link
+          key="v"
+          href={`/gestao/veiculos/${vehicle.id}`}
+          className="hover:text-primary"
+        >
+          {vehicle.brand.name} {vehicle.model.name} ·{" "}
+          <span className="font-mono">{vehicle.plate}</span>
+        </Link>
+      ) : (
+        "— (dívida da empresa)"
+      ),
+    ],
+    [
+      "Custo mensal",
+      debt.countsAsCost ? (
+        <span key="c">
+          {formatCurrency(monthlyCost)}/mês na projeção
+          {remaining > 0 ? ` · ${remaining}x restante(s)` : " · já paga"}
+        </span>
+      ) : (
+        "Fora da projeção"
+      ),
     ],
     ["Pegamos em", formatCalendarDate(debt.borrowedAt)],
     [
@@ -161,6 +206,7 @@ export default async function DebtDetailPage({
             <Link href="/gestao/financeiro">← Financeiro</Link>
           </Button>
           <h1 className="text-2xl font-bold">{title}</h1>
+          <Badge variant="neutral">{debtKindLabel(debt.kind)}</Badge>
           {[...new Set(debt.lenders.map((l) => l.type))].map((t) => (
             <Badge key={t} variant="neutral">
               {debtLenderTypeLabel(t)}
@@ -190,6 +236,7 @@ export default async function DebtDetailPage({
             }))}
             suppliers={suppliers.map((s) => ({ id: s.id, name: s.name }))}
             staff={users.map((u) => ({ id: u.id, name: u.name }))}
+            vehicles={debtVehicleOptions(vehicles)}
             editTriggerLabel="Editar"
             debt={{
               id: debt.id,
@@ -200,6 +247,9 @@ export default async function DebtDetailPage({
                 userId: l.userId ?? "",
                 name: l.name,
               })),
+              kind: debt.kind,
+              vehicleId: debt.vehicleId,
+              countsAsCost: debt.countsAsCost,
               principal: debt.principal,
               interestPercent: debt.interestPercent,
               interestPeriod: debt.interestPeriod,

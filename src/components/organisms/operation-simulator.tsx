@@ -56,13 +56,17 @@ export function OperationSimulator({
   defaultWeeklyRent = PROJECTION_DEFAULTS.weeklyRent,
   defaultMonthlyMaintenance,
   defaultCompanyMonthly,
+  companyDebtsMonthly = 0,
   worst,
   initialSim,
 }: {
   vehicles: SimVehicle[];
   defaultWeeklyRent?: number;
   defaultMonthlyMaintenance: number;
+  /** Overhead semeado: fornecedores da empresa + parcelas de dívida dela. */
   defaultCompanyMonthly: number;
+  /** Quanto do overhead acima é parcela de empréstimo (só para a legenda). */
+  companyDebtsMonthly?: number;
   worst: { label: string; plate: string; totalCost: number; months: number } | null;
   initialSim?: string;
 }) {
@@ -104,6 +108,9 @@ export function OperationSimulator({
         maint,
         suppliers: 0,
         finance: 0,
+        // Veículo hipotético: a parcela corre o horizonte inteiro até alguém
+        // dizer o contrário (é o que esta tela já fazia com todo mundo).
+        financeMonths: null,
         qty: 1,
       },
     ]);
@@ -197,8 +204,14 @@ export function OperationSimulator({
             <MoneyInput value={maint} onChange={setMaint} />
           </label>
           <label className="space-y-1">
-            <span className="text-xs text-muted-foreground">Fornecedores da empresa (R$/mês)</span>
+            <span className="text-xs text-muted-foreground">Custo fixo da empresa (R$/mês)</span>
             <MoneyInput value={company} onChange={setCompany} />
+            {companyDebtsMonthly > 0 ? (
+              <span className="block text-xs text-muted-foreground">
+                inclui {formatCurrency(companyDebtsMonthly)} de parcelas de
+                empréstimo
+              </span>
+            ) : null}
           </label>
         </div>
 
@@ -304,6 +317,14 @@ export function OperationSimulator({
                   </TableCell>
                   <TableCell className="text-right">
                     <MoneyInput value={r.finance} onChange={(v) => patchRow(r.key, { finance: v })} className="ml-auto h-8 w-28 text-right" />
+                    {/* O prazo não é editável: ele vem do plano de parcelas
+                        cadastrado. Dizer quantas faltam evita a leitura de que
+                        a parcela corre para sempre dentro do horizonte. */}
+                    {r.finance > 0 && r.financeMonths != null ? (
+                      <span className="block text-xs text-muted-foreground">
+                        {Math.round(r.financeMonths)}x restante(s)
+                      </span>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatCurrency(r.revenue)}

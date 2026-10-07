@@ -12,11 +12,13 @@ import { VehicleInspections } from "@/components/organisms/vehicle-inspections";
 import { VehicleDocuments } from "@/components/organisms/vehicle-documents";
 import { MaintenanceList } from "@/components/organisms/maintenance-list";
 import { VehicleFinancings } from "@/components/organisms/vehicle-financings";
+import { VehicleDebts } from "@/components/organisms/vehicle-debts";
 import { VehicleSuppliers } from "@/components/organisms/vehicle-suppliers";
 import { maintenanceRow, pickLatestMileage } from "@/lib/maintenance-view";
 import { VehicleStatusPanel } from "@/components/organisms/vehicle-status-panel";
 import { DeleteVehicleButton } from "@/components/molecules/delete-vehicle-button";
 import { container } from "@/infra/container";
+import { debtVehicleOptions } from "@/lib/debt-view";
 import { NotFoundError } from "@/core/shared/errors";
 import type { Vehicle } from "@/core/vehicles/vehicle.entity";
 
@@ -45,6 +47,11 @@ export default async function VehicleDetailPage({
     financings,
     supplierLinks,
     allSuppliers,
+    debts,
+    debtCategories,
+    customerPage,
+    staffList,
+    fleet,
   ] = await Promise.all([
     container.documents.listByOwner("VEHICLE", id),
     container.documentCategories.listForOwner("VEHICLE"),
@@ -55,6 +62,11 @@ export default async function VehicleDetailPage({
     container.financings.listByVehicle(id),
     container.suppliers.linksByVehicle(id),
     container.suppliers.list(),
+    container.debts.listByVehicle(id),
+    container.documentCategories.listForOwner("DEBT"),
+    container.customers.list({ page: 1, pageSize: 100 }),
+    container.users.list(),
+    container.vehicles.listAll(),
   ]);
   // Odometer = most recent km reading across vistorias and manutenções.
   const currentMileage = pickLatestMileage(inspReading, maintReading);
@@ -134,10 +146,42 @@ export default async function VehicleDetailPage({
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Dívidas do veículo</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Financiamento, empréstimo que pagou um conserto, acordo — cada um
+            com credor, parcelas e o que já foi pago. São as mesmas dívidas do
+            Financeiro.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <VehicleDebts
+            vehicleId={vehicle.id}
+            debts={debts}
+            customers={customerPage.items.map((c) => ({
+              id: c.id,
+              name: c.name,
+            }))}
+            suppliers={allSuppliers.map((s) => ({ id: s.id, name: s.name }))}
+            staff={staffList.map((u) => ({ id: u.id, name: u.name }))}
+            vehicles={debtVehicleOptions(fleet)}
+            attachmentCategories={debtCategories.map((c) => ({
+              id: c.id,
+              name: c.name,
+            }))}
+          />
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Financiamentos</CardTitle>
+            <CardTitle>Financiamentos (legado)</CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Substituído por Dívidas do veículo — recadastre aqui em cima para
+              ganhar pagamentos, anexos e saldo.
+            </p>
           </CardHeader>
           <CardContent>
             <VehicleFinancings vehicleId={vehicle.id} financings={financings} />

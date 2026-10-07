@@ -10,6 +10,7 @@ import {
   type DebtInterestBase,
   type DebtInterestMode,
   type DebtInterestPeriod,
+  type DebtKind,
   type DebtLender,
   type DebtLenderType,
   type DebtPayment,
@@ -55,6 +56,9 @@ function toEntity(row: RowWithPayments): Debt {
     id: row.id,
     companyId: row.companyId,
     lenders: row.lenders.map(toLender),
+    kind: row.kind as DebtKind,
+    vehicleId: row.vehicleId,
+    countsAsCost: row.countsAsCost,
     principal: row.principal.toNumber(),
     interestPercent: row.interestPercent ? row.interestPercent.toNumber() : null,
     interestPeriod: row.interestPeriod as DebtInterestPeriod,
@@ -99,6 +103,15 @@ export class PrismaDebtRepository implements DebtRepository {
     return row ? toEntity(row) : null;
   }
 
+  async listByVehicle(vehicleId: string): Promise<Debt[]> {
+    const rows = await this.db.debt.findMany({
+      where: { vehicleId },
+      include: WITH_PAYMENTS,
+      orderBy: { borrowedAt: "desc" },
+    });
+    return rows.map(toEntity);
+  }
+
   async byIds(ids: string[]): Promise<Debt[]> {
     if (ids.length === 0) return [];
     const rows = await this.db.debt.findMany({
@@ -112,6 +125,9 @@ export class PrismaDebtRepository implements DebtRepository {
     const row = await this.db.debt.create({
       data: {
         lenders: { create: data.lenders },
+        kind: data.kind,
+        vehicleId: data.vehicleId,
+        countsAsCost: data.countsAsCost,
         principal: data.principal,
         interestPercent: data.interestPercent,
         interestPeriod: data.interestPeriod,
@@ -135,6 +151,9 @@ export class PrismaDebtRepository implements DebtRepository {
         // A lista enviada SUBSTITUI os credores (não é merge): editar é dizer
         // quem são, não acrescentar.
         lenders: { deleteMany: {}, create: data.lenders },
+        kind: data.kind,
+        vehicleId: data.vehicleId,
+        countsAsCost: data.countsAsCost,
         principal: data.principal,
         interestPercent: data.interestPercent,
         interestPeriod: data.interestPeriod,

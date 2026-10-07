@@ -11,6 +11,7 @@ import type {
   DebtInterestBase,
   DebtInterestMode,
   DebtInterestPeriod,
+  DebtKind,
 } from "@/core/debts/debt.entity";
 import type { DebtLenderInput } from "@/core/debts/debt.dto";
 
@@ -62,6 +63,10 @@ function debtInput(formData: FormData) {
   const interest = optional(formData, "interestPercent");
   return {
     lenders: lendersInput(formData),
+    kind: String(formData.get("kind") || "LOAN") as DebtKind,
+    vehicleId: optional(formData, "vehicleId"),
+    // Checkbox: só chega quando marcado.
+    countsAsCost: formData.get("countsAsCost") != null,
     principal: Number(formData.get("principal")),
     interestPercent: interest == null ? null : Number(interest),
     interestPeriod: String(

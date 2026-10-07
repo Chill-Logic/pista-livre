@@ -71,7 +71,11 @@ export class ProjectionReportService {
     const defaults = {
       rent: PROJECTION_DEFAULTS.weeklyRent,
       maint: Math.round(dashboard.conservative.monthlyPerVehicle),
-      company: Math.round(dashboard.companyMonthlySuppliers),
+      // Mesmo overhead que a tela semeia (fornecedores + parcelas de dívida da
+      // empresa): se divergir, o PDF não bate com o que o sócio viu.
+      company: Math.round(
+        dashboard.companyMonthlySuppliers + dashboard.companyMonthlyDebts,
+      ),
       months: PROJECTION_DEFAULTS.months,
     };
     const state = decodeProjectionState(input.sim, vehicles, defaults);
