@@ -48,6 +48,8 @@ export interface CreateDebtPaymentData {
   surcharge: number;
   /** Desconto obtido (abate sem sair do caixa). */
   discount: number;
+  /** Boleto pago, em 44 dígitos canônicos (null quando não houve). */
+  barcode: string | null;
   paidAt: Date;
   notes: string | null;
   createdByUserId: string | null;
@@ -73,5 +75,10 @@ export interface DebtRepository {
   /** Pagamentos por id, com o credor junto (navegador de documentos). */
   paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]>;
   findPaymentById(id: string): Promise<DebtPayment | null>;
+  /**
+   * Um pagamento já lançado com este código de barras, em QUALQUER dívida — um
+   * boleto pago na dívida errada continua sendo o mesmo boleto pago.
+   */
+  findPaymentByBarcode(barcode: string): Promise<DebtPayment | null>;
   deletePayment(id: string): Promise<void>;
 }

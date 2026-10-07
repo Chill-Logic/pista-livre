@@ -101,6 +101,8 @@ export interface DebtPayment {
   surcharge: number;
   /** Desconto obtido do credor: abate a dívida SEM ter saído do caixa. */
   discount: number;
+  /** Código de barras (44 dígitos) do boleto pago, quando houve um. */
+  barcode: string | null;
   paidAt: Date;
   notes: string | null;
   createdByUserId: string | null;
@@ -512,6 +514,13 @@ export function debtRemainingInstallments(
   ).length;
   const unpaid = parcels.filter((p) => p.status !== "PAID").length;
   return Math.min(future, unpaid);
+}
+
+/** Os boletos já pagos nesta dívida — a tela avisa na hora de colar um deles. */
+export function paidBarcodes(debt: Pick<Debt, "payments">): string[] {
+  return debt.payments
+    .map((p) => p.barcode)
+    .filter((code): code is string => Boolean(code));
 }
 
 /** Dívida + saldo calculado (o que as telas consomem). */

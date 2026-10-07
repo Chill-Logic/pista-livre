@@ -22,6 +22,7 @@ import {
   debtMonthlyCost,
   debtRemainingInstallments,
   isRecurringInterest,
+  paidBarcodes,
   lendersLabel,
   nextDueDate,
   paymentAmortization,
@@ -236,6 +237,7 @@ export default async function DebtDetailPage({
               outstanding={b.outstanding}
               categories={paymentCategories}
               installments={openInstallments(installments)}
+              paidBarcodes={paidBarcodes(debt)}
             />
           )}
           <DebtFormDialog
@@ -420,6 +422,7 @@ export default async function DebtDetailPage({
                         lenderName={title}
                         outstanding={b.outstanding}
                         categories={paymentCategories}
+                        paidBarcodes={paidBarcodes(debt)}
                         triggerLabel="Pagar"
                         subject={`Parcela ${parcel.number}/${installments.length}`}
                         // O que falta NESTA parcela (uma parcial já abatida
@@ -475,6 +478,7 @@ export default async function DebtDetailPage({
               outstanding={b.outstanding}
               categories={paymentCategories}
               installments={openInstallments(installments)}
+              paidBarcodes={paidBarcodes(debt)}
             />
           )}
         </CardHeader>

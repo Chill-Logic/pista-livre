@@ -122,6 +122,9 @@ export const debtPaymentSchema = z.object({
   surcharge: money0("Multa/juros inválidos"),
   // Abate a dívida sem sair do caixa.
   discount: money0("Desconto inválido"),
+  // Código do boleto como o operador colou — o serviço normaliza para os 44
+  // dígitos antes de guardar e de procurar repetido.
+  barcode: optText(120),
   paidAt: z.coerce
     .date({ invalid_type_error: "Informe a data do pagamento" })
     .refine((d) => !Number.isNaN(d.getTime()), "Informe a data do pagamento"),

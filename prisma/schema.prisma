@@ -1445,6 +1445,9 @@ model DebtPayment {
   surcharge       Decimal  @db.Decimal(10, 2) @default(0)
   // Desconto obtido do credor: abate a dívida SEM ter saído do caixa.
   discount        Decimal  @db.Decimal(10, 2) @default(0)
+  // Código de barras (44 dígitos canônicos) do boleto pago, quando houve um.
+  // É por ele que o sistema reconhece um boleto já pago.
+  barcode         String?
   paidAt          DateTime // dia do pagamento (data de calendário, UTC)
   notes           String?
   createdByUserId String?
@@ -1453,6 +1456,7 @@ model DebtPayment {
   debt Debt @relation(fields: [debtId], references: [id], onDelete: Cascade)
 
   @@index([debtId])
+  @@index([barcode])
   @@map("debt_payments")
 }
 

@@ -163,6 +163,7 @@ export async function addDebtPaymentAction(
         amount: Number(formData.get("amount")),
         surcharge: Number(formData.get("surcharge") || 0),
         discount: Number(formData.get("discount") || 0),
+        barcode: optional(formData, "barcode"),
         paidAt: calendarDate(formData, "paidAt") ?? new Date(NaN),
         notes: optional(formData, "notes"),
       },

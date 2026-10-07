@@ -15,6 +15,7 @@ import {
 import { DebtPaymentDialog } from "@/components/organisms/debt-payment-dialog";
 import type { CustomerOption } from "@/components/molecules/customer-combobox";
 import {
+  paidBarcodes,
   debtInstallments,
   isRecurringInterest,
   lendersLabel,
@@ -239,6 +240,7 @@ export function CompanyDebtsCard({
                             outstanding={b.outstanding}
                             categories={attachmentCategories}
                             installments={openInstallments(parcels)}
+                            paidBarcodes={paidBarcodes(debt)}
                           />
                         )}
                         <Button asChild variant="ghost" size="sm">

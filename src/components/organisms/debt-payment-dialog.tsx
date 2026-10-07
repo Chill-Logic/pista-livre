@@ -18,7 +18,9 @@ import { FormField } from "@/components/molecules/form-field";
 import { InputField } from "@/components/molecules/input-field";
 import { MoneyInput } from "@/components/molecules/money-input";
 import { SelectField } from "@/components/molecules/select-field";
+import { Input } from "@/components/atoms/input";
 import { todayISOInBrasilia } from "@/core/shared/date";
+import { parseBoletoCode } from "@/core/payments/boleto-code";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import type { OpenInstallment } from "@/lib/debt-view";
 import {
@@ -81,6 +83,7 @@ export function DebtPaymentDialog({
   subject,
   earlierOpenCount = 0,
   installments,
+  paidBarcodes = [],
 }: {
   debtId: string;
   lenderName: string;
@@ -109,6 +112,12 @@ export function DebtPaymentDialog({
    * vista: volta a sugerir o saldo.
    */
   installments?: OpenInstallment[];
+  /**
+   * Boletos já pagos nesta dívida — para avisar NA HORA de colar, antes de
+   * mandar. O servidor confere de novo (e em todas as dívidas): isto é
+   * cortesia, não a trava.
+   */
+  paidBarcodes?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const todayISO = useState(() => todayISOInBrasilia())[0];
@@ -130,6 +139,7 @@ export function DebtPaymentDialog({
   // pré-preenche os campos (pagou a mais = multa/juros; a menos = desconto),
   // mas quem confirma é quem lança: "a mais" também pode ser amortização — que
   // abate a dívida e não é taxa —, e inferir sozinho erraria esse caso.
+  const [barcode, setBarcode] = useState("");
   const [adjusted, setAdjusted] = useState(false);
   const [surcharge, setSurcharge] = useState(0);
   const [discount, setDiscount] = useState(0);
@@ -150,6 +160,7 @@ export function DebtPaymentDialog({
   );
 
   function reset() {
+    setBarcode("");
     setSelected(firstOpen ? String(firstOpen.number) : OTHER_AMOUNT);
     setAmount(defaultAmount ?? firstOpen?.amountDue ?? outstanding);
     setPaidAt(defaultPaidAt ?? dueOrToday(firstOpen, todayISO));
@@ -221,6 +232,26 @@ export function DebtPaymentDialog({
     Math.round((amount - (adjusted ? surcharge : 0) + (adjusted ? discount : 0)) * 100) /
     100;
   const remaining = Math.round((outstanding - amortized) * 100) / 100;
+  // O código colado é lido aqui mesmo: valor e vencimento vêm DENTRO dele, e é
+  // isso que deixa conferir o boleto antes de pagar em vez de depois.
+  const boleto = (() => {
+    if (!barcode.trim()) return null;
+    try {
+      return { ok: true as const, value: parseBoletoCode(barcode) };
+    } catch (error) {
+      return { ok: false as const, message: (error as Error).message };
+    }
+  })();
+  const parsed = boleto?.ok ? boleto.value : null;
+  const alreadyPaid =
+    parsed != null && paidBarcodes.includes(parsed.barcode);
+  // Boleto de parcela atrasada vem com juros do banco: o valor do PAPEL é o que
+  // sai do caixa, e a diferença para a parcela é justamente a multa.
+  const amountMismatch =
+    parsed?.amount != null &&
+    reference != null &&
+    Math.abs(parsed.amount - reference) > 0.01;
+
   const subjectLabel =
     subject ?? (current ? `Parcela ${current.number}/${current.count}` : null);
   // Com o seletor, quem manda é a parcela escolhida: as anteriores ainda
@@ -292,6 +323,61 @@ export function DebtPaymentDialog({
                 { value: OTHER_AMOUNT, label: "Outro valor (fora do plano)" },
               ]}
             />
+          ) : null}
+
+          {/* Código do boleto: a identidade do papel. É com ele que o sistema
+              reconhece o boleto já pago e confere valor/vencimento. */}
+          <FormField label="Código do boleto (opcional)">
+            <Input
+              value={barcode}
+              onChange={(e) => {
+                const next = e.target.value;
+                setBarcode(next);
+                // O valor do boleto manda: é ele que vai ser pago.
+                try {
+                  const read = parseBoletoCode(next);
+                  if (read.amount != null) setAmount(read.amount);
+                } catch {
+                  // Enquanto não dá para ler, não mexe no valor digitado.
+                }
+              }}
+              placeholder="Cole a linha digitável ou o código de barras"
+              inputMode="numeric"
+            />
+          </FormField>
+          <input type="hidden" name="barcode" value={barcode} />
+
+          {boleto && !boleto.ok ? (
+            <p className="text-xs text-destructive">{boleto.message}</p>
+          ) : null}
+          {alreadyPaid ? (
+            <p className="text-sm font-medium text-destructive">
+              Este boleto já foi pago — há um lançamento com o mesmo código
+              nesta dívida.
+            </p>
+          ) : null}
+          {parsed ? (
+            <p className="text-xs text-muted-foreground">
+              {parsed.kind === "BANK"
+                ? `Boleto do banco ${parsed.bankCode}`
+                : "Convênio/tributo"}
+              {parsed.amount != null
+                ? ` · ${formatCurrency(parsed.amount)}`
+                : " · sem valor no código"}
+              {parsed.dueDate
+                ? ` · vence ${formatCalendarDate(parsed.dueDate)}`
+                : ""}
+              {parsed.warning ? ` · ${parsed.warning}` : ""}
+            </p>
+          ) : null}
+          {amountMismatch && parsed?.amount != null && reference != null ? (
+            <p className="text-xs text-warning-foreground">
+              O boleto é de {formatCurrency(parsed.amount)} e a parcela é de{" "}
+              {formatCurrency(reference)}
+              {parsed.amount > reference
+                ? " — a diferença costuma ser multa/juros do atraso; marque a caixa abaixo para separá-la."
+                : " — confira se é o boleto certo."}
+            </p>
           ) : null}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

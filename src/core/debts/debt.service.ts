@@ -4,6 +4,7 @@ import type { SupplierRepository } from "../suppliers/supplier.repository";
 import type { UserRepository } from "../users/user.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import { debtPaymentSchema, debtSchema, type DebtInput, type DebtPaymentInput } from "./debt.dto";
+import { parseBoletoCode } from "../payments/boleto-code";
 import {
   debtBalance,
   paymentAmortization,
@@ -154,6 +155,20 @@ export class DebtService {
     // O teto é o ABATIMENTO, não o desembolso: pagar R$ 900 numa parcela de
     // R$ 876,20 é legítimo quando R$ 23,80 foram multa — o que não pode é
     // abater da dívida mais do que ela deve.
+    // O boleto é a identidade do papel: colado de novo, é o MESMO boleto. Por
+    // isso a busca é pelo código canônico (a linha digitável de 47 e o código
+    // de barras de 44 são o mesmo documento escrito de dois jeitos) e atravessa
+    // todas as dívidas — pago na dívida errada, segue pago.
+    const boleto = data.barcode ? parseBoletoCode(data.barcode) : null;
+    if (boleto) {
+      const already = await this.repo.findPaymentByBarcode(boleto.barcode);
+      if (already) {
+        throw new ValidationError(
+          `Este boleto já foi pago em ${brDate(already.paidAt)} (${brl(already.amount)}). Se foi mesmo pago duas vezes, apague o lançamento anterior antes de registrar outro.`,
+        );
+      }
+    }
+
     const amortized = paymentAmortization(data);
     if (amortized > debt.balance.outstanding + 0.01) {
       throw new ValidationError(
@@ -165,6 +180,7 @@ export class DebtService {
       amount: data.amount,
       surcharge: data.surcharge,
       discount: data.discount,
+      barcode: boleto?.barcode ?? null,
       paidAt: data.paidAt,
       notes: data.notes,
       createdByUserId,
@@ -308,4 +324,10 @@ function assertCostHasPlan(countsAsCost: boolean, dueDate: Date | null): void {
 /** Formata para a mensagem de erro (domínio não importa helper de UI). */
 function brl(value: number): string {
   return `R$ ${value.toFixed(2).replace(".", ",")}`;
+}
+
+/** Data de calendário em pt-BR para a mensagem de erro. */
+function brDate(date: Date): string {
+  const d = date.toISOString().slice(0, 10).split("-");
+  return `${d[2]}/${d[1]}/${d[0]}`;
 }

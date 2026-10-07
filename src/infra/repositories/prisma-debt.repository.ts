@@ -46,6 +46,7 @@ function toPayment(row: DebtPaymentRow): DebtPayment {
     amount: row.amount.toNumber(),
     surcharge: row.surcharge.toNumber(),
     discount: row.discount.toNumber(),
+    barcode: row.barcode,
     paidAt: row.paidAt,
     notes: row.notes,
     createdByUserId: row.createdByUserId,
@@ -183,12 +184,21 @@ export class PrismaDebtRepository implements DebtRepository {
         amount: data.amount,
         surcharge: data.surcharge,
         discount: data.discount,
+        barcode: data.barcode,
         paidAt: data.paidAt,
         notes: data.notes,
         createdByUserId: data.createdByUserId,
       },
     });
     return toPayment(row);
+  }
+
+  async findPaymentByBarcode(barcode: string): Promise<DebtPayment | null> {
+    const row = await this.db.debtPayment.findFirst({
+      where: { barcode },
+      orderBy: { paidAt: "asc" }, // o PRIMEIRO pagamento é o que vale na mensagem
+    });
+    return row ? toPayment(row) : null;
   }
 
   async paymentsByIds(ids: string[]): Promise<DebtPaymentWithLender[]> {
