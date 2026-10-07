@@ -23,6 +23,7 @@ import {
   debtRemainingInstallments,
   isRecurringInterest,
   lendersLabel,
+  nextDueDate,
   paymentAmortization,
   type DebtLender,
   type DebtWithBalance,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/labels";
 import {
   debtInterestLabel,
+  debtStatusBadge,
   debtVehicleOptions,
   interestPerPeriod,
   openInstallments,
@@ -125,7 +127,13 @@ export default async function DebtDetailPage({
   const todayDate = todayCalendarInBrasilia();
   const todayISO = todayISOInBrasilia();
   const installments = debtInstallments(debt, b, todayDate);
-  const overdue = !b.settled && debt.dueDate != null && debt.dueDate < todayDate;
+  // O que vence numa parcelada é a PRÓXIMA parcela em aberto, não a data
+  // combinada (que é a 1ª parcela e está quase sempre no passado) — senão todo
+  // plano em dia apareceria atrasado aqui, enquanto o card do Financeiro, que
+  // já usava `nextDueDate`, diria o contrário sobre a mesma dívida.
+  const nextDue = nextDueDate(debt, b, todayDate);
+  const overdue = !b.settled && nextDue != null && nextDue < todayDate;
+  const status = debtStatusBadge(debt, b, overdue);
   const vehicle = debt.vehicleId
     ? (vehicles.find((v) => v.id === debt.vehicleId) ?? null)
     : null;
@@ -218,13 +226,7 @@ export default async function DebtDetailPage({
               {debtLenderTypeLabel(t)}
             </Badge>
           ))}
-          {b.settled ? (
-            <Badge variant="success">Quitado</Badge>
-          ) : overdue ? (
-            <Badge variant="destructive">Vencido</Badge>
-          ) : (
-            <Badge variant="warning">Em aberto</Badge>
-          )}
+          <Badge variant={status.variant}>{status.label}</Badge>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {b.settled ? null : (

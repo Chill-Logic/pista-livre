@@ -26,6 +26,7 @@ import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtKindLabel, debtLenderTypeLabel } from "@/lib/labels";
 import {
   debtInterestLabel,
+  debtStatusBadge,
   lowerFirst,
   openInstallments,
 } from "@/lib/debt-view";
@@ -152,6 +153,7 @@ export function CompanyDebtsCard({
               const due = nextDueDate(debt, b, today);
               const overdue = !b.settled && due != null && due < today;
               const parcels = debtInstallments(debt, b, today);
+              const status = debtStatusBadge(debt, b, overdue);
               const progress =
                 b.total > 0 ? Math.min((b.paid / b.total) * 100, 100) : 0;
 
@@ -187,13 +189,7 @@ export function CompanyDebtsCard({
                         {debt.kind === "FINANCING" && !debt.countsAsCost ? (
                           <Badge variant="warning">Fora do custo</Badge>
                         ) : null}
-                        {b.settled ? (
-                          <Badge variant="success">Quitado</Badge>
-                        ) : overdue ? (
-                          <Badge variant="destructive">Vencido</Badge>
-                        ) : (
-                          <Badge variant="warning">Em aberto</Badge>
-                        )}
+                        <Badge variant={status.variant}>{status.label}</Badge>
                       </span>
                       <p className="text-xs text-muted-foreground">
                         {debt.vehicleId

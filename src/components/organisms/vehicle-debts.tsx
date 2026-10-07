@@ -18,6 +18,7 @@ import {
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import { debtKindLabel } from "@/lib/labels";
+import { debtStatusBadge } from "@/lib/debt-view";
 
 /**
  * As dívidas atribuídas a um veículo — o financiamento do banco, mas também o
@@ -63,6 +64,7 @@ export function VehicleDebts({
             const parcels = debtInstallments(debt, b, today);
             const due = nextDueDate(debt, b, today);
             const overdue = !b.settled && due != null && due < today;
+            const status = debtStatusBadge(debt, b, overdue);
 
             return (
               <li
@@ -81,13 +83,7 @@ export function VehicleDebts({
                       {lendersLabel(debt.lenders)}
                     </Link>
                     <Badge variant="neutral">{debtKindLabel(debt.kind)}</Badge>
-                    {b.settled ? (
-                      <Badge variant="success">Quitado</Badge>
-                    ) : overdue ? (
-                      <Badge variant="destructive">Vencido</Badge>
-                    ) : (
-                      <Badge variant="warning">Em aberto</Badge>
-                    )}
+                    <Badge variant={status.variant}>{status.label}</Badge>
                     {!debt.countsAsCost ? (
                       <Badge variant="warning">Fora do custo</Badge>
                     ) : null}

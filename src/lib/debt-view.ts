@@ -66,6 +66,33 @@ export function openInstallments(parcels: DebtInstallment[]): OpenInstallment[] 
 }
 
 /**
+ * O selo de situação da dívida. Parcelada e à vista são obrigações diferentes e
+ * merecem palavras diferentes: num plano, o que se mede é se ele está sendo
+ * cumprido ("Em dia" / "Atrasado"); numa dívida à vista, é a obrigação inteira
+ * que está de pé ou venceu ("Em aberto" / "Vencido"). Fica aqui porque três
+ * telas mostram o mesmo selo — a mesma dívida não pode falar diferente em cada
+ * uma.
+ */
+export function debtStatusBadge(
+  debt: Pick<Debt, "installments">,
+  balance: Pick<DebtBalance, "settled">,
+  overdue: boolean,
+): { label: string; variant: "success" | "destructive" | "warning" | "neutral" } {
+  if (balance.settled) return { label: "Quitado", variant: "success" };
+  const installment = debt.installments > 1;
+  if (overdue) {
+    return {
+      label: installment ? "Atrasado" : "Vencido",
+      variant: "destructive",
+    };
+  }
+  // "Em dia" é notícia boa: não pede o âmbar de quem precisa agir.
+  return installment
+    ? { label: "Em dia", variant: "neutral" }
+    : { label: "Em aberto", variant: "warning" };
+}
+
+/**
  * Minúscula só na 1ª letra, para encaixar a frase no meio de outra. Existe
  * porque `toLowerCase()` na frase inteira estragaria o que vem formatado
  * dentro dela — "R$ 768,41" virava "r$ 768,41".
