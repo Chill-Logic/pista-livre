@@ -372,9 +372,11 @@ export class InterBankProvider
       body: { webhookUrl: callbackUrl },
     });
     if (res.status < 200 || res.status >= 300) {
+      // O corpo da recusa vai junto: um 403 seco não diz se o problema é a
+      // chave, a conta ou o produto — e sem isso a investigação vira adivinhação.
       throw new ValidationError(
         parseInterError(res.body) ??
-          `Falha ao registrar o webhook de pix recebido (${res.status}).`,
+          `Falha ao registrar o webhook de pix recebido (${res.status}). Resposta do Inter: ${truncate(res.body)}`,
       );
     }
     return { url: callbackUrl };
@@ -732,6 +734,13 @@ function formatPixKey(type: TransferPixKeyType, key: string): string {
  * Pull a human message out of an Inter error body. OAuth errors come as
  * {error, error_description}; the CDPJ API errors as {title, detail, violacoes}.
  */
+/** Corpo de erro do provedor numa mensagem de tela, sem despejar o mundo. */
+function truncate(raw: string, max = 300): string {
+  const text = (raw ?? "").trim();
+  if (!text) return "(vazia)";
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
 function parseInterError(raw: string): string | null {
   try {
     const b = JSON.parse(raw) as {
