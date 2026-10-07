@@ -24,7 +24,11 @@ import {
 } from "@/core/debts/debt.entity";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { debtKindLabel, debtLenderTypeLabel } from "@/lib/labels";
-import { debtInterestLabel, lowerFirst } from "@/lib/debt-view";
+import {
+  debtInterestLabel,
+  lowerFirst,
+  openInstallments,
+} from "@/lib/debt-view";
 
 /**
  * Débitos da empresa: quanto a Pista Livre já pegou emprestado, com quem, quando,
@@ -238,6 +242,7 @@ export function CompanyDebtsCard({
                             lenderName={lendersLabel(debt.lenders)}
                             outstanding={b.outstanding}
                             categories={attachmentCategories}
+                            installments={openInstallments(parcels)}
                           />
                         )}
                         <Button asChild variant="ghost" size="sm">

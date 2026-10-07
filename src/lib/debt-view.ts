@@ -3,7 +3,11 @@
  * lista, o detalhe e o diálogo contarem a MESMA história — a conta é do domínio
  * (`debtBalance`), aqui é só a frase.
  */
-import type { Debt, DebtBalance } from "@/core/debts/debt.entity";
+import type {
+  Debt,
+  DebtBalance,
+  DebtInstallment,
+} from "@/core/debts/debt.entity";
 import { formatCurrency } from "@/lib/format";
 import {
   DEBT_INTEREST_PERIOD_LABELS,
@@ -24,6 +28,37 @@ export function debtVehicleOptions(
     id: v.id,
     label: `${v.brand.name} ${v.model.name} · ${v.plate}`,
   }));
+}
+
+/**
+ * Uma parcela em aberto do jeito que o diálogo de pagamento precisa dela. O
+ * plano é derivado (não há linha de parcela no banco), então isto é só a
+ * travessia do que `debtInstallments` calculou.
+ */
+export interface OpenInstallment {
+  number: number;
+  /** Total de parcelas do plano (para o rótulo "7/48"). */
+  count: number;
+  /** YYYY-MM-DD — alimenta o input de data direto. */
+  dueDate: string;
+  /** O que ainda falta NESTA parcela (uma parcial já abatida não volta). */
+  amountDue: number;
+}
+
+/**
+ * As parcelas que ainda não foram pagas. Vazio quando a dívida é à vista — aí o
+ * diálogo volta a sugerir o saldo, que é o comportamento certo para 1 parcela.
+ */
+export function openInstallments(parcels: DebtInstallment[]): OpenInstallment[] {
+  if (parcels.length <= 1) return [];
+  return parcels
+    .filter((p) => p.status !== "PAID")
+    .map((p) => ({
+      number: p.number,
+      count: parcels.length,
+      dueDate: p.dueDate.toISOString().slice(0, 10),
+      amountDue: Math.round((p.amount - p.paid) * 100) / 100,
+    }));
 }
 
 /**

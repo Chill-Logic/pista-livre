@@ -45,6 +45,7 @@ import {
   debtInterestLabel,
   debtVehicleOptions,
   interestPerPeriod,
+  openInstallments,
 } from "@/lib/debt-view";
 import { deleteDebtAction, deleteDebtPaymentAction } from "../../debt-actions";
 
@@ -232,6 +233,7 @@ export default async function DebtDetailPage({
               lenderName={title}
               outstanding={b.outstanding}
               categories={paymentCategories}
+              installments={openInstallments(installments)}
             />
           )}
           <DebtFormDialog
@@ -470,6 +472,7 @@ export default async function DebtDetailPage({
               lenderName={title}
               outstanding={b.outstanding}
               categories={paymentCategories}
+              installments={openInstallments(installments)}
             />
           )}
         </CardHeader>

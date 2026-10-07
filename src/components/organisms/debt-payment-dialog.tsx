@@ -16,10 +16,11 @@ import {
 import { Textarea } from "@/components/atoms/textarea";
 import { FormField } from "@/components/molecules/form-field";
 import { InputField } from "@/components/molecules/input-field";
-import { MoneyField } from "@/components/molecules/money-field";
 import { MoneyInput } from "@/components/molecules/money-input";
+import { SelectField } from "@/components/molecules/select-field";
 import { todayISOInBrasilia } from "@/core/shared/date";
-import { formatCurrency } from "@/lib/format";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import type { OpenInstallment } from "@/lib/debt-view";
 import {
   addDebtPaymentAction,
   type DebtPaymentState,
@@ -31,6 +32,22 @@ import {
 } from "@/core/documents/document.entity";
 
 const MAX_MB = Math.round(MAX_DOCUMENT_BYTES / (1024 * 1024));
+
+/** Opção "não é parcela nenhuma" do seletor (Radix não aceita valor vazio). */
+const OTHER_AMOUNT = "__other__";
+
+/**
+ * A data que a parcela sugere: a vencida foi paga no dia em que venceu (o
+ * registro retroativo é o caso comum); a que ainda não venceu só pode estar
+ * sendo paga hoje. Sempre editável.
+ */
+function dueOrToday(
+  parcel: { dueDate: string } | null,
+  todayISO: string,
+): string {
+  if (!parcel) return todayISO;
+  return parcel.dueDate < todayISO ? parcel.dueDate : todayISO;
+}
 
 /**
  * Pagar um pedaço da dívida. São N por dívida (um pouco hoje, um pouco amanhã),
@@ -52,6 +69,7 @@ export function DebtPaymentDialog({
   triggerLabel,
   subject,
   earlierOpenCount = 0,
+  installments,
 }: {
   debtId: string;
   lenderName: string;
@@ -73,10 +91,30 @@ export function DebtPaymentDialog({
    * quem clicou em "Pagar" na parcela 7 acharia que quitou a 7.
    */
   earlierOpenCount?: number;
+  /**
+   * Parcelas em aberto, para escolher QUAL está sendo paga. Numa dívida de 48x,
+   * sugerir o saldo inteiro obriga o staff a apagar o valor antes de digitar o
+   * certo — e um deslize ali quita a dívida no papel. Ausente/vazio = dívida à
+   * vista: volta a sugerir o saldo.
+   */
+  installments?: OpenInstallment[];
 }) {
   const [open, setOpen] = useState(false);
-  const suggested = defaultAmount ?? outstanding;
-  const [amount, setAmount] = useState(suggested);
+  const todayISO = useState(() => todayISOInBrasilia())[0];
+  const parcels = installments ?? [];
+  const firstOpen = parcels[0] ?? null;
+  // Parcelada: o padrão é a PRÓXIMA parcela em aberto, não quitar tudo.
+  const [selected, setSelected] = useState(
+    firstOpen ? String(firstOpen.number) : OTHER_AMOUNT,
+  );
+  const current =
+    parcels.find((i) => String(i.number) === selected) ?? null;
+  const [amount, setAmount] = useState(
+    defaultAmount ?? firstOpen?.amountDue ?? outstanding,
+  );
+  const [paidAt, setPaidAt] = useState(
+    defaultPaidAt ?? dueOrToday(firstOpen, todayISO),
+  );
   // A caixa libera lançar valor diferente do combinado. A DIREÇÃO da diferença
   // pré-preenche os campos (pagou a mais = multa/juros; a menos = desconto),
   // mas quem confirma é quem lança: "a mais" também pode ser amortização — que
@@ -84,7 +122,6 @@ export function DebtPaymentDialog({
   const [adjusted, setAdjusted] = useState(false);
   const [surcharge, setSurcharge] = useState(0);
   const [discount, setDiscount] = useState(0);
-  const today = useState(() => defaultPaidAt ?? todayISOInBrasilia())[0];
   const router = useRouter();
 
   const [files, setFiles] = useState<File[]>([]);
@@ -102,6 +139,9 @@ export function DebtPaymentDialog({
   );
 
   function reset() {
+    setSelected(firstOpen ? String(firstOpen.number) : OTHER_AMOUNT);
+    setAmount(defaultAmount ?? firstOpen?.amountDue ?? outstanding);
+    setPaidAt(defaultPaidAt ?? dueOrToday(firstOpen, todayISO));
     setAdjusted(false);
     setSurcharge(0);
     setDiscount(0);
@@ -150,14 +190,19 @@ export function DebtPaymentDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.ok, state.debtPaymentId, router]);
 
-  const diff = Math.round((amount - suggested) * 100) / 100;
+  // Sem parcela escolhida (nem valor sugerido pelo chamador) não há do que
+  // medir diferença — e inferir multa/desconto contra o saldo inteiro encheria
+  // os campos com bobagem.
+  const reference = current?.amountDue ?? defaultAmount ?? null;
+  const diff =
+    reference == null ? 0 : Math.round((amount - reference) * 100) / 100;
   // Pré-preenchimento pela direção, refeito sempre que o valor pago muda (uma
   // edição manual dos campos sobrevive, porque ela não mexe na diferença).
   useEffect(() => {
-    if (!adjusted) return;
+    if (!adjusted || reference == null) return;
     setSurcharge(diff > 0 ? diff : 0);
     setDiscount(diff < 0 ? -diff : 0);
-  }, [adjusted, diff]);
+  }, [adjusted, diff, reference]);
 
   // O que de fato abate a dívida: a multa saiu do caixa sem amortizar nada, o
   // desconto amortiza sem ter saído. É este número que o saldo enxerga.
@@ -165,6 +210,13 @@ export function DebtPaymentDialog({
     Math.round((amount - (adjusted ? surcharge : 0) + (adjusted ? discount : 0)) * 100) /
     100;
   const remaining = Math.round((outstanding - amortized) * 100) / 100;
+  const subjectLabel =
+    subject ?? (current ? `Parcela ${current.number}/${current.count}` : null);
+  // Com o seletor, quem manda é a parcela escolhida: as anteriores ainda
+  // abertas são as que a cascata quita primeiro.
+  const earlierOpen = current
+    ? parcels.filter((i) => i.number < current.number).length
+    : earlierOpenCount;
 
   return (
     <Dialog
@@ -183,16 +235,18 @@ export function DebtPaymentDialog({
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {subject ? `${subject} — ${lenderName}` : `Pagar ${lenderName}`}
+            {subjectLabel
+              ? `${subjectLabel} — ${lenderName}`
+              : `Pagar ${lenderName}`}
           </DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           Falta <strong>{formatCurrency(outstanding)}</strong> para quitar. Pode
           pagar em pedaços — cada lançamento abate do saldo.
         </p>
-        {earlierOpenCount > 0 ? (
+        {earlierOpen > 0 ? (
           <p className="text-xs text-warning-foreground">
-            Há {earlierOpenCount} parcela(s) anterior(es) em aberto. O
+            Há {earlierOpen} parcela(s) anterior(es) em aberto. O
             lançamento cobre sempre da mais antiga para a frente, então este
             valor vai quitar a mais antiga primeiro.
           </p>
@@ -201,20 +255,44 @@ export function DebtPaymentDialog({
         <ActionForm action={dispatch} className="space-y-4">
           <input type="hidden" name="debtId" value={debtId} />
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <MoneyField
-              label="Quanto pagamos (R$)"
-              name="amount"
-              required
-              defaultValue={suggested}
-              onValueChange={setAmount}
+          {/* Qual parcela está sendo paga. Escolher uma preenche valor e data
+              (a vencida assume o dia do vencimento); os dois seguem editáveis,
+              porque o que foi pago raramente é redondo. */}
+          {parcels.length > 0 ? (
+            <SelectField
+              label="Pagando"
+              value={selected}
+              onValueChange={(v) => {
+                setSelected(v);
+                const parcel = parcels.find((i) => String(i.number) === v);
+                if (!parcel) return;
+                setAmount(parcel.amountDue);
+                setPaidAt(dueOrToday(parcel, todayISO));
+              }}
+              options={[
+                ...parcels.map((i) => ({
+                  value: String(i.number),
+                  label: `Parcela ${i.number}/${i.count} · vence ${formatCalendarDate(
+                    i.dueDate,
+                  )} · ${formatCurrency(i.amountDue)}`,
+                })),
+                { value: OTHER_AMOUNT, label: "Outro valor (fora do plano)" },
+              ]}
             />
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField label="Quanto pagamos (R$)">
+              <MoneyInput value={amount} onChange={setAmount} />
+            </FormField>
+            <input type="hidden" name="amount" value={amount.toFixed(2)} />
             <InputField
               label="Quando pagamos"
               name="paidAt"
               type="date"
               required
-              defaultValue={today}
+              value={paidAt}
+              onChange={(e) => setPaidAt(e.target.value)}
             />
           </div>
 
