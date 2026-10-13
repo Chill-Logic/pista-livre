@@ -182,3 +182,38 @@ export function buildStatementFileName(input: {
   const origem = statementSourceSlug(input.source);
   return `${stamp}-extrato-${origem}-${fileDate(input.start)}-a-${fileDate(input.end)}.xlsx`;
 }
+
+/** Entrou, saiu e o que sobrou no período — a última linha do extrato. */
+export interface StatementTotals {
+  /** Soma das entradas (positivo). */
+  inflow: number;
+  /** Soma das saídas, em módulo (positivo). */
+  outflow: number;
+  /** `inflow − outflow` — pode ser negativo. */
+  net: number;
+}
+
+/** Arredonda para centavos: somar float a float desvia no 3º decimal. */
+function cents(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Totaliza o extrato de UMA origem. É só soma de sinal — a linha é entrada ou
+ * saída conforme o extrato do banco, sem juízo sobre a natureza do dinheiro.
+ * Por isso uma transferência entre as NOSSAS contas aparece como saída aqui e
+ * entrada no extrato da outra origem: cada extrato responde pela sua conta.
+ */
+export function summarizeStatement(lines: StatementLine[]): StatementTotals {
+  let inflow = 0;
+  let outflow = 0;
+  for (const line of lines) {
+    if (line.amount >= 0) inflow += line.amount;
+    else outflow += -line.amount;
+  }
+  return {
+    inflow: cents(inflow),
+    outflow: cents(outflow),
+    net: cents(inflow - outflow),
+  };
+}

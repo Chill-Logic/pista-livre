@@ -13,6 +13,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -219,6 +220,41 @@ export default async function ExtratoPage({
                     </TableRow>
                   ))}
                 </TableBody>
+                {/* Fechamento do período: entrou, saiu e o que sobrou NESTA
+                    origem. Transferência entre as nossas contas sai de um
+                    extrato e entra no outro — cada aba responde pela sua. */}
+                <TableFooter>
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={4} className="text-sm">
+                      Entradas no período{view.truncated ? " (parcial)" : ""}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums text-success-foreground">
+                      {formatCurrency(view.totals.inflow)}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={4} className="text-sm">
+                      Saídas no período{view.truncated ? " (parcial)" : ""}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right tabular-nums text-destructive">
+                      {formatCurrency(-view.totals.outflow)}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={4} className="text-sm font-semibold">
+                      Resultado do período{view.truncated ? " (parcial)" : ""}
+                    </TableCell>
+                    <TableCell
+                      className={`whitespace-nowrap text-right font-semibold tabular-nums ${
+                        view.totals.net < 0
+                          ? "text-destructive"
+                          : "text-success-foreground"
+                      }`}
+                    >
+                      {formatCurrency(view.totals.net)}
+                    </TableCell>
+                  </TableRow>
+                </TableFooter>
               </Table>
             </div>
           )}

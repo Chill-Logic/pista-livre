@@ -13,10 +13,12 @@ import {
   interTransactionKey,
   statementSourceSlug,
   suggestionFor,
+  summarizeStatement,
   type EmittedPix,
   type StatementExport,
   type StatementLine,
   type StatementSourceKind,
+  type StatementTotals,
 } from "./statement.entity";
 import type { StatementRepository } from "./statement.repository";
 
@@ -43,6 +45,8 @@ export interface StatementPeriod {
 export interface StatementView {
   source: StatementSourceKind;
   lines: StatementLine[];
+  /** Entrou, saiu e resultado do período — o fechamento do extrato. */
+  totals: StatementTotals;
   /** A origem tem mais linhas do que o teto de páginas devolveu. */
   truncated: boolean;
   /** Mensagem quando a origem não respondeu (fora do ar / não configurada). */
@@ -91,13 +95,25 @@ export class StatementService {
   ): Promise<StatementView> {
     try {
       const { lines, truncated } = await this.fetchLines(source, period);
-      return { source, lines, truncated, error: null };
+      return {
+        source,
+        lines,
+        totals: summarizeStatement(lines),
+        truncated,
+        error: null,
+      };
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "Não foi possível consultar o extrato";
-      return { source, lines: [], truncated: false, error: message };
+      return {
+        source,
+        lines: [],
+        totals: summarizeStatement([]),
+        truncated: false,
+        error: message,
+      };
     }
   }
 
@@ -188,12 +204,13 @@ export class StatementService {
       userName: string | null;
     },
   ): Promise<StatementExport> {
-    const { lines } = await this.fetchLines(source, input.period);
+    const { lines, truncated } = await this.fetchLines(source, input.period);
     const buffer = await this.spreadsheet.write([
       {
         name: source === "ASAAS" ? "Asaas" : "Inter",
         columns: this.columnsFor(source),
         rows: this.rowsFor(source, lines),
+        footerRows: this.footerRowsFor(source, lines, truncated),
       },
     ]);
 
@@ -379,6 +396,36 @@ export class StatementService {
     if (source === "INTER") cols.push({ header: "Pagador/Recebedor", width: 40 });
     if (source === "ASAAS") cols.push({ header: "Saldo", width: 16, money: true });
     return cols;
+  }
+
+  /**
+   * O fechamento da planilha: entradas, saídas e resultado do período. É a
+   * MESMA conta da tela (`summarizeStatement`) — quem confere no sistema e quem
+   * recebe o arquivo têm que ver o mesmo número.
+   */
+  private footerRowsFor(
+    source: StatementSourceKind,
+    lines: StatementLine[],
+    truncated: boolean,
+  ): (string | number | null)[][] {
+    const totals = summarizeStatement(lines);
+    // O rótulo cai na coluna imediatamente à esquerda de "Valor", para o número
+    // ficar colado no que ele significa.
+    const labelAt = 3;
+    const valueAt = 4;
+    const width = this.columnsFor(source).length;
+    const parcial = truncated ? " (parcial)" : "";
+    const row = (label: string, value: number) => {
+      const cells: (string | number | null)[] = new Array(width).fill(null);
+      cells[labelAt] = label;
+      cells[valueAt] = value;
+      return cells;
+    };
+    return [
+      row(`Entradas no período${parcial}`, totals.inflow),
+      row(`Saídas no período${parcial}`, -totals.outflow),
+      row(`Resultado do período${parcial}`, totals.net),
+    ];
   }
 
   private rowsFor(

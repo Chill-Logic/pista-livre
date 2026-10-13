@@ -11,6 +11,13 @@ export interface SpreadsheetSheet {
   name: string;
   columns: SpreadsheetColumn[];
   rows: SpreadsheetCell[][];
+  /**
+   * Linhas de fechamento (totais), escritas depois de uma linha em branco e
+   * destacadas pelo adapter. Ficam separadas de `rows` de propósito: não são
+   * lançamentos do banco, e quem filtra a planilha não pode confundir as duas
+   * coisas.
+   */
+  footerRows?: SpreadsheetCell[][];
 }
 
 /**

@@ -44,7 +44,22 @@ export class ExcelJsSpreadsheet implements SpreadsheetWriter {
       for (const row of sheet.rows) ws.addRow(row);
       if (sheet.columns.length > 0) {
         const last = columnLetter(sheet.columns.length - 1);
+        // O autofiltro cobre só os lançamentos: incluir o fechamento faria o
+        // total sumir (ou somar errado) assim que alguém filtrasse a planilha.
         ws.autoFilter = { from: "A1", to: `${last}1` };
+      }
+      // Fechamento: uma linha em branco separando, e o total em negrito com
+      // borda em cima — no papel e na tela ele tem que saltar aos olhos.
+      if (sheet.footerRows?.length) {
+        ws.addRow([]);
+        sheet.footerRows.forEach((row, index) => {
+          const added = ws.addRow(row);
+          added.font = { bold: true };
+          if (index > 0) return; // a borda fecha o bloco uma vez, no topo
+          for (let col = 1; col <= sheet.columns.length; col++) {
+            added.getCell(col).border = { top: { style: "thin" } };
+          }
+        });
       }
     }
 
