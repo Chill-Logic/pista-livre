@@ -2,6 +2,7 @@ import { ValidationError, NotFoundError } from "../shared/errors";
 import type { PaymentReadPort } from "../ports/payment-read.port";
 import type { BankReadPort } from "../ports/bank-read.port";
 import type { FileStorage } from "../ports/storage.port";
+import { isCompanySelf, type CompanyLike } from "../shared/company-match";
 import type {
   SpreadsheetColumn,
   SpreadsheetWriter,
@@ -80,6 +81,8 @@ export class StatementService {
     private readonly spreadsheet: SpreadsheetWriter,
     /** Pix que NÓS emitimos (transferências + reembolsos), p/ sugerir descrição. */
     private readonly listEmittedPix: () => Promise<EmittedPix[]>,
+    /** A locadora, p/ reconhecer a contraparte como nós mesmos (pista, não decisão). */
+    private readonly getCompany: () => Promise<CompanyLike | null>,
     /** Rótulo PT do código de tipo da origem (vive na borda, não no domínio). */
     private readonly typeLabel: (code: string | null) => string,
   ) {}
@@ -132,9 +135,49 @@ export class StatementService {
     const note = input.note.trim().slice(0, 500);
 
     await this.repo.saveNote({
-      source: input.source,
+      ...this.lineRef(input),
       transactionKey: key,
       note,
+    });
+  }
+
+  /**
+   * Marca (ou desmarca) o lançamento como transferência entre as NOSSAS contas.
+   * A linha continua no extrato — é a prova do banco e o saldo tem que fechar —,
+   * mas sai dos totais de entrada/saída e passa a ser reportada à parte: dinheiro
+   * trocando de bolso não é faturamento nem gasto.
+   */
+  async setInternal(input: {
+    source: StatementSourceKind;
+    transactionKey: string;
+    internal: boolean;
+    transactionDate: string | null;
+    amount: number | null;
+    originalDescription: string | null;
+    userId: string | null;
+  }): Promise<void> {
+    const key = input.transactionKey.trim();
+    if (!key) throw new ValidationError("Lançamento inválido");
+
+    await this.repo.setInternal({
+      ...this.lineRef(input),
+      transactionKey: key,
+      internal: input.internal,
+    });
+  }
+
+  /** O snapshot da linha que acompanha qualquer anotação nossa (auditoria). */
+  private lineRef(input: {
+    source: StatementSourceKind;
+    transactionKey: string;
+    transactionDate: string | null;
+    amount: number | null;
+    originalDescription: string | null;
+    userId: string | null;
+  }) {
+    return {
+      source: input.source,
+      transactionKey: input.transactionKey,
       transactionDate:
         input.transactionDate && isIsoDate(input.transactionDate)
           ? calendarDate(input.transactionDate)
@@ -142,7 +185,7 @@ export class StatementService {
       amount: input.amount,
       originalDescription: input.originalDescription,
       createdByUserId: input.userId,
-    });
+    };
   }
 
   /**
@@ -292,22 +335,45 @@ export class StatementService {
         ? await this.fetchAsaas(period)
         : await this.fetchInter(period);
 
-    const [notes, emitted] = await Promise.all([
+    const [notes, emitted, company] = await Promise.all([
       this.repo.notesByKeys(
         source,
         raw.lines.map((l) => l.key),
       ),
       this.listEmittedPix().catch(() => [] as EmittedPix[]),
+      this.getCompany().catch(() => null),
     ]);
-    const byKey = new Map(notes.map((n) => [n.transactionKey, n.note]));
+    const byKey = new Map(notes.map((n) => [n.transactionKey, n]));
     const suggestions = buildSuggestionIndex(emitted);
 
-    const lines = raw.lines.map((line) => ({
-      ...line,
-      note: byKey.get(line.key) ?? null,
-      suggestion: suggestionFor(suggestions, source, line.date, line.amount),
-    }));
+    const lines = raw.lines.map((line) => {
+      const annotation = byKey.get(line.key);
+      return {
+        ...line,
+        note: annotation?.note ? annotation.note : null,
+        suggestion: suggestionFor(suggestions, source, line.date, line.amount),
+        internal: annotation?.internal === true,
+        internalSuggested: this.looksInternal(line, company),
+      };
+    });
     return { lines, truncated: raw.truncated };
+  }
+
+  /**
+   * A contraparte do lançamento é a própria locadora? Casa por nome/CNPJ no que
+   * o banco informou (o Inter traz o titular; o Asaas, só o texto). É PISTA para
+   * o operador, nunca decisão: um falso positivo tiraria receita do total sem
+   * ninguém ver, então o total só muda quando alguém marca o checkbox.
+   */
+  private looksInternal(
+    line: { originalDescription: string; counterparty: string | null },
+    company: CompanyLike | null,
+  ): boolean {
+    if (!company) return false;
+    const text = [line.counterparty, line.originalDescription]
+      .filter(Boolean)
+      .join(" ");
+    return text ? isCompanySelf(text, company) : false;
   }
 
   private async fetchAsaas(
@@ -333,6 +399,8 @@ export class StatementService {
           counterparty: null,
           note: null,
           suggestion: null,
+          internal: false,
+          internalSuggested: false,
           amount: t.value,
           balance: t.balance,
         });
@@ -369,6 +437,8 @@ export class StatementService {
         counterparty: counterpartyLabel(t.counterparty),
         note: null,
         suggestion: null,
+        internal: false,
+        internalSuggested: false,
         amount: t.operation === "D" ? -t.amount : t.amount,
         balance: null,
       } satisfies StatementLine;
@@ -390,6 +460,10 @@ export class StatementService {
       { header: `Descrição (${origem})`, width: 55 },
       { header: "Descrição", width: 55 },
       { header: "Valor", width: 16, money: true },
+      // O contador recebe a linha E a classificação: transferência entre as
+      // nossas contas fica visível (o saldo precisa dela) mas já identificada,
+      // em vez de ele ter que descobrir sozinho o que é dinheiro de fora.
+      { header: "Transferência interna", width: 20 },
     ];
     // Só o Inter devolve quem pagou/recebeu (extrato completo); no Asaas a
     // coluna seria uma fileira de vazios.
@@ -421,11 +495,22 @@ export class StatementService {
       cells[valueAt] = value;
       return cells;
     };
-    return [
-      row(`Entradas no período${parcial}`, totals.inflow),
-      row(`Saídas no período${parcial}`, -totals.outflow),
+    // Com transferência interna no período os rótulos dizem o que ficou de
+    // fora: um total que exclui lançamento sem avisar é pior que total nenhum.
+    const hasInternal = totals.internalCount > 0;
+    const semInternas = hasInternal ? " (sem transferências internas)" : "";
+    const rows = [
+      row(`Entradas no período${semInternas}${parcial}`, totals.inflow),
+      row(`Saídas no período${semInternas}${parcial}`, -totals.outflow),
       row(`Resultado do período${parcial}`, totals.net),
     ];
+    if (hasInternal) {
+      rows.push(
+        row("Transferências entre contas (entradas)", totals.internalIn),
+        row("Transferências entre contas (saídas)", -totals.internalOut),
+      );
+    }
+    return rows;
   }
 
   private rowsFor(
@@ -439,6 +524,7 @@ export class StatementService {
         line.originalDescription,
         effectiveDescription(line),
         line.amount,
+        line.internal ? "Sim" : "",
       ];
       if (source === "INTER") row.push(line.counterparty ?? "");
       if (source === "ASAAS") row.push(line.balance);

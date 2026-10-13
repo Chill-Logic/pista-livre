@@ -11,6 +11,7 @@ import type {
 import type {
   CreateStatementExportData,
   SaveStatementNoteData,
+  SetStatementInternalData,
   StatementRepository,
 } from "@/core/statements/statement.repository";
 
@@ -25,6 +26,7 @@ function toNote(row: StatementNoteRow): StatementNote {
     source: row.source as StatementSourceKind,
     transactionKey: row.transactionKey,
     note: row.note,
+    internal: row.internal,
     createdByUserId: row.createdByUserId,
     updatedAt: row.updatedAt,
   };
@@ -60,24 +62,29 @@ export class PrismaStatementRepository implements StatementRepository {
     return rows.map(toNote);
   }
 
-  /** Texto vazio apaga a linha — não guardamos descrição em branco. */
+  /**
+   * Texto vazio apaga a linha — não guardamos descrição em branco. Com a marca
+   * de transferência interna presente, porém, a linha FICA (só o texto some):
+   * nota e marca são dois controles independentes na tela, e limpar um não pode
+   * levar o outro junto.
+   */
   async saveNote(data: SaveStatementNoteData): Promise<void> {
-    const where = {
-      source_transactionKey: {
-        source: data.source,
-        transactionKey: data.transactionKey,
-      },
-    };
-
     if (!data.note) {
-      await this.prisma.statementNote.deleteMany({
-        where: { source: data.source, transactionKey: data.transactionKey },
+      const existing = await this.find(data);
+      if (!existing) return;
+      if (!existing.internal) {
+        await this.prisma.statementNote.delete({ where: { id: existing.id } });
+        return;
+      }
+      await this.prisma.statementNote.update({
+        where: { id: existing.id },
+        data: { note: "" },
       });
       return;
     }
 
     await this.prisma.statementNote.upsert({
-      where,
+      where: this.key(data),
       create: {
         source: data.source,
         transactionKey: data.transactionKey,
@@ -94,6 +101,60 @@ export class PrismaStatementRepository implements StatementRepository {
         originalDescription: data.originalDescription,
       },
     });
+  }
+
+  /**
+   * Marca/desmarca a transferência interna. Desmarcar uma linha que não tem
+   * descrição apaga o registro — sem texto e sem marca não sobrou nada nosso
+   * sobre aquele lançamento.
+   */
+  async setInternal(data: SetStatementInternalData): Promise<void> {
+    if (!data.internal) {
+      const existing = await this.find(data);
+      if (!existing) return;
+      if (!existing.note) {
+        await this.prisma.statementNote.delete({ where: { id: existing.id } });
+        return;
+      }
+      await this.prisma.statementNote.update({
+        where: { id: existing.id },
+        data: { internal: false },
+      });
+      return;
+    }
+
+    await this.prisma.statementNote.upsert({
+      where: this.key(data),
+      create: {
+        source: data.source,
+        transactionKey: data.transactionKey,
+        note: "",
+        internal: true,
+        transactionDate: data.transactionDate,
+        amount: data.amount,
+        originalDescription: data.originalDescription,
+        createdByUserId: data.createdByUserId,
+      },
+      update: {
+        internal: true,
+        transactionDate: data.transactionDate,
+        amount: data.amount,
+        originalDescription: data.originalDescription,
+      },
+    });
+  }
+
+  private key(data: { source: StatementSourceKind; transactionKey: string }) {
+    return {
+      source_transactionKey: {
+        source: data.source,
+        transactionKey: data.transactionKey,
+      },
+    };
+  }
+
+  private find(data: { source: StatementSourceKind; transactionKey: string }) {
+    return this.prisma.statementNote.findUnique({ where: this.key(data) });
   }
 
   async listExports(limit: number): Promise<StatementExport[]> {

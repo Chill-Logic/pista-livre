@@ -37,10 +37,28 @@ export interface StatementLine {
    * pix que NÓS emitimos (transferência/reembolso), é a nossa descrição dele.
    */
   suggestion: string | null;
+  /**
+   * Transferência entre as NOSSAS contas (Asaas ↔ Inter): dinheiro trocando de
+   * bolso, não faturamento nem gasto. Fica FORA dos totais do período, mas a
+   * linha continua no extrato — ela é a prova do banco e o saldo tem que fechar.
+   */
+  internal: boolean;
+  /**
+   * O sistema reconheceu a contraparte como a própria empresa. É só PISTA: nada
+   * sai do total sem alguém marcar, senão um falso positivo apagaria receita em
+   * silêncio.
+   */
+  internalSuggested: boolean;
   /** Com sinal: negativo = saída. */
   amount: number;
   /** Saldo após o lançamento, quando a origem devolve (Asaas). */
   balance: number | null;
+}
+
+/** O que a gestão anotou sobre um lançamento — texto e classificação. */
+export interface StatementAnnotation {
+  note: string;
+  internal: boolean | null;
 }
 
 /** O texto que vai para a coluna "Descrição" (nossa) da planilha. */
@@ -54,6 +72,8 @@ export interface StatementNote {
   source: StatementSourceKind;
   transactionKey: string;
   note: string;
+  /** null = ninguém classificou; false = o operador disse que não é interna. */
+  internal: boolean | null;
   createdByUserId: string | null;
   updatedAt: Date;
 }
@@ -185,12 +205,18 @@ export function buildStatementFileName(input: {
 
 /** Entrou, saiu e o que sobrou no período — a última linha do extrato. */
 export interface StatementTotals {
-  /** Soma das entradas (positivo). */
+  /** Soma das entradas operacionais (positivo), sem as transferências internas. */
   inflow: number;
-  /** Soma das saídas, em módulo (positivo). */
+  /** Soma das saídas operacionais, em módulo (positivo), sem as internas. */
   outflow: number;
   /** `inflow − outflow` — pode ser negativo. */
   net: number;
+  /** O que entrou vindo da nossa outra conta (informativo, fora do resultado). */
+  internalIn: number;
+  /** O que saiu para a nossa outra conta (módulo, informativo). */
+  internalOut: number;
+  /** Quantos lançamentos foram marcados como internos. */
+  internalCount: number;
 }
 
 /** Arredonda para centavos: somar float a float desvia no 3º decimal. */
@@ -199,15 +225,28 @@ function cents(value: number): number {
 }
 
 /**
- * Totaliza o extrato de UMA origem. É só soma de sinal — a linha é entrada ou
- * saída conforme o extrato do banco, sem juízo sobre a natureza do dinheiro.
- * Por isso uma transferência entre as NOSSAS contas aparece como saída aqui e
- * entrada no extrato da outra origem: cada extrato responde pela sua conta.
+ * Totaliza o extrato de UMA origem separando o que é operação do que é só
+ * dinheiro trocando de bolso. Uma transferência Asaas→Inter aparece como saída
+ * num extrato e entrada no outro: somada, ela infla faturamento E gasto no mesmo
+ * valor — o resultado não muda, mas o faturamento, que é o número que vai para a
+ * DRE, sim. Por isso a linha marcada como interna sai do total e é reportada à
+ * parte, sem nunca sumir do extrato.
+ *
+ * Fora isso é soma de sinal: entrada ou saída conforme o banco lançou.
  */
 export function summarizeStatement(lines: StatementLine[]): StatementTotals {
   let inflow = 0;
   let outflow = 0;
+  let internalIn = 0;
+  let internalOut = 0;
+  let internalCount = 0;
   for (const line of lines) {
+    if (line.internal) {
+      internalCount += 1;
+      if (line.amount >= 0) internalIn += line.amount;
+      else internalOut += -line.amount;
+      continue;
+    }
     if (line.amount >= 0) inflow += line.amount;
     else outflow += -line.amount;
   }
@@ -215,5 +254,8 @@ export function summarizeStatement(lines: StatementLine[]): StatementTotals {
     inflow: cents(inflow),
     outflow: cents(outflow),
     net: cents(inflow - outflow),
+    internalIn: cents(internalIn),
+    internalOut: cents(internalOut),
+    internalCount,
   };
 }

@@ -53,6 +53,34 @@ export async function saveStatementNoteAction(
   return result;
 }
 
+/**
+ * Marca/desmarca o lançamento como transferência entre as NOSSAS contas. A
+ * linha continua no extrato (é a prova do banco), mas sai do faturamento e do
+ * gasto do período — um pix Asaas→Inter é o mesmo dinheiro aparecendo nos dois
+ * extratos, e somá-lo duas vezes inflaria os dois lados.
+ */
+export async function setStatementInternalAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.statements.setInternal({
+      source: parseSource(formData.get("source")),
+      transactionKey: String(formData.get("transactionKey") ?? ""),
+      internal: formData.get("internal") === "1",
+      transactionDate: String(formData.get("date") ?? "").trim() || null,
+      amount: numberOrNull(formData.get("amount")),
+      originalDescription:
+        String(formData.get("originalDescription") ?? "").trim() || null,
+      userId: staff.id,
+    });
+  });
+
+  if (result.ok) revalidatePath(EXTRATO_PATH);
+  return result;
+}
+
 export interface ExportStatementState extends ActionState {
   /** Arquivos gerados nesta exportação (o cliente dispara o download deles). */
   files?: { id: string; fileName: string }[];

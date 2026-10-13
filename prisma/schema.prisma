@@ -1486,6 +1486,12 @@ model StatementNote {
   transactionDate     DateTime? // data de calendário (UTC)
   amount              Decimal?  @db.Decimal(12, 2)
   originalDescription String?
+  // Transferência entre as NOSSAS contas (Asaas ↔ Inter): o dinheiro trocou de
+  // bolso, não é faturamento nem gasto. Fica fora dos totais do período, mas a
+  // linha continua no extrato — ela é a prova do banco e o saldo tem que fechar.
+  // Nullable de propósito: null = ninguém classificou, false = o operador disse
+  // que NÃO é interna (a distinção importa se um dia a heurística auto-marcar).
+  internal            Boolean?
   createdByUserId     String?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt

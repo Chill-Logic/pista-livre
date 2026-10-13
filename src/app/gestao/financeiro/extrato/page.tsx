@@ -20,6 +20,7 @@ import {
 } from "@/components/atoms/table";
 import { StatementSourceTabs } from "@/components/molecules/statement-source-tabs";
 import { StatementNoteInput } from "@/components/molecules/statement-note-input";
+import { StatementInternalToggle } from "@/components/molecules/statement-internal-toggle";
 import { ConfirmActionButton } from "@/components/molecules/confirm-action-button";
 import { StatementExportDialog } from "@/components/organisms/statement-export-dialog";
 import { container } from "@/infra/container";
@@ -37,6 +38,7 @@ import {
   deleteStatementExportAction,
   exportStatementAction,
   saveStatementNoteAction,
+  setStatementInternalAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -174,6 +176,9 @@ export default async function ExtratoPage({
                       Descrição ({statementSourceLabel(source)})
                     </TableHead>
                     <TableHead className="w-[320px]">Descrição</TableHead>
+                    <TableHead className="w-[90px] text-center" title="Transferência entre as nossas contas — fica fora do faturamento e do gasto">
+                      Interna
+                    </TableHead>
                     <TableHead className="w-[130px] text-right">Valor</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -210,9 +215,27 @@ export default async function ExtratoPage({
                           suggestion={line.suggestion}
                         />
                       </TableCell>
+                      <TableCell>
+                        <StatementInternalToggle
+                          action={setStatementInternalAction}
+                          source={source}
+                          transactionKey={line.key}
+                          date={line.date}
+                          amount={line.amount}
+                          originalDescription={line.originalDescription}
+                          internal={line.internal}
+                          suggested={line.internalSuggested}
+                        />
+                      </TableCell>
+                      {/* Interna continua visível (o saldo precisa dela), mas
+                          esmaecida: não é faturamento nem gasto. */}
                       <TableCell
                         className={`whitespace-nowrap text-right font-medium tabular-nums ${
-                          line.amount < 0 ? "text-destructive" : ""
+                          line.internal
+                            ? "text-muted-foreground"
+                            : line.amount < 0
+                              ? "text-destructive"
+                              : ""
                         }`}
                       >
                         {formatCurrency(line.amount)}
@@ -225,23 +248,31 @@ export default async function ExtratoPage({
                     extrato e entra no outro — cada aba responde pela sua. */}
                 <TableFooter>
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={4} className="text-sm">
-                      Entradas no período{view.truncated ? " (parcial)" : ""}
+                    <TableCell colSpan={5} className="text-sm">
+                      Entradas no período
+                      {view.totals.internalCount > 0
+                        ? " (sem transferências internas)"
+                        : ""}
+                      {view.truncated ? " (parcial)" : ""}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums text-success-foreground">
                       {formatCurrency(view.totals.inflow)}
                     </TableCell>
                   </TableRow>
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={4} className="text-sm">
-                      Saídas no período{view.truncated ? " (parcial)" : ""}
+                    <TableCell colSpan={5} className="text-sm">
+                      Saídas no período
+                      {view.totals.internalCount > 0
+                        ? " (sem transferências internas)"
+                        : ""}
+                      {view.truncated ? " (parcial)" : ""}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-right tabular-nums text-destructive">
                       {formatCurrency(-view.totals.outflow)}
                     </TableCell>
                   </TableRow>
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={4} className="text-sm font-semibold">
+                    <TableCell colSpan={5} className="text-sm font-semibold">
                       Resultado do período{view.truncated ? " (parcial)" : ""}
                     </TableCell>
                     <TableCell
@@ -254,6 +285,35 @@ export default async function ExtratoPage({
                       {formatCurrency(view.totals.net)}
                     </TableCell>
                   </TableRow>
+                  {/* Dinheiro trocando de bolso: fica fora do resultado, mas
+                      aparece — some do total sem dizer seria pior. */}
+                  {view.totals.internalCount > 0 ? (
+                    <>
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell
+                          colSpan={5}
+                          className="text-sm font-normal text-muted-foreground"
+                        >
+                          Transferências entre as nossas contas (
+                          {view.totals.internalCount}) · entrou
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-normal tabular-nums text-muted-foreground">
+                          {formatCurrency(view.totals.internalIn)}
+                        </TableCell>
+                      </TableRow>
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell
+                          colSpan={5}
+                          className="text-sm font-normal text-muted-foreground"
+                        >
+                          Transferências entre as nossas contas · saiu
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-right font-normal tabular-nums text-muted-foreground">
+                          {formatCurrency(-view.totals.internalOut)}
+                        </TableCell>
+                      </TableRow>
+                    </>
+                  ) : null}
                 </TableFooter>
               </Table>
             </div>

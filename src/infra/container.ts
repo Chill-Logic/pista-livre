@@ -555,6 +555,7 @@ function build(): Container {
       storage,
       new ExcelJsSpreadsheet(),
       listEmittedPix,
+      () => companyRepo.getCurrent(),
       transactionTypeLabel,
     ),
     wallet: new WalletService(walletMethodRepo, paymentReader),
