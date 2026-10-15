@@ -20,7 +20,7 @@ import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialo
 import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { TransferDialog } from "@/components/organisms/transfer-dialog";
 import { PollingRefresh } from "@/components/molecules/polling-refresh";
-import { ChargesDueTodayCard } from "@/components/organisms/charges-due-today-card";
+import { ChargesToCollectCard } from "@/components/organisms/charges-to-collect-card";
 import { CompanyDebtsCard } from "@/components/organisms/company-debts-card";
 import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh";
 import { container } from "@/infra/container";
@@ -217,10 +217,11 @@ export default async function FinanceiroPage({
   const rows = applyOwnDescriptions(mergedRows, emittedPix);
 
   // Inadimplência é dado LOCAL (nossos Payment) — independe do Asaas. A fila do
-  // dia vem da mesma fonte local: o que vence hoje e ainda não foi recebido.
-  const [stats, dueToday] = await Promise.all([
+  // recebimento vem da mesma fonte local: o que vence hoje ou já venceu e
+  // ainda não foi recebido.
+  const [stats, toCollect] = await Promise.all([
     container.billing.getDelinquencyStats(),
-    container.billing.listChargesDueToday(),
+    container.billing.listChargesToCollect(),
   ]);
   const overdueTotal = stats.overdue.amount + stats.pending.amount;
   const delinquencyRate =
@@ -383,8 +384,8 @@ export default async function FinanceiroPage({
         </CardContent>
       </Card>
 
-      {/* O que vence hoje e segue em aberto — a fila de recebimento do dia */}
-      <ChargesDueTodayCard charges={dueToday} />
+      {/* O que vence hoje ou já venceu e segue em aberto — a fila de recebimento */}
+      <ChargesToCollectCard charges={toCollect} />
 
       {/* Saldos consolidados (Asaas + Inter) com total */}
       <Card>

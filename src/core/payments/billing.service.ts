@@ -496,12 +496,14 @@ export class BillingService {
   }
 
   /**
-   * As cobranças que vencem HOJE e seguem em aberto — a fila de recebimento do
-   * dia. "Hoje" é o dia de Brasília, não o relógio UTC do servidor: às 21h o
-   * sistema já estaria listando as de amanhã.
+   * As cobranças em aberto que vencem HOJE ou já venceram — a fila de
+   * recebimento. Vencido é por DATA (como na inadimplência): PENDING com
+   * vencimento no passado entra sem esperar o Asaas virar OVERDUE. "Hoje" é o
+   * dia de Brasília, não o relógio UTC do servidor: às 21h o sistema já estaria
+   * listando as de amanhã.
    */
-  listChargesDueToday() {
-    return this.payments.listOpenDueOn(todayCalendarInBrasilia());
+  listChargesToCollect() {
+    return this.payments.listOpenDueUpTo(todayCalendarInBrasilia());
   }
 
   /**

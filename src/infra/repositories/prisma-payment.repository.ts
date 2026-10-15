@@ -116,8 +116,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
     await this.db.payment.delete({ where: { id } });
   }
 
-  async listOpenDueOn(day: Date): Promise<OpenCharge[]> {
-    // `dueDate` é data de calendário (meia-noite UTC); a janela é o dia inteiro.
+  async listOpenDueUpTo(day: Date): Promise<OpenCharge[]> {
+    // `dueDate` é data de calendário (meia-noite UTC); o dia informado entra
+    // inteiro, e tudo o que venceu antes dele também.
     const start = new Date(
       Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()),
     );
@@ -125,7 +126,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
     const rows = await this.db.payment.findMany({
       where: {
-        dueDate: { gte: start, lt: end },
+        dueDate: { lt: end },
         status: { in: ["PENDING", "OVERDUE"] },
         // Mesmo recorte da inadimplência: o que chegou ao provedor mais o que
         // nasceu manual. Fica de fora o rascunho que nunca saiu.
@@ -134,7 +135,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
       // `Payment.customerId` é escalar (não há relação com Customer), então o
       // dono vem numa segunda consulta, por id — e não um findUnique por linha.
       include: { rental: { select: { code: true, customerId: true } } },
-      orderBy: { createdAt: "asc" },
+      // Mais recente primeiro (hoje no topo, o atraso mais antigo no fim).
+      orderBy: [{ dueDate: "desc" }, { createdAt: "asc" }],
     });
 
     // Cobrança antiga pode não ter `customerId`: o dono vem da locação.

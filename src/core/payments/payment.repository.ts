@@ -112,10 +112,11 @@ export interface PaymentRepository {
   deleteById(id: string): Promise<void>;
   /**
    * Cobranças NOSSAS ainda em aberto que vencem no dia informado (data de
-   * calendário). Mesmo recorte da inadimplência: só o que chegou ao provedor ou
+   * calendário) OU já venceram antes dele, do vencimento mais recente ao mais
+   * antigo. Mesmo recorte da inadimplência: só o que chegou ao provedor ou
    * nasceu manual, sem os clientes fora das métricas.
    */
-  listOpenDueOn(day: Date): Promise<OpenCharge[]>;
+  listOpenDueUpTo(day: Date): Promise<OpenCharge[]>;
   /** Aggregate delinquency metrics over our tracked charges. */
   delinquencyStats(): Promise<DelinquencyStats>;
 }
