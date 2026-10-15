@@ -6,6 +6,7 @@ import {
   type PaymentStatus,
 } from "@/core/payments/payment.entity";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
 import type {
   CreatePaymentData,
   DelinquencyStats,
@@ -208,7 +209,11 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const lateByCustomer = new Map<string, { lateDays: number; lateCount: number }>();
 
     const DAY = 24 * 60 * 60 * 1000;
-    const now = Date.now();
+    // "Hoje" em Brasília como data de calendário (meia-noite UTC, como o
+    // `dueDate`). Comparar com o relógio (`Date.now()`) virava inadimplente a
+    // cobrança que vence HOJE já a partir das 21h de ONTEM — e o dia todo de
+    // hoje. Quem vence hoje só está atrasado a partir de amanhã.
+    const today = todayCalendarInBrasilia().getTime();
     for (const r of rows) {
       const owner = r.customerId ?? r.rental?.customerId ?? null;
       if (owner && excluded.has(owner)) continue;
@@ -216,8 +221,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
       const purpose = r.purpose as PaymentPurpose;
       // A PENDING charge past its due date is effectively overdue (the provider
       // only flips to OVERDUE a bit later) — count it as inadimplência now.
+      // "Past due" = due date BEFORE today; the due day itself is still on time.
       const isOpen = r.status === "OVERDUE" || r.status === "PENDING";
-      const pastDue = r.dueDate ? r.dueDate.getTime() < now : false;
+      const pastDue = r.dueDate ? r.dueDate.getTime() < today : false;
       if (isOpen && (r.status === "OVERDUE" || pastDue)) {
         overdue.count++;
         overdue.amount += amount;
