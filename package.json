@@ -17,6 +17,7 @@
     "db:seed": "tsx --env-file-if-exists=.env prisma/seed.ts",
     "db:seed:config": "tsx --env-file-if-exists=.env prisma/seed-config.ts",
     "db:backfill:encrypt": "tsx --env-file-if-exists=.env prisma/backfill-encrypt.ts",
+    "db:rotate-key": "tsx prisma/rotate-encryption-key.ts",
     "db:backfill:signature-docs": "tsx --env-file-if-exists=.env prisma/backfill-signature-documents.ts",
     "db:studio": "prisma studio"
   },
