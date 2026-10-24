@@ -12,6 +12,7 @@ import type {
   RentalSource,
   RentalStatus,
   RentBillingTiming,
+  WaivedDay,
 } from "@/core/rentals/rental.entity";
 import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
 import type {
@@ -56,6 +57,7 @@ function toEntity(row: RentalRow): Rental {
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
     billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
     billingSkipWeekdays: row.billingSkipWeekdays,
+    billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -252,6 +254,15 @@ export class PrismaRentalRepository implements RentalRepository {
     const row = await this.db.rental.update({
       where: { id },
       data: { billingSkipWeekdays: weekdays },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { billingWaivedDays: days as unknown as Prisma.InputJsonValue },
       include: rentalInclude,
     });
     return toEntity(row);

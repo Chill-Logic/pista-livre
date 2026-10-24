@@ -82,6 +82,11 @@ export interface Rental {
    * conta". A automação pula esses dias; nas outras periodicidades é ignorado.
    */
   billingSkipWeekdays: number[];
+  /**
+   * Dias ESPECÍFICOS abonados na diária (ex.: descontados por uma manutenção
+   * que o locatário pagou). Não são cobrados nem contam no saldo da diária.
+   */
+  billingWaivedDays: WaivedDay[];
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */
@@ -94,6 +99,12 @@ export interface Rental {
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** Dia abonado na diária: data de calendário (yyyy-mm-dd) + o porquê. */
+export interface WaivedDay {
+  date: string;
+  reason: string | null;
 }
 
 /** Regra da casa: na diária, domingo não conta (0=Dom). Editável por locação. */

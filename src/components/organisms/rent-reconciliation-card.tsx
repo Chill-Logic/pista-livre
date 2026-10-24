@@ -1,0 +1,107 @@
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/atoms/card";
+import { WaivedDaysDialog } from "@/components/molecules/waived-days-dialog";
+import type { RentReconciliation } from "@/core/rentals/rent-reconciliation";
+import type { WaivedDay } from "@/core/rentals/rental.entity";
+import { cn } from "@/lib/utils";
+import { formatCalendarDate, formatCurrency } from "@/lib/format";
+
+function Figure({
+  label,
+  value,
+  hint,
+  className,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("rounded-md border p-3", className)}>
+      <p className="text-xs opacity-80">{label}</p>
+      <p className="text-lg font-semibold">{value}</p>
+      {hint ? <p className="text-xs opacity-80">{hint}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * Conciliação da DIÁRIA: o que era devido (dias que cobram × diária) contra o
+ * que foi pago — a diferença é o que importa. O cobrado aparece como apoio.
+ * Tudo sem multa/juros.
+ */
+export function RentReconciliationCard({
+  rentalId,
+  reconciliation: r,
+  waivedDays,
+}: {
+  rentalId: string;
+  reconciliation: RentReconciliation;
+  waivedDays: WaivedDay[];
+}) {
+  const skippedParts = [
+    r.skippedWeekdays ? `${r.skippedWeekdays} dia(s) que não cobram` : null,
+    r.waivedDays ? `${r.waivedDays} abonado(s)` : null,
+  ].filter(Boolean);
+  const settled = Math.abs(r.balance) < 0.01;
+
+  return (
+    <Card>
+      <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <CardTitle>Conciliação da diária</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            De {formatCalendarDate(r.from)} a {formatCalendarDate(r.through)}:{" "}
+            <strong>{r.billableDays} diária(s)</strong> ×{" "}
+            {formatCurrency(r.rate)}
+            {skippedParts.length ? ` (fora ${skippedParts.join(" e ")})` : ""}.
+            Sem multa/juros.
+          </p>
+        </div>
+        <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Figure
+            label="Devido"
+            value={formatCurrency(r.expected)}
+            hint={`${r.billableDays} diária(s)`}
+          />
+          <Figure
+            label="Pago"
+            value={formatCurrency(r.paid)}
+            hint={`${r.paidCount} pagamento(s)`}
+          />
+          <Figure
+            label={
+              settled ? "Em dia" : r.balance > 0 ? "Falta pagar" : "Pago a mais"
+            }
+            value={formatCurrency(Math.abs(r.balance))}
+            hint="Devido − pago"
+            className={
+              settled
+                ? undefined
+                : r.balance > 0
+                  ? "border-transparent bg-warning text-warning-foreground"
+                  : "border-transparent bg-success text-success-foreground"
+            }
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Cobrado no período: {formatCurrency(r.charged)} em {r.chargedCount}{" "}
+          cobrança(s)
+          {r.openCount
+            ? ` · ${r.openCount} em aberto (${formatCurrency(r.open)})`
+            : ""}
+          . Usa a diária atual para todo o período; pagamento atrasado conta só
+          o valor da diária, e o que passar num pagamento em dia é adiantamento.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}

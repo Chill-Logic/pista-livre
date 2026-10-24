@@ -21,19 +21,49 @@ function today(now: Date): Date {
 }
 
 /**
- * Empurra uma data de DIÁRIA para o próximo dia que cobra (pula os dias da
- * semana sem cobrança, ex.: domingo). Nas outras periodicidades, a âncora é o
- * contrato e nada é pulado. Pular os sete dias é barrado no serviço; a guarda
- * aqui só impede laço eterno.
+ * Os dias em que a DIÁRIA não cobra: dias da semana (ex.: domingo) e dias
+ * específicos abonados (ex.: descontados por uma manutenção).
+ */
+export interface NonBillingDays {
+  weekdays: readonly number[];
+  /** yyyy-mm-dd */
+  dates: readonly string[];
+}
+
+const NO_SKIP: NonBillingDays = { weekdays: [], dates: [] };
+
+/** Os dias sem cobrança configurados na locação. */
+export function nonBillingDaysOf(rental: Rental): NonBillingDays {
+  return {
+    weekdays: rental.billingSkipWeekdays,
+    dates: rental.billingWaivedDays.map((d) => d.date),
+  };
+}
+
+/** O dia (data de calendário UTC) não é cobrado na diária. */
+export function isNonBillingDay(d: Date, skip: NonBillingDays): boolean {
+  return (
+    skip.weekdays.includes(d.getUTCDay()) ||
+    skip.dates.includes(d.toISOString().slice(0, 10))
+  );
+}
+
+/** Teto da busca pelo próximo dia que cobra — só impede laço eterno. */
+const MAX_SKIPPED_DAYS = 366;
+
+/**
+ * Empurra uma data de DIÁRIA para o próximo dia que cobra. Nas outras
+ * periodicidades, a âncora é o contrato e nada é pulado. Pular os sete dias
+ * da semana é barrado no serviço.
  */
 function skipNonBillingDays(
   date: Date,
   ratePeriod: string,
-  skipWeekdays: readonly number[],
+  skip: NonBillingDays,
 ): Date {
-  if (ratePeriod !== "DAILY" || skipWeekdays.length === 0) return date;
+  if (ratePeriod !== "DAILY") return date;
   const d = new Date(date);
-  for (let i = 0; i < 7 && skipWeekdays.includes(d.getUTCDay()); i += 1) {
+  for (let i = 0; i < MAX_SKIPPED_DAYS && isNonBillingDay(d, skip); i += 1) {
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return d;
@@ -52,7 +82,7 @@ export function nextRentDueDate(rental: Rental, from: Date): Date | null {
 
   switch (rental.ratePeriod) {
     case "DAILY":
-      return skipNonBillingDays(f, "DAILY", rental.billingSkipWeekdays);
+      return skipNonBillingDays(f, "DAILY", nonBillingDaysOf(rental));
 
     case "WEEKLY": {
       const weekday = rental.paymentWeekday ?? start.getUTCDay();
@@ -83,12 +113,12 @@ export function nextRentDueDate(rental: Rental, from: Date): Date | null {
 
 /**
  * Advance a date by one rent cycle, per the contract periodicity (UTC). Na
- * diária, cai no próximo dia que cobra (`skipWeekdays`).
+ * diária, cai no próximo dia que cobra (`skip`).
  */
 export function addRentPeriod(
   date: Date,
   ratePeriod: string,
-  skipWeekdays: readonly number[] = [],
+  skip: NonBillingDays = NO_SKIP,
 ): Date {
   const d = utcDay(date);
   switch (ratePeriod) {
@@ -105,7 +135,7 @@ export function addRentPeriod(
       d.setUTCFullYear(d.getUTCFullYear() + 1);
       break;
   }
-  return skipNonBillingDays(d, ratePeriod, skipWeekdays);
+  return skipNonBillingDays(d, ratePeriod, skip);
 }
 
 /**
@@ -168,7 +198,7 @@ export function plannedRentDueDates(input: {
   const horizon = today(now);
   horizon.setUTCDate(horizon.getUTCDate() + Math.max(0, effectiveHorizon));
 
-  const skip = rental.billingSkipWeekdays;
+  const skip = nonBillingDaysOf(rental);
   let due = lastDue
     ? addRentPeriod(lastDue, rental.ratePeriod, skip)
     : nextRentDueDate(rental, now);

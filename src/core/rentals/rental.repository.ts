@@ -9,6 +9,7 @@ import type {
   RentalSource,
   RentalStatus,
   RentBillingTiming,
+  WaivedDay,
 } from "./rental.entity";
 
 export interface CreateRentalData {
@@ -71,6 +72,8 @@ export interface RentalRepository {
   ): Promise<Rental>;
   /** Dias da semana sem cobrança na diária (0=Dom..6=Sáb). */
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
+  /** Dias específicos abonados na diária (substitui a lista). */
+  setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;

@@ -563,3 +563,38 @@ export async function setBillingSkipWeekdaysAction(
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
+
+// Abona um dia da diária (ex.: descontado por manutenção) — não é cobrado nem
+// conta no saldo.
+export async function addWaivedDayAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const date = String(formData.get("date") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim() || null;
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.addBillingWaivedDay(rentalId, { date, reason });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+export async function removeWaivedDayAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const date = String(formData.get("date") ?? "").trim();
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.removeBillingWaivedDay(rentalId, date);
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}

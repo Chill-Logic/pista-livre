@@ -758,6 +758,9 @@ model Rental {
   billingChannel      BillingChannel @default(ASAAS)
   // Dias da semana sem cobrança na DIÁRIA (0=Dom..6=Sáb) — a automação pula.
   billingSkipWeekdays Int[]          @default([])
+  // Dias específicos abonados na diária ([{ date: "yyyy-mm-dd", reason }]) —
+  // ex.: descontados por manutenção que o locatário pagou. A automação pula.
+  billingWaivedDays   Json           @default("[]")
   cautionType             CautionType?
   cautionTotal            Decimal?       @db.Decimal(10, 2)
   cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal

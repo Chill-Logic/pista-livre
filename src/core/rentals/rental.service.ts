@@ -112,6 +112,37 @@ export class RentalService {
     return this.repo.setBillingSkipWeekdays(id, days);
   }
 
+  /** Abona um dia da diária (não é cobrado nem conta no saldo). */
+  async addBillingWaivedDay(
+    id: string,
+    input: { date: string; reason?: string | null },
+  ): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
+      Number.isNaN(Date.parse(input.date))
+    ) {
+      throw new ValidationError("Informe o dia a abonar");
+    }
+    if (rental.billingWaivedDays.some((d) => d.date === input.date)) {
+      throw new ValidationError("Este dia já está abonado");
+    }
+    const reason = input.reason?.trim() || null;
+    const days = [...rental.billingWaivedDays, { date: input.date, reason }].sort(
+      (a, b) => a.date.localeCompare(b.date),
+    );
+    return this.repo.setBillingWaivedDays(id, days);
+  }
+
+  /** Desfaz o abono de um dia. */
+  async removeBillingWaivedDay(id: string, date: string): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    return this.repo.setBillingWaivedDays(
+      id,
+      rental.billingWaivedDays.filter((d) => d.date !== date),
+    );
+  }
+
   /** ACTIVE rentals with auto-billing on (the daily job's candidates). */
   listAutoBillingActive(): Promise<Rental[]> {
     return this.repo.listAutoBillingActive();
