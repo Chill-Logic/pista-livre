@@ -215,6 +215,15 @@ export function weekdayLabel(day: number | null): string {
   return day == null ? "—" : (WEEKDAY_LABELS[day] ?? String(day));
 }
 
+/** "domingo" / "sábado e domingo" — dias da semana em minúsculas, em ordem. */
+export function weekdayListLabel(days: readonly number[]): string {
+  const names = [...days]
+    .sort((a, b) => a - b)
+    .map((d) => (WEEKDAY_LABELS[d] ?? String(d)).toLowerCase());
+  if (names.length <= 1) return names.join("");
+  return `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+}
+
 /** "1 de novembro" — dia+mês da âncora anual, sempre lido em UTC. */
 const dayMonthFmt = new Intl.DateTimeFormat("pt-BR", {
   day: "numeric",
@@ -235,11 +244,15 @@ export function billingDayLabel(input: {
   ratePeriod: string;
   paymentWeekday: number | null;
   anchor: Date | null;
+  /** Dias sem cobrança na diária (0=Dom..6=Sáb). */
+  skipWeekdays?: readonly number[];
 }): string {
-  const { ratePeriod, paymentWeekday, anchor } = input;
+  const { ratePeriod, paymentWeekday, anchor, skipWeekdays = [] } = input;
   switch (ratePeriod) {
     case "DAILY":
-      return "Todos os dias";
+      return skipWeekdays.length === 0
+        ? "Todos os dias"
+        : `Todos os dias, exceto ${weekdayListLabel(skipWeekdays)}`;
     case "WEEKLY":
       return weekdayLabel(paymentWeekday);
     case "MONTHLY":

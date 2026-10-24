@@ -69,6 +69,8 @@ export interface RentalRepository {
     enabled: boolean,
     channel?: ChargeChannel,
   ): Promise<Rental>;
+  /** Dias da semana sem cobrança na diária (0=Dom..6=Sáb). */
+  setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;

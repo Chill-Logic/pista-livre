@@ -756,6 +756,8 @@ model Rental {
   rentBillingTiming   RentBillingTiming @default(CYCLE_END)
   // Canal da automação: ASAAS emite no gateway, MANUAL só aqui (pix direto).
   billingChannel      BillingChannel @default(ASAAS)
+  // Dias da semana sem cobrança na DIÁRIA (0=Dom..6=Sáb) — a automação pula.
+  billingSkipWeekdays Int[]          @default([])
   cautionType             CautionType?
   cautionTotal            Decimal?       @db.Decimal(10, 2)
   cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal

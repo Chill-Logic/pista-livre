@@ -21,6 +21,25 @@ function today(now: Date): Date {
 }
 
 /**
+ * Empurra uma data de DIÁRIA para o próximo dia que cobra (pula os dias da
+ * semana sem cobrança, ex.: domingo). Nas outras periodicidades, a âncora é o
+ * contrato e nada é pulado. Pular os sete dias é barrado no serviço; a guarda
+ * aqui só impede laço eterno.
+ */
+function skipNonBillingDays(
+  date: Date,
+  ratePeriod: string,
+  skipWeekdays: readonly number[],
+): Date {
+  if (ratePeriod !== "DAILY" || skipWeekdays.length === 0) return date;
+  const d = new Date(date);
+  for (let i = 0; i < 7 && skipWeekdays.includes(d.getUTCDay()); i += 1) {
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return d;
+}
+
+/**
  * Next rent due date on/after `from`, per the contract periodicity and anchor
  * (weekly → paymentWeekday, else the day/month of the start date). The
  * prepaid/postpaid timing is documented on the rental and surfaced to the user
@@ -33,7 +52,7 @@ export function nextRentDueDate(rental: Rental, from: Date): Date | null {
 
   switch (rental.ratePeriod) {
     case "DAILY":
-      return f;
+      return skipNonBillingDays(f, "DAILY", rental.billingSkipWeekdays);
 
     case "WEEKLY": {
       const weekday = rental.paymentWeekday ?? start.getUTCDay();
@@ -62,8 +81,15 @@ export function nextRentDueDate(rental: Rental, from: Date): Date | null {
   }
 }
 
-/** Advance a date by one rent cycle, per the contract periodicity (UTC). */
-export function addRentPeriod(date: Date, ratePeriod: string): Date {
+/**
+ * Advance a date by one rent cycle, per the contract periodicity (UTC). Na
+ * diária, cai no próximo dia que cobra (`skipWeekdays`).
+ */
+export function addRentPeriod(
+  date: Date,
+  ratePeriod: string,
+  skipWeekdays: readonly number[] = [],
+): Date {
   const d = utcDay(date);
   switch (ratePeriod) {
     case "DAILY":
@@ -79,7 +105,7 @@ export function addRentPeriod(date: Date, ratePeriod: string): Date {
       d.setUTCFullYear(d.getUTCFullYear() + 1);
       break;
   }
-  return d;
+  return skipNonBillingDays(d, ratePeriod, skipWeekdays);
 }
 
 /**
@@ -142,8 +168,9 @@ export function plannedRentDueDates(input: {
   const horizon = today(now);
   horizon.setUTCDate(horizon.getUTCDate() + Math.max(0, effectiveHorizon));
 
+  const skip = rental.billingSkipWeekdays;
   let due = lastDue
-    ? addRentPeriod(lastDue, rental.ratePeriod)
+    ? addRentPeriod(lastDue, rental.ratePeriod, skip)
     : nextRentDueDate(rental, now);
 
   // Atrasada = a PRÓXIMA cobrança já deveria existir (vence hoje ou antes), não
@@ -167,7 +194,7 @@ export function plannedRentDueDates(input: {
       dates.push(due);
     }
 
-    const next = addRentPeriod(due, rental.ratePeriod);
+    const next = addRentPeriod(due, rental.ratePeriod, skip);
     // Periodicidade desconhecida não avança a data — sem esta guarda, laço eterno.
     if (next.getTime() <= due.getTime()) break;
     due = next;

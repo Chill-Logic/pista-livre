@@ -77,6 +77,11 @@ export interface Rental {
    * provider da cobrança que ele gera.
    */
   billingChannel: ChargeChannel;
+  /**
+   * Dias da semana (0=Dom..6=Sáb) em que a DIÁRIA não cobra — "domingo não
+   * conta". A automação pula esses dias; nas outras periodicidades é ignorado.
+   */
+  billingSkipWeekdays: number[];
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */
@@ -90,6 +95,9 @@ export interface Rental {
   createdAt: Date;
   updatedAt: Date;
 }
+
+/** Regra da casa: na diária, domingo não conta (0=Dom). Editável por locação. */
+export const DEFAULT_DAILY_SKIP_WEEKDAYS: readonly number[] = [0];
 
 /** Legal status transitions. Retroactive (MANUAL) records set status at creation. */
 const ALLOWED_TRANSITIONS: Record<RentalStatus, RentalStatus[]> = {

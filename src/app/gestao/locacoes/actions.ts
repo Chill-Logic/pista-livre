@@ -546,3 +546,20 @@ export async function deleteRentalAction(
   revalidatePath("/gestao/documentos");
   redirect("/gestao/locacoes");
 }
+
+// Dias da semana em que a diária não cobra (ex.: domingo) — a automação pula.
+export async function setBillingSkipWeekdaysAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const weekdays = formData.getAll("skipWeekday").map((v) => Number(v));
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.setBillingSkipWeekdays(rentalId, weekdays);
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}

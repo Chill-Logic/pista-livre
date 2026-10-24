@@ -13,6 +13,7 @@ import type {
   RentalStatus,
   RentBillingTiming,
 } from "@/core/rentals/rental.entity";
+import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
 import type {
   CreateRentalData,
   ListRentalsFilter,
@@ -54,6 +55,7 @@ function toEntity(row: RentalRow): Rental {
     // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
     billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
+    billingSkipWeekdays: row.billingSkipWeekdays,
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -100,7 +102,11 @@ export class PrismaRentalRepository implements RentalRepository {
   async create(data: CreateRentalData): Promise<Rental> {
     try {
       const row = await this.db.rental.create({
-        data: writeData(data),
+        data: {
+          ...writeData(data),
+          billingSkipWeekdays:
+            data.ratePeriod === "DAILY" ? [...DEFAULT_DAILY_SKIP_WEEKDAYS] : [],
+        },
         include: rentalInclude,
       });
       return toEntity(row);
@@ -237,6 +243,15 @@ export class PrismaRentalRepository implements RentalRepository {
           ? { billingChannel: channel === "manual" ? "MANUAL" : "ASAAS" }
           : {}),
       },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { billingSkipWeekdays: weekdays },
       include: rentalInclude,
     });
     return toEntity(row);

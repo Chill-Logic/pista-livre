@@ -94,6 +94,24 @@ export class RentalService {
     return this.repo.setAutoBilling(id, enabled, channel);
   }
 
+  /**
+   * Dias da semana em que a diária não cobra (ex.: domingo). Pular todos os
+   * sete deixaria a série sem data nenhuma — isso é desligar a automação.
+   */
+  async setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental> {
+    await this.getById(id); // 404 if missing
+    const days = [...new Set(weekdays)].sort((a, b) => a - b);
+    if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+      throw new ValidationError("Dia da semana inválido");
+    }
+    if (days.length === 7) {
+      throw new ValidationError(
+        "Ao menos um dia precisa ter cobrança — para parar de cobrar, desative a automação",
+      );
+    }
+    return this.repo.setBillingSkipWeekdays(id, days);
+  }
+
   /** ACTIVE rentals with auto-billing on (the daily job's candidates). */
   listAutoBillingActive(): Promise<Rental[]> {
     return this.repo.listAutoBillingActive();

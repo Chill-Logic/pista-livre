@@ -225,6 +225,7 @@ export async function CustomerRentalContent({
         ratePeriod: rental.ratePeriod,
         paymentWeekday: rental.paymentWeekday,
         anchor: latestRentDue,
+        skipWeekdays: rental.billingSkipWeekdays,
       }),
     ],
     [

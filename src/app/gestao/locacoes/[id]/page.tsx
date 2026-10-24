@@ -34,6 +34,7 @@ import {
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
+import { BillingSkipDaysDialog } from "@/components/molecules/billing-skip-days-dialog";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
 import { CancelInvoiceButton } from "@/components/molecules/cancel-invoice-button";
 import type { AsaasInvoiceRef } from "@/core/ports/payment-read.port";
@@ -290,6 +291,7 @@ export default async function RentalDetailPage({
         ratePeriod: rental.ratePeriod,
         paymentWeekday: rental.paymentWeekday,
         anchor: latestRentDue,
+        skipWeekdays: rental.billingSkipWeekdays,
       }),
     ],
     ["Caução", caution],
@@ -493,6 +495,12 @@ export default async function RentalDetailPage({
               <p className="text-xs text-muted-foreground">
                 {rentBillingTimingLabel(rental.rentBillingTiming)}
               </p>
+              {rental.ratePeriod === "DAILY" ? (
+                <BillingSkipDaysDialog
+                  rentalId={id}
+                  skipWeekdays={rental.billingSkipWeekdays}
+                />
+              ) : null}
             </div>
             <AutoBillingToggle
               rentalId={id}
