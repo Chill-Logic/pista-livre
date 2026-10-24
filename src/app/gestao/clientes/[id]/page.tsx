@@ -56,6 +56,7 @@ import {
   sortChargeRows,
 } from "@/lib/charge-view";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
+import { CorrectSettlementButton } from "@/components/molecules/correct-settlement-button";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { isManualPayment } from "@/core/payments/payment.entity";
@@ -353,6 +354,19 @@ export default async function CustomerDetailPage({
                         customerId={id}
                         amountDue={row.amounts.amount}
                         atAsaas={Boolean(row.payment.externalId)}
+                      />
+                    ) : row.payment &&
+                      isManualPayment(row.payment) &&
+                      row.payment.paidAt &&
+                      row.payment.paidValue != null ? (
+                      <CorrectSettlementButton
+                        paymentId={row.payment.id}
+                        rentalId={row.payment.rentalId}
+                        customerId={id}
+                        paidValue={row.payment.paidValue}
+                        paidAt={new Date(row.payment.paidAt)
+                          .toISOString()
+                          .slice(0, 10)}
                       />
                     ) : row.linkableChargeId ? (
                       <LinkChargeButton

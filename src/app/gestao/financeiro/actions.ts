@@ -389,3 +389,27 @@ export async function settleChargeAction(
   if (result.ok) revalidateChargeViews(rentalId, customerId);
   return result;
 }
+
+/**
+ * Corrigir a baixa de uma cobrança manual já paga (data/valor lançados
+ * errado). Local: a cobrança não existe no Asaas.
+ */
+export async function correctSettlementAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const paymentId = String(formData.get("paymentId") ?? "").trim();
+  const rentalId = String(formData.get("rentalId") ?? "").trim() || null;
+  const customerId = String(formData.get("customerId") ?? "").trim() || null;
+  const paidValue = Number(formData.get("paidValue"));
+  const paidAt = String(formData.get("paidAt") ?? "").trim();
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    if (!paymentId) throw new ValidationError("Cobrança não informada");
+    await container.billing.correctSettlement(paymentId, { paidValue, paidAt });
+  });
+
+  if (result.ok) revalidateChargeViews(rentalId, customerId);
+  return result;
+}

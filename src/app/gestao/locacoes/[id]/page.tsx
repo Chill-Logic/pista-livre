@@ -22,6 +22,7 @@ import { ChargeCard } from "@/components/molecules/charge-card";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
+import { CorrectSettlementButton } from "@/components/molecules/correct-settlement-button";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import {
@@ -563,6 +564,14 @@ export default async function RentalDetailPage({
                           />
                           <DeleteChargeButton paymentId={c.id} rentalId={id} />
                         </>
+                      ) : manual && c.paidAt && c.paidValue != null ? (
+                        <CorrectSettlementButton
+                          paymentId={c.id}
+                          rentalId={id}
+                          customerId={rental.customer.id}
+                          paidValue={c.paidValue}
+                          paidAt={new Date(c.paidAt).toISOString().slice(0, 10)}
+                        />
                       ) : null
                     }
                   />

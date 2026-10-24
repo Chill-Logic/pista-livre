@@ -364,6 +364,48 @@ export class BillingService {
     });
   }
 
+  /**
+   * Corrigir a baixa de uma cobrança manual já paga (data ou valor lançados
+   * errado). Só a manual: ela não existe no gateway, então a liquidação é
+   * só nossa. A do Asaas tem a baixa lá como fonte da verdade — mexer aqui
+   * faria os dois lados discordarem até o próximo backfill desfazer.
+   */
+  async correctSettlement(
+    paymentId: string,
+    input: { paidValue: number; paidAt: string },
+  ): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!isManualPayment(payment)) {
+      throw new ValidationError(
+        "Só dá para corrigir o recebimento de cobrança fora do Asaas",
+      );
+    }
+    if (payment.status !== "RECEIVED" && payment.status !== "CONFIRMED") {
+      throw new ValidationError("Esta cobrança ainda não foi paga");
+    }
+    if (!(input.paidValue > 0)) {
+      throw new ValidationError("Informe o valor recebido");
+    }
+    if (!input.paidAt) throw new ValidationError("Informe a data do recebimento");
+
+    await this.payments.updateDetails(paymentId, {
+      paidValue: input.paidValue,
+      netValue: input.paidValue,
+      paidAt: new Date(input.paidAt),
+    });
+
+    this.events.publish({
+      type: "payment.updated",
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        status: payment.status,
+        customerId: payment.customerId,
+      },
+    });
+  }
+
   /** Uma cobrança nossa pelo id (autorização de anexo, telas de detalhe). */
   findPaymentById(id: string): Promise<Payment | null> {
     return this.payments.findById(id);
