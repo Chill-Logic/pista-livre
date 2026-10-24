@@ -74,6 +74,8 @@ export interface RentalRepository {
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
   /** Dias específicos abonados na diária (substitui a lista). */
   setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
+  /** De quando a conciliação da diária conta (null = 1ª cobrança). */
+  setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;

@@ -598,3 +598,20 @@ export async function removeWaivedDayAction(
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
+
+// De quando a conciliação da diária conta (vazio = a partir da 1ª cobrança).
+export async function setRentReconcileFromAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const from = String(formData.get("from") ?? "").trim() || null;
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.setRentReconcileFrom(rentalId, from);
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}

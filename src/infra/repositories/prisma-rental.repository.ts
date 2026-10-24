@@ -58,6 +58,7 @@ function toEntity(row: RentalRow): Rental {
     billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
     billingSkipWeekdays: row.billingSkipWeekdays,
     billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
+    rentReconcileFrom: row.rentReconcileFrom,
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -263,6 +264,15 @@ export class PrismaRentalRepository implements RentalRepository {
     const row = await this.db.rental.update({
       where: { id },
       data: { billingWaivedDays: days as unknown as Prisma.InputJsonValue },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setRentReconcileFrom(id: string, from: Date | null): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { rentReconcileFrom: from },
       include: rentalInclude,
     });
     return toEntity(row);

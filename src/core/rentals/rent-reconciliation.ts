@@ -13,8 +13,13 @@ const utcDay = (d: Date) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 export interface RentReconciliation {
-  /** Primeira diária: a 1ª cobrança de aluguel (ou o início da locação). */
+  /**
+   * Início da conta: o que o staff definiu (`rentReconcileFrom`) ou a 1ª
+   * cobrança de aluguel (ou o início da locação).
+   */
   from: Date;
+  /** O início foi definido à mão, não derivado das cobranças. */
+  fromIsManual: boolean;
   /** Até quando se conta: hoje (Brasília) ou o fim da locação, o que vier antes. */
   through: Date;
   /** Diárias que deveriam ter sido cobradas no período. */
@@ -80,7 +85,11 @@ export function reconcileDailyRent(input: {
     const d = utcDay(new Date(c.dueDate));
     return !min || d < min ? d : min;
   }, null);
-  const from = firstCharge ?? utcDay(new Date(rental.startDate));
+  // O staff pode dizer de quando conta (ex.: cobranças antigas acertadas por
+  // fora); sem isso, a partir da 1ª cobrança de aluguel.
+  const from = rental.rentReconcileFrom
+    ? utcDay(new Date(rental.rentReconcileFrom))
+    : (firstCharge ?? utcDay(new Date(rental.startDate)));
   const end = rental.endDate ? utcDay(new Date(rental.endDate)) : null;
   const through = end && end < today ? end : today;
   if (through < from) return null;
@@ -113,6 +122,7 @@ export function reconcileDailyRent(input: {
 
   return {
     from,
+    fromIsManual: rental.rentReconcileFrom != null,
     through,
     billableDays,
     skippedWeekdays,

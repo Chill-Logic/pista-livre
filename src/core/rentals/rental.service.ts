@@ -143,6 +143,19 @@ export class RentalService {
     );
   }
 
+  /**
+   * De quando a conciliação da diária começa a contar. Vazio volta ao padrão
+   * (a partir da 1ª cobrança de aluguel).
+   */
+  async setRentReconcileFrom(id: string, date: string | null): Promise<Rental> {
+    await this.getById(id); // 404 if missing
+    if (!date) return this.repo.setRentReconcileFrom(id, null);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) {
+      throw new ValidationError("Data inválida");
+    }
+    return this.repo.setRentReconcileFrom(id, new Date(date));
+  }
+
   /** ACTIVE rentals with auto-billing on (the daily job's candidates). */
   listAutoBillingActive(): Promise<Rental[]> {
     return this.repo.listAutoBillingActive();

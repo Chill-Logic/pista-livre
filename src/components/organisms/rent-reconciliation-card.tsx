@@ -4,6 +4,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
+import { ReconcileFromDialog } from "@/components/molecules/reconcile-from-dialog";
 import { WaivedDaysDialog } from "@/components/molecules/waived-days-dialog";
 import type { RentReconciliation } from "@/core/rentals/rent-reconciliation";
 import type { WaivedDay } from "@/core/rentals/rental.entity";
@@ -56,14 +57,23 @@ export function RentReconciliationCard({
         <div>
           <CardTitle>Conciliação da diária</CardTitle>
           <p className="text-sm text-muted-foreground">
-            De {formatCalendarDate(r.from)} a {formatCalendarDate(r.through)}:{" "}
+            De {formatCalendarDate(r.from)}
+            {r.fromIsManual ? "" : " (1ª cobrança)"} a{" "}
+            {formatCalendarDate(r.through)}:{" "}
             <strong>{r.billableDays} diária(s)</strong> ×{" "}
             {formatCurrency(r.rate)}
             {skippedParts.length ? ` (fora ${skippedParts.join(" e ")})` : ""}.
             Sem multa/juros.
           </p>
         </div>
-        <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
+        <div className="flex flex-wrap gap-2">
+          <ReconcileFromDialog
+            rentalId={rentalId}
+            fromISO={r.from.toISOString().slice(0, 10)}
+            isManual={r.fromIsManual}
+          />
+          <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">

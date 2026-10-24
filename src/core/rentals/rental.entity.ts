@@ -87,6 +87,11 @@ export interface Rental {
    * que o locatário pagou). Não são cobrados nem contam no saldo da diária.
    */
   billingWaivedDays: WaivedDay[];
+  /**
+   * De quando a conciliação da diária conta (data de calendário, meia-noite
+   * UTC). Null = a partir da 1ª cobrança de aluguel.
+   */
+  rentReconcileFrom: Date | null;
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */
