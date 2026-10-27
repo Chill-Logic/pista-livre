@@ -11,6 +11,7 @@ import type {
   RentalStatus,
   RentBillingTiming,
   WaivedDay,
+  RentCredit,
 } from "./rental.entity";
 
 export interface CreateRentalData {
@@ -75,6 +76,7 @@ export interface RentalRepository {
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
   /** Dias específicos abonados na diária (substitui a lista). */
   setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
+  setRentCredits(id: string, credits: RentCredit[]): Promise<Rental>;
   /** Troca a linha do tempo de valores e o valor vigente hoje. */
   setRateSegments(
     id: string,

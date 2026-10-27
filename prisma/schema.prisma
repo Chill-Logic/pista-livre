@@ -773,6 +773,10 @@ model Rental {
   // Dias específicos abonados na diária ([{ date: "yyyy-mm-dd", reason }]) —
   // ex.: descontados por manutenção que o locatário pagou. A automação pula.
   billingWaivedDays   Json           @default("[]")
+  // Descontos em DINHEIRO no aluguel (ex.: manutenção paga pelo locatário
+  // abatida da semana): [{id, date, amount, reason, showInReport}]. Contam como
+  // pagamento na conciliação e no extrato. Qualquer periodicidade.
+  rentCredits         Json           @default("[]")
   // Linha do tempo de valores: [{from, rate, debtSharePerWeek}]. Cada dia usa
   // o valor vigente nele (mudar a diária não reescreve o passado). `rate`
   // acima é o vigente HOJE, para as telas e o contrato.

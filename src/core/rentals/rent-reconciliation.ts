@@ -42,10 +42,13 @@ export interface RentReconciliation {
   /** O que abateu aluguel (sem a multa/juros de semanal/mensal pagos atrasados). */
   paid: number;
   paidCount: number;
+  /** Descontos em dinheiro dados no período (contam como pagamento). */
+  credits: number;
+  creditCount: number;
   /** Cobranças do período ainda em aberto (valor original). */
   open: number;
   openCount: number;
-  /** expected − paid: quanto falta pagar do aluguel vencido até aqui. */
+  /** expected − paid − credits: quanto falta pagar do aluguel vencido até aqui. */
   balance: number;
 }
 
@@ -93,11 +96,21 @@ export interface ReceiptLike {
   receivedAt: Date;
 }
 
+/** O que abateu aluguel: um pagamento de verdade ou um desconto da casa. */
+export interface RentPaymentEntry {
+  paidAt: Date;
+  amount: number;
+  kind: "payment" | "credit";
+  /** Desconto: o motivo, quando o staff liberou para o cliente ver. */
+  label?: string | null;
+}
+
 /**
- * Pagamentos de aluguel do período, como o dinheiro chegou: as baixas das
- * cobranças (Asaas e manuais) MAIS os pix registrados na locação. A baixa que
- * veio da distribuição de um pix (`settledByReceipt`) fica de fora — o pix já
- * está contado, e contar os dois dobraria o valor.
+ * O que abateu aluguel no período, como chegou: as baixas das cobranças (Asaas
+ * e manuais), os pix registrados na locação e os DESCONTOS em dinheiro
+ * (`rentCredits`). A baixa que veio da distribuição de um pix
+ * (`settledByReceipt`) fica de fora — o pix já está contado, e contar os dois
+ * dobraria o valor.
  */
 export function paidRentInPeriod(
   rental: Rental,
@@ -105,17 +118,31 @@ export function paidRentInPeriod(
   from: Date,
   through: Date,
   receipts: ReceiptLike[] = [],
-): { paidAt: Date; amount: number }[] {
+): RentPaymentEntry[] {
+  const inWindow = (d: Date) => d >= from && d <= through;
   const fromCharges = rentChargesInPeriod(charges, from, through)
     .filter((c) => isPaid(c) && !c.settledByReceipt)
     .map((c) => ({
       paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
       amount: paidTowardRent(rental, c),
+      kind: "payment" as const,
     }));
   const fromReceipts = receipts
-    .map((r) => ({ paidAt: utcDay(new Date(r.receivedAt)), amount: r.amount }))
-    .filter((r) => r.paidAt >= from && r.paidAt <= through);
-  return [...fromCharges, ...fromReceipts];
+    .map((r) => ({
+      paidAt: utcDay(new Date(r.receivedAt)),
+      amount: r.amount,
+      kind: "payment" as const,
+    }))
+    .filter((r) => inWindow(r.paidAt));
+  const fromCredits = rental.rentCredits
+    .map((c) => ({
+      paidAt: new Date(`${c.date}T00:00:00Z`),
+      amount: c.amount,
+      kind: "credit" as const,
+      label: c.showInReport ? c.reason : null,
+    }))
+    .filter((c) => inWindow(c.paidAt));
+  return [...fromCharges, ...fromReceipts, ...fromCredits];
 }
 const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 
@@ -162,10 +189,13 @@ export function reconcileRent(input: {
   }
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
-  const payments = paidRentInPeriod(rental, charges, from, through, input.receipts);
+  const entries = paidRentInPeriod(rental, charges, from, through, input.receipts);
+  const payments = entries.filter((e) => e.kind === "payment");
+  const credits = entries.filter((e) => e.kind === "credit");
   const openCharges = inPeriod.filter(isOpen);
   const expected = round2(expectedSum);
   const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
+  const credited = round2(credits.reduce((s, c) => s + c.amount, 0));
   const vigente = segmentOn(rental, through);
 
   return {
@@ -186,8 +216,10 @@ export function reconcileRent(input: {
     chargedCount: inPeriod.length,
     paid,
     paidCount: payments.length,
+    credits: credited,
+    creditCount: credits.length,
     open: round2(openCharges.reduce((s, c) => s + c.amount, 0)),
     openCount: openCharges.length,
-    balance: round2(expected - paid),
+    balance: round2(expected - paid - credited),
   };
 }

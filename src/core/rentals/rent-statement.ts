@@ -5,6 +5,7 @@ import {
   paidRentInPeriod,
   reconcileRent,
   type ReceiptLike,
+  type RentPaymentEntry,
 } from "./rent-reconciliation";
 
 const CENT = 0.005;
@@ -50,8 +51,8 @@ export interface RentStatement {
   through: Date;
   rate: number;
   days: StatementDay[];
-  /** Os pagamentos, do mais antigo ao mais novo. */
-  payments: { paidAt: Date; amount: number }[];
+  /** Pagamentos e descontos, do mais antigo ao mais novo. */
+  payments: RentPaymentEntry[];
   totalPaid: number;
   /** Quanto falta (0 quando em dia). Mesmo número da conciliação. */
   balance: number;
@@ -159,7 +160,7 @@ export function buildRentStatement(input: {
     rate,
     days,
     payments,
-    totalPaid: reconciliation.paid,
+    totalPaid: round2(reconciliation.paid + reconciliation.credits),
     balance: round2(Math.max(0, reconciliation.balance)),
     credit: round2(Math.max(0, -reconciliation.balance)),
     openDays: unpaid.length,

@@ -88,6 +88,8 @@ export interface Rental {
    * que o locatário pagou). Não são cobrados nem contam no saldo da diária.
    */
   billingWaivedDays: WaivedDay[];
+  /** Descontos em dinheiro no aluguel (contam como pagamento). */
+  rentCredits: RentCredit[];
   /**
    * Linha do tempo de valores (ver `rate-segments.ts`): cada dia usa o valor
    * vigente nele. `rate` é o vigente hoje.
@@ -120,6 +122,22 @@ export interface WaivedDay {
   showInReport?: boolean;
   /** Gerado pela regra de dias que não cobram (ex.: domingo) — sempre aparece. */
   auto?: boolean;
+}
+
+/**
+ * Desconto em DINHEIRO no aluguel — ex.: o locatário pagou uma manutenção de
+ * R$ 50 do bolso e a casa abateu da semana. Diferente do abono (que tira um
+ * dia inteiro, e só na diária), vale em qualquer periodicidade e conta como
+ * pagamento: abate o aluguel em aberto mais antigo.
+ */
+export interface RentCredit {
+  id: string;
+  /** yyyy-mm-dd: quando o desconto foi dado. */
+  date: string;
+  amount: number;
+  reason: string | null;
+  /** O motivo aparece no extrato do cliente (o staff decide). */
+  showInReport: boolean;
 }
 
 /** O motivo do abono vai para o extrato do cliente? */

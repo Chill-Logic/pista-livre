@@ -80,6 +80,7 @@ export const RENT_STATEMENT_CSS = `
   table.pix { width: 100%; border-collapse: collapse; font-size: 12pt; }
   table.pix td { padding: 5pt 4pt; border-bottom: 0.5pt solid #E4E4E7; }
   table.pix td.num { text-align: right; }
+  table.pix tr.credit td { color: #52525B; }
   table.pix tr.total td { font-weight: bold; border-bottom: none; border-top: 1.5pt solid #18181B; }
 
   .debts { margin: 0 0 18pt; }
@@ -201,7 +202,11 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     : "";
 
   const pixRows = s.payments
-    .map((p) => `<tr><td>${ddmm(p.paidAt)}</td><td class="num">${brl(p.amount)}</td></tr>`)
+    .map((p) =>
+      p.kind === "credit"
+        ? `<tr class="credit"><td>${ddmm(p.paidAt)} · Desconto${p.label ? ` (${esc(p.label)})` : ""}</td><td class="num">${brl(p.amount)}</td></tr>`
+        : `<tr><td>${ddmm(p.paidAt)}</td><td class="num">${brl(p.amount)}</td></tr>`,
+    )
     .join("");
 
   return `

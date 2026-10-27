@@ -11,7 +11,8 @@ import { InputField } from "@/components/molecules/input-field";
 import { ReconcileFromDialog } from "@/components/molecules/reconcile-from-dialog";
 import { WaivedDaysDialog } from "@/components/molecules/waived-days-dialog";
 import type { RentReconciliation } from "@/core/rentals/rent-reconciliation";
-import type { WaivedDay } from "@/core/rentals/rental.entity";
+import type { RentCredit, WaivedDay } from "@/core/rentals/rental.entity";
+import { RentCreditsDialog } from "@/components/molecules/rent-credits-dialog";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 
@@ -46,6 +47,7 @@ export function RentReconciliationCard({
   rentalId,
   reconciliation: r,
   waivedDays,
+  credits,
   paidThrough,
   period,
   debtPart,
@@ -53,6 +55,7 @@ export function RentReconciliationCard({
   rentalId: string;
   reconciliation: RentReconciliation;
   waivedDays: WaivedDay[];
+  credits: RentCredit[];
   /** Último dia quitado em sequência (pagamento abatendo o aluguel mais antigo). */
   paidThrough: Date | null;
   /** Filtro de período vindo da URL (`?de=&ate=`, yyyy-mm-dd). */
@@ -106,6 +109,7 @@ export function RentReconciliationCard({
             isManual={r.fromIsManual}
           />
           <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
+          <RentCreditsDialog rentalId={rentalId} credits={credits} />
           <Button asChild variant="outline" size="sm">
             <a
               href={`/api/rentals/${rentalId}/statement${statementQuery}`}
@@ -153,14 +157,18 @@ export function RentReconciliationCard({
           <Figure
             label="Pago"
             value={formatCurrency(r.paid)}
-            hint={`${r.paidCount} pagamento(s)`}
+            hint={
+              r.credits > 0
+                ? `${r.paidCount} pagamento(s) + ${formatCurrency(r.credits)} em desconto`
+                : `${r.paidCount} pagamento(s)`
+            }
           />
           <Figure
             label={
               settled ? "Em dia" : r.balance > 0 ? "Falta pagar" : "Pago a mais"
             }
             value={formatCurrency(Math.abs(r.balance))}
-            hint="Devido − pago"
+            hint={r.credits > 0 ? "Devido − pago − descontos" : "Devido − pago"}
             className={
               settled
                 ? undefined

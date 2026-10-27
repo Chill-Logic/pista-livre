@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   debtProportion,
   periodOn,
@@ -20,7 +21,8 @@ import {
   type ListRentalsInput,
   type UpdateRentalInput,
 } from "./rental.dto";
-import { canTransition, type Rental } from "./rental.entity";
+import {
+  type RentCredit, canTransition, type Rental } from "./rental.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 import type { RentalRepository } from "./rental.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
@@ -284,6 +286,38 @@ export class RentalService {
       (a, b) => a.date.localeCompare(b.date),
     );
     return this.repo.setBillingWaivedDays(id, days);
+  }
+
+  /** Desconto em dinheiro no aluguel (conta como pagamento). */
+  async addRentCredit(
+    id: string,
+    input: { date: string; amount: number; reason?: string | null; showInReport?: boolean },
+  ): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date))) {
+      throw new ValidationError("Informe o dia do desconto");
+    }
+    if (!(input.amount > 0)) throw new ValidationError("Informe o valor do desconto");
+    const credit: RentCredit = {
+      id: randomUUID(),
+      date: input.date,
+      amount: Math.round(input.amount * 100) / 100,
+      reason: input.reason?.trim() || null,
+      showInReport: input.showInReport === true,
+    };
+    const credits = [...rental.rentCredits, credit].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    return this.repo.setRentCredits(id, credits);
+  }
+
+  /** Desfaz um desconto (lançado errado). */
+  async removeRentCredit(id: string, creditId: string): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    return this.repo.setRentCredits(
+      id,
+      rental.rentCredits.filter((c) => c.id !== creditId),
+    );
   }
 
   /** Desfaz o abono de um dia. */

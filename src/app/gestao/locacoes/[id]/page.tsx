@@ -542,6 +542,7 @@ export default async function RentalDetailPage({
           rentalId={id}
           reconciliation={rentReconciliation}
           waivedDays={rental.billingWaivedDays}
+          credits={rental.rentCredits}
           paidThrough={rentStatement?.paidThrough ?? null}
           period={period}
           debtPart={debtPart}

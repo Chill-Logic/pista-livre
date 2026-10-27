@@ -713,3 +713,43 @@ export async function removeLastRateSegmentAction(
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
+
+// Desconto em dinheiro no aluguel (ex.: manutenção paga pelo locatário
+// abatida da semana). Conta como pagamento na conciliação e no extrato.
+export async function addRentCreditAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.addRentCredit(rentalId, {
+      date: String(formData.get("date") ?? "").trim(),
+      amount: Number(formData.get("amount")),
+      reason: String(formData.get("reason") ?? ""),
+      showInReport: formData.get("showInReport") === "on",
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+export async function removeRentCreditAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.removeRentCredit(
+      rentalId,
+      String(formData.get("creditId") ?? ""),
+    );
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
