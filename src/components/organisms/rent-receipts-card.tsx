@@ -34,7 +34,7 @@ export function RentReceiptsCard({
         <div>
           <CardTitle>Pix recebidos</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Fora do Asaas. Cada pix paga as diárias em aberto da mais antiga
+            Fora do Asaas. Cada pix paga o aluguel em aberto, do mais antigo
             para a frente.
           </p>
         </div>

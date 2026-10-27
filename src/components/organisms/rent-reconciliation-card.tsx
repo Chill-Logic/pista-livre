@@ -53,7 +53,7 @@ export function RentReconciliationCard({
   rentalId: string;
   reconciliation: RentReconciliation;
   waivedDays: WaivedDay[];
-  /** Último dia quitado em sequência (pix abatendo a diária mais antiga). */
+  /** Último dia quitado em sequência (pagamento abatendo o aluguel mais antigo). */
   paidThrough: Date | null;
   /** Filtro de período vindo da URL (`?de=&ate=`, yyyy-mm-dd). */
   period: { from: string; through: string };
@@ -186,7 +186,7 @@ export function RentReconciliationCard({
         ) : null}
         {paidThrough ? (
           <p className="text-sm">
-            Diárias pagas até <strong>{formatCalendarDate(paidThrough)}</strong>
+            Aluguel pago até <strong>{formatCalendarDate(paidThrough)}</strong>
           </p>
         ) : null}
         <p className="text-xs text-muted-foreground">
@@ -195,9 +195,10 @@ export function RentReconciliationCard({
           {r.openCount
             ? ` · ${r.openCount} em aberto (${formatCurrency(r.open)})`
             : ""}
-          . Cada dia conta com o valor que valia nele (Valores da diária); todo
-          valor recebido abate diária — o que passar de uma cobrança é
-          adiantamento da próxima.
+          . Cada dia conta com o valor que valia nele (Valores da locação). O
+          pagamento abate o aluguel em aberto mais antigo; o que passar de uma
+          cobrança é adiantamento — exceto multa/juros de semanal ou mensal pago
+          atrasado, que fica fora.
         </p>
       </CardContent>
     </Card>

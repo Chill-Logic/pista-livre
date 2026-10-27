@@ -92,7 +92,7 @@ export function buildRentStatement(input: {
   if (!reconciliation || !ledger) return null;
   const { from, through, rate } = reconciliation;
 
-  const payments = paidRentInPeriod(charges, from, through, input.receipts).sort(
+  const payments = paidRentInPeriod(rental, charges, from, through, input.receipts).sort(
     (a, b) => a.paidAt.getTime() - b.paidAt.getTime(),
   );
   // Motivo do abono só sai para o cliente quando o staff liberou — ou quando é

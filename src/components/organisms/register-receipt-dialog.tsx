@@ -47,8 +47,8 @@ export function RegisterReceiptDialog({ rentalId }: { rentalId: string }) {
           <DialogTitle>Registrar pix</DialogTitle>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
-          Lance como está no extrato do banco. O pix paga as diárias em aberto
-          da mais antiga para a frente; o que sobrar fica de crédito.
+          Lance como está no extrato do banco. O pix paga o aluguel em aberto,
+          do mais antigo para a frente; o que sobrar fica de crédito.
         </p>
         <ActionForm action={formAction} className="space-y-4">
           <input type="hidden" name="rentalId" value={rentalId} />

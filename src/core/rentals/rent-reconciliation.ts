@@ -1,4 +1,4 @@
-import { segmentOn } from "./rate-segments";
+import { periodOn, segmentOn } from "./rate-segments";
 import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
 import type { Payment } from "../payments/payment.entity";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
@@ -39,23 +39,32 @@ export interface RentReconciliation {
   /** Soma do valor original das cobranças de aluguel do período. */
   charged: number;
   chargedCount: number;
-  /** O que entrou de fato (diária não tem multa/juros a descontar). */
+  /** O que abateu aluguel (sem a multa/juros de semanal/mensal pagos atrasados). */
   paid: number;
   paidCount: number;
   /** Cobranças do período ainda em aberto (valor original). */
   open: number;
   openCount: number;
-  /** expected − paid: quanto falta pagar das diárias até aqui. */
+  /** expected − paid: quanto falta pagar do aluguel vencido até aqui. */
   balance: number;
 }
 
 /**
- * O que foi pago abatendo DIÁRIA: tudo o que entrou, em dia ou atrasado. A
- * diária não tem multa/juros (`isSurchargeFreeCharge`), então o que passar do
- * valor de uma cobrança é adiantamento de outra (R$ 100 hoje + R$ 70 amanhã =
- * duas diárias), nunca multa a descartar.
+ * O que um pagamento abate de aluguel. Na DIÁRIA não existe multa/juros (o
+ * valor da diária já embute o atraso), então tudo o que entrou conta — o que
+ * passa do valor é adiantamento (R$ 100 hoje + R$ 70 amanhã = duas diárias).
+ * Em semanal/mensal a multa é de verdade: pago ATRASADO, o excedente é
+ * multa/juros e fica fora (a pergunta é quanto do aluguel está quitado, não
+ * quanto entrou no caixa); pago em dia, o excedente é adiantamento.
  */
-const paidTowardRent = (p: Payment): number => p.paidValue ?? p.amount;
+function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number {
+  const paid = p.paidValue ?? p.amount;
+  if (periodOn(rental, utcDay(new Date(p.dueDate))) === "DAILY" || !p.paidAt) {
+    return paid;
+  }
+  const late = utcDay(new Date(p.paidAt)) > utcDay(new Date(p.dueDate));
+  return late ? Math.min(paid, p.amount) : paid;
+}
 
 const isPaid = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";
 
@@ -91,6 +100,7 @@ export interface ReceiptLike {
  * está contado, e contar os dois dobraria o valor.
  */
 export function paidRentInPeriod(
+  rental: Rental,
   charges: Payment[],
   from: Date,
   through: Date,
@@ -100,7 +110,7 @@ export function paidRentInPeriod(
     .filter((c) => isPaid(c) && !c.settledByReceipt)
     .map((c) => ({
       paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
-      amount: paidTowardRent(c),
+      amount: paidTowardRent(rental, c),
     }));
   const fromReceipts = receipts
     .map((r) => ({ paidAt: utcDay(new Date(r.receivedAt)), amount: r.amount }))
@@ -152,7 +162,7 @@ export function reconcileRent(input: {
   }
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
-  const payments = paidRentInPeriod(charges, from, through, input.receipts);
+  const payments = paidRentInPeriod(rental, charges, from, through, input.receipts);
   const openCharges = inPeriod.filter(isOpen);
   const expected = round2(expectedSum);
   const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
