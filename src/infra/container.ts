@@ -28,6 +28,8 @@ import { SupplierService } from "@/core/suppliers/supplier.service";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
 import { RentStatementReportService } from "@/core/rentals/rent-statement-report.service";
+import { RentReceiptService } from "@/core/rentals/rent-receipt.service";
+import { PrismaRentReceiptRepository } from "@/infra/repositories/prisma-rent-receipt.repository";
 import { BirthdayService } from "@/core/birthdays/birthday.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
@@ -182,6 +184,7 @@ export interface Container {
   statements: StatementService;
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
+  rentReceipts: RentReceiptService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -447,6 +450,16 @@ function build(): Container {
   );
 
   // Ports -> use-case services.
+  // Pix recebidos fora do gateway por locação: a baixa nas cobranças é
+  // derivada (da mais antiga para a frente) e refeita a cada mudança.
+  const rentReceiptRepo = new PrismaRentReceiptRepository(prisma);
+  const rentReceipts = new RentReceiptService(
+    rentReceiptRepo,
+    paymentRepo,
+    rentalRepo,
+    eventBus,
+  );
+
   return {
     vehicles: new VehicleService(
       vehicleRepo,
@@ -528,7 +541,9 @@ function build(): Container {
       paymentReader,
       eventBus,
       rentalRepo,
+      (rentalId) => rentReceipts.reallocate(rentalId),
     ),
+    rentReceipts,
     reimbursements,
     transfers,
     // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
@@ -554,6 +569,7 @@ function build(): Container {
     rentStatements: new RentStatementReportService(
       rentalRepo,
       paymentRepo,
+      rentReceiptRepo,
       htmlPdf,
     ),
     statements: new StatementService(

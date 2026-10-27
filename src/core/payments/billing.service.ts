@@ -108,7 +108,21 @@ export class BillingService {
     private readonly reader: PaymentReadPort,
     private readonly events: EventBus,
     private readonly rentals: RentalRepository,
+    /**
+     * Uma cobrança de aluguel nasceu ou sumiu: refaz a distribuição dos pix
+     * registrados (é assim que o crédito quita a próxima cobrança gerada).
+     */
+    private readonly onRentChargesChanged?: (rentalId: string) => Promise<void>,
   ) {}
+
+  private async rentChargesChanged(payment: {
+    purpose: string;
+    rentalId: string | null;
+  }): Promise<void> {
+    if (payment.purpose === "RENT" && payment.rentalId) {
+      await this.onRentChargesChanged?.(payment.rentalId);
+    }
+  }
 
   /**
    * Read-through directory of Asaas customers plus the subset that has no local
@@ -241,6 +255,7 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
     return payment;
   }
 
@@ -329,6 +344,7 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
     return payment;
   }
 
@@ -536,6 +552,7 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
   }
 
   /** Whether a RENT charge already exists for the rental on `dueDate` (dedup). */

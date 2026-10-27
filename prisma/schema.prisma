@@ -778,6 +778,7 @@ model Rental {
   customer     Customer      @relation(fields: [customerId], references: [id])
   vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
   payments               Payment[]
+  receipts               RentReceipt[]
   contracts              Contract[]
   inspections            Inspection[]
   maintenances           Maintenance[]
@@ -878,6 +879,10 @@ model Payment {
   // notificação). paidValue − netValue = quanto o Asaas reteve.
   netValue        Decimal?      @db.Decimal(10, 2)
   paidAt          DateTime?
+  // A baixa veio da distribuição dos pix registrados na locação (RentReceipt),
+  // não de uma baixa manual nesta cobrança. Essas são refeitas a cada pix
+  // lançado/excluído; as manuais e as do Asaas nunca são tocadas.
+  settledByReceipt Boolean      @default(false)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -889,6 +894,26 @@ model Payment {
   @@index([customerId])
   @@index([companyId])
   @@map("payments")
+}
+
+// Pix que caiu FORA do gateway (direto na nossa conta) para pagar o aluguel da
+// locação — guardado exatamente como chegou, para a lista do cliente bater com
+// o banco dele. Não diz qual diária paga: a distribuição (da mais antiga para
+// a frente) dá a baixa nas cobranças e marca `Payment.settledByReceipt`. O que
+// sobra é crédito, consumido pela próxima cobrança. Empresa herdada via Rental.
+model RentReceipt {
+  id              String   @id @default(cuid())
+  rentalId        String
+  amount          Decimal  @db.Decimal(10, 2)
+  receivedAt      DateTime // dia em que o pix caiu (data de calendário, UTC)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@index([rentalId])
+  @@map("rent_receipts")
 }
 
 // A reimbursement (pix out) a customer asks for in the portal. Staff reviews it;

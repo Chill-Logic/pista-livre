@@ -1,6 +1,10 @@
 import type { Payment } from "../payments/payment.entity";
 import type { Rental } from "./rental.entity";
-import { paidRentInPeriod, reconcileDailyRent } from "./rent-reconciliation";
+import {
+  paidRentInPeriod,
+  reconcileDailyRent,
+  type ReceiptLike,
+} from "./rent-reconciliation";
 import { isNonBillingDay, nonBillingDaysOf } from "./rent-schedule";
 
 const DAY_MS = 86_400_000;
@@ -60,15 +64,24 @@ export interface DailyRentStatement {
 export function buildDailyRentStatement(input: {
   rental: Rental;
   charges: Payment[];
+  /** Pix registrados na locação (fora do gateway). */
+  receipts?: ReceiptLike[];
   /** Hoje, data de calendário em Brasília (meia-noite UTC). */
   today: Date;
+  /** Janela do filtro da tela (ver `reconcileDailyRent`). */
+  period?: { from?: Date | null; through?: Date | null };
 }): DailyRentStatement | null {
   const { rental, charges } = input;
   const reconciliation = reconcileDailyRent(input);
   if (!reconciliation) return null;
   const { from, through, rate } = reconciliation;
 
-  const payments = paidRentInPeriod(charges, from, through).sort(
+  const payments = paidRentInPeriod(
+    charges,
+    from,
+    through,
+    input.receipts,
+  ).sort(
     (a, b) => a.paidAt.getTime() - b.paidAt.getTime(),
   );
   const skip = nonBillingDaysOf(rental);

@@ -38,6 +38,7 @@ import { reconcileDailyRent } from "@/core/rentals/rent-reconciliation";
 import { buildDailyRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { RentReconciliationCard } from "@/components/organisms/rent-reconciliation-card";
+import { RentReceiptsCard } from "@/components/organisms/rent-receipts-card";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { BillingSkipDaysDialog } from "@/components/molecules/billing-skip-days-dialog";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
@@ -77,7 +78,7 @@ import {
 } from "@/lib/labels";
 import {
   isManualPayment,
-  isSurchargeFreeCharge,
+  isSurchargeFreePayment,
   paymentAmounts,
 } from "@/core/payments/payment.entity";
 
@@ -87,12 +88,24 @@ function fmtDate(date: Date | null): string {
   return date ? formatCalendarDate(date) : "—";
 }
 
+/** yyyy-mm-dd da query (filtro de período); qualquer outra coisa vira "". */
+function dateParam(value: string | string[] | undefined): string {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? value
+    : "";
+}
+
 export default async function RentalDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
+  // Filtro de período da conciliação (e do extrato do cliente).
+  const period = { from: dateParam(query.de), through: dateParam(query.ate) };
 
   let rental: Rental;
   try {
@@ -113,6 +126,7 @@ export default async function RentalDetailPage({
     charges,
     signatureRequests,
     latestRentDue,
+    rentReceipts,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
     container.documentCategories.listForOwner("RENTAL"),
@@ -124,6 +138,7 @@ export default async function RentalDetailPage({
     container.billing.listChargesByRental(id),
     container.signatureRequests.listByOwner("RENTAL", id),
     container.billing.latestRentDueDate(id),
+    container.rentReceipts.listForRental(id),
   ]);
 
   // Anexos das cobranças (comprovante de pix, recibo) — numa query só, não uma
@@ -144,17 +159,19 @@ export default async function RentalDetailPage({
 
   const nextRentDue = nextRentDueDate(rental, new Date());
   // Diária: devido (dias que cobram × diária) contra pago, sem multa/juros.
-  const rentReconciliation = reconcileDailyRent({
+  const reconcileInput = {
     rental,
     charges,
+    receipts: rentReceipts.receipts,
     today: todayCalendarInBrasilia(),
-  });
+    period: {
+      from: period.from ? new Date(`${period.from}T00:00:00Z`) : null,
+      through: period.through ? new Date(`${period.through}T00:00:00Z`) : null,
+    },
+  };
+  const rentReconciliation = reconcileDailyRent(reconcileInput);
   // Mesma conta do extrato do cliente: os pix abatem a diária mais antiga.
-  const rentStatement = buildDailyRentStatement({
-    rental,
-    charges,
-    today: todayCalendarInBrasilia(),
-  });
+  const rentStatement = buildDailyRentStatement(reconcileInput);
   // Linha do tempo das cobranças: por vencimento (mais recente no topo), com
   // os dias abonados intercalados — senão o dia abonado vira um buraco
   // inexplicado na sequência da diária.
@@ -501,6 +518,15 @@ export default async function RentalDetailPage({
           reconciliation={rentReconciliation}
           waivedDays={rental.billingWaivedDays}
           paidThrough={rentStatement?.paidThrough ?? null}
+          period={period}
+        />
+      ) : null}
+
+      {rental.ratePeriod === "DAILY" ? (
+        <RentReceiptsCard
+          rentalId={id}
+          receipts={rentReceipts.receipts}
+          credit={rentReceipts.credit}
         />
       ) : null}
 
@@ -589,11 +615,17 @@ export default async function RentalDetailPage({
                     paidAtLabel={c.paidAt ? formatCalendarDate(c.paidAt) : null}
                     meta={
                       manual
-                        ? ["Fora do Asaas", c.label].filter(Boolean).join(" · ")
+                        ? [
+                            "Fora do Asaas",
+                            c.settledByReceipt ? "baixa pelos pix recebidos" : null,
+                            c.label,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")
                         : null
                     }
                     surchargeLabel={
-                      isSurchargeFreeCharge(c.purpose, rental.ratePeriod)
+                      isSurchargeFreePayment(c)
                         ? "a mais (adiantamento)"
                         : undefined
                     }
@@ -631,7 +663,9 @@ export default async function RentalDetailPage({
                           />
                           <DeleteChargeButton paymentId={c.id} rentalId={id} />
                         </>
-                      ) : manual && c.paidAt && c.paidValue != null ? (
+                      ) : c.settledByReceipt ? null : manual &&
+                        c.paidAt &&
+                        c.paidValue != null ? (
                         // Manual paga: corrigir ou apagar o lançamento é só
                         // local (nada a desfazer no gateway).
                         <>

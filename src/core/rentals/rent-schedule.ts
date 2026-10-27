@@ -1,4 +1,4 @@
-import type { Rental } from "./rental.entity";
+import type { Rental, WaivedDay } from "./rental.entity";
 import { calendarPartsInBrasilia } from "../shared/date";
 
 /** Strip a date to its UTC calendar day (00:00 UTC). */
@@ -38,6 +38,45 @@ export function nonBillingDaysOf(rental: Rental): NonBillingDays {
     weekdays: rental.billingSkipWeekdays,
     dates: rental.billingWaivedDays.map((d) => d.date),
   };
+}
+
+/** Teto de dias varridos ao abonar os dias da semana que não cobram. */
+const MAX_WAIVE_SCAN_DAYS = 3660;
+
+/**
+ * Os dias da semana que não cobram (ex.: domingo), do início da locação até
+ * `through`, que ainda não viraram dia abonado. Na diária o domingo não é
+ * pulado em silêncio: vira ABONO registrado, que aparece na linha do tempo e
+ * no extrato, e congela o passado — mudar a regra depois não reescreve os
+ * domingos que já foram. `reasonFor` dá o motivo (o rótulo PT mora na borda).
+ */
+export function skippedWeekdaysToWaive(
+  rental: Rental,
+  through: Date,
+  reasonFor: (weekday: number) => string,
+): WaivedDay[] {
+  if (rental.ratePeriod !== "DAILY" || !rental.billingSkipWeekdays.length) {
+    return [];
+  }
+  const start = new Date(rental.startDate);
+  let d = new Date(
+    Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()),
+  );
+  const end =
+    rental.endDate && new Date(rental.endDate) < through
+      ? new Date(rental.endDate)
+      : through;
+  const already = new Set(rental.billingWaivedDays.map((w) => w.date));
+  const out: WaivedDay[] = [];
+  for (let i = 0; d <= end && i < MAX_WAIVE_SCAN_DAYS; i += 1) {
+    const key = d.toISOString().slice(0, 10);
+    const weekday = d.getUTCDay();
+    if (rental.billingSkipWeekdays.includes(weekday) && !already.has(key)) {
+      out.push({ date: key, reason: reasonFor(weekday) });
+    }
+    d = new Date(d.getTime() + 86_400_000);
+  }
+  return out;
 }
 
 /** O dia (data de calendário UTC) não é cobrado na diária. */

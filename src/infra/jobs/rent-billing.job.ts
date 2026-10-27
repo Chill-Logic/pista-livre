@@ -1,6 +1,8 @@
 import { container } from "@/infra/container";
 import { plannedRentDueDates } from "@/core/rentals/rent-schedule";
 import { buildChargeDescription } from "@/lib/charge-description";
+import { weekdayLabel } from "@/lib/labels";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
 
 /**
  * Quantos DIAS à frente manter cobrança já emitida — a antecedência com que a
@@ -22,6 +24,14 @@ const MAX_CHARGES_PER_RENTAL = 10;
 export async function runRentBillingJob(
   now = new Date(),
 ): Promise<{ created: number; skipped: number }> {
+  // Na diária, o dia da semana que não cobra vira dia ABONADO registrado (não
+  // some em silêncio). Toda diária ativa, com ou sem automação: a conciliação
+  // e o extrato do cliente leem os abonos.
+  const today = todayCalendarInBrasilia(now);
+  for (const daily of await container.rentals.listActiveDaily()) {
+    await container.rentals.waiveSkippedWeekdays(daily.id, today, weekdayLabel);
+  }
+
   const rentals = await container.rentals.listAutoBillingActive();
   let created = 0;
   let skipped = 0;

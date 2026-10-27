@@ -47,6 +47,19 @@ export function isSurchargeFreeCharge(
 }
 
 /**
+ * A cobrança foi emitida SEM multa/juros (ex.: diária). Lido da própria
+ * cobrança, não da locação: uma locação que já foi semanal tem cobranças
+ * antigas com multa de verdade, e a periodicidade de hoje não diz nada delas.
+ * Ausente (null) = default da casa, que tem multa.
+ */
+export function isSurchargeFreePayment(p: {
+  finePercent: number | null;
+  interestPercent: number | null;
+}): boolean {
+  return p.finePercent === 0 && p.interestPercent === 0;
+}
+
+/**
  * `provider` de uma cobrança que NUNCA passou pelo gateway: o cliente paga (ou
  * pagou) direto no nosso pix/conta. Vive só no nosso banco — sem externalId,
  * sem pix gerado, sem webhook — mas com os mesmos quatro números das outras
@@ -82,6 +95,12 @@ export interface Payment {
   paidValue: number | null;
   netValue: number | null;
   paidAt: Date | null;
+  /**
+   * A baixa veio da distribuição dos pix registrados na locação
+   * (`RentReceipt`), não de baixa manual — e é refeita a cada pix lançado ou
+   * excluído. Corrigir/excluir à mão não vale para essas.
+   */
+  settledByReceipt: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FileText } from "lucide-react";
 import { Button } from "@/components/atoms/button";
 import {
@@ -6,6 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/atoms/card";
+import { InputField } from "@/components/molecules/input-field";
 import { ReconcileFromDialog } from "@/components/molecules/reconcile-from-dialog";
 import { WaivedDaysDialog } from "@/components/molecules/waived-days-dialog";
 import type { RentReconciliation } from "@/core/rentals/rent-reconciliation";
@@ -43,13 +45,21 @@ export function RentReconciliationCard({
   reconciliation: r,
   waivedDays,
   paidThrough,
+  period,
 }: {
   rentalId: string;
   reconciliation: RentReconciliation;
   waivedDays: WaivedDay[];
   /** Último dia quitado em sequência (pix abatendo a diária mais antiga). */
   paidThrough: Date | null;
+  /** Filtro de período vindo da URL (`?de=&ate=`, yyyy-mm-dd). */
+  period: { from: string; through: string };
 }) {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  // O PDF do cliente sai com a mesma janela que a tela está mostrando.
+  const statementQuery = r.filtered
+    ? `?${new URLSearchParams({ de: iso(r.from), ate: iso(r.through) })}`
+    : "";
   const skippedParts = [
     r.skippedWeekdays ? `${r.skippedWeekdays} dia(s) que não cobram` : null,
     r.waivedDays ? `${r.waivedDays} abonado(s)` : null,
@@ -63,7 +73,7 @@ export function RentReconciliationCard({
           <CardTitle>Conciliação da diária</CardTitle>
           <p className="text-sm text-muted-foreground">
             De {formatCalendarDate(r.from)}
-            {r.fromIsManual ? "" : " (1ª cobrança)"} a{" "}
+            {r.filtered ? "" : r.fromIsManual ? "" : " (1ª cobrança)"} a{" "}
             {formatCalendarDate(r.through)}:{" "}
             <strong>{r.billableDays} diária(s)</strong> ×{" "}
             {formatCurrency(r.rate)}
@@ -80,7 +90,7 @@ export function RentReconciliationCard({
           <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
           <Button asChild variant="outline" size="sm">
             <a
-              href={`/api/rentals/${rentalId}/statement`}
+              href={`/api/rentals/${rentalId}/statement${statementQuery}`}
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -91,6 +101,31 @@ export function RentReconciliationCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {/* Filtro por período (GET): só estreita a janela da conta. */}
+        <form className="flex flex-wrap items-end gap-3">
+          <InputField
+            label="De"
+            name="de"
+            type="date"
+            defaultValue={period.from || iso(r.from)}
+            className="w-auto"
+          />
+          <InputField
+            label="Até"
+            name="ate"
+            type="date"
+            defaultValue={period.through || iso(r.through)}
+            className="w-auto"
+          />
+          <Button type="submit" variant="outline">
+            Filtrar
+          </Button>
+          {r.filtered ? (
+            <Button asChild variant="ghost">
+              <Link href={`/gestao/locacoes/${rentalId}`}>Período todo</Link>
+            </Button>
+          ) : null}
+        </form>
         <div className="grid gap-3 sm:grid-cols-3">
           <Figure
             label="Devido"

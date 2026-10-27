@@ -1,3 +1,4 @@
+import { skippedWeekdaysToWaive } from "./rent-schedule";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Page } from "../shared/pagination";
@@ -98,8 +99,14 @@ export class RentalService {
    * Dias da semana em que a diária não cobra (ex.: domingo). Pular todos os
    * sete deixaria a série sem data nenhuma — isso é desligar a automação.
    */
-  async setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental> {
-    await this.getById(id); // 404 if missing
+  async setBillingSkipWeekdays(
+    id: string,
+    weekdays: number[],
+    opts: { today: Date; reasonFor: (weekday: number) => string },
+  ): Promise<Rental> {
+    // Congela o passado com a regra ANTIGA antes de trocar: os domingos que já
+    // foram seguem abonados mesmo que a casa volte a cobrar domingo.
+    await this.waiveSkippedWeekdays(id, opts.today, opts.reasonFor);
     const days = [...new Set(weekdays)].sort((a, b) => a - b);
     if (days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
       throw new ValidationError("Dia da semana inválido");
@@ -110,6 +117,29 @@ export class RentalService {
       );
     }
     return this.repo.setBillingSkipWeekdays(id, days);
+  }
+
+  /**
+   * Transforma os dias da semana que não cobram (até `today`) em dias
+   * abonados. Idempotente: só grava o que ainda não estava abonado.
+   */
+  async waiveSkippedWeekdays(
+    id: string,
+    today: Date,
+    reasonFor: (weekday: number) => string,
+  ): Promise<Rental> {
+    const rental = await this.getById(id); // 404 if missing
+    const extra = skippedWeekdaysToWaive(rental, today, reasonFor);
+    if (!extra.length) return rental;
+    const days = [...rental.billingWaivedDays, ...extra].sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+    return this.repo.setBillingWaivedDays(id, days);
+  }
+
+  /** ACTIVE na diária (candidatas a abonar os dias que não cobram). */
+  listActiveDaily(): Promise<Rental[]> {
+    return this.repo.listActiveDaily();
   }
 
   /** Abona um dia da diária (não é cobrado nem conta no saldo). */
@@ -137,6 +167,16 @@ export class RentalService {
   /** Desfaz o abono de um dia. */
   async removeBillingWaivedDay(id: string, date: string): Promise<Rental> {
     const rental = await this.getById(id); // 404 if missing
+    // Dia da semana que a regra não cobra seria re-abonado na próxima rodada
+    // do job — quem decide esse dia é a regra, não o abono.
+    if (
+      rental.ratePeriod === "DAILY" &&
+      rental.billingSkipWeekdays.includes(new Date(`${date}T00:00:00Z`).getUTCDay())
+    ) {
+      throw new ValidationError(
+        "Este dia da semana não cobra pela regra da locação — para cobrar, altere os dias sem cobrança",
+      );
+    }
     return this.repo.setBillingWaivedDays(
       id,
       rental.billingWaivedDays.filter((d) => d.date !== date),

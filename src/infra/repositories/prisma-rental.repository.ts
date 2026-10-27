@@ -286,6 +286,14 @@ export class PrismaRentalRepository implements RentalRepository {
     return rows.map(toEntity);
   }
 
+  async listActiveDaily(): Promise<Rental[]> {
+    const rows = await this.db.rental.findMany({
+      where: { status: "ACTIVE", ratePeriod: "DAILY" },
+      include: rentalInclude,
+    });
+    return rows.map(toEntity);
+  }
+
   async delete(id: string): Promise<void> {
     try {
       await this.db.rental.delete({ where: { id } });

@@ -78,5 +78,7 @@ export interface RentalRepository {
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
+  /** ACTIVE na periodicidade diária. */
+  listActiveDaily(): Promise<Rental[]>;
   delete(id: string): Promise<void>;
 }

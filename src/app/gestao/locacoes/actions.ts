@@ -11,7 +11,8 @@ import type {
   PaymentPurpose,
 } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
-import { paymentPurposeLabel } from "@/lib/labels";
+import { paymentPurposeLabel, weekdayLabel } from "@/lib/labels";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { buildChargeDescription } from "@/lib/charge-description";
 import type {
   CreateRentalInput,
@@ -560,7 +561,10 @@ export async function setBillingSkipWeekdaysAction(
 
   const result = await runAction(async () => {
     await assertStaff();
-    await container.rentals.setBillingSkipWeekdays(rentalId, weekdays);
+    await container.rentals.setBillingSkipWeekdays(rentalId, weekdays, {
+      today: todayCalendarInBrasilia(),
+      reasonFor: weekdayLabel,
+    });
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
@@ -613,6 +617,45 @@ export async function setRentReconcileFromAction(
   const result = await runAction(async () => {
     await assertStaff();
     await container.rentals.setRentReconcileFrom(rentalId, from);
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Pix recebido fora do gateway: lança só valor e dia; a baixa nas cobranças de
+// aluguel é distribuída pelo serviço (da mais antiga para a frente).
+export async function registerRentReceiptAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    const staff = await assertStaff();
+    await container.rentReceipts.register({
+      rentalId,
+      amount: Number(formData.get("amount")),
+      receivedAt: String(formData.get("receivedAt") ?? "").trim(),
+      notes: String(formData.get("notes") ?? ""),
+      createdByUserId: staff.id,
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Pix lançado errado: as baixas que ele dava são refeitas sem ele.
+export async function deleteRentReceiptAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentReceipts.remove(String(formData.get("receiptId") ?? ""));
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

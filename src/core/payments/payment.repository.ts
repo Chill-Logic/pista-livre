@@ -107,6 +107,7 @@ export interface PaymentRepository {
       paidValue?: number | null;
       netValue?: number | null;
       paidAt?: Date | null;
+      settledByReceipt?: boolean;
     },
   ): Promise<PaymentSummary>;
   deleteById(id: string): Promise<void>;

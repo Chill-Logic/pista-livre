@@ -8,8 +8,15 @@ import { UnauthorizedError } from "@/core/shared/errors";
  * middleware não cobre `/api/*`, a rota se defende sozinha. Abre inline (o
  * staff confere antes de encaminhar).
  */
+/** yyyy-mm-dd da query → data de calendário (meia-noite UTC); senão null. */
+function calendarParam(value: string | null): Date | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00Z`)
+    : null;
+}
+
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -17,7 +24,12 @@ export async function GET(
     if (!staff) throw new UnauthorizedError("Apenas usuários da gestão");
 
     const { id } = await params;
-    const { fileName, pdf } = await container.rentStatements.generatePdf(id);
+    // Mesmo período do filtro da conciliação (`?de=&ate=`), quando houver.
+    const query = new URL(req.url).searchParams;
+    const { fileName, pdf } = await container.rentStatements.generatePdf(id, {
+      from: calendarParam(query.get("de")),
+      through: calendarParam(query.get("ate")),
+    });
 
     return new Response(new Uint8Array(pdf), {
       status: 200,

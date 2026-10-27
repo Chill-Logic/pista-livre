@@ -20,6 +20,8 @@ export interface RentReconciliation {
   from: Date;
   /** O início foi definido à mão, não derivado das cobranças. */
   fromIsManual: boolean;
+  /** Recortado por um filtro de período (só a janela, não o contrato todo). */
+  filtered: boolean;
   /** Até quando se conta: hoje (Brasília) ou o fim da locação, o que vier antes. */
   through: Date;
   /** Diárias que deveriam ter sido cobradas no período. */
@@ -72,18 +74,34 @@ export function rentChargesInPeriod(
   });
 }
 
-/** Pagamentos de aluguel do período, com o que cada um abate de diária. */
+/** Pix registrado na locação (`RentReceipt`), no que importa à conta. */
+export interface ReceiptLike {
+  amount: number;
+  receivedAt: Date;
+}
+
+/**
+ * Pagamentos de aluguel do período, como o dinheiro chegou: as baixas das
+ * cobranças (Asaas e manuais) MAIS os pix registrados na locação. A baixa que
+ * veio da distribuição de um pix (`settledByReceipt`) fica de fora — o pix já
+ * está contado, e contar os dois dobraria o valor.
+ */
 export function paidRentInPeriod(
   charges: Payment[],
   from: Date,
   through: Date,
+  receipts: ReceiptLike[] = [],
 ): { paidAt: Date; amount: number }[] {
-  return rentChargesInPeriod(charges, from, through)
-    .filter(isPaid)
+  const fromCharges = rentChargesInPeriod(charges, from, through)
+    .filter((c) => isPaid(c) && !c.settledByReceipt)
     .map((c) => ({
       paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
       amount: paidTowardRent(c),
     }));
+  const fromReceipts = receipts
+    .map((r) => ({ paidAt: utcDay(new Date(r.receivedAt)), amount: r.amount }))
+    .filter((r) => r.paidAt >= from && r.paidAt <= through);
+  return [...fromCharges, ...fromReceipts];
 }
 const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 
@@ -99,8 +117,16 @@ const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 export function reconcileDailyRent(input: {
   rental: Rental;
   charges: Payment[];
+  /** Pix registrados na locação (fora do gateway). */
+  receipts?: ReceiptLike[];
   /** Hoje, data de calendário em Brasília (meia-noite UTC). */
   today: Date;
+  /**
+   * Janela para olhar (filtro da tela). Só ESTREITA o período — nunca começa
+   * antes do "contar a partir de" nem passa de hoje/fim da locação. Janela
+   * vazia é ignorada (melhor mostrar tudo do que sumir com o card).
+   */
+  period?: { from?: Date | null; through?: Date | null };
 }): RentReconciliation | null {
   const { rental, charges, today } = input;
   if (rental.ratePeriod !== "DAILY") return null;
@@ -115,12 +141,27 @@ export function reconcileDailyRent(input: {
   }, null);
   // O staff pode dizer de quando conta (ex.: cobranças antigas acertadas por
   // fora); sem isso, a partir da 1ª cobrança de aluguel.
-  const from = rental.rentReconcileFrom
+  const baseFrom = rental.rentReconcileFrom
     ? utcDay(new Date(rental.rentReconcileFrom))
     : (firstCharge ?? utcDay(new Date(rental.startDate)));
   const end = rental.endDate ? utcDay(new Date(rental.endDate)) : null;
-  const through = end && end < today ? end : today;
-  if (through < from) return null;
+  const baseThrough = end && end < today ? end : today;
+  if (baseThrough < baseFrom) return null;
+
+  const wantFrom = input.period?.from ? utcDay(input.period.from) : null;
+  const wantThrough = input.period?.through
+    ? utcDay(input.period.through)
+    : null;
+  let from = wantFrom && wantFrom > baseFrom ? wantFrom : baseFrom;
+  let through =
+    wantThrough && wantThrough < baseThrough ? wantThrough : baseThrough;
+  if (through < from) {
+    from = baseFrom;
+    through = baseThrough;
+  }
+  const filtered =
+    from.getTime() !== baseFrom.getTime() ||
+    through.getTime() !== baseThrough.getTime();
 
   const skip = nonBillingDaysOf(rental);
   const waived = new Set(skip.dates);
@@ -140,14 +181,15 @@ export function reconcileDailyRent(input: {
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
 
-  const paidCharges = inPeriod.filter(isPaid);
+  const payments = paidRentInPeriod(charges, from, through, input.receipts);
   const openCharges = inPeriod.filter(isOpen);
   const expected = round2(billableDays * rental.rate);
-  const paid = round2(paidCharges.reduce((s, c) => s + paidTowardRent(c), 0));
+  const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
 
   return {
     from,
     fromIsManual: rental.rentReconcileFrom != null,
+    filtered,
     through,
     billableDays,
     skippedWeekdays,
@@ -157,7 +199,7 @@ export function reconcileDailyRent(input: {
     charged: round2(inPeriod.reduce((s, c) => s + c.amount, 0)),
     chargedCount: inPeriod.length,
     paid,
-    paidCount: paidCharges.length,
+    paidCount: payments.length,
     open: round2(openCharges.reduce((s, c) => s + c.amount, 0)),
     openCount: openCharges.length,
     balance: round2(expected - paid),
