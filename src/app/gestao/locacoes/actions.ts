@@ -452,16 +452,19 @@ export async function cancelInvoiceAction(
 }
 
 // Delete a charge on both sides (provider + local). Only non-paid charges can
-// be deleted at Asaas; a paid one returns a provider error.
+// be deleted at Asaas; a paid one only when it's manual (local entry).
 export async function deleteChargeAction(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const rentalId = String(formData.get("rentalId") ?? "");
+  const paymentId = String(formData.get("paymentId") ?? "");
 
   const result = await runAction(async () => {
     await assertStaff();
-    await container.billing.deleteCharge(String(formData.get("paymentId") ?? ""));
+    await container.billing.deleteCharge(paymentId);
+    // Comprovantes vão junto (banco + bucket), sem órfão.
+    await container.documents.deleteByOwner("PAYMENT", paymentId);
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

@@ -20,6 +20,7 @@ import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh"
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { ChargeCard } from "@/components/molecules/charge-card";
 import { DeleteChargeButton } from "@/components/molecules/delete-charge-button";
+import { WaivedDayRow } from "@/components/molecules/waived-day-row";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
 import { CorrectSettlementButton } from "@/components/molecules/correct-settlement-button";
@@ -146,6 +147,23 @@ export default async function RentalDetailPage({
     charges,
     today: todayCalendarInBrasilia(),
   });
+  // Linha do tempo das cobranças: por vencimento (mais recente no topo), com
+  // os dias abonados intercalados — senão o dia abonado vira um buraco
+  // inexplicado na sequência da diária.
+  type TimelineEntry =
+    | { kind: "charge"; charge: (typeof charges)[number] }
+    | { kind: "waived"; day: (typeof rental.billingWaivedDays)[number] };
+  const entryDay = (e: TimelineEntry) =>
+    e.kind === "waived"
+      ? e.day.date
+      : new Date(e.charge.dueDate ?? e.charge.createdAt)
+          .toISOString()
+          .slice(0, 10);
+  const timeline: TimelineEntry[] = [
+    ...charges.map((charge) => ({ kind: "charge" as const, charge })),
+    ...rental.billingWaivedDays.map((day) => ({ kind: "waived" as const, day })),
+  ].sort((a, b) => entryDay(b).localeCompare(entryDay(a)));
+
   const nextRentDueISO = nextRentDue
     ? nextRentDue.toISOString().slice(0, 10)
     : "";
@@ -529,13 +547,23 @@ export default async function RentalDetailPage({
               nextDueISO={nextRentDueISO}
             />
           </div>
-          {charges.length === 0 ? (
+          {timeline.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               Nenhuma cobrança emitida nesta locação.
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border">
-              {charges.map((c) => {
+              {timeline.map((entry) => {
+                if (entry.kind === "waived") {
+                  return (
+                    <WaivedDayRow
+                      key={`waived-${entry.day.date}`}
+                      date={entry.day.date}
+                      reason={entry.day.reason}
+                    />
+                  );
+                }
+                const c = entry.charge;
                 const open = c.status === "PENDING" || c.status === "OVERDUE";
                 const amounts = paymentAmounts(c);
                 // Recebimento por fora: deixa explícito que o dinheiro não
@@ -590,13 +618,22 @@ export default async function RentalDetailPage({
                           <DeleteChargeButton paymentId={c.id} rentalId={id} />
                         </>
                       ) : manual && c.paidAt && c.paidValue != null ? (
-                        <CorrectSettlementButton
-                          paymentId={c.id}
-                          rentalId={id}
-                          customerId={rental.customer.id}
-                          paidValue={c.paidValue}
-                          paidAt={new Date(c.paidAt).toISOString().slice(0, 10)}
-                        />
+                        // Manual paga: corrigir ou apagar o lançamento é só
+                        // local (nada a desfazer no gateway).
+                        <>
+                          <CorrectSettlementButton
+                            paymentId={c.id}
+                            rentalId={id}
+                            customerId={rental.customer.id}
+                            paidValue={c.paidValue}
+                            paidAt={new Date(c.paidAt).toISOString().slice(0, 10)}
+                          />
+                          <DeleteChargeButton
+                            paymentId={c.id}
+                            rentalId={id}
+                            paid
+                          />
+                        </>
                       ) : null
                     }
                   />

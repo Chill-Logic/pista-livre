@@ -498,6 +498,13 @@ export class BillingService {
   async deleteCharge(paymentId: string): Promise<void> {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    const paid =
+      payment.status === "RECEIVED" || payment.status === "CONFIRMED";
+    // Paga só se apaga quando é manual (lançamento nosso, sem gateway); a do
+    // Asaas tem a baixa lá, e apagar aqui o backfill traria de volta.
+    if (paid && !isManualPayment(payment)) {
+      throw new ValidationError("Não é possível excluir cobrança já paga");
+    }
     if (payment.externalId) {
       await this.gateway.deleteCharge(payment.externalId);
     }

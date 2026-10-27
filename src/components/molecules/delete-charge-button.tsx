@@ -19,9 +19,12 @@ import type { ActionState } from "@/lib/action-result";
 export function DeleteChargeButton({
   paymentId,
   rentalId,
+  paid = false,
 }: {
   paymentId: string;
   rentalId: string;
+  /** Cobrança fora do Asaas já paga: apagar o lançamento é só local. */
+  paid?: boolean;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
     deleteChargeAction,
@@ -44,8 +47,9 @@ export function DeleteChargeButton({
         <DialogHeader>
           <DialogTitle>Excluir cobrança?</DialogTitle>
           <DialogDescription>
-            A cobrança será removida no Asaas e aqui. Só é possível excluir
-            cobranças não pagas.
+            {paid
+              ? "O recebimento lançado e os comprovantes anexados serão apagados. Use quando o lançamento foi feito por engano."
+              : "A cobrança será removida no Asaas e aqui. Só é possível excluir cobranças não pagas."}
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="space-y-3">
