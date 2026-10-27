@@ -1,3 +1,4 @@
+import type { RateSegment } from "./rate-segments";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 
@@ -88,6 +89,11 @@ export interface Rental {
    */
   billingWaivedDays: WaivedDay[];
   /**
+   * Linha do tempo de valores (ver `rate-segments.ts`): cada dia usa o valor
+   * vigente nele. `rate` é o vigente hoje.
+   */
+  rateSegments: RateSegment[];
+  /**
    * De quando a conciliação da diária conta (data de calendário, meia-noite
    * UTC). Null = a partir da 1ª cobrança de aluguel.
    */
@@ -110,6 +116,15 @@ export interface Rental {
 export interface WaivedDay {
   date: string;
   reason: string | null;
+  /** O motivo aparece no extrato do cliente (o staff decide; ausente = não). */
+  showInReport?: boolean;
+  /** Gerado pela regra de dias que não cobram (ex.: domingo) — sempre aparece. */
+  auto?: boolean;
+}
+
+/** O motivo do abono vai para o extrato do cliente? */
+export function waivedReasonVisible(day: WaivedDay): boolean {
+  return Boolean(day.reason) && (day.auto === true || day.showInReport === true);
 }
 
 /** Regra da casa: na diária, domingo não conta (0=Dom). Editável por locação. */

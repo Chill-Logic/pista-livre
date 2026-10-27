@@ -2,6 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { paginate, type Page } from "@/core/shared/pagination";
+import type { RateSegment } from "@/core/rentals/rate-segments";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
 import type { ChargeChannel } from "@/core/payments/payment.entity";
 import type {
@@ -58,6 +59,7 @@ function toEntity(row: RentalRow): Rental {
     billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
     billingSkipWeekdays: row.billingSkipWeekdays,
     billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
+    rateSegments: (row.rateSegments as RateSegment[] | null) ?? [],
     rentReconcileFrom: row.rentReconcileFrom,
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
@@ -109,6 +111,14 @@ export class PrismaRentalRepository implements RentalRepository {
           ...writeData(data),
           billingSkipWeekdays:
             data.ratePeriod === "DAILY" ? [...DEFAULT_DAILY_SKIP_WEEKDAYS] : [],
+          // O 1º trecho da linha do tempo: o valor combinado, desde o início.
+          rateSegments: [
+            {
+              from: data.startDate.toISOString().slice(0, 10),
+              rate: data.rate,
+              debtSharePerWeek: 0,
+            },
+          ] as unknown as Prisma.InputJsonValue,
         },
         include: rentalInclude,
       });
@@ -255,6 +265,22 @@ export class PrismaRentalRepository implements RentalRepository {
     const row = await this.db.rental.update({
       where: { id },
       data: { billingSkipWeekdays: weekdays },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setRateSegments(
+    id: string,
+    segments: RateSegment[],
+    currentRate: number,
+  ): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: {
+        rateSegments: segments as unknown as Prisma.InputJsonValue,
+        rate: currentRate,
+      },
       include: rentalInclude,
     });
     return toEntity(row);

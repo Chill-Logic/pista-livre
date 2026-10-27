@@ -108,6 +108,7 @@ export async function seedConfig(
     "contract_templates",
     "payments",
     "debts",
+    "customer_debts",
     "reimbursement_requests",
     "documents",
     "inspections",
@@ -199,6 +200,8 @@ export async function seedConfig(
     DEBT: ["Comprovante", "Contrato", "Nota promissória", "Outro"],
     // O que prova que devolvemos o dinheiro ao credor (débitos da empresa).
     DEBT_PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],
+    // O que formaliza o débito do CLIENTE com a gente (termo de acordo, B.O.).
+    CUSTOMER_DEBT: ["Termo de acordo", "Orçamento", "Boletim de ocorrência", "Outro"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

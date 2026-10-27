@@ -2,6 +2,7 @@ import { container } from "@/infra/container";
 import { getStaff } from "@/lib/staff-auth";
 import { toErrorResponse } from "@/lib/http";
 import { UnauthorizedError } from "@/core/shared/errors";
+import { customerDebtOriginLabel } from "@/lib/labels";
 
 /**
  * Extrato da diária em PDF, para o staff mandar ao locatário. Staff-only: o
@@ -26,10 +27,14 @@ export async function GET(
     const { id } = await params;
     // Mesmo período do filtro da conciliação (`?de=&ate=`), quando houver.
     const query = new URL(req.url).searchParams;
-    const { fileName, pdf } = await container.rentStatements.generatePdf(id, {
-      from: calendarParam(query.get("de")),
-      through: calendarParam(query.get("ate")),
-    });
+    const { fileName, pdf } = await container.rentStatements.generatePdf(
+      id,
+      {
+        from: calendarParam(query.get("de")),
+        through: calendarParam(query.get("ate")),
+      },
+      customerDebtOriginLabel,
+    );
 
     return new Response(new Uint8Array(pdf), {
       status: 200,

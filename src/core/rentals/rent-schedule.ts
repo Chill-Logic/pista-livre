@@ -72,7 +72,7 @@ export function skippedWeekdaysToWaive(
     const key = d.toISOString().slice(0, 10);
     const weekday = d.getUTCDay();
     if (rental.billingSkipWeekdays.includes(weekday) && !already.has(key)) {
-      out.push({ date: key, reason: reasonFor(weekday) });
+      out.push({ date: key, reason: reasonFor(weekday), auto: true });
     }
     d = new Date(d.getTime() + 86_400_000);
   }

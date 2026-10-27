@@ -29,6 +29,8 @@ import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
 import { RentStatementReportService } from "@/core/rentals/rent-statement-report.service";
 import { RentReceiptService } from "@/core/rentals/rent-receipt.service";
+import { CustomerDebtService } from "@/core/customer-debts/customer-debt.service";
+import { PrismaCustomerDebtRepository } from "@/infra/repositories/prisma-customer-debt.repository";
 import { PrismaRentReceiptRepository } from "@/infra/repositories/prisma-rent-receipt.repository";
 import { BirthdayService } from "@/core/birthdays/birthday.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
@@ -185,6 +187,7 @@ export interface Container {
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
   rentReceipts: RentReceiptService;
+  customerDebts: CustomerDebtService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -459,6 +462,14 @@ function build(): Container {
     rentalRepo,
     eventBus,
   );
+  // Débitos do cliente: o quanto já foi pago é derivado (parte da diária ×
+  // pagamentos de aluguel) — mesma conta do extrato.
+  const customerDebts = new CustomerDebtService(
+    new PrismaCustomerDebtRepository(prisma),
+    rentalRepo,
+    paymentRepo,
+    rentReceiptRepo,
+  );
 
   return {
     vehicles: new VehicleService(
@@ -544,6 +555,7 @@ function build(): Container {
       (rentalId) => rentReceipts.reallocate(rentalId),
     ),
     rentReceipts,
+    customerDebts,
     reimbursements,
     transfers,
     // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
@@ -570,6 +582,7 @@ function build(): Container {
       rentalRepo,
       paymentRepo,
       rentReceiptRepo,
+      customerDebts,
       htmlPdf,
     ),
     statements: new StatementService(

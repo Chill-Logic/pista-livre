@@ -1,3 +1,4 @@
+import type { RateSegment } from "./rate-segments";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Page, PageQuery } from "../shared/pagination";
 import type { ChargeChannel } from "../payments/payment.entity";
@@ -74,6 +75,12 @@ export interface RentalRepository {
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
   /** Dias específicos abonados na diária (substitui a lista). */
   setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
+  /** Troca a linha do tempo de valores e o valor vigente hoje. */
+  setRateSegments(
+    id: string,
+    segments: RateSegment[],
+    currentRate: number,
+  ): Promise<Rental>;
   /** De quando a conciliação da diária conta (null = 1ª cobrança). */
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */

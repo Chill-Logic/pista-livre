@@ -8,6 +8,7 @@ import { DocumentsList } from "@/components/organisms/documents-list";
 import { FileViewDownload } from "@/components/molecules/file-view-download";
 import { RenameDocumentButton } from "@/components/molecules/rename-document-button";
 import { lendersLabel } from "@/core/debts/debt.entity";
+import { customerDebtOriginLabel } from "@/lib/labels";
 import { container } from "@/infra/container";
 import { formatCalendarDate, formatCurrency, formatDate } from "@/lib/format";
 import {
@@ -54,6 +55,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   PAYMENT: { seg: "pagamentos" },
   DEBT: { seg: "dividas" },
   DEBT_PAYMENT: { seg: "pagamentos-de-divida" },
+  CUSTOMER_DEBT: { seg: "debitos-de-cliente" },
 };
 
 // A ordem das pastas segue a do domínio (DOCUMENT_OWNER_TYPES).
@@ -105,6 +107,7 @@ export default async function DocumentsPage({
     payments,
     debts,
     debtPayments,
+    customerDebts,
   ] = await Promise.all([
       container.customers.byIds(idsOf("CUSTOMER")),
       container.rentals.byIds(idsOf("RENTAL")),
@@ -120,6 +123,7 @@ export default async function DocumentsPage({
       container.billing.paymentsByIds(idsOf("PAYMENT")),
       container.debts.byIds(idsOf("DEBT")),
       container.debts.paymentsByIds(idsOf("DEBT_PAYMENT")),
+      container.customerDebts.byIds(idsOf("CUSTOMER_DEBT")),
     ]);
 
   // Veículos e leads num fetch só cada: os que são donos diretos MAIS os que
@@ -172,6 +176,13 @@ export default async function DocumentsPage({
       debts.map((d) => [
         d.id,
         `${lendersLabel(d.lenders)} · ${formatCurrency(d.principal)} · ${formatCalendarDate(d.borrowedAt)}`,
+      ]),
+    ),
+    // Débito DO cliente: origem, valor e o dia do fato identificam a pasta.
+    CUSTOMER_DEBT: new Map(
+      customerDebts.map((d) => [
+        d.id,
+        `${customerDebtOriginLabel(d.origin)} · ${formatCurrency(d.amount)} · ${formatCalendarDate(d.incurredAt)}`,
       ]),
     ),
     // Pagamento de dívida NOSSA: o credor é quem identifica a pasta.

@@ -1,5 +1,6 @@
+import { dailyDebtShareOn, rateOn } from "./rate-segments";
 import type { Payment } from "../payments/payment.entity";
-import type { Rental } from "./rental.entity";
+import { waivedReasonVisible, type Rental } from "./rental.entity";
 import {
   paidRentInPeriod,
   reconcileDailyRent,
@@ -29,8 +30,14 @@ export interface StatementDay {
   paidOn: Date | null;
   /** Quanto falta (PARTIAL/OPEN). */
   missing: number;
-  /** Motivo do abono (WAIVED). */
+  /** Motivo do abono (WAIVED), só quando pode ir para o cliente. */
   reason: string | null;
+  /** Diária vigente no dia (0 nos dias que não cobram). */
+  rate: number;
+  /** Quanto dos pagamentos foi para esta diária. */
+  allocated: number;
+  /** Desta diária, quanto é parcela de débito (0 = nenhuma). */
+  debtShare: number;
 }
 
 export interface DailyRentStatement {
@@ -86,7 +93,17 @@ export function buildDailyRentStatement(input: {
   );
   const skip = nonBillingDaysOf(rental);
   const reasons = new Map(
-    rental.billingWaivedDays.map((d) => [d.date, d.reason]),
+    rental.billingWaivedDays.map((d) => [
+      d.date,
+      // Dia que a regra não cobra (ex.: domingo) sempre mostra — inclusive os
+      // abonados antes de existir a marca `auto`.
+      waivedReasonVisible(d) ||
+      rental.billingSkipWeekdays.includes(
+        new Date(`${d.date}T00:00:00Z`).getUTCDay(),
+      )
+        ? d.reason
+        : null,
+    ]),
   );
 
   // Cascata: cada pix vai enchendo as diárias, da mais antiga para a frente.
@@ -96,14 +113,15 @@ export function buildDailyRentStatement(input: {
   for (let d = new Date(from); d <= through; d = new Date(d.getTime() + DAY_MS)) {
     const key = dayKey(d);
     if (reasons.has(key)) {
-      days.push({ date: d, state: "WAIVED", paidOn: null, missing: 0, reason: reasons.get(key) ?? null });
+      days.push({ date: d, state: "WAIVED", paidOn: null, missing: 0, reason: reasons.get(key) ?? null, rate: 0, allocated: 0, debtShare: 0 });
       continue;
     }
     if (isNonBillingDay(d, skip)) {
-      days.push({ date: d, state: "OFF", paidOn: null, missing: 0, reason: null });
+      days.push({ date: d, state: "OFF", paidOn: null, missing: 0, reason: null, rate: 0, allocated: 0, debtShare: 0 });
       continue;
     }
-    let need = rate;
+    const dayRate = rateOn(rental, d);
+    let need = dayRate;
     let paidOn: Date | null = null;
     while (need > CENT && p < payments.length) {
       const take = Math.min(need, left);
@@ -116,13 +134,16 @@ export function buildDailyRentStatement(input: {
       }
     }
     const state: StatementDayState =
-      need <= CENT ? "PAID" : need < rate ? "PARTIAL" : "OPEN";
+      need <= CENT ? "PAID" : need < dayRate ? "PARTIAL" : "OPEN";
     days.push({
       date: d,
       state,
       paidOn: state === "PAID" ? paidOn : null,
       missing: state === "PAID" ? 0 : need,
       reason: null,
+      rate: dayRate,
+      allocated: round2(dayRate - (state === "PAID" ? 0 : need)),
+      debtShare: dailyDebtShareOn(rental, d),
     });
   }
 

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
+import { Checkbox } from "@/components/atoms/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -18,7 +19,10 @@ import {
   addWaivedDayAction,
   removeWaivedDayAction,
 } from "@/app/gestao/locacoes/actions";
-import type { WaivedDay } from "@/core/rentals/rental.entity";
+import {
+  waivedReasonVisible,
+  type WaivedDay,
+} from "@/core/rentals/rental.entity";
 import { formatCalendarDate } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
@@ -72,7 +76,10 @@ export function WaivedDaysDialog({
                     {formatCalendarDate(d.date)}
                   </p>
                   {d.reason ? (
-                    <p className="text-xs text-muted-foreground">{d.reason}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {d.reason}
+                      {waivedReasonVisible(d) ? " · aparece no relatório" : ""}
+                    </p>
                   ) : null}
                 </div>
                 <ConfirmActionButton
@@ -96,6 +103,10 @@ export function WaivedDaysDialog({
             name="reason"
             placeholder="Ex.: manutenção paga pelo locatário"
           />
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox name="showInReport" />
+            Mostrar o motivo no relatório do cliente
+          </label>
           {state.error ? (
             <p className="text-sm text-destructive">{state.error}</p>
           ) : null}

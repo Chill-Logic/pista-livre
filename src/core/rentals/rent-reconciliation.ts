@@ -1,3 +1,4 @@
+import { rateOn } from "./rate-segments";
 import type { Payment } from "../payments/payment.entity";
 import type { Rental } from "./rental.entity";
 import { isNonBillingDay, nonBillingDaysOf } from "./rent-schedule";
@@ -29,8 +30,11 @@ export interface RentReconciliation {
   /** Dias do período que não cobram, por motivo. */
   skippedWeekdays: number;
   waivedDays: number;
+  /** Diária vigente no último dia do período. */
   rate: number;
-  /** billableDays × diária — o que DEVERIA ter sido cobrado, sem multa/juros. */
+  /** A diária mudou dentro do período (cada dia contou com o seu valor). */
+  mixedRates: boolean;
+  /** Σ diária vigente em cada dia que cobra — o que DEVERIA ter sido cobrado. */
   expected: number;
   /** Soma do valor original das cobranças de aluguel do período. */
   charged: number;
@@ -169,6 +173,8 @@ export function reconcileDailyRent(input: {
   let billableDays = 0;
   let skippedWeekdays = 0;
   let waivedDays = 0;
+  let expectedSum = 0;
+  const ratesSeen = new Set<number>();
   for (
     let d = new Date(from), i = 0;
     d <= through && i < MAX_DAYS;
@@ -176,14 +182,21 @@ export function reconcileDailyRent(input: {
   ) {
     if (waived.has(dayKey(d))) waivedDays += 1;
     else if (isNonBillingDay(d, skip)) skippedWeekdays += 1;
-    else billableDays += 1;
+    else {
+      billableDays += 1;
+      // Cada dia com o valor VIGENTE nele: mudar a diária não reescreve o
+      // que já passou.
+      const dayRate = rateOn(rental, d);
+      expectedSum += dayRate;
+      ratesSeen.add(dayRate);
+    }
   }
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
 
   const payments = paidRentInPeriod(charges, from, through, input.receipts);
   const openCharges = inPeriod.filter(isOpen);
-  const expected = round2(billableDays * rental.rate);
+  const expected = round2(expectedSum);
   const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
 
   return {
@@ -194,7 +207,8 @@ export function reconcileDailyRent(input: {
     billableDays,
     skippedWeekdays,
     waivedDays,
-    rate: rental.rate,
+    rate: rateOn(rental, through),
+    mixedRates: ratesSeen.size > 1,
     expected,
     charged: round2(inPeriod.reduce((s, c) => s + c.amount, 0)),
     chargedCount: inPeriod.length,

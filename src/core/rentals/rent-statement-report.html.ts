@@ -6,6 +6,8 @@ export interface RentStatementReportModel {
   plate: string;
   generatedAtLabel: string;
   statement: DailyRentStatement;
+  /** Débitos do cliente com a gente, com a origem ("Sinistro (15/09)"). */
+  debts: { label: string; description: string | null; amount: number; balance: number }[];
 }
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -60,6 +62,10 @@ export const RENT_STATEMENT_CSS = `
   .cal td { height: 34pt; border-radius: 5pt; text-align: center; vertical-align: middle; padding: 0; }
   .cal .n { font-size: 11pt; font-weight: bold; }
   .cal .m { font-size: 11pt; display: block; line-height: 1; }
+  .cal .r {
+    font-size: 6.5pt; display: block; line-height: 1.1; padding: 1pt 2pt 0;
+    overflow: hidden; max-height: 15pt; word-break: break-word;
+  }
   .d-PAID { background: #DCFCE7; color: #166534; }
   .d-PARTIAL, .d-OPEN { background: #FEE4E2; color: #B42318; }
   .d-WAIVED { background: #F4F4F5; color: #52525B; }
@@ -73,6 +79,15 @@ export const RENT_STATEMENT_CSS = `
   table.pix td { padding: 5pt 4pt; border-bottom: 0.5pt solid #E4E4E7; }
   table.pix td.num { text-align: right; }
   table.pix tr.total td { font-weight: bold; border-bottom: none; border-top: 1.5pt solid #18181B; }
+
+  .debts { margin: 0 0 18pt; }
+  .debt { border: 0.75pt solid #E4E4E7; border-radius: 6pt; padding: 8pt 10pt; margin-bottom: 6pt; }
+  .debt .t { font-weight: bold; }
+  .debt .d { color: #52525B; font-size: 10pt; }
+  .debt .b { font-size: 11pt; margin-top: 3pt; }
+  .debt .b.ok { color: #166534; font-weight: bold; }
+  .bar { height: 6pt; background: #F4F4F5; border-radius: 3pt; margin-top: 5pt; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: #166534; }
 `;
 
 function monthBlocks(days: StatementDay[]): string {
@@ -97,9 +112,15 @@ function monthBlocks(days: StatementDay[]): string {
       }
       for (let n = 1; n <= lastDay; n += 1) {
         const d = byDay.get(n);
+        // Abono com motivo liberado: o motivo vai no próprio dia (não na
+        // legenda), para o cliente ler "Domingo"/"Manutenção" onde aconteceu.
+        const mark =
+          d?.state === "WAIVED" && d.reason
+            ? `<span class="r">${esc(d.reason)}</span>`
+            : `<span class="m">${d ? MARK[d.state] : ""}</span>`;
         cells.push(
           d
-            ? `<td class="d-${d.state}"><span class="n">${n}</span><span class="m">${MARK[d.state]}</span></td>`
+            ? `<td class="d-${d.state}"><span class="n">${n}</span>${mark}</td>`
             : "<td></td>",
         );
       }
@@ -125,21 +146,9 @@ function monthBlocks(days: StatementDay[]): string {
 
 function legend(days: StatementDay[]): string {
   const has = (s: StatementDay["state"]) => days.some((d) => d.state === s);
-  const waivedReasons = [
-    ...new Set(
-      days.filter((d) => d.state === "WAIVED" && d.reason).map((d) => d.reason as string),
-    ),
-  ];
   const items = [
     has("PAID") ? ["PAID", "Pago"] : null,
-    has("WAIVED")
-      ? [
-          "WAIVED",
-          waivedReasons.length === 1
-            ? `Abonado (${esc(waivedReasons[0])})`
-            : "Abonado",
-        ]
-      : null,
+    has("WAIVED") ? ["WAIVED", "Abonado"] : null,
     has("PARTIAL") ? ["PARTIAL", "Pago em parte"] : null,
     has("OPEN") ? ["OPEN", "Falta pagar"] : null,
   ].filter((i): i is string[] => i !== null);
@@ -170,6 +179,26 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
         ${s.credit > 0 ? `<div class="s">Crédito de ${brl(s.credit)}</div>` : ""}
       </div>`;
 
+  // Débito: a origem e quanto falta — uma linha por débito, sem conta.
+  const debtBlock = m.debts.length
+    ? `<div class="debts"><h3>Seus débitos</h3>${m.debts
+        .map((d) => {
+          const paid = Math.max(0, d.amount - d.balance);
+          const pct = d.amount > 0 ? Math.min(100, (paid / d.amount) * 100) : 100;
+          return `<div class="debt">
+            <div class="t">${esc(d.label)}</div>
+            ${d.description ? `<div class="d">${esc(d.description)}</div>` : ""}
+            ${
+              d.balance > 0
+                ? `<div class="b">Falta ${brl(d.balance)} de ${brl(d.amount)}</div>`
+                : `<div class="b ok">Quitado ✓</div>`
+            }
+            <div class="bar"><span style="width:${pct.toFixed(1)}%"></span></div>
+          </div>`;
+        })
+        .join("")}</div>`
+    : "";
+
   const pixRows = s.payments
     .map((p) => `<tr><td>${ddmm(p.paidAt)}</td><td class="num">${brl(p.amount)}</td></tr>`)
     .join("");
@@ -181,6 +210,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
       <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>
     </div>
     ${hero}
+    ${debtBlock}
     ${monthBlocks(s.days)}
     ${legend(s.days)}
     ${

@@ -36,9 +36,14 @@ import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { reconcileDailyRent } from "@/core/rentals/rent-reconciliation";
 import { buildDailyRentStatement } from "@/core/rentals/rent-statement";
-import { todayCalendarInBrasilia } from "@/core/shared/date";
+import {
+  todayCalendarInBrasilia,
+  todayISOInBrasilia,
+} from "@/core/shared/date";
 import { RentReconciliationCard } from "@/components/organisms/rent-reconciliation-card";
 import { RentReceiptsCard } from "@/components/organisms/rent-receipts-card";
+import { RateSegmentsCard } from "@/components/organisms/rate-segments-card";
+import { rateSegmentsOf } from "@/core/rentals/rate-segments";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { BillingSkipDaysDialog } from "@/components/molecules/billing-skip-days-dialog";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
@@ -170,6 +175,23 @@ export default async function RentalDetailPage({
     },
   };
   const rentReconciliation = reconcileDailyRent(reconcileInput);
+  // Débitos do cliente: quanto dos pagamentos desta locação (no período da
+  // conciliação) foi para débito, e se a fila já quitou.
+  const debts =
+    rental.ratePeriod === "DAILY"
+      ? await container.customerDebts.overview(rental.customer.id)
+      : null;
+  const debtPart =
+    debts && rentReconciliation
+      ? debts.applied
+          .filter(
+            (a) =>
+              a.rentalId === id &&
+              a.date >= rentReconciliation.from &&
+              a.date <= rentReconciliation.through,
+          )
+          .reduce((sum, a) => sum + a.toDebt, 0)
+      : 0;
   // Mesma conta do extrato do cliente: os pix abatem a diária mais antiga.
   const rentStatement = buildDailyRentStatement(reconcileInput);
   // Linha do tempo das cobranças: por vencimento (mais recente no topo), com
@@ -519,6 +541,18 @@ export default async function RentalDetailPage({
           waivedDays={rental.billingWaivedDays}
           paidThrough={rentStatement?.paidThrough ?? null}
           period={period}
+          debtPart={debtPart}
+        />
+      ) : null}
+
+      {rental.ratePeriod === "DAILY" ? (
+        <RateSegmentsCard
+          rentalId={id}
+          segments={rateSegmentsOf(rental)}
+          today={todayISOInBrasilia()}
+          debtsSettled={
+            Boolean(debts?.standings.length) && (debts?.totalBalance ?? 0) <= 0
+          }
         />
       ) : null}
 

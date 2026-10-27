@@ -44,6 +44,10 @@ function ownerPath(ownerType: DocumentOwnerType, ownerId: string): string {
     case "DEBT_PAYMENT":
       // Dívida e seus pagamentos só aparecem no Financeiro (card de débitos).
       return "/gestao/financeiro";
+    case "CUSTOMER_DEBT":
+      // O débito aparece na ficha do cliente, que o router.refresh() do
+      // diálogo já atualiza.
+      return "/gestao/clientes";
   }
 }
 

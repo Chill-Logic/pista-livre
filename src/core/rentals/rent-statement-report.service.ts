@@ -4,6 +4,8 @@ import { todayCalendarInBrasilia } from "../shared/date";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { RentalRepository } from "./rental.repository";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
+import type { CustomerDebtService } from "../customer-debts/customer-debt.service";
+import type { CustomerDebtOrigin } from "../customer-debts/customer-debt.entity";
 import { buildDailyRentStatement } from "./rent-statement";
 import {
   RENT_STATEMENT_CSS,
@@ -26,6 +28,7 @@ export class RentStatementReportService {
     private readonly rentals: RentalRepository,
     private readonly payments: PaymentRepository,
     private readonly receipts: RentReceiptRepository,
+    private readonly customerDebts: CustomerDebtService,
     private readonly htmlPdf: HtmlPdfRenderer,
   ) {}
 
@@ -33,6 +36,7 @@ export class RentStatementReportService {
   async buildModel(
     rentalId: string,
     period?: StatementPeriod,
+    originLabel: (origin: CustomerDebtOrigin) => string = (o) => o,
   ): Promise<RentStatementReportModel> {
     const rental = await this.rentals.findById(rentalId);
     if (!rental) throw new NotFoundError("Locação", rentalId);
@@ -50,6 +54,16 @@ export class RentStatementReportService {
     if (!statement) {
       throw new ValidationError("Extrato só existe para locação na diária");
     }
+    // Os débitos do cliente com a origem (ele precisa saber o que está pagando).
+    const { standings } = await this.customerDebts.overview(rental.customer.id);
+    const ddmm = (d: Date) =>
+      d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+    const debts = standings.map((s) => ({
+      label: `${originLabel(s.debt.origin)} (${ddmm(s.debt.incurredAt)})`,
+      description: s.debt.description,
+      amount: s.debt.amount,
+      balance: s.balance,
+    }));
     return {
       customerName: rental.customer.name,
       vehicleLabel: `${rental.vehicle.brand} ${rental.vehicle.model}`,
@@ -63,14 +77,16 @@ export class RentStatementReportService {
         timeZone: "America/Sao_Paulo",
       }),
       statement,
+      debts,
     };
   }
 
   async generatePdf(
     rentalId: string,
     period?: StatementPeriod,
+    originLabel?: (origin: CustomerDebtOrigin) => string,
   ): Promise<{ fileName: string; pdf: Buffer }> {
-    const model = await this.buildModel(rentalId, period);
+    const model = await this.buildModel(rentalId, period, originLabel);
     const pdf = await this.htmlPdf.fromHtml(renderRentStatementHtml(model), {
       title: `Extrato — ${model.customerName}`,
       css: RENT_STATEMENT_CSS,

@@ -57,6 +57,7 @@ import {
 } from "@/lib/charge-view";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
 import { CorrectSettlementButton } from "@/components/molecules/correct-settlement-button";
+import { CustomerDebtsCard } from "@/components/organisms/customer-debts-card";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import type { RentalOption } from "@/components/molecules/rental-status-badge";
 import { isManualPayment } from "@/core/payments/payment.entity";
@@ -94,6 +95,20 @@ export default async function CustomerDetailPage({
       container.documents.listByOwner("CUSTOMER", id),
       container.documentCategories.listForOwner("CUSTOMER"),
     ]);
+
+  // Débitos do cliente com a gente: o pago sai da parte da diária (derivado).
+  const debtsOverview = await container.customerDebts.overview(id);
+  const [debtDocs, debtCategories] = await Promise.all([
+    container.documents.listByOwnerIds(
+      "CUSTOMER_DEBT",
+      debtsOverview.standings.map((s) => s.debt.id),
+    ),
+    container.documentCategories.listForOwner("CUSTOMER_DEBT"),
+  ]);
+  const docsByDebt = new Map<string, Document[]>();
+  for (const doc of debtDocs) {
+    docsByDebt.set(doc.ownerId, [...(docsByDebt.get(doc.ownerId) ?? []), doc]);
+  }
 
   const walletMethods = await container.wallet.listByCustomer(id);
   const signatureRequests = await container.signatureRequests.listByOwner(
@@ -305,6 +320,13 @@ export default async function CustomerDetailPage({
         notifications={notifications}
         linked={Boolean(customer.asaasCustomerId)}
         contactEmail={customer.emergencyContactEmail}
+      />
+
+      <CustomerDebtsCard
+        customerId={id}
+        overview={debtsOverview}
+        docsByDebt={docsByDebt}
+        categories={debtCategories}
       />
 
       <Card>

@@ -303,6 +303,16 @@ enum DocumentOwnerType {
   PAYMENT
   DEBT
   DEBT_PAYMENT
+  CUSTOMER_DEBT
+}
+
+// De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
+enum CustomerDebtOrigin {
+  CLAIM // sinistro
+  DAMAGES // avaria
+  TRAFFIC_FINE // multa de trânsito
+  SETTLEMENT // acerto de contas
+  OTHER
 }
 
 enum ProposalStatus {
@@ -587,6 +597,8 @@ model Customer {
 
   @@index([companyId])
   @@map("customers")
+  // Débitos DO cliente com a gente (sinistro, avaria…).
+  owedDebts CustomerDebt[]
 }
 
 // A method in a customer's wallet (where a reimbursement pix goes, or a future
@@ -761,6 +773,10 @@ model Rental {
   // Dias específicos abonados na diária ([{ date: "yyyy-mm-dd", reason }]) —
   // ex.: descontados por manutenção que o locatário pagou. A automação pula.
   billingWaivedDays   Json           @default("[]")
+  // Linha do tempo de valores: [{from, rate, debtSharePerWeek}]. Cada dia usa
+  // o valor vigente nele (mudar a diária não reescreve o passado). `rate`
+  // acima é o vigente HOJE, para as telas e o contrato.
+  rateSegments        Json           @default("[]")
   // De quando a conciliação da diária começa a contar (data de calendário).
   // Null = a partir da 1ª cobrança de aluguel.
   rentReconcileFrom   DateTime?
@@ -894,6 +910,49 @@ model Payment {
   @@index([customerId])
   @@index([companyId])
   @@map("payments")
+}
+
+// Débito do CLIENTE com a gente (sinistro, avaria, multa…). O saldo nunca é
+// coluna: valor − o que a parte da diária já abateu (derivado dos pix) − os
+// pagamentos diretos. Vários débitos formam uma FILA por cliente (o mais
+// antigo primeiro); cada um só abate a partir de `startsAt`.
+model CustomerDebt {
+  // Escopo de empresa (multi-tenant Fatia 3).
+  companyId       String?
+  id              String             @id @default(cuid())
+  customerId      String
+  origin          CustomerDebtOrigin
+  description     String?
+  amount          Decimal            @db.Decimal(10, 2)
+  incurredAt      DateTime // dia do fato (o "15/09" do sinistro)
+  startsAt        DateTime // começa a abater a partir de (data de calendário)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  customer Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  payments CustomerDebtPayment[]
+
+  @@index([customerId])
+  @@index([companyId])
+  @@map("customer_debts")
+}
+
+// Pagamento DIRETO no débito (à vista, fora da diária).
+model CustomerDebtPayment {
+  id              String   @id @default(cuid())
+  debtId          String
+  amount          Decimal  @db.Decimal(10, 2)
+  paidAt          DateTime // data de calendário
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  debt CustomerDebt @relation(fields: [debtId], references: [id], onDelete: Cascade)
+
+  @@index([debtId])
+  @@map("customer_debt_payments")
 }
 
 // Pix que caiu FORA do gateway (direto na nossa conta) para pagar o aluguel da

@@ -70,6 +70,11 @@ async function customerCanRead(
         if (payment.customerId === customerId) return true;
         return rentalBelongs(payment.rentalId);
       }
+      case "CUSTOMER_DEBT": {
+        // Termo de acordo/orçamento do débito DELE: o cliente vê os seus.
+        const debt = await container.customerDebts.findById(doc.ownerId);
+        return debt?.customerId === customerId;
+      }
       case "SUPPLIER":
       // Dívida da empresa é assunto interno: o cliente nunca vê, nem quando o
       // credor é ele (o comprovante é nosso, não dele).

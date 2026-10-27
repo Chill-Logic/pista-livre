@@ -13,6 +13,7 @@ export const DOCUMENT_OWNER_TYPES = [
   "PAYMENT",
   "DEBT",
   "DEBT_PAYMENT",
+  "CUSTOMER_DEBT",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

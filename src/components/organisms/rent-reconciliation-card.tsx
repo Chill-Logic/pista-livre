@@ -46,6 +46,7 @@ export function RentReconciliationCard({
   waivedDays,
   paidThrough,
   period,
+  debtPart,
 }: {
   rentalId: string;
   reconciliation: RentReconciliation;
@@ -54,6 +55,8 @@ export function RentReconciliationCard({
   paidThrough: Date | null;
   /** Filtro de período vindo da URL (`?de=&ate=`, yyyy-mm-dd). */
   period: { from: string; through: string };
+  /** Do pago no período, quanto foi parcela de débito do cliente. */
+  debtPart: number;
 }) {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   // O PDF do cliente sai com a mesma janela que a tela está mostrando.
@@ -75,8 +78,10 @@ export function RentReconciliationCard({
             De {formatCalendarDate(r.from)}
             {r.filtered ? "" : r.fromIsManual ? "" : " (1ª cobrança)"} a{" "}
             {formatCalendarDate(r.through)}:{" "}
-            <strong>{r.billableDays} diária(s)</strong> ×{" "}
-            {formatCurrency(r.rate)}
+            <strong>{r.billableDays} diária(s)</strong>
+            {r.mixedRates
+              ? " (cada dia com o valor que valia nele)"
+              : ` × ${formatCurrency(r.rate)}`}
             {skippedParts.length ? ` (fora ${skippedParts.join(" e ")})` : ""}.
             Sem multa/juros.
           </p>
@@ -152,6 +157,12 @@ export function RentReconciliationCard({
             }
           />
         </div>
+        {debtPart > 0 ? (
+          <p className="text-sm">
+            Do pago: aluguel <strong>{formatCurrency(r.paid - debtPart)}</strong>{" "}
+            · débito do cliente <strong>{formatCurrency(debtPart)}</strong>
+          </p>
+        ) : null}
         {paidThrough ? (
           <p className="text-sm">
             Diárias pagas até <strong>{formatCalendarDate(paidThrough)}</strong>

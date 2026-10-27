@@ -1,5 +1,6 @@
 import { container } from "@/infra/container";
 import { plannedRentDueDates } from "@/core/rentals/rent-schedule";
+import { rateOn } from "@/core/rentals/rate-segments";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
@@ -30,6 +31,8 @@ export async function runRentBillingJob(
   const today = todayCalendarInBrasilia(now);
   for (const daily of await container.rentals.listActiveDaily()) {
     await container.rentals.waiveSkippedWeekdays(daily.id, today, weekdayLabel);
+    // Valor marcado para o futuro passa a ser o vigente quando o dia chega.
+    await container.rentals.syncCurrentRate(daily);
   }
 
   const rentals = await container.rentals.listAutoBillingActive();
@@ -59,7 +62,9 @@ export async function runRentBillingJob(
         customerId: rental.customer.id,
         purpose: "RENT",
         method: rental.paymentMethod ?? "PIX",
-        amount: rental.rate,
+        // Valor vigente no dia do vencimento (linha do tempo da locação): um
+        // aumento combinado para a semana que vem já sai certo.
+        amount: rateOn(rental, due),
         dueDate: due.toISOString().slice(0, 10),
         description: buildChargeDescription({
           purpose: "RENT",

@@ -38,7 +38,10 @@ export function ChargeAttachments({
    * Dono do anexo: a cobrança (default), um empréstimo que tomamos ou o
    * pagamento dele.
    */
-  ownerType?: Extract<DocumentOwnerType, "PAYMENT" | "DEBT" | "DEBT_PAYMENT">;
+  ownerType?: Extract<
+    DocumentOwnerType,
+    "PAYMENT" | "DEBT" | "DEBT_PAYMENT" | "CUSTOMER_DEBT"
+  >;
 }) {
   if (readOnly && documents.length === 0) return null;
 

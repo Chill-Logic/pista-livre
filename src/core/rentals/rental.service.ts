@@ -1,3 +1,5 @@
+import { rateSegmentsOf, type RateSegment } from "./rate-segments";
+import { todayISOInBrasilia } from "../shared/date";
 import { skippedWeekdaysToWaive } from "./rent-schedule";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
@@ -26,6 +28,14 @@ function genRentalCode(): string {
 }
 
 /** Rental use cases. Depends only on ports. */
+/** Valor do trecho vigente hoje (Brasília). */
+function currentRate(segments: RateSegment[]): number {
+  const today = todayISOInBrasilia();
+  let rate = segments[0].rate;
+  for (const seg of segments) if (seg.from <= today) rate = seg.rate;
+  return rate;
+}
+
 export class RentalService {
   constructor(
     private readonly repo: RentalRepository,
@@ -61,8 +71,84 @@ export class RentalService {
 
   async update(id: string, input: UpdateRentalInput): Promise<Rental> {
     const data = updateRentalSchema.parse(input);
-    await this.getById(id); // 404 if missing
-    return this.repo.update(id, data);
+    const before = await this.getById(id); // 404 if missing
+    const updated = await this.repo.update(id, data);
+
+    // A linha do tempo de valores nunca é reescrita pelo form: o valor novo
+    // vale A PARTIR DE HOJE (trecho novo, ou o de hoje corrigido) e só o 1º
+    // trecho acompanha uma correção da data de início.
+    const segments = rateSegmentsOf(before);
+    const today = todayISOInBrasilia();
+    const startKey = updated.startDate.toISOString().slice(0, 10);
+    let next = segments;
+    if (segments[0].from === before.startDate.toISOString().slice(0, 10)) {
+      next = [{ ...segments[0], from: startKey }, ...segments.slice(1)];
+    }
+    if (updated.rate !== before.rate) {
+      const last = next[next.length - 1];
+      next =
+        last.from >= today
+          ? [...next.slice(0, -1), { ...last, rate: updated.rate }]
+          : [...next, { ...last, from: today, rate: updated.rate }];
+    }
+    if (JSON.stringify(next) === JSON.stringify(segments)) return updated;
+    return this.repo.setRateSegments(id, next, updated.rate);
+  }
+
+  /**
+   * Novo valor a partir de uma data (diária e/ou parte para débito). Só se
+   * acrescenta trecho DEPOIS do último — o histórico não se reescreve por
+   * aqui. Data no passado vale (a tela avisa o que é recalculado).
+   */
+  async addRateSegment(
+    id: string,
+    input: { from: string; rate: number; debtSharePerWeek: number },
+  ): Promise<Rental> {
+    const rental = await this.getById(id);
+    const segments = rateSegmentsOf(rental);
+    const last = segments[segments.length - 1];
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.from) || Number.isNaN(Date.parse(input.from))) {
+      throw new ValidationError("Informe a partir de quando vale");
+    }
+    if (input.from <= last.from) {
+      throw new ValidationError(
+        "A data precisa ser depois do último valor — para corrigir o último, desfaça-o antes",
+      );
+    }
+    if (!(input.rate > 0)) throw new ValidationError("Informe o valor");
+    const share = input.debtSharePerWeek || 0;
+    const periodsPerWeek = rental.ratePeriod === "DAILY" ? 7 : 1;
+    if (share < 0 || share >= input.rate * periodsPerWeek) {
+      throw new ValidationError("A parte do débito precisa ser menor que o valor");
+    }
+    const next = [
+      ...segments,
+      { from: input.from, rate: input.rate, debtSharePerWeek: share },
+    ];
+    return this.repo.setRateSegments(id, next, currentRate(next));
+  }
+
+  /** Desfaz o último trecho (lançado errado). O primeiro não se desfaz. */
+  async removeLastRateSegment(id: string): Promise<Rental> {
+    const rental = await this.getById(id);
+    const segments = rateSegmentsOf(rental);
+    if (segments.length < 2) {
+      throw new ValidationError("O valor inicial não pode ser desfeito");
+    }
+    const next = segments.slice(0, -1);
+    return this.repo.setRateSegments(id, next, currentRate(next));
+  }
+
+  /**
+   * Mantém `rate` (o vigente HOJE) em dia com a linha do tempo — um trecho
+   * marcado para o futuro passa a valer sozinho quando o dia chega.
+   */
+  async syncCurrentRate(rental: Rental): Promise<void> {
+    const segments = rateSegmentsOf(rental);
+    const rate = currentRate(segments);
+    if (rate !== rental.rate) {
+      await this.repo.setRateSegments(rental.id, segments, rate);
+    }
   }
 
   async delete(id: string): Promise<void> {
@@ -145,7 +231,7 @@ export class RentalService {
   /** Abona um dia da diária (não é cobrado nem conta no saldo). */
   async addBillingWaivedDay(
     id: string,
-    input: { date: string; reason?: string | null },
+    input: { date: string; reason?: string | null; showInReport?: boolean },
   ): Promise<Rental> {
     const rental = await this.getById(id); // 404 if missing
     if (
@@ -158,7 +244,10 @@ export class RentalService {
       throw new ValidationError("Este dia já está abonado");
     }
     const reason = input.reason?.trim() || null;
-    const days = [...rental.billingWaivedDays, { date: input.date, reason }].sort(
+    const days = [
+      ...rental.billingWaivedDays,
+      { date: input.date, reason, showInReport: input.showInReport === true },
+    ].sort(
       (a, b) => a.date.localeCompare(b.date),
     );
     return this.repo.setBillingWaivedDays(id, days);

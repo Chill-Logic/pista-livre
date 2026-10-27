@@ -11,6 +11,7 @@ import type {
   PaymentPurpose,
 } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
+import { rateOn } from "@/core/rentals/rate-segments";
 import { paymentPurposeLabel, weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -509,7 +510,7 @@ export async function setAutoBillingAction(
             customerId: rental.customer.id,
             purpose: "RENT",
             method: rental.paymentMethod ?? "PIX",
-            amount: rental.rate,
+            amount: rateOn(rental, new Date(firstDueDate)),
             dueDate: firstDueDate,
             description: buildChargeDescription({
               purpose: "RENT",
@@ -580,10 +581,15 @@ export async function addWaivedDayAction(
   const rentalId = String(formData.get("rentalId") ?? "");
   const date = String(formData.get("date") ?? "").trim();
   const reason = String(formData.get("reason") ?? "").trim() || null;
+  const showInReport = formData.get("showInReport") === "on";
 
   const result = await runAction(async () => {
     await assertStaff();
-    await container.rentals.addBillingWaivedDay(rentalId, { date, reason });
+    await container.rentals.addBillingWaivedDay(rentalId, {
+      date,
+      reason,
+      showInReport,
+    });
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
@@ -656,6 +662,43 @@ export async function deleteRentReceiptAction(
   const result = await runAction(async () => {
     await assertStaff();
     await container.rentReceipts.remove(String(formData.get("receiptId") ?? ""));
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Novo valor a partir de uma data (diária e parte para débito). Só acrescenta
+// trecho no fim da linha do tempo — o passado não se reescreve por aqui.
+export async function addRateSegmentAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.addRateSegment(rentalId, {
+      from: String(formData.get("from") ?? "").trim(),
+      rate: Number(formData.get("rate")),
+      debtSharePerWeek: Number(formData.get("debtSharePerWeek") || 0),
+    });
+  });
+
+  if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+// Desfaz o último trecho (lançado errado).
+export async function removeLastRateSegmentAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const rentalId = String(formData.get("rentalId") ?? "");
+
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.rentals.removeLastRateSegment(rentalId);
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

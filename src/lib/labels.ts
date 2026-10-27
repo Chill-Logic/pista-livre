@@ -1,3 +1,4 @@
+import type { CustomerDebtOrigin } from "@/core/customer-debts/customer-debt.entity";
 /**
  * Presentation-layer translations for domain enum values. The domain keeps its
  * English codes (VehicleStatus, PaymentStatus…); this maps them to the
@@ -413,7 +414,20 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   PAYMENT: "Pagamentos",
   DEBT: "Dívidas da empresa",
   DEBT_PAYMENT: "Pagamentos de dívida",
+  CUSTOMER_DEBT: "Débitos de cliente",
 };
+
+export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {
+  CLAIM: "Sinistro",
+  DAMAGES: "Avaria",
+  TRAFFIC_FINE: "Multa de trânsito",
+  SETTLEMENT: "Acerto de contas",
+  OTHER: "Outro",
+};
+
+export function customerDebtOriginLabel(origin: string): string {
+  return CUSTOMER_DEBT_ORIGIN_LABELS[origin as CustomerDebtOrigin] ?? origin;
+}
 
 export function documentOwnerLabel(ownerType: string): string {
   return DOCUMENT_OWNER_LABELS[ownerType as DocumentOwnerType] ?? ownerType;
