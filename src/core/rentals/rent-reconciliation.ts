@@ -52,6 +52,39 @@ export interface RentReconciliation {
 const paidTowardRent = (p: Payment): number => p.paidValue ?? p.amount;
 
 const isPaid = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";
+
+/**
+ * Cobranças de aluguel do período (por vencimento) — o mesmo recorte para a
+ * conciliação e para o extrato do cliente, senão os dois saldos discordam.
+ */
+export function rentChargesInPeriod(
+  charges: Payment[],
+  from: Date,
+  through: Date,
+): (Payment & { dueDate: Date })[] {
+  return (
+    charges.filter(
+      (c) => c.purpose === "RENT" && c.dueDate != null,
+    ) as (Payment & { dueDate: Date })[]
+  ).filter((c) => {
+    const d = utcDay(new Date(c.dueDate));
+    return d >= from && d <= through;
+  });
+}
+
+/** Pagamentos de aluguel do período, com o que cada um abate de diária. */
+export function paidRentInPeriod(
+  charges: Payment[],
+  from: Date,
+  through: Date,
+): { paidAt: Date; amount: number }[] {
+  return rentChargesInPeriod(charges, from, through)
+    .filter(isPaid)
+    .map((c) => ({
+      paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
+      amount: paidTowardRent(c),
+    }));
+}
 const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 
 /**
@@ -105,10 +138,7 @@ export function reconcileDailyRent(input: {
     else billableDays += 1;
   }
 
-  const inPeriod = rent.filter((c) => {
-    const d = utcDay(new Date(c.dueDate));
-    return d >= from && d <= through;
-  });
+  const inPeriod = rentChargesInPeriod(charges, from, through);
 
   const paidCharges = inPeriod.filter(isPaid);
   const openCharges = inPeriod.filter(isOpen);

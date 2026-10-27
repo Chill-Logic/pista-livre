@@ -1,3 +1,5 @@
+import { FileText } from "lucide-react";
+import { Button } from "@/components/atoms/button";
 import {
   Card,
   CardContent,
@@ -40,10 +42,13 @@ export function RentReconciliationCard({
   rentalId,
   reconciliation: r,
   waivedDays,
+  paidThrough,
 }: {
   rentalId: string;
   reconciliation: RentReconciliation;
   waivedDays: WaivedDay[];
+  /** Último dia quitado em sequência (pix abatendo a diária mais antiga). */
+  paidThrough: Date | null;
 }) {
   const skippedParts = [
     r.skippedWeekdays ? `${r.skippedWeekdays} dia(s) que não cobram` : null,
@@ -73,6 +78,16 @@ export function RentReconciliationCard({
             isManual={r.fromIsManual}
           />
           <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
+          <Button asChild variant="outline" size="sm">
+            <a
+              href={`/api/rentals/${rentalId}/statement`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <FileText className="h-4 w-4" />
+              Extrato para o cliente
+            </a>
+          </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -102,6 +117,11 @@ export function RentReconciliationCard({
             }
           />
         </div>
+        {paidThrough ? (
+          <p className="text-sm">
+            Diárias pagas até <strong>{formatCalendarDate(paidThrough)}</strong>
+          </p>
+        ) : null}
         <p className="text-xs text-muted-foreground">
           Cobrado no período: {formatCurrency(r.charged)} em {r.chargedCount}{" "}
           cobrança(s)

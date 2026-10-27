@@ -35,6 +35,7 @@ import {
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { reconcileDailyRent } from "@/core/rentals/rent-reconciliation";
+import { buildDailyRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { RentReconciliationCard } from "@/components/organisms/rent-reconciliation-card";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
@@ -144,6 +145,12 @@ export default async function RentalDetailPage({
   const nextRentDue = nextRentDueDate(rental, new Date());
   // Diária: devido (dias que cobram × diária) contra pago, sem multa/juros.
   const rentReconciliation = reconcileDailyRent({
+    rental,
+    charges,
+    today: todayCalendarInBrasilia(),
+  });
+  // Mesma conta do extrato do cliente: os pix abatem a diária mais antiga.
+  const rentStatement = buildDailyRentStatement({
     rental,
     charges,
     today: todayCalendarInBrasilia(),
@@ -493,6 +500,7 @@ export default async function RentalDetailPage({
           rentalId={id}
           reconciliation={rentReconciliation}
           waivedDays={rental.billingWaivedDays}
+          paidThrough={rentStatement?.paidThrough ?? null}
         />
       ) : null}
 

@@ -27,6 +27,7 @@ import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
+import { RentStatementReportService } from "@/core/rentals/rent-statement-report.service";
 import { BirthdayService } from "@/core/birthdays/birthday.service";
 import { VehicleTypeService } from "@/core/vehicle-types/vehicle-type.service";
 import { CategoryService } from "@/core/categories/category.service";
@@ -180,6 +181,7 @@ export interface Container {
   debts: DebtService;
   statements: StatementService;
   projectionReports: ProjectionReportService;
+  rentStatements: RentStatementReportService;
   wallet: WalletService;
   paymentGateway: PaymentGateway;
   signatureProvider: SignatureProvider;
@@ -546,6 +548,12 @@ function build(): Container {
       analytics,
       paymentRepo,
       companyRepo,
+      htmlPdf,
+    ),
+    // Extrato da diária para o locatário (PDF): mesma conta da conciliação.
+    rentStatements: new RentStatementReportService(
+      rentalRepo,
+      paymentRepo,
       htmlPdf,
     ),
     statements: new StatementService(
