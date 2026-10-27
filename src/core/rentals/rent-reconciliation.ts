@@ -1,15 +1,10 @@
-import { rateOn } from "./rate-segments";
+import { segmentOn } from "./rate-segments";
+import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
 import type { Payment } from "../payments/payment.entity";
+import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental } from "./rental.entity";
-import { isNonBillingDay, nonBillingDaysOf } from "./rent-schedule";
-
-const DAY_MS = 86_400_000;
-
-/** Teto do período conciliado — locação muito antiga não vira laço longo. */
-const MAX_DAYS = 3660;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 const utcDay = (d: Date) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
@@ -25,16 +20,21 @@ export interface RentReconciliation {
   filtered: boolean;
   /** Até quando se conta: hoje (Brasília) ou o fim da locação, o que vier antes. */
   through: Date;
-  /** Diárias que deveriam ter sido cobradas no período. */
+  /** Diárias (dias de trecho diário que cobram) devidas no período. */
   billableDays: number;
   /** Dias do período que não cobram, por motivo. */
   skippedWeekdays: number;
   waivedDays: number;
-  /** Diária vigente no último dia do período. */
+  /** Valor e periodicidade vigentes no último dia do período. */
   rate: number;
-  /** A diária mudou dentro do período (cada dia contou com o seu valor). */
+  ratePeriod: RatePeriod;
+  /** Valor ou periodicidade mudou dentro do período (cada dia contou com o seu). */
   mixedRates: boolean;
-  /** Σ diária vigente em cada dia que cobra — o que DEVERIA ter sido cobrado. */
+  /** Ciclos devidos por periodicidade ("20 diárias", "3 semanas"). */
+  cyclesByPeriod: Partial<Record<RatePeriod, number>>;
+  /** Ciclo em curso, ainda não devido (fica fora do saldo). */
+  current: CurrentCycle | null;
+  /** Σ do devido nos ciclos vencidos (cada dia com o valor vigente nele). */
   expected: number;
   /** Soma do valor original das cobranças de aluguel do período. */
   charged: number;
@@ -110,15 +110,13 @@ export function paidRentInPeriod(
 const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 
 /**
- * Concilia a DIÁRIA: quanto era devido (dias que cobram × diária) contra quanto
- * foi pago — é a diferença entre os dois que importa. Quanto foi cobrado vem
- * junto como apoio: as cobranças são o meio, podem cair em outro dia ou receber
- * o pagamento de outra diária sem que o locatário deva nada. Sem multa/juros.
- *
- * Usa a diária ATUAL da locação para todo o período; mudança de valor no meio
- * não é reconstruída. Só faz sentido na periodicidade diária (null nas outras).
+ * Concilia o ALUGUEL, em qualquer periodicidade: quanto era devido (os ciclos
+ * já vencidos, cada dia com o valor vigente nele — ver `buildRentLedger`)
+ * contra quanto foi pago. Quanto foi cobrado vem junto como apoio: as
+ * cobranças são o meio, podem cair em outro dia ou receber o pagamento de
+ * outro ciclo sem que o locatário deva nada. Sem multa/juros.
  */
-export function reconcileDailyRent(input: {
+export function reconcileRent(input: {
   rental: Rental;
   charges: Payment[];
   /** Pix registrados na locação (fora do gateway). */
@@ -132,83 +130,47 @@ export function reconcileDailyRent(input: {
    */
   period?: { from?: Date | null; through?: Date | null };
 }): RentReconciliation | null {
-  const { rental, charges, today } = input;
-  if (rental.ratePeriod !== "DAILY") return null;
-
-  const rent = charges.filter(
-    (c) => c.purpose === "RENT" && c.dueDate != null,
-  ) as (Payment & { dueDate: Date })[];
-
-  const firstCharge = rent.reduce<Date | null>((min, c) => {
-    const d = utcDay(new Date(c.dueDate));
-    return !min || d < min ? d : min;
-  }, null);
-  // O staff pode dizer de quando conta (ex.: cobranças antigas acertadas por
-  // fora); sem isso, a partir da 1ª cobrança de aluguel.
-  const baseFrom = rental.rentReconcileFrom
-    ? utcDay(new Date(rental.rentReconcileFrom))
-    : (firstCharge ?? utcDay(new Date(rental.startDate)));
-  const end = rental.endDate ? utcDay(new Date(rental.endDate)) : null;
-  const baseThrough = end && end < today ? end : today;
-  if (baseThrough < baseFrom) return null;
-
-  const wantFrom = input.period?.from ? utcDay(input.period.from) : null;
-  const wantThrough = input.period?.through
-    ? utcDay(input.period.through)
-    : null;
-  let from = wantFrom && wantFrom > baseFrom ? wantFrom : baseFrom;
-  let through =
-    wantThrough && wantThrough < baseThrough ? wantThrough : baseThrough;
-  if (through < from) {
-    from = baseFrom;
-    through = baseThrough;
-  }
-  const filtered =
-    from.getTime() !== baseFrom.getTime() ||
-    through.getTime() !== baseThrough.getTime();
-
-  const skip = nonBillingDaysOf(rental);
-  const waived = new Set(skip.dates);
+  const { rental, charges } = input;
+  const ledger = buildRentLedger(input);
+  if (!ledger) return null;
+  const { from, through } = ledger;
 
   let billableDays = 0;
   let skippedWeekdays = 0;
   let waivedDays = 0;
   let expectedSum = 0;
-  const ratesSeen = new Set<number>();
-  for (
-    let d = new Date(from), i = 0;
-    d <= through && i < MAX_DAYS;
-    d = new Date(d.getTime() + DAY_MS), i += 1
-  ) {
-    if (waived.has(dayKey(d))) waivedDays += 1;
-    else if (isNonBillingDay(d, skip)) skippedWeekdays += 1;
-    else {
-      billableDays += 1;
-      // Cada dia com o valor VIGENTE nele: mudar a diária não reescreve o
-      // que já passou.
-      const dayRate = rateOn(rental, d);
-      expectedSum += dayRate;
-      ratesSeen.add(dayRate);
+  const valuesSeen = new Set<string>();
+  for (const d of ledger.dueDays) {
+    expectedSum += d.accrual;
+    if (d.period === "DAILY") {
+      if (d.waived) waivedDays += 1;
+      else if (d.off) skippedWeekdays += 1;
+      else billableDays += 1;
     }
+    const seg = segmentOn(rental, d.date);
+    valuesSeen.add(`${seg.rate}/${seg.ratePeriod}`);
   }
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
-
   const payments = paidRentInPeriod(charges, from, through, input.receipts);
   const openCharges = inPeriod.filter(isOpen);
   const expected = round2(expectedSum);
   const paid = round2(payments.reduce((s, p) => s + p.amount, 0));
+  const vigente = segmentOn(rental, through);
 
   return {
     from,
-    fromIsManual: rental.rentReconcileFrom != null,
-    filtered,
+    fromIsManual: ledger.fromIsManual,
+    filtered: ledger.filtered,
     through,
     billableDays,
     skippedWeekdays,
     waivedDays,
-    rate: rateOn(rental, through),
-    mixedRates: ratesSeen.size > 1,
+    rate: vigente.rate,
+    ratePeriod: vigente.ratePeriod,
+    mixedRates: valuesSeen.size > 1,
+    cyclesByPeriod: ledger.cyclesByPeriod,
+    current: ledger.current,
     expected,
     charged: round2(inPeriod.reduce((s, c) => s + c.amount, 0)),
     chargedCount: inPeriod.length,

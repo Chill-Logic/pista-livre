@@ -115,6 +115,19 @@ export class PrismaPaymentRepository implements PaymentRepository {
     return row?.dueDate ?? null;
   }
 
+  async latestRentCharge(
+    rentalId: string,
+  ): Promise<{ dueDate: Date; amount: number } | null> {
+    const row = await this.db.payment.findFirst({
+      where: { rentalId, purpose: "RENT", dueDate: { not: null } },
+      orderBy: { dueDate: "desc" },
+      select: { dueDate: true, amount: true },
+    });
+    return row?.dueDate
+      ? { dueDate: row.dueDate, amount: row.amount.toNumber() }
+      : null;
+  }
+
   async deleteById(id: string): Promise<void> {
     await this.db.payment.delete({ where: { id } });
   }

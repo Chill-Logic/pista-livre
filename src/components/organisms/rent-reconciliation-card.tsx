@@ -15,6 +15,8 @@ import type { WaivedDay } from "@/core/rentals/rental.entity";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 function Figure({
   label,
   value,
@@ -68,22 +70,33 @@ export function RentReconciliationCard({
     r.waivedDays ? `${r.waivedDays} abonado(s)` : null,
   ].filter(Boolean);
   const settled = Math.abs(r.balance) < 0.01;
+  // "20 diárias + 3 semanas": o que entrou no devido, por periodicidade.
+  const unitNames: Record<string, [string, string]> = {
+    DAILY: ["diária", "diárias"],
+    WEEKLY: ["semana", "semanas"],
+    MONTHLY: ["mês", "meses"],
+    YEARLY: ["ano", "anos"],
+  };
+  const units =
+    Object.entries(r.cyclesByPeriod)
+      .filter(([, n]) => (n ?? 0) > 0)
+      .map(([p, n]) => `${n} ${unitNames[p]?.[n === 1 ? 0 : 1] ?? p}`)
+      .join(" + ") || "nada vencido ainda";
 
   return (
     <Card>
       <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle>Conciliação da diária</CardTitle>
+          <CardTitle>Conciliação do aluguel</CardTitle>
           <p className="text-sm text-muted-foreground">
             De {formatCalendarDate(r.from)}
             {r.filtered ? "" : r.fromIsManual ? "" : " (1ª cobrança)"} a{" "}
-            {formatCalendarDate(r.through)}:{" "}
-            <strong>{r.billableDays} diária(s)</strong>
+            {formatCalendarDate(r.through)}: <strong>{units}</strong>
             {r.mixedRates
               ? " (cada dia com o valor que valia nele)"
               : ` × ${formatCurrency(r.rate)}`}
             {skippedParts.length ? ` (fora ${skippedParts.join(" e ")})` : ""}.
-            Sem multa/juros.
+            Só ciclos já vencidos.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -135,7 +148,7 @@ export function RentReconciliationCard({
           <Figure
             label="Devido"
             value={formatCurrency(r.expected)}
-            hint={`${r.billableDays} diária(s)`}
+            hint={units}
           />
           <Figure
             label="Pago"
@@ -157,6 +170,14 @@ export function RentReconciliationCard({
             }
           />
         </div>
+        {r.current ? (
+          // Ciclo em andamento: ainda não venceu, então não entra no saldo.
+          <p className="text-sm text-muted-foreground">
+            {capitalize(unitNames[r.current.period]?.[0] ?? "ciclo")} em curso: {formatCurrency(r.current.accrued)} corridos de{" "}
+            {formatCurrency(r.current.amount)} · vence{" "}
+            {formatCalendarDate(r.current.due)} (fora do saldo)
+          </p>
+        ) : null}
         {debtPart > 0 ? (
           <p className="text-sm">
             Do pago: aluguel <strong>{formatCurrency(r.paid - debtPart)}</strong>{" "}

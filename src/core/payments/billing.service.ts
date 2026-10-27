@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
+import { periodOn } from "../rentals/rate-segments";
 import { onlyDigits } from "../shared/cpf";
 import { todayCalendarInBrasilia } from "../shared/date";
 import type { EventBus } from "../ports/event-bus.port";
@@ -269,8 +270,15 @@ export class BillingService {
   ): Promise<{ finePercent: number; interestPercent: number }> {
     if (command.purpose === "RENT" && command.rentalId) {
       const rental = await this.rentals.findById(command.rentalId);
-      if (rental && isSurchargeFreeCharge(command.purpose, rental.ratePeriod)) {
-        return { finePercent: 0, interestPercent: 0 };
+      if (rental) {
+        // Periodicidade vigente NO VENCIMENTO (linha do tempo da locação): um
+        // semanal que virou diária não leva multa nas diárias, e vice-versa.
+        const period = command.dueDate
+          ? periodOn(rental, new Date(`${command.dueDate}T00:00:00Z`))
+          : rental.ratePeriod;
+        if (isSurchargeFreeCharge(command.purpose, period)) {
+          return { finePercent: 0, interestPercent: 0 };
+        }
       }
     }
     return {
@@ -570,6 +578,13 @@ export class BillingService {
   }
 
   /** Most recent RENT charge dueDate for a rental (null = none). */
+  /** A cobrança de aluguel mais recente (vencimento + valor original). */
+  latestRentCharge(
+    rentalId: string,
+  ): Promise<{ dueDate: Date; amount: number } | null> {
+    return this.payments.latestRentCharge(rentalId);
+  }
+
   latestRentDueDate(rentalId: string): Promise<Date | null> {
     return this.payments.latestRentDueDate(rentalId);
   }

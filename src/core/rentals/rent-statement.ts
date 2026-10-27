@@ -1,14 +1,12 @@
-import { dailyDebtShareOn, rateOn } from "./rate-segments";
 import type { Payment } from "../payments/payment.entity";
 import { waivedReasonVisible, type Rental } from "./rental.entity";
+import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
 import {
   paidRentInPeriod,
-  reconcileDailyRent,
+  reconcileRent,
   type ReceiptLike,
 } from "./rent-reconciliation";
-import { isNonBillingDay, nonBillingDaysOf } from "./rent-schedule";
 
-const DAY_MS = 86_400_000;
 const CENT = 0.005;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -18,9 +16,16 @@ const dayKey = (d: Date) => d.toISOString().slice(0, 10);
  * Situação de um dia no extrato:
  * - PAID / PARTIAL / OPEN: dia que cobra, quitado, em parte ou em aberto;
  * - WAIVED: abonado (ex.: manutenção paga pelo locatário);
- * - OFF: dia da semana que não cobra (ex.: domingo).
+ * - OFF: dia da semana que não cobra (ex.: domingo);
+ * - UPCOMING: dia do ciclo em curso, que ainda não venceu (não é falta).
  */
-export type StatementDayState = "PAID" | "PARTIAL" | "OPEN" | "WAIVED" | "OFF";
+export type StatementDayState =
+  | "PAID"
+  | "PARTIAL"
+  | "OPEN"
+  | "WAIVED"
+  | "OFF"
+  | "UPCOMING";
 
 export interface StatementDay {
   /** Data de calendário (meia-noite UTC). */
@@ -32,15 +37,15 @@ export interface StatementDay {
   missing: number;
   /** Motivo do abono (WAIVED), só quando pode ir para o cliente. */
   reason: string | null;
-  /** Diária vigente no dia (0 nos dias que não cobram). */
+  /** Quanto o dia deve (diária, ou valor ÷ dias do ciclo; 0 se não cobra). */
   rate: number;
-  /** Quanto dos pagamentos foi para esta diária. */
+  /** Quanto dos pagamentos foi para este dia. */
   allocated: number;
-  /** Desta diária, quanto é parcela de débito (0 = nenhuma). */
+  /** Do devido no dia, quanto é parcela de débito (0 = nenhuma). */
   debtShare: number;
 }
 
-export interface DailyRentStatement {
+export interface RentStatement {
   from: Date;
   through: Date;
   rate: number;
@@ -58,102 +63,95 @@ export interface DailyRentStatement {
   openFrom: Date | null;
   /** Último dia quitado em sequência (null = nenhum). */
   paidThrough: Date | null;
+  /** Ciclo em curso (ainda não devido). */
+  current: CurrentCycle | null;
 }
 
 /**
- * O extrato da DIÁRIA para o cliente: cada dia do período e como ficou. Os
- * pagamentos abatem a diária em aberto MAIS ANTIGA primeiro, não importa em
- * qual cobrança o staff lançou o pix — assim o atraso aparece como um bloco
- * contínuo no fim ("pago até 19/10"), e não como buracos espalhados que
- * sugerem dias pulados. Derivado, nada guardado; usa o mesmo período e os
- * mesmos pagamentos da conciliação, então o saldo é o mesmo.
+ * O extrato do ALUGUEL para o cliente, em qualquer periodicidade: cada dia do
+ * período e como ficou. Os pagamentos abatem o dia em aberto MAIS ANTIGO
+ * primeiro, não importa em qual cobrança o pix entrou — assim o atraso
+ * aparece como um bloco contínuo no fim ("pago até 19/10"), e não como buracos
+ * espalhados. Os dias do ciclo em curso (ainda não devido) aparecem "em
+ * curso", nunca como falta. Mesmo razão e mesmos pagamentos da conciliação,
+ * então o saldo é o mesmo.
  */
-export function buildDailyRentStatement(input: {
+export function buildRentStatement(input: {
   rental: Rental;
   charges: Payment[];
   /** Pix registrados na locação (fora do gateway). */
   receipts?: ReceiptLike[];
   /** Hoje, data de calendário em Brasília (meia-noite UTC). */
   today: Date;
-  /** Janela do filtro da tela (ver `reconcileDailyRent`). */
+  /** Janela do filtro da tela (ver `reconcileRent`). */
   period?: { from?: Date | null; through?: Date | null };
-}): DailyRentStatement | null {
+}): RentStatement | null {
   const { rental, charges } = input;
-  const reconciliation = reconcileDailyRent(input);
-  if (!reconciliation) return null;
+  const reconciliation = reconcileRent(input);
+  const ledger = buildRentLedger(input);
+  if (!reconciliation || !ledger) return null;
   const { from, through, rate } = reconciliation;
 
-  const payments = paidRentInPeriod(
-    charges,
-    from,
-    through,
-    input.receipts,
-  ).sort(
+  const payments = paidRentInPeriod(charges, from, through, input.receipts).sort(
     (a, b) => a.paidAt.getTime() - b.paidAt.getTime(),
   );
-  const skip = nonBillingDaysOf(rental);
+  // Motivo do abono só sai para o cliente quando o staff liberou — ou quando é
+  // o dia que a regra não cobra (ex.: domingo), que sempre mostra.
   const reasons = new Map(
     rental.billingWaivedDays.map((d) => [
       d.date,
-      // Dia que a regra não cobra (ex.: domingo) sempre mostra — inclusive os
-      // abonados antes de existir a marca `auto`.
       waivedReasonVisible(d) ||
-      rental.billingSkipWeekdays.includes(
-        new Date(`${d.date}T00:00:00Z`).getUTCDay(),
-      )
+      rental.billingSkipWeekdays.includes(new Date(`${d.date}T00:00:00Z`).getUTCDay())
         ? d.reason
         : null,
     ]),
   );
 
-  // Cascata: cada pix vai enchendo as diárias, da mais antiga para a frente.
+  // Cascata: cada pagamento vai enchendo os dias devidos, do mais antigo para
+  // a frente. Sem arredondar no meio — num semanal o dia vale valor ÷ 7.
   let p = 0;
   let left = payments[0]?.amount ?? 0;
   const days: StatementDay[] = [];
-  for (let d = new Date(from); d <= through; d = new Date(d.getTime() + DAY_MS)) {
-    const key = dayKey(d);
-    if (reasons.has(key)) {
-      days.push({ date: d, state: "WAIVED", paidOn: null, missing: 0, reason: reasons.get(key) ?? null, rate: 0, allocated: 0, debtShare: 0 });
+  for (const d of ledger.dueDays) {
+    const base = { date: d.date, reason: null, rate: d.accrual, debtShare: d.debtShare };
+    if (d.waived) {
+      days.push({ ...base, state: "WAIVED", paidOn: null, missing: 0, allocated: 0, reason: reasons.get(dayKey(d.date)) ?? null });
       continue;
     }
-    if (isNonBillingDay(d, skip)) {
-      days.push({ date: d, state: "OFF", paidOn: null, missing: 0, reason: null, rate: 0, allocated: 0, debtShare: 0 });
+    if (d.off || d.accrual <= 0) {
+      days.push({ ...base, state: "OFF", paidOn: null, missing: 0, allocated: 0 });
       continue;
     }
-    const dayRate = rateOn(rental, d);
-    let need = dayRate;
+    let need = d.accrual;
     let paidOn: Date | null = null;
     while (need > CENT && p < payments.length) {
       const take = Math.min(need, left);
-      need = round2(need - take);
-      left = round2(left - take);
-      paidOn = payments[p].paidAt;
+      need -= take;
+      left -= take;
+      if (take > 0) paidOn = payments[p].paidAt;
       if (left <= CENT) {
         p += 1;
         left = payments[p]?.amount ?? 0;
       }
     }
     const state: StatementDayState =
-      need <= CENT ? "PAID" : need < dayRate ? "PARTIAL" : "OPEN";
+      need <= CENT ? "PAID" : need < d.accrual - CENT ? "PARTIAL" : "OPEN";
     days.push({
-      date: d,
+      ...base,
       state,
       paidOn: state === "PAID" ? paidOn : null,
-      missing: state === "PAID" ? 0 : need,
-      reason: null,
-      rate: dayRate,
-      allocated: round2(dayRate - (state === "PAID" ? 0 : need)),
-      debtShare: dailyDebtShareOn(rental, d),
+      missing: state === "PAID" ? 0 : round2(need),
+      allocated: state === "PAID" ? d.accrual : d.accrual - need,
     });
+  }
+  for (const d of ledger.upcomingDays) {
+    days.push({ date: d.date, state: "UPCOMING", paidOn: null, missing: 0, reason: null, rate: d.accrual, allocated: 0, debtShare: d.debtShare });
   }
 
   const unpaid = days.filter((d) => d.state === "OPEN" || d.state === "PARTIAL");
-  const billed = days.filter((d) => d.state !== "WAIVED" && d.state !== "OFF");
+  const billed = days.filter((d) => d.state === "PAID" || d.state === "PARTIAL" || d.state === "OPEN");
   const firstUnpaid = billed.findIndex((d) => d.state !== "PAID");
-  const lastPaid =
-    firstUnpaid === -1 ? billed.at(-1) : billed[firstUnpaid - 1];
-  const balance = round2(Math.max(0, reconciliation.balance));
-  const credit = round2(Math.max(0, -reconciliation.balance));
+  const lastPaid = firstUnpaid === -1 ? billed.at(-1) : billed[firstUnpaid - 1];
 
   return {
     from,
@@ -162,10 +160,11 @@ export function buildDailyRentStatement(input: {
     days,
     payments,
     totalPaid: reconciliation.paid,
-    balance,
-    credit,
+    balance: round2(Math.max(0, reconciliation.balance)),
+    credit: round2(Math.max(0, -reconciliation.balance)),
     openDays: unpaid.length,
     openFrom: unpaid[0]?.date ?? null,
     paidThrough: lastPaid?.date ?? null,
+    current: ledger.current,
   };
 }

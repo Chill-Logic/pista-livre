@@ -116,7 +116,9 @@ export class PrismaRentalRepository implements RentalRepository {
             {
               from: data.startDate.toISOString().slice(0, 10),
               rate: data.rate,
-              debtSharePerWeek: 0,
+              ratePeriod: data.ratePeriod,
+              debtShare: 0,
+              debtSharePeriod: "WEEKLY",
             },
           ] as unknown as Prisma.InputJsonValue,
         },
@@ -273,13 +275,14 @@ export class PrismaRentalRepository implements RentalRepository {
   async setRateSegments(
     id: string,
     segments: RateSegment[],
-    currentRate: number,
+    current: { rate: number; ratePeriod: RatePeriod },
   ): Promise<Rental> {
     const row = await this.db.rental.update({
       where: { id },
       data: {
         rateSegments: segments as unknown as Prisma.InputJsonValue,
-        rate: currentRate,
+        rate: current.rate,
+        ratePeriod: current.ratePeriod,
       },
       include: rentalInclude,
     });
@@ -307,14 +310,6 @@ export class PrismaRentalRepository implements RentalRepository {
   async listAutoBillingActive(): Promise<Rental[]> {
     const rows = await this.db.rental.findMany({
       where: { status: "ACTIVE", autoBillingEnabled: true },
-      include: rentalInclude,
-    });
-    return rows.map(toEntity);
-  }
-
-  async listActiveDaily(): Promise<Rental[]> {
-    const rows = await this.db.rental.findMany({
-      where: { status: "ACTIVE", ratePeriod: "DAILY" },
       include: rentalInclude,
     });
     return rows.map(toEntity);

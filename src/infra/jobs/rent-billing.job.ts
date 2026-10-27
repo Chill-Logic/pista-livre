@@ -1,6 +1,6 @@
 import { container } from "@/infra/container";
-import { plannedRentDueDates } from "@/core/rentals/rent-schedule";
-import { rateOn } from "@/core/rentals/rate-segments";
+import { plannedRentCharges } from "@/core/rentals/rent-schedule";
+import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
@@ -8,7 +8,7 @@ import { todayCalendarInBrasilia } from "@/core/shared/date";
 /**
  * Quantos DIAS à frente manter cobrança já emitida — a antecedência com que a
  * cobrança aparece antes de vencer. O planejador limita essa janela a UM CICLO
- * (ver `plannedRentDueDates`), então em qualquer periodicidade sai uma cobrança
+ * (ver `plannedRentCharges`), então em qualquer periodicidade sai uma cobrança
  * de cada vez: 3 dias de antecedência no semanal/mensal, e na diária só a do
  * próprio dia.
  */
@@ -26,67 +26,75 @@ export async function runRentBillingJob(
   now = new Date(),
 ): Promise<{ created: number; skipped: number }> {
   // Na diária, o dia da semana que não cobra vira dia ABONADO registrado (não
-  // some em silêncio). Toda diária ativa, com ou sem automação: a conciliação
-  // e o extrato do cliente leem os abonos.
+  // some em silêncio), e o valor/periodicidade marcados para o futuro passam a
+  // ser os vigentes quando o dia chega. Toda locação ativa, com ou sem
+  // automação: a conciliação e o extrato do cliente leem os dois.
   const today = todayCalendarInBrasilia(now);
-  for (const daily of await container.rentals.listActiveDaily()) {
-    await container.rentals.waiveSkippedWeekdays(daily.id, today, weekdayLabel);
-    // Valor marcado para o futuro passa a ser o vigente quando o dia chega.
-    await container.rentals.syncCurrentRate(daily);
+  for (const active of await container.rentals.listActive()) {
+    await container.rentals.waiveSkippedWeekdays(active.id, today, weekdayLabel);
+    await container.rentals.syncCurrentRate(active);
   }
 
   const rentals = await container.rentals.listAutoBillingActive();
   let created = 0;
   let skipped = 0;
-
   for (const rental of rentals) {
-    // A série é ancorada na última cobrança de aluguel (que segue a primeira
-    // data escolhida pelo staff ao habilitar); sem nenhuma, na periodicidade.
-    const lastDue = await container.billing.latestRentDueDate(rental.id);
-    const { dates, skippedPast } = plannedRentDueDates({
-      rental,
-      lastDue,
-      now,
-      horizonDays: LOOKAHEAD_DAYS,
-      max: MAX_CHARGES_PER_RENTAL,
-    });
-
-    let issued = 0;
-    for (const due of dates) {
-      if (await container.billing.hasRentChargeOn(rental.id, due)) continue;
-      await container.billing.createCharge({
-        // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
-        // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
-        channel: rental.billingChannel,
-        rentalId: rental.id,
-        customerId: rental.customer.id,
-        purpose: "RENT",
-        method: rental.paymentMethod ?? "PIX",
-        // Valor vigente no dia do vencimento (linha do tempo da locação): um
-        // aumento combinado para a semana que vem já sai certo.
-        amount: rateOn(rental, due),
-        dueDate: due.toISOString().slice(0, 10),
-        description: buildChargeDescription({
-          purpose: "RENT",
-          ratePeriod: rental.ratePeriod,
-          vehicle: rental.vehicle,
-          code: rental.code,
-        }),
-      });
-      created++;
-      issued++;
-    }
-
-    // Nada a fazer aqui: a próxima cobrança já existe e vence além do horizonte.
+    const issued = await billRental(rental, now);
+    created += issued;
     if (issued === 0) skipped++;
-    if (skippedPast > 0) {
-      // Só acontece se o serviço ficou fora do ar por mais que a janela. O
-      // aluguel desses dias é devido — mas quem emite retroativo é o staff.
-      console.warn(
-        `[rent-billing] ${rental.code}: ${skippedPast} vencimento(s) no passado não emitidos — verifique se precisa cobrar manualmente`,
-      );
-    }
   }
 
   return { created, skipped };
+}
+
+/**
+ * Emite o que falta da série de UMA locação. Também chamado logo depois de uma
+ * troca de valores/periodicidade, para o acerto (ex.: as diárias de um mês que
+ * virou diária) sair na hora, sem esperar a próxima rodada do job.
+ */
+export async function billRental(rental: Rental, now = new Date()): Promise<number> {
+  // A série continua do primeiro dia ainda não coberto pela última cobrança
+  // de aluguel; sem nenhuma, começa na periodicidade.
+  const last = await container.billing.latestRentCharge(rental.id);
+  const { cycles, skippedPast } = plannedRentCharges({
+    rental,
+    last,
+    now,
+    horizonDays: LOOKAHEAD_DAYS,
+    max: MAX_CHARGES_PER_RENTAL,
+  });
+
+  let issued = 0;
+  for (const cycle of cycles) {
+    if (await container.billing.hasRentChargeOn(rental.id, cycle.due)) continue;
+    await container.billing.createCharge({
+      // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
+      // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
+      channel: rental.billingChannel,
+      rentalId: rental.id,
+      customerId: rental.customer.id,
+      purpose: "RENT",
+      method: rental.paymentMethod ?? "PIX",
+      // Valor do ciclo pela linha do tempo (proporcional quando a troca de
+      // periodicidade cortou o ciclo).
+      amount: cycle.amount,
+      dueDate: cycle.due.toISOString().slice(0, 10),
+      description: buildChargeDescription({
+        purpose: "RENT",
+        ratePeriod: cycle.period,
+        vehicle: rental.vehicle,
+        code: rental.code,
+      }),
+    });
+    issued++;
+  }
+
+  if (skippedPast > 0) {
+    // Só acontece se o serviço ficou fora do ar por mais que a janela. O
+    // aluguel desses dias é devido — mas quem emite retroativo é o staff.
+    console.warn(
+      `[rent-billing] ${rental.code}: ${skippedPast} vencimento(s) no passado não emitidos — verifique se precisa cobrar manualmente`,
+    );
+  }
+  return issued;
 }

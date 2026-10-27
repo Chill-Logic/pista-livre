@@ -12,6 +12,7 @@ import type {
 } from "@/core/payments/payment.entity";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { rateOn } from "@/core/rentals/rate-segments";
+import { billRental } from "@/infra/jobs/rent-billing.job";
 import { paymentPurposeLabel, weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -681,8 +682,16 @@ export async function addRateSegmentAction(
     await container.rentals.addRateSegment(rentalId, {
       from: String(formData.get("from") ?? "").trim(),
       rate: Number(formData.get("rate")),
-      debtSharePerWeek: Number(formData.get("debtSharePerWeek") || 0),
+      ratePeriod: String(formData.get("ratePeriod") ?? ""),
+      debtShare: Number(formData.get("debtShare") || 0),
+      debtSharePeriod: String(formData.get("debtSharePeriod") ?? ""),
     });
+    // Troca de periodicidade pode ter acerto (ex.: as diárias de um mês que
+    // virou diária): sai na hora se a cobrança automática estiver ligada.
+    const rental = await container.rentals.getById(rentalId);
+    if (rental.autoBillingEnabled && rental.status === "ACTIVE") {
+      await billRental(rental);
+    }
   });
 
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);

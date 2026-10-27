@@ -91,6 +91,10 @@ export interface PaymentRepository {
   ): Promise<boolean>;
   /** Most recent RENT charge dueDate for a rental (null = none yet). */
   latestRentDueDate(rentalId: string): Promise<Date | null>;
+  /** A cobrança de aluguel mais recente: vencimento e valor ORIGINAL. */
+  latestRentCharge(
+    rentalId: string,
+  ): Promise<{ dueDate: Date; amount: number } | null>;
   findByExternalId(
     provider: string,
     externalId: string,

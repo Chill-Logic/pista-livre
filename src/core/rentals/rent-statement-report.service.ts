@@ -6,7 +6,7 @@ import type { RentalRepository } from "./rental.repository";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
 import type { CustomerDebtService } from "../customer-debts/customer-debt.service";
 import type { CustomerDebtOrigin } from "../customer-debts/customer-debt.entity";
-import { buildDailyRentStatement } from "./rent-statement";
+import { buildRentStatement } from "./rent-statement";
 import {
   RENT_STATEMENT_CSS,
   renderRentStatementHtml,
@@ -44,7 +44,7 @@ export class RentStatementReportService {
       this.payments.listByRental(rentalId),
       this.receipts.listByRental(rentalId),
     ]);
-    const statement = buildDailyRentStatement({
+    const statement = buildRentStatement({
       rental,
       charges,
       receipts,

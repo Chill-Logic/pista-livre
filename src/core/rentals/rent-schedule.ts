@@ -1,4 +1,12 @@
 import type { Rental, WaivedDay } from "./rental.entity";
+import {
+  coverageEnd,
+  periodOn,
+  rentCycleAt,
+  rentCyclesFrom,
+  type LastRentCharge,
+  type RentCycle,
+} from "./rate-segments";
 import { calendarPartsInBrasilia } from "../shared/date";
 
 /** Strip a date to its UTC calendar day (00:00 UTC). */
@@ -55,9 +63,7 @@ export function skippedWeekdaysToWaive(
   through: Date,
   reasonFor: (weekday: number) => string,
 ): WaivedDay[] {
-  if (rental.ratePeriod !== "DAILY" || !rental.billingSkipWeekdays.length) {
-    return [];
-  }
+  if (!rental.billingSkipWeekdays.length) return [];
   const start = new Date(rental.startDate);
   let d = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()),
@@ -71,7 +77,12 @@ export function skippedWeekdaysToWaive(
   for (let i = 0; d <= end && i < MAX_WAIVE_SCAN_DAYS; i += 1) {
     const key = d.toISOString().slice(0, 10);
     const weekday = d.getUTCDay();
-    if (rental.billingSkipWeekdays.includes(weekday) && !already.has(key)) {
+    // Só em dia de DIÁRIA: semanal/mensal não tem "dia que não cobra".
+    if (
+      rental.billingSkipWeekdays.includes(weekday) &&
+      !already.has(key) &&
+      periodOn(rental, d) === "DAILY"
+    ) {
       out.push({ date: key, reason: reasonFor(weekday), auto: true });
     }
     d = new Date(d.getTime() + 86_400_000);
@@ -200,74 +211,78 @@ function cycleDays(ratePeriod: string): number {
 const MAX_SCHEDULE_STEPS = 400;
 
 /**
- * Datas de vencimento que DEVEM existir agora, da âncora até o fim do horizonte.
+ * Os ciclos de aluguel que DEVEM estar cobrados agora — a regra da cobrança
+ * automática, isolada do gateway. A série continua do PRIMEIRO DIA AINDA NÃO
+ * COBERTO pela última cobrança (pós-pago cobre o ciclo que termina no
+ * vencimento; pré-pago, o que começa nele), no valor e na periodicidade
+ * vigentes em cada ciclo. Decisões:
  *
- * É a regra da cobrança automática isolada do gateway. Três decisões moram aqui:
- *
- * 1. **Horizonte em dias, limitado a UM CICLO.** A janela em dias dá antecedência
- *    (a cobrança sai alguns dias antes de vencer) sem virar lote: ela nunca
- *    passa de um ciclo, então sai **uma cobrança de cada vez** em qualquer
- *    periodicidade. Sem esse teto, uma locação DIÁRIA com janela de 3 dias
- *    emitia 4 pix de uma vez no momento em que a automação era ligada — o
- *    locatário abria o portal e via uma pilha de cobranças em aberto.
- * 2. **Série ATRASADA sempre anda**, mesmo que a próxima caia além do horizonte
- *    — senão uma série que ficou para trás travava de vez. Atrasada é a PRÓXIMA
- *    cobrança já ser devida (vence hoje ou antes). Enquanto ela está no futuro,
- *    a série está em dia e só a janela decide quando emitir: adiantar ali seria
- *    cobrar um ciclo que ainda nem aconteceu (o padrão é pós-pago). Sem nenhuma
- *    cobrança ainda, a primeira sai de qualquer jeito — é o começo da série.
- * 3. **Nada no passado.** Se o serviço ficou fora do ar, o aluguel daqueles dias
- *    é devido, mas emitir cobranças retroativas em lote — já vencidas, com multa
- *    e juros automáticos — é decisão de negócio, não de job. A janela já absorve
- *    parada de até `horizonDays` sem perder nada; parada maior que isso o staff
- *    resolve na mão. O retorno diz quantas datas ficaram para trás.
+ * 1. **Antecedência limitada a UM CICLO.** A janela em dias adianta a cobrança
+ *    sem virar lote: sai uma de cada vez em qualquer periodicidade (na diária,
+ *    só a do dia).
+ * 2. **Série ATRASADA sempre anda**: se o próximo ciclo já venceu, ele sai
+ *    mesmo além da janela. Sem nenhuma cobrança ainda, a primeira sai de
+ *    qualquer jeito (início da série).
+ * 3. **Nada retroativo em série normal**: parada maior que a janela não vira
+ *    lote de cobranças vencidas — o staff decide. EXCEÇÃO: a **troca de
+ *    periodicidade**. Mensal → diária com o mês em curso não cobrado tem que
+ *    cobrar todas as diárias desde a última cobrança; mensal → semanal encaixa
+ *    as semanas. Esses ciclos (e o pedaço proporcional do ciclo velho cortado
+ *    pela troca) saem mesmo vencidos. Diária → semanal/mensal começa no dia
+ *    seguinte ao último cobrado, então vence uma semana/um mês depois.
  */
-export function plannedRentDueDates(input: {
+export function plannedRentCharges(input: {
   rental: Rental;
-  lastDue: Date | null;
+  /** A última cobrança de aluguel (vencimento + valor original). */
+  last: LastRentCharge | null;
   now: Date;
   horizonDays: number;
   max: number;
-}): { dates: Date[]; skippedPast: number } {
-  const { rental, lastDue, now, horizonDays, max } = input;
+}): { cycles: RentCycle[]; skippedPast: number } {
+  const { rental, last, now, horizonDays, max } = input;
   const todayDate = today(now);
-  // A antecedência nunca ultrapassa um ciclo: em diária isso zera a janela (só
-  // a do dia), em semanal/mensal não muda nada (o ciclo é bem maior que ela).
-  const effectiveHorizon = Math.min(horizonDays, cycleDays(rental.ratePeriod) - 1);
-  const horizon = today(now);
-  horizon.setUTCDate(horizon.getUTCDate() + Math.max(0, effectiveHorizon));
+  const timing = rental.rentBillingTiming;
 
-  const skip = nonBillingDaysOf(rental);
-  let due = lastDue
-    ? addRentPeriod(lastDue, rental.ratePeriod, skip)
-    : nextRentDueDate(rental, now);
-
-  // Atrasada = a PRÓXIMA cobrança já deveria existir (vence hoje ou antes), não
-  // "a anterior ficou para trás" — numa mensal a anterior sempre está no
-  // passado, e olhar para ela emitia a do mês seguinte 26 dias antes da hora.
-  // Sem nenhuma cobrança ainda, a primeira sai de qualquer jeito (início da série).
-  const behind =
-    !lastDue || (due != null && due.getTime() <= todayDate.getTime());
-
-  const dates: Date[] = [];
-  let skippedPast = 0;
-  for (let step = 0; step < MAX_SCHEDULE_STEPS; step += 1) {
-    if (!due || dates.length >= max) break;
-
-    if (due.getTime() < todayDate.getTime()) {
-      skippedPast += 1;
-    } else {
-      const withinHorizon = due.getTime() <= horizon.getTime();
-      const firstOfLapsedSeries = dates.length === 0 && behind;
-      if (!withinHorizon && !firstOfLapsedSeries) break;
-      dates.push(due);
-    }
-
-    const next = addRentPeriod(due, rental.ratePeriod, skip);
-    // Periodicidade desconhecida não avança a data — sem esta guarda, laço eterno.
-    if (next.getTime() <= due.getTime()) break;
-    due = next;
+  // Sem cobrança nenhuma: o começo da série, ancorado como sempre foi (dia da
+  // semana combinado, dia do mês do início).
+  if (!last) {
+    const due = nextRentDueDate(rental, now);
+    if (!due) return { cycles: [], skippedPast: 0 };
+    const first = rentCycleAt(rental, due, "CYCLE_START");
+    return { cycles: first.amount > 0 ? [{ ...first, due }] : [], skippedPast: 0 };
   }
 
-  return { dates, skippedPast };
+  const lastPeriod = periodOn(rental, last.dueDate);
+  const start = new Date(coverageEnd(rental, last, timing).getTime() + 86_400_000);
+
+  const cycles: RentCycle[] = [];
+  let skippedPast = 0;
+  let behind: boolean | null = null;
+  let crossed = false;
+  let step = 0;
+  for (const cycle of rentCyclesFrom(rental, start, timing)) {
+    if (step++ >= MAX_SCHEDULE_STEPS || cycles.length >= max) break;
+    // Troca de periodicidade (ou o pedaço do ciclo velho cortado por ela): a
+    // partir daqui o acerto retroativo é permitido.
+    if (cycle.partial || cycle.period !== lastPeriod) crossed = true;
+    if (cycle.amount <= 0) continue; // diária: dia que não cobra / abonado
+    if (behind === null) behind = cycle.due.getTime() <= todayDate.getTime();
+
+    if (cycle.due.getTime() < todayDate.getTime()) {
+      if (crossed) cycles.push(cycle);
+      else skippedPast += 1;
+      continue;
+    }
+    const horizon = new Date(todayDate);
+    horizon.setUTCDate(
+      horizon.getUTCDate() +
+        Math.max(0, Math.min(horizonDays, cycleDays(cycle.period) - 1)),
+    );
+    const withinHorizon = cycle.due.getTime() <= horizon.getTime();
+    const firstOfLapsedSeries = cycles.length === 0 && behind === true;
+    if (!withinHorizon && !firstOfLapsedSeries) break;
+    cycles.push(cycle);
+  }
+
+  return { cycles, skippedPast };
 }

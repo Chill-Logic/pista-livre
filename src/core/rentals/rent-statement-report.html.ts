@@ -1,11 +1,11 @@
-import type { DailyRentStatement, StatementDay } from "./rent-statement";
+import type { RentStatement, StatementDay } from "./rent-statement";
 
 export interface RentStatementReportModel {
   customerName: string;
   vehicleLabel: string;
   plate: string;
   generatedAtLabel: string;
-  statement: DailyRentStatement;
+  statement: RentStatement;
   /** Débitos do cliente com a gente, com a origem ("Sinistro (15/09)"). */
   debts: { label: string; description: string | null; amount: number; balance: number }[];
 }
@@ -32,6 +32,7 @@ const MARK: Record<StatementDay["state"], string> = {
   OPEN: "✗",
   WAIVED: "–",
   OFF: "",
+  UPCOMING: "·",
 };
 
 /**
@@ -70,6 +71,7 @@ export const RENT_STATEMENT_CSS = `
   .d-PARTIAL, .d-OPEN { background: #FEE4E2; color: #B42318; }
   .d-WAIVED { background: #F4F4F5; color: #52525B; }
   .d-OFF { color: #A1A1AA; }
+  .d-UPCOMING { border: 0.75pt dashed #D4D4D8; color: #52525B; }
 
   .legend { display: flex; flex-wrap: wrap; gap: 6pt 14pt; margin: 0 0 18pt; font-size: 11pt; }
   .legend span.sw { display: inline-block; width: 16pt; text-align: center; border-radius: 3pt; margin-right: 4pt; }
@@ -151,6 +153,7 @@ function legend(days: StatementDay[]): string {
     has("WAIVED") ? ["WAIVED", "Abonado"] : null,
     has("PARTIAL") ? ["PARTIAL", "Pago em parte"] : null,
     has("OPEN") ? ["OPEN", "Falta pagar"] : null,
+    has("UPCOMING") ? ["UPCOMING", "Ainda não venceu"] : null,
   ].filter((i): i is string[] => i !== null);
 
   return `<div class="legend">${items
@@ -169,9 +172,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     ? `<div class="hero owe">
         <div class="k">FALTA PAGAR</div>
         <div class="v">${brl(s.balance)}</div>
-        <div class="s">${s.openDays} ${s.openDays === 1 ? "diária" : "diárias"}${
-          s.openFrom ? ` · desde ${ddmm(s.openFrom)}` : ""
-        }</div>
+        ${s.openFrom ? `<div class="s">Em aberto desde ${ddmm(s.openFrom)}</div>` : ""}
       </div>`
     : `<div class="hero ok">
         <div class="k">TUDO EM DIA ✓</div>
@@ -210,6 +211,11 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
       <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>
     </div>
     ${hero}
+    ${
+      s.current
+        ? `<div class="sub" style="margin:-10pt 0 16pt">Próximo vencimento: ${ddmm(s.current.due)} · ${brl(s.current.amount)}</div>`
+        : ""
+    }
     ${debtBlock}
     ${monthBlocks(s.days)}
     ${legend(s.days)}

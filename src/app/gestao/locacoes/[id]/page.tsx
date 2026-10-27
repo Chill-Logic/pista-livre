@@ -34,8 +34,8 @@ import {
 } from "@/app/gestao/locacoes/actions";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
-import { reconcileDailyRent } from "@/core/rentals/rent-reconciliation";
-import { buildDailyRentStatement } from "@/core/rentals/rent-statement";
+import { reconcileRent } from "@/core/rentals/rent-reconciliation";
+import { buildRentStatement } from "@/core/rentals/rent-statement";
 import {
   todayCalendarInBrasilia,
   todayISOInBrasilia,
@@ -43,7 +43,11 @@ import {
 import { RentReconciliationCard } from "@/components/organisms/rent-reconciliation-card";
 import { RentReceiptsCard } from "@/components/organisms/rent-receipts-card";
 import { RateSegmentsCard } from "@/components/organisms/rate-segments-card";
-import { rateSegmentsOf } from "@/core/rentals/rate-segments";
+import {
+  firstUncoveredDay,
+  isoDay,
+  rateSegmentsOf,
+} from "@/core/rentals/rate-segments";
 import { AutoBillingToggle } from "@/components/organisms/auto-billing-toggle";
 import { BillingSkipDaysDialog } from "@/components/molecules/billing-skip-days-dialog";
 import { EmitInvoiceDialog } from "@/components/organisms/emit-invoice-dialog";
@@ -131,6 +135,7 @@ export default async function RentalDetailPage({
     charges,
     signatureRequests,
     latestRentDue,
+    lastRentCharge,
     rentReceipts,
   ] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
@@ -143,6 +148,7 @@ export default async function RentalDetailPage({
     container.billing.listChargesByRental(id),
     container.signatureRequests.listByOwner("RENTAL", id),
     container.billing.latestRentDueDate(id),
+    container.billing.latestRentCharge(id),
     container.rentReceipts.listForRental(id),
   ]);
 
@@ -174,13 +180,10 @@ export default async function RentalDetailPage({
       through: period.through ? new Date(`${period.through}T00:00:00Z`) : null,
     },
   };
-  const rentReconciliation = reconcileDailyRent(reconcileInput);
+  const rentReconciliation = reconcileRent(reconcileInput);
   // Débitos do cliente: quanto dos pagamentos desta locação (no período da
   // conciliação) foi para débito, e se a fila já quitou.
-  const debts =
-    rental.ratePeriod === "DAILY"
-      ? await container.customerDebts.overview(rental.customer.id)
-      : null;
+  const debts = await container.customerDebts.overview(rental.customer.id);
   const debtPart =
     debts && rentReconciliation
       ? debts.applied
@@ -193,7 +196,7 @@ export default async function RentalDetailPage({
           .reduce((sum, a) => sum + a.toDebt, 0)
       : 0;
   // Mesma conta do extrato do cliente: os pix abatem a diária mais antiga.
-  const rentStatement = buildDailyRentStatement(reconcileInput);
+  const rentStatement = buildRentStatement(reconcileInput);
   // Linha do tempo das cobranças: por vencimento (mais recente no topo), com
   // os dias abonados intercalados — senão o dia abonado vira um buraco
   // inexplicado na sequência da diária.
@@ -545,24 +548,25 @@ export default async function RentalDetailPage({
         />
       ) : null}
 
-      {rental.ratePeriod === "DAILY" ? (
-        <RateSegmentsCard
-          rentalId={id}
-          segments={rateSegmentsOf(rental)}
-          today={todayISOInBrasilia()}
-          debtsSettled={
-            Boolean(debts?.standings.length) && (debts?.totalBalance ?? 0) <= 0
-          }
-        />
-      ) : null}
+      <RateSegmentsCard
+        rentalId={id}
+        segments={rateSegmentsOf(rental)}
+        today={todayISOInBrasilia()}
+        firstUncovered={isoDay(
+          firstUncoveredDay(rental, lastRentCharge, todayCalendarInBrasilia()),
+        )}
+        timing={rental.rentBillingTiming}
+        autoBilling={rental.autoBillingEnabled}
+        debtsSettled={
+          debts.standings.length > 0 && debts.totalBalance <= 0
+        }
+      />
 
-      {rental.ratePeriod === "DAILY" ? (
-        <RentReceiptsCard
-          rentalId={id}
-          receipts={rentReceipts.receipts}
-          credit={rentReceipts.credit}
-        />
-      ) : null}
+      <RentReceiptsCard
+        rentalId={id}
+        receipts={rentReceipts.receipts}
+        credit={rentReceipts.credit}
+      />
 
       <Card>
         <CardHeader className="flex-col items-start gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">

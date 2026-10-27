@@ -1,7 +1,7 @@
 import type { PaymentRepository } from "../payments/payment.repository";
-import { segmentOn } from "../rentals/rate-segments";
+import { segmentOn, weeklyDebtShare } from "../rentals/rate-segments";
 import type { RentReceiptRepository } from "../rentals/rent-receipt.repository";
-import { buildDailyRentStatement } from "../rentals/rent-statement";
+import { buildRentStatement } from "../rentals/rent-statement";
 import type { RentalRepository } from "../rentals/rental.repository";
 import { todayCalendarInBrasilia } from "../shared/date";
 import { NotFoundError, ValidationError } from "../shared/errors";
@@ -62,16 +62,16 @@ export class CustomerDebtService {
     ]);
     const today = todayCalendarInBrasilia();
 
-    // A parte da diária só existe na diária; o extrato (o mesmo do cliente)
-    // diz quanto de cada dia foi pago.
-    const daily = rentals.filter((r) => r.ratePeriod === "DAILY");
+    // O extrato (o mesmo do cliente) diz quanto de cada dia devido foi pago;
+    // a parte de débito vem da linha do tempo de valores, em qualquer
+    // periodicidade.
     const contributions: DebtContribution[] = [];
-    for (const rental of daily) {
+    for (const rental of rentals) {
       const [charges, receipts] = await Promise.all([
         this.payments.listByRental(rental.id),
         this.receipts.listByRental(rental.id),
       ]);
-      const statement = buildDailyRentStatement({ rental, charges, receipts, today });
+      const statement = buildRentStatement({ rental, charges, receipts, today });
       if (statement) {
         contributions.push(...rentDebtContributions(rental.id, statement.days));
       }
@@ -83,8 +83,8 @@ export class CustomerDebtService {
       contributions,
     });
     const weeklyShare = rentals
-      .filter((r) => r.status === "ACTIVE" && r.ratePeriod === "DAILY")
-      .reduce((s, r) => s + segmentOn(r, today).debtSharePerWeek, 0);
+      .filter((r) => r.status === "ACTIVE")
+      .reduce((s, r) => s + weeklyDebtShare(segmentOn(r, today)), 0);
 
     return {
       standings: standings.map((s) => ({
