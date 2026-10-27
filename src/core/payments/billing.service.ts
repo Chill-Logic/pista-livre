@@ -25,6 +25,7 @@ import {
   MANUAL_PROVIDER,
   chargePrincipal,
   isManualPayment,
+  isSurchargeFreeCharge,
   mapAsaasStatus,
   type ChargeChannel,
   type Payment,
@@ -201,10 +202,8 @@ export class BillingService {
     const rentalId = command.rentalId ?? null;
     const externalReference = rentalId;
 
-    // Apply the house default multa/juros to EVERY charge unless overridden, so
-    // automated flows (rent billing) are covered too — not just the manual form.
-    const finePercent = command.finePercent ?? DEFAULT_FINE_PERCENT;
-    const interestPercent = command.interestPercent ?? DEFAULT_INTEREST_PERCENT;
+    const { finePercent, interestPercent } =
+      await this.surchargePercents(command);
 
     const result = await this.gateway.createCharge({
       asaasCustomerId,
@@ -243,6 +242,26 @@ export class BillingService {
       },
     });
     return payment;
+  }
+
+  /**
+   * Multa/juros de uma emissão: o default da casa vale para TODA cobrança (a
+   * automação de aluguel inclusive), salvo override — e o aluguel da diária
+   * sai sem nenhum dos dois, mesmo que o form mande outro valor.
+   */
+  private async surchargePercents(
+    command: CreateChargeCommand,
+  ): Promise<{ finePercent: number; interestPercent: number }> {
+    if (command.purpose === "RENT" && command.rentalId) {
+      const rental = await this.rentals.findById(command.rentalId);
+      if (rental && isSurchargeFreeCharge(command.purpose, rental.ratePeriod)) {
+        return { finePercent: 0, interestPercent: 0 };
+      }
+    }
+    return {
+      finePercent: command.finePercent ?? DEFAULT_FINE_PERCENT,
+      interestPercent: command.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+    };
   }
 
   /**
@@ -289,10 +308,9 @@ export class BillingService {
       amount: command.amount,
       dueDate: new Date(command.dueDate),
       invoiceUrl: null,
-      // Mesma multa/juros da casa das demais cobranças: o atraso de quem paga
-      // por fora acumula igual ao de quem paga pelo Asaas.
-      finePercent: command.finePercent ?? DEFAULT_FINE_PERCENT,
-      interestPercent: command.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+      // Mesma multa/juros das demais cobranças: o atraso de quem paga por fora
+      // acumula igual ao de quem paga pelo Asaas.
+      ...(await this.surchargePercents(command)),
       ...(settled
         ? {
             paidValue,

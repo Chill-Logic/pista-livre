@@ -51,6 +51,11 @@ export interface ChargeCardProps {
   pix?: PixQrCode | null;
   /** Anexos da cobrança (comprovante/recibo), renderizados sob a linha. */
   attachments?: ReactNode;
+  /**
+   * Como chamar o que veio a mais. Default "de multa/juros"; na diária, que não
+   * tem multa/juros, o excedente é adiantamento.
+   */
+  surchargeLabel?: string;
 }
 
 /**
@@ -73,6 +78,7 @@ export function ChargeCard({
   actions,
   pix,
   attachments,
+  surchargeLabel = "de multa/juros",
 }: ChargeCardProps) {
   const { amount, principal, surcharge, shortfall, isPaid } = amounts;
   return (
@@ -90,8 +96,8 @@ export function ChargeCard({
           </p>
           {surcharge > 0 ? (
             <p className="text-xs text-muted-foreground">
-              {formatCurrency(principal)} + {formatCurrency(surcharge)} de
-              multa/juros
+              {formatCurrency(principal)} + {formatCurrency(surcharge)}{" "}
+              {surchargeLabel}
             </p>
           ) : null}
           {shortfall > 0 ? (

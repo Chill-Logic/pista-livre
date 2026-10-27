@@ -76,6 +76,7 @@ import {
 } from "@/lib/labels";
 import {
   isManualPayment,
+  isSurchargeFreeCharge,
   paymentAmounts,
 } from "@/core/payments/payment.entity";
 
@@ -582,6 +583,11 @@ export default async function RentalDetailPage({
                       manual
                         ? ["Fora do Asaas", c.label].filter(Boolean).join(" · ")
                         : null
+                    }
+                    surchargeLabel={
+                      isSurchargeFreeCharge(c.purpose, rental.ratePeriod)
+                        ? "a mais (adiantamento)"
+                        : undefined
                     }
                     invoiceUrl={c.invoiceUrl}
                     invoiceMode="copy"

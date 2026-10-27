@@ -23,6 +23,7 @@ import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
   PAYMENT_PURPOSES,
+  isSurchargeFreeCharge,
 } from "@/core/payments/payment.entity";
 import type { CautionChargePlanItem } from "@/core/rentals/caution-plan";
 import type { InstallmentPlanItem } from "@/core/payments/installment-plan";
@@ -124,8 +125,16 @@ export function ChargeFormDialog({
     label: paymentMethodLabel(m),
   }));
 
-  // Multa/juros aplicados após o vencimento — default da casa, editável.
-  const fineInterestFields = (
+  // Multa/juros aplicados após o vencimento — default da casa, editável. O
+  // aluguel da diária não tem (o servidor zera de qualquer jeito).
+  const fineInterestFields = isSurchargeFreeCharge(
+    purpose,
+    context.ratePeriod,
+  ) ? (
+    <p className="text-xs text-muted-foreground">
+      Aluguel na diária não tem multa nem juros.
+    </p>
+  ) : (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <InputField
         label="Multa (%)"

@@ -35,6 +35,18 @@ export const DEFAULT_FINE_PERCENT = 10;
 export const DEFAULT_INTEREST_PERCENT = 1;
 
 /**
+ * Aluguel na DIÁRIA não tem multa nem juros: o valor da diária já embute o
+ * risco do atraso (é bem maior que o equivalente no semanal). Regra da casa,
+ * vale para toda emissão — form, parcelado, automação.
+ */
+export function isSurchargeFreeCharge(
+  purpose: string,
+  ratePeriod: string | null | undefined,
+): boolean {
+  return purpose === "RENT" && ratePeriod === "DAILY";
+}
+
+/**
  * `provider` de uma cobrança que NUNCA passou pelo gateway: o cliente paga (ou
  * pagou) direto no nosso pix/conta. Vive só no nosso banco — sem externalId,
  * sem pix gerado, sem webhook — mas com os mesmos quatro números das outras

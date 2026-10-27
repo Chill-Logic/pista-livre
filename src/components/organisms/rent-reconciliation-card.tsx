@@ -108,8 +108,8 @@ export function RentReconciliationCard({
           {r.openCount
             ? ` · ${r.openCount} em aberto (${formatCurrency(r.open)})`
             : ""}
-          . Usa a diária atual para todo o período; pagamento atrasado conta só
-          o valor da diária, e o que passar num pagamento em dia é adiantamento.
+          . Usa a diária atual para todo o período; todo valor recebido abate
+          diária — o que passar de uma cobrança é adiantamento da próxima.
         </p>
       </CardContent>
     </Card>

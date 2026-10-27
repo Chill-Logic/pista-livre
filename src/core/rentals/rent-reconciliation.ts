@@ -33,7 +33,7 @@ export interface RentReconciliation {
   /** Soma do valor original das cobranças de aluguel do período. */
   charged: number;
   chargedCount: number;
-  /** O que entrou de fato, sem a multa/juros de quem pagou atrasado. */
+  /** O que entrou de fato (diária não tem multa/juros a descontar). */
   paid: number;
   paidCount: number;
   /** Cobranças do período ainda em aberto (valor original). */
@@ -44,17 +44,12 @@ export interface RentReconciliation {
 }
 
 /**
- * O que foi pago abatendo DIÁRIA. Pago em dia, conta o valor inteiro — o que
- * passar do valor é adiantamento (pagou R$ 100 hoje, R$ 70 amanhã). Pago
- * atrasado, o excedente é multa/juros e fica de fora: a pergunta é quanto das
- * diárias está quitado, não quanto entrou no caixa.
+ * O que foi pago abatendo DIÁRIA: tudo o que entrou, em dia ou atrasado. A
+ * diária não tem multa/juros (`isSurchargeFreeCharge`), então o que passar do
+ * valor de uma cobrança é adiantamento de outra (R$ 100 hoje + R$ 70 amanhã =
+ * duas diárias), nunca multa a descartar.
  */
-function paidTowardRent(p: Payment): number {
-  const paid = p.paidValue ?? p.amount;
-  if (!p.dueDate || !p.paidAt) return paid;
-  const late = utcDay(new Date(p.paidAt)) > utcDay(new Date(p.dueDate));
-  return late ? Math.min(paid, p.amount) : paid;
-}
+const paidTowardRent = (p: Payment): number => p.paidValue ?? p.amount;
 
 const isPaid = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";
 const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";

@@ -30,10 +30,11 @@ function toEntity(row: PaymentRow): Payment {
     dueDate: row.dueDate,
     invoiceUrl: row.invoiceUrl,
     customerId: row.customerId,
-    finePercent: row.finePercent ? row.finePercent.toNumber() : null,
-    interestPercent: row.interestPercent
-      ? row.interestPercent.toNumber()
-      : null,
+    // `!= null`, não truthy: 0% (diária) é valor, não ausência — senão cai
+    // no default de 10% e a tela inventa multa.
+    finePercent: row.finePercent != null ? row.finePercent.toNumber() : null,
+    interestPercent:
+      row.interestPercent != null ? row.interestPercent.toNumber() : null,
     paidValue: row.paidValue ? row.paidValue.toNumber() : null,
     netValue: row.netValue ? row.netValue.toNumber() : null,
     paidAt: row.paidAt,
