@@ -174,8 +174,9 @@ export function RentReconciliationCard({
           {r.openCount
             ? ` · ${r.openCount} em aberto (${formatCurrency(r.open)})`
             : ""}
-          . Usa a diária atual para todo o período; todo valor recebido abate
-          diária — o que passar de uma cobrança é adiantamento da próxima.
+          . Cada dia conta com o valor que valia nele (Valores da diária); todo
+          valor recebido abate diária — o que passar de uma cobrança é
+          adiantamento da próxima.
         </p>
       </CardContent>
     </Card>

@@ -17,6 +17,13 @@ import { addRateSegmentAction } from "@/app/gestao/locacoes/actions";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 import type { ActionState } from "@/lib/action-result";
 
+/** yyyy-mm-dd do dia seguinte (o trecho novo começa depois do último). */
+function nextDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Novo valor da locação a partir de uma data: a diária e, dela, quanto por
  * semana é parcela de débito. Cada dia usa o valor vigente nele, então nada
@@ -39,7 +46,10 @@ export function AddRateSegmentDialog({
   today: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [from, setFrom] = useState(today > minFrom ? today : "");
+  // Sem padrão de propósito: "a partir de quando" é a decisão do diálogo, e
+  // vir preenchido com hoje fez um débito retroativo nascer só daqui para a
+  // frente (as diárias pagas antes ficaram como aluguel puro).
+  const [from, setFrom] = useState("");
   const [rate, setRate] = useState(currentRate);
   const [share, setShare] = useState(currentDebtSharePerWeek);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(
@@ -79,9 +89,13 @@ export function AddRateSegmentDialog({
             name="from"
             type="date"
             required
+            min={nextDay(minFrom)}
             value={from}
             onChange={(e) => setFrom(e.target.value)}
           />
+          <p className="-mt-2 text-xs text-muted-foreground">
+            Débito que já vinha sendo pago? Use o dia em que começou a abater.
+          </p>
           <MoneyField
             label="Diária (R$)"
             name="rate"
