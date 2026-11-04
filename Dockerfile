@@ -35,7 +35,7 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build?schema=public" \
     AUTH_SECRET="build-time-placeholder"
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate
+# `npm run build` já roda `prisma generate` antes do `next build`.
 RUN npm run build
 
 # --- Runtime ---

@@ -66,6 +66,10 @@ export interface PaidBy {
   kind: RentPaymentEntry["kind"];
   /** Desconto: o motivo, quando o staff liberou para o cliente ver. */
   label?: string | null;
+  /** Qual pagamento (posição em `RentStatement.payments`) — o mesmo pix pode se dividir entre vigências. */
+  payment: number;
+  /** Valor INTEIRO desse pagamento (o pedaço é `amount`). */
+  total: number;
 }
 
 /**
@@ -288,7 +292,7 @@ function allocateOldest(days: BillableDay[], payments: RentPaymentEntry[]): Allo
       left -= take;
       if (take > 0) {
         paidOn[i] = p.paidAt;
-        paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label });
+        paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label, payment: payments.indexOf(p), total: p.amount });
       }
       if (days[i].accrual - allocated[i] <= CENT) i += 1;
     }
@@ -326,7 +330,7 @@ function allocateByDay(
     if (take <= 0) return left;
     allocated[i] += take;
     paidOn[i] = p.paidAt;
-    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label });
+    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label, payment: payments.indexOf(p), total: p.amount });
     return left - take;
   };
 
@@ -452,10 +456,10 @@ function statementCycles(
     const amount = billed.reduce((s, d) => s + d.rate, 0);
     const paid = billed.reduce((s, d) => s + d.allocated, 0);
     const missing = Math.max(0, amount - paid);
-    // Mesmo pix espalhado por vários dias da semana vira uma entrada só.
+    // O mesmo pagamento espalhado pelos dias da semana vira uma entrada só.
     const merged = new Map<string, PaidBy>();
     for (const p of billed.flatMap((d) => d.paidBy)) {
-      const key = `${p.at.getTime()}|${p.kind}`;
+      const key = String(p.payment);
       const prev = merged.get(key);
       merged.set(key, prev ? { ...prev, amount: prev.amount + p.amount } : { ...p });
     }

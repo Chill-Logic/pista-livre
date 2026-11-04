@@ -332,7 +332,7 @@ export function RentStatementView({
               </TableHeader>
               <TableBody>
                 {s.cycles.map((c) => {
-                  const lines = cyclePaymentLines(c);
+                  const lines = cyclePaymentLines(c, s);
                   return (
                     <TableRow key={c.start.toISOString()}>
                       <TableCell className="align-top">
@@ -344,10 +344,13 @@ export function RentStatementView({
                       </TableCell>
                       <TableCell className="align-top">
                         {lines.length
-                          ? lines.map((l) => (
-                              <p key={l} className="whitespace-nowrap">
-                                {l}
-                              </p>
+                          ? lines.map((l, i) => (
+                              <div key={i}>
+                                <p className="whitespace-nowrap">{l.text}</p>
+                                {l.note ? (
+                                  <p className="text-xs text-muted-foreground">{l.note}</p>
+                                ) : null}
+                              </div>
                             ))
                           : <span className="text-muted-foreground">–</span>}
                       </TableCell>

@@ -52,13 +52,56 @@ export function cycleDueLabel(c: StatementCycle): string {
   return `${c.state === "UPCOMING" ? "Vence" : "Venceu"} ${ddmmyy(c.due)}`;
 }
 
-/** Cada pagamento que entrou na vigência: "15/09/26 · R$ 400,00". */
-export const cyclePaymentLines = (c: StatementCycle): string[] =>
-  c.paidBy.map((p) =>
+/** Uma linha da coluna Pagamento: o pagamento e, quando ele se dividiu, para onde/de onde. */
+export interface CyclePaymentLine {
+  text: string;
+  note: string | null;
+}
+
+/**
+ * Cada pagamento que entrou na vigência. O mesmo pix pode se dividir (R$ 100
+ * numa diária de R$ 85): na vigência que ficou com a maior parte ele aparece
+ * INTEIRO, dizendo para onde foi a sobra; nas outras, só o pedaço, dizendo de
+ * qual pagamento veio — senão o cliente vê R$ 85 e contesta o comprovante de
+ * R$ 100.
+ */
+export function cyclePaymentLines(c: StatementCycle, s: RentStatement): CyclePaymentLine[] {
+  // Onde cada pagamento caiu, em todas as vigências.
+  const pieces = new Map<number, { cycle: StatementCycle; amount: number }[]>();
+  for (const cy of s.cycles) {
+    for (const p of cy.paidBy) {
+      pieces.set(p.payment, [...(pieces.get(p.payment) ?? []), { cycle: cy, amount: p.amount }]);
+    }
+  }
+  const what = (p: StatementCycle["paidBy"][number]) =>
     p.kind === "credit"
-      ? `Desconto${p.label ? ` (${p.label})` : ""} ${ddmmyy(p.at)} · ${brl(p.amount)}`
-      : `${ddmmyy(p.at)} · ${brl(p.amount)}`,
-  );
+      ? `Desconto${p.label ? ` (${p.label})` : ""} ${ddmmyy(p.at)}`
+      : ddmmyy(p.at);
+
+  return c.paidBy.map((p) => {
+    const all = pieces.get(p.payment) ?? [];
+    const home = all.reduce((best, x) => (x.amount > best.amount + 0.005 ? x : best), all[0]);
+    if (Math.abs(p.amount - p.total) <= 0.005) {
+      return { text: `${what(p)} · ${brl(p.total)}`, note: null };
+    }
+    if (home?.cycle !== c) {
+      return {
+        text: `${brl(p.amount)} · sobra de ${ddmmyy(p.at)}`,
+        note: `do pagamento de ${brl(p.total)}`,
+      };
+    }
+    const elsewhere = all.filter((x) => x.cycle !== c);
+    const advance = Math.round((p.total - all.reduce((t, x) => t + x.amount, 0)) * 100) / 100;
+    const parts = [
+      ...elsewhere.map((x) => `${brl(x.amount)} foi para ${cycleRangeLabel(x.cycle)}`),
+      ...(advance > 0.005 ? [`${brl(advance)} ficou de adiantamento`] : []),
+    ];
+    return {
+      text: `${what(p)} · ${brl(p.total)}`,
+      note: parts.length ? parts.join("; ") : null,
+    };
+  });
+}
 
 /**
  * Fechamento da tabela: o ESPERADO (vigências já vencidas — a vencer e abonado
@@ -302,7 +345,11 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     (c) => `<tr>
         <td><div class="v">${esc(cycleRangeLabel(c))}</div><div class="x">${esc(cycleDueLabel(c))}</div></td>
         <td class="num">${c.state === "WAIVED" ? "–" : brl(c.amount)}</td>
-        <td>${cyclePaymentLines(c).map((l) => `<div>${esc(l)}</div>`).join("") || "–"}</td>
+        <td>${
+          cyclePaymentLines(c, s)
+            .map((l) => `<div>${esc(l.text)}${l.note ? `<div class="x">${esc(l.note)}</div>` : ""}</div>`)
+            .join("") || "–"
+        }</td>
         <td><span class="st st-${c.state}">${esc(cycleStateLabel(c))}</span></td>
       </tr>`,
   );
