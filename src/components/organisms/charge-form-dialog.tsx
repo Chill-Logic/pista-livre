@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionForm } from "@/components/molecules/action-form";
 import { Button } from "@/components/atoms/button";
@@ -70,6 +70,8 @@ export function ChargeFormDialog({
   const [parcelado, setParcelado] = useState(false);
   const [instItems, setInstItems] = useState<InstallmentPlanItem[]>([]);
   const router = useRouter();
+  // Confirmação de "já existe cobrança de aluguel para o dia" (o botão marca).
+  const confirmDupRef = useRef<HTMLInputElement>(null);
 
   const [chargeState, chargeDispatch, chargePending] = useActionState<
     ActionState,
@@ -318,7 +320,16 @@ export function ChargeFormDialog({
                     type="date"
                     required
                   />
+                  {purpose === "RENT" ? (
+                    <InputField
+                      label="Referente a (se for de outro dia)"
+                      name="referenceDate"
+                      type="date"
+                      title="Ex.: a diária do feriado regerada para vencer no dia seguinte"
+                    />
+                  ) : null}
                 </div>
+                <input ref={confirmDupRef} type="hidden" name="confirmDuplicate" value="" />
 
                 {fineInterestFields}
                 {descriptionField}
@@ -326,9 +337,32 @@ export function ChargeFormDialog({
                 {chargeState.error ? (
                   <p className="text-sm text-destructive">{chargeState.error}</p>
                 ) : null}
+                {chargeState.confirm ? (
+                  <p className="rounded-md bg-warning p-3 text-sm text-warning-foreground">
+                    {chargeState.confirm}
+                  </p>
+                ) : null}
 
-                <div className="flex justify-end">
-                  <Button type="submit" disabled={chargePending}>
+                <div className="flex justify-end gap-2">
+                  {chargeState.confirm ? (
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      disabled={chargePending}
+                      onClick={() => {
+                        if (confirmDupRef.current) confirmDupRef.current.value = "1";
+                      }}
+                    >
+                      Emitir mesmo assim
+                    </Button>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    disabled={chargePending}
+                    onClick={() => {
+                      if (confirmDupRef.current) confirmDupRef.current.value = "";
+                    }}
+                  >
                     {chargePending ? "Emitindo…" : "Emitir cobrança"}
                   </Button>
                 </div>

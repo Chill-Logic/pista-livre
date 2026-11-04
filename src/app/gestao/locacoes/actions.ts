@@ -176,6 +176,11 @@ export async function createChargeAction(
   const amount = Number(formData.get("amount"));
   const dueDate = String(formData.get("dueDate") ?? "").trim();
   const purpose = String(formData.get("purpose") || "OTHER") as PaymentPurpose;
+  // Aluguel: a vigência que paga, quando difere do vencimento (a diária do
+  // feriado regerada para vencer no dia seguinte).
+  const referenceDate =
+    purpose === "RENT" ? String(formData.get("referenceDate") ?? "").trim() || null : null;
+  let confirm: string | undefined;
 
   const result = await runAction(async () => {
     await assertStaff();
@@ -183,6 +188,19 @@ export async function createChargeAction(
       throw new ValidationError("Informe um valor maior que zero");
     }
     if (!dueDate) throw new ValidationError("Informe o vencimento");
+
+    // A emissão avulsa não tinha trava de duplicata (o robô tem): duas
+    // cobranças de aluguel para o mesmo dia saem quando alguém regera uma
+    // diária sem dizer de que dia ela é. Avisa — não bloqueia, há casos
+    // legítimos — e quem emite confirma ou informa o "Referente a".
+    if (purpose === "RENT" && formData.get("confirmDuplicate") !== "1") {
+      const day = referenceDate ?? dueDate;
+      if (await container.billing.hasRentChargeOn(rentalId, new Date(`${day}T00:00:00Z`))) {
+        const [y, m, d] = day.split("-");
+        confirm = `Já existe cobrança de aluguel para ${d}/${m}/${y}. Se esta é de outro dia, informe em "Referente a".`;
+        return;
+      }
+    }
 
     const rental = await container.rentals.getById(rentalId); // 404 if missing
     const description =
@@ -204,12 +222,32 @@ export async function createChargeAction(
       dueDate,
       purpose,
       description,
+      referenceDate,
       finePercent: percentOrUndef(formData.get("finePercent")),
       interestPercent: percentOrUndef(formData.get("interestPercent")),
     });
   });
 
+  if (confirm) return { confirm };
   if (result.ok) revalidatePath(`/gestao/locacoes/${rentalId}`);
+  return result;
+}
+
+/** Corrige a vigência ("Referente a") de uma cobrança de aluguel — só local. */
+export async function setChargeReferenceDateAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const paymentId = String(formData.get("paymentId") ?? "");
+  const rentalId = String(formData.get("rentalId") ?? "");
+  const result = await runAction(async () => {
+    await assertStaff();
+    await container.billing.setChargeReferenceDate(
+      paymentId,
+      String(formData.get("referenceDate") ?? "").trim() || null,
+    );
+  });
+  if (result.ok && rentalId) revalidatePath(`/gestao/locacoes/${rentalId}`);
   return result;
 }
 

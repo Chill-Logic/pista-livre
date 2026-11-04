@@ -28,6 +28,7 @@ function toEntity(row: PaymentRow): Payment {
     status: row.status as PaymentStatus,
     amount: row.amount.toNumber(),
     dueDate: row.dueDate,
+    referenceDate: row.referenceDate,
     invoiceUrl: row.invoiceUrl,
     customerId: row.customerId,
     // `!= null`, não truthy: 0% (diária) é valor, não ausência — senão cai
@@ -101,7 +102,14 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const end = new Date(start);
     end.setUTCDate(end.getUTCDate() + 1);
     const count = await this.db.payment.count({
-      where: { rentalId, purpose, dueDate: { gte: start, lt: end } },
+      where: {
+        rentalId,
+        purpose,
+        OR: [
+          { referenceDate: { gte: start, lt: end } },
+          { referenceDate: null, dueDate: { gte: start, lt: end } },
+        ],
+      },
     });
     return count > 0;
   }
@@ -358,6 +366,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       netValue?: number | null;
       paidAt?: Date | null;
       settledByReceipt?: boolean;
+      referenceDate?: Date | null;
     },
   ): Promise<PaymentSummary> {
     const row = await this.db.payment.update({
@@ -373,6 +382,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.settledByReceipt !== undefined
           ? { settledByReceipt: data.settledByReceipt }
           : {}),
+        ...(data.referenceDate !== undefined ? { referenceDate: data.referenceDate } : {}),
       },
       select: { id: true, rentalId: true, customerId: true, status: true },
     });

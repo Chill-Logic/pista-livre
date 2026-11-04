@@ -24,6 +24,7 @@ import { WaivedDayRow } from "@/components/molecules/waived-day-row";
 import { EditChargeButton } from "@/components/molecules/edit-charge-button";
 import { SettleChargeButton } from "@/components/molecules/settle-charge-button";
 import { CorrectSettlementButton } from "@/components/molecules/correct-settlement-button";
+import { ChargeReferenceDateButton } from "@/components/molecules/charge-reference-date-button";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import { ManualPaymentDialog } from "@/components/organisms/manual-payment-dialog";
 import {
@@ -643,6 +644,21 @@ export default async function RentalDetailPage({
                 // Recebimento por fora: deixa explícito que o dinheiro não
                 // passou pelo Asaas (não há fatura, pix nem extrato de lá).
                 const manual = isManualPayment(c);
+                const dayISO = (d: Date | null) =>
+                  d ? new Date(d).toISOString().slice(0, 10) : "";
+                // De que dia é a cobrança, quando não é o do vencimento.
+                const reference = c.referenceDate
+                  ? `referente a ${formatCalendarDate(c.referenceDate)}`
+                  : null;
+                const referenceButton =
+                  c.purpose === "RENT" && c.dueDate ? (
+                    <ChargeReferenceDateButton
+                      paymentId={c.id}
+                      rentalId={id}
+                      referenceDate={dayISO(c.referenceDate)}
+                      dueDate={dayISO(c.dueDate)}
+                    />
+                  ) : null;
                 return (
                   <ChargeCard
                     key={c.id}
@@ -653,15 +669,14 @@ export default async function RentalDetailPage({
                     amounts={amounts}
                     paidAtLabel={c.paidAt ? formatCalendarDate(c.paidAt) : null}
                     meta={
-                      manual
-                        ? [
-                            "Fora do Asaas",
-                            c.settledByReceipt ? "baixa pelos pix recebidos" : null,
-                            c.label,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")
-                        : null
+                      [
+                        manual ? "Fora do Asaas" : null,
+                        manual && c.settledByReceipt ? "baixa pelos pix recebidos" : null,
+                        manual ? c.label : null,
+                        reference,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || null
                     }
                     surchargeLabel={
                       isSurchargeFreePayment(c)
@@ -683,6 +698,7 @@ export default async function RentalDetailPage({
                       // anexos (acima) seguem livres depois.
                       open ? (
                         <>
+                          {referenceButton}
                           <SettleChargeButton
                             paymentId={c.id}
                             rentalId={id}
@@ -702,12 +718,15 @@ export default async function RentalDetailPage({
                           />
                           <DeleteChargeButton paymentId={c.id} rentalId={id} />
                         </>
-                      ) : c.settledByReceipt ? null : manual &&
+                      ) : c.settledByReceipt ? (
+                        referenceButton
+                      ) : manual &&
                         c.paidAt &&
                         c.paidValue != null ? (
                         // Manual paga: corrigir ou apagar o lançamento é só
                         // local (nada a desfazer no gateway).
                         <>
+                          {referenceButton}
                           <CorrectSettlementButton
                             paymentId={c.id}
                             rentalId={id}
@@ -721,7 +740,9 @@ export default async function RentalDetailPage({
                             paid
                           />
                         </>
-                      ) : null
+                      ) : (
+                        referenceButton
+                      )
                     }
                   />
                 );

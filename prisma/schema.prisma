@@ -884,6 +884,10 @@ model Payment {
   status         PaymentStatus  @default(PENDING)
   amount         Decimal        @db.Decimal(10, 2) // valor ORIGINAL da cobrança
   dueDate        DateTime? // vencimento ORIGINAL
+  // Aluguel: a vigência (dia/semana/mês) que a cobrança paga, quando difere do
+  // vencimento — a diária do feriado regerada para vencer no dia seguinte.
+  // null = o próprio vencimento. Só local: o Asaas não conhece.
+  referenceDate  DateTime?
   invoiceUrl     String?
   // Elo direto com o cliente (deriva da rental, mas guardamos p/ métricas de
   // inadimplência sem join). null em cobranças antigas.

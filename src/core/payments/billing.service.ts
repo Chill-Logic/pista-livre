@@ -70,6 +70,13 @@ function toAsaasCustomerData(customer: Customer): AsaasCustomerData {
   };
 }
 
+/** "Referente a" só quando difere do vencimento (igual = redundante, guarda null). */
+function referenceDateOf(command: CreateChargeCommand): Date | null {
+  const ref = command.referenceDate?.slice(0, 10);
+  if (!ref || ref === command.dueDate.slice(0, 10)) return null;
+  return new Date(`${ref}T00:00:00Z`);
+}
+
 export interface CreateChargeCommand {
   rentalId?: string | null; // null = cobrança avulsa (só cliente)
   customerId: string;
@@ -89,6 +96,11 @@ export interface CreateChargeCommand {
    * comportamento do job sem duplicar o fluxo.
    */
   channel?: ChargeChannel;
+  /**
+   * Aluguel: a vigência que a cobrança paga quando difere do vencimento —
+   * ISO date (ex.: a diária do feriado 12/10 regerada para vencer no 13).
+   */
+  referenceDate?: string | null;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -243,6 +255,7 @@ export class BillingService {
       status: mapAsaasStatus(result.status),
       amount: command.amount,
       dueDate: command.dueDate ? new Date(command.dueDate) : null,
+      referenceDate: referenceDateOf(command),
       invoiceUrl: result.invoiceUrl ?? null,
       finePercent,
       interestPercent,
@@ -330,6 +343,7 @@ export class BillingService {
       status: settled ? "RECEIVED" : "PENDING",
       amount: command.amount,
       dueDate: new Date(command.dueDate),
+      referenceDate: referenceDateOf(command),
       invoiceUrl: null,
       // Mesma multa/juros das demais cobranças: o atraso de quem paga por fora
       // acumula igual ao de quem paga pelo Asaas.
@@ -437,6 +451,36 @@ export class BillingService {
       paidAt: new Date(input.paidAt),
     });
 
+    this.events.publish({
+      type: "payment.updated",
+      payload: {
+        rentalId: payment.rentalId,
+        paymentId: payment.id,
+        status: payment.status,
+        customerId: payment.customerId,
+      },
+    });
+  }
+
+  /**
+   * "Referente a": a vigência que uma cobrança de ALUGUEL paga, quando difere
+   * do vencimento (a diária do feriado regerada para vencer no dia seguinte).
+   * Corrigível a qualquer momento, mesmo paga — é só nosso, o Asaas não
+   * conhece, então nada é propagado. Igual ao vencimento (ou vazio) volta a
+   * null. Muda a qual dia/semana o pagamento pertence no extrato.
+   */
+  async setChargeReferenceDate(paymentId: string, referenceDate: string | null): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (payment.purpose !== "RENT") {
+      throw new ValidationError("Só cobrança de aluguel tem vigência");
+    }
+    const ref = referenceDate?.slice(0, 10) || null;
+    if (ref && !/^\d{4}-\d{2}-\d{2}$/.test(ref)) throw new ValidationError("Data inválida");
+    const due = payment.dueDate ? new Date(payment.dueDate).toISOString().slice(0, 10) : null;
+    await this.payments.updateDetails(paymentId, {
+      referenceDate: ref && ref !== due ? new Date(`${ref}T00:00:00Z`) : null,
+    });
     this.events.publish({
       type: "payment.updated",
       payload: {

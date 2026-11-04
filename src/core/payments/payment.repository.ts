@@ -43,6 +43,8 @@ export interface CreatePaymentData {
   status: PaymentStatus;
   amount: number;
   dueDate: Date | null;
+  /** Vigência paga, quando difere do vencimento (null = o vencimento). */
+  referenceDate?: Date | null;
   invoiceUrl: string | null;
   finePercent: number | null;
   interestPercent: number | null;
@@ -83,7 +85,11 @@ export interface PaymentRepository {
   findById(id: string): Promise<Payment | null>;
   /** Cobranças por id (nomear pastas no navegador de documentos). */
   byIds(ids: string[]): Promise<Payment[]>;
-  /** Whether a charge of `purpose` already exists for the rental on `dueDate`. */
+  /**
+   * Whether a charge of `purpose` already exists for the rental on `dueDate` —
+   * pela VIGÊNCIA (`referenceDate`, ou o vencimento quando não há): a diária
+   * de 12 regerada para vencer no 13 ocupa o 12, não o 13.
+   */
   existsForRentalOnDate(
     rentalId: string,
     purpose: PaymentPurpose,
@@ -112,6 +118,7 @@ export interface PaymentRepository {
       netValue?: number | null;
       paidAt?: Date | null;
       settledByReceipt?: boolean;
+      referenceDate?: Date | null;
     },
   ): Promise<PaymentSummary>;
   deleteById(id: string): Promise<void>;

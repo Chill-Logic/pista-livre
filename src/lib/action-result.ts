@@ -4,6 +4,11 @@ import { isDomainError } from "@/core/shared/errors";
 export interface ActionState {
   ok?: boolean;
   error?: string;
+  /**
+   * Nada foi feito: a action pede confirmação antes (ex.: já existe cobrança de
+   * aluguel para o dia). O form reenvia com a confirmação marcada.
+   */
+  confirm?: string;
 }
 
 /**

@@ -132,7 +132,7 @@ export function paidRentInPeriod(
       paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
       amount: paidTowardRent(rental, c),
       kind: "payment" as const,
-      forDate: utcDay(new Date(c.dueDate)),
+      forDate: utcDay(new Date(c.referenceDate ?? c.dueDate)),
     }));
   const fromReceipts = receipts
     .map((r) => ({

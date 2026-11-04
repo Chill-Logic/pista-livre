@@ -88,6 +88,12 @@ export interface Payment {
   status: PaymentStatus;
   amount: number;
   dueDate: Date | null;
+  /**
+   * Aluguel: a vigência que a cobrança paga, quando difere do vencimento (ex.:
+   * a diária do feriado regerada para vencer no dia seguinte). null = o
+   * próprio vencimento. Só local — o Asaas não conhece.
+   */
+  referenceDate: Date | null;
   invoiceUrl: string | null;
   customerId: string | null;
   finePercent: number | null;
