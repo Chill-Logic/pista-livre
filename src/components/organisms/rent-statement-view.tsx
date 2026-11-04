@@ -5,9 +5,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/car
 import {
   CLOSES,
   closingLegend,
+  cycleDetailLabel,
+  cycleRangeLabel,
+  cycleStateLabel,
   type RentStatementReportModel,
 } from "@/core/rentals/rent-statement-report.html";
-import type { StatementDay, StatementMode } from "@/core/rentals/rent-statement";
+import type {
+  StatementCycleState,
+  StatementDay,
+  StatementMode,
+} from "@/core/rentals/rent-statement";
+import { Badge, type BadgeProps } from "@/components/atoms/badge";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 
@@ -34,6 +42,14 @@ const DAY_CLASS: Record<StatementDay["state"], string> = {
   OFF: "text-muted-foreground/60",
   UPCOMING: "border border-dashed text-muted-foreground",
 };
+const CYCLE_BADGE: Record<StatementCycleState, BadgeProps["variant"]> = {
+  PAID: "success",
+  PARTIAL: "warning",
+  OPEN: "destructive",
+  WAIVED: "neutral",
+  UPCOMING: "neutral",
+};
+
 const LEGEND: [StatementDay["state"], string][] = [
   ["PAID", "Pago"],
   ["WAIVED", "Abonado"],
@@ -286,6 +302,30 @@ export function RentStatementView({
           </div>
         </CardContent>
       </Card>
+
+      {s.cycles.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Vigências</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-border text-sm">
+              {s.cycles.map((c) => (
+                <li key={c.start.toISOString()} className="flex items-start justify-between gap-3 py-2">
+                  <div className="min-w-0">
+                    <p className="font-medium">{cycleRangeLabel(c)}</p>
+                    <p className="text-xs text-muted-foreground">{cycleDetailLabel(c)}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span>{c.state === "WAIVED" ? "–" : formatCurrency(c.amount)}</span>
+                    <Badge variant={CYCLE_BADGE[c.state]}>{cycleStateLabel(c)}</Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {s.payments.length ? (
         <Card>

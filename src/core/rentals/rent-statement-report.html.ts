@@ -1,4 +1,4 @@
-import type { RentStatement, StatementDay } from "./rent-statement";
+import type { RentStatement, StatementCycle, StatementDay } from "./rent-statement";
 
 export interface RentStatementReportModel {
   customerName: string;
@@ -19,6 +19,50 @@ const esc = (s: string) =>
 /** dd/mm de uma data de calendário (UTC). */
 const ddmm = (d: Date) =>
   d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+
+/** dd/mm/aa de uma data de calendário (UTC). */
+const ddmmyy = (d: Date) =>
+  d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "UTC" });
+
+/** Vigência: na diária o dia; no semanal/mensal o intervalo dd/mm/aa – dd/mm/aa. */
+export const cycleRangeLabel = (c: StatementCycle) =>
+  c.start.getTime() === c.end.getTime()
+    ? ddmmyy(c.start)
+    : `${ddmmyy(c.start)} – ${ddmmyy(c.end)}`;
+
+/** Situação da vigência, em palavras de cliente. */
+export function cycleStateLabel(c: StatementCycle): string {
+  switch (c.state) {
+    case "PAID":
+      return c.paidLate ? "Pago com atraso" : "Pago";
+    case "PARTIAL":
+      return `Parcial · falta ${brl(c.missing)}`;
+    case "OPEN":
+      return "Vencido";
+    case "WAIVED":
+      return c.reason ? `Abonado · ${c.reason}` : "Abonado";
+    case "UPCOMING":
+      return "A vencer";
+  }
+}
+
+/** "Vence 05/10/26 · pago em 10/10/26 (R$ 12,06) e 14/10/26 (R$ 6,02)". */
+export function cycleDetailLabel(c: StatementCycle): string {
+  if (c.state === "WAIVED") return "Não cobra";
+  const parts = [`${c.state === "UPCOMING" ? "Vence" : "Venceu"} ${ddmmyy(c.due)}`];
+  if (c.paidBy.length) {
+    // Um pagamento só que quitou tudo dispensa o valor; parcial sempre mostra quanto.
+    const single = c.state === "PAID" && c.paidBy.length === 1;
+    const items = c.paidBy.map((p) => {
+      const what = p.kind === "credit" ? `desconto em ${ddmmyy(p.at)}` : ddmmyy(p.at);
+      return single ? what : `${what} (${brl(p.amount)})`;
+    });
+    const list =
+      items.length > 1 ? `${items.slice(0, -1).join(", ")} e ${items.at(-1)}` : items[0];
+    parts.push(`pago em ${list}`);
+  }
+  return parts.join(" · ");
+}
 
 const MONTHS = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -104,6 +148,17 @@ export const RENT_STATEMENT_CSS = `
   table.pix td.num { text-align: right; }
   table.pix tr.credit td { color: #52525B; }
   table.pix tr.total td { font-weight: bold; border-bottom: none; border-top: 1.5pt solid #18181B; }
+
+  table.cycles { width: 100%; border-collapse: collapse; font-size: 11pt; margin-bottom: 18pt; }
+  table.cycles td { padding: 5pt 4pt; border-bottom: 0.5pt solid #E4E4E7; vertical-align: top; }
+  table.cycles td.num { text-align: right; white-space: nowrap; }
+  table.cycles .v { font-weight: bold; }
+  table.cycles .x { color: #52525B; font-size: 9.5pt; }
+  table.cycles .st { display: inline-block; font-size: 9pt; font-weight: bold; border-radius: 3pt; padding: 1pt 5pt; margin-top: 2pt; }
+  .st-PAID { background: #DCFCE7; color: #166534; }
+  .st-PARTIAL { background: #FEF3C7; color: #92400E; }
+  .st-OPEN { background: #FEE4E2; color: #B42318; }
+  .st-WAIVED, .st-UPCOMING { background: #F4F4F5; color: #52525B; }
 
   .debts { margin: 0 0 18pt; }
   .debt { border: 0.75pt solid #E4E4E7; border-radius: 6pt; padding: 8pt 10pt; margin-bottom: 6pt; }
@@ -232,6 +287,15 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
         .join("")}</div>`
     : "";
 
+  const cycleRows = s.cycles
+    .map(
+      (c) => `<tr>
+        <td><div class="v">${esc(cycleRangeLabel(c))}</div><div class="x">${esc(cycleDetailLabel(c))}</div></td>
+        <td class="num">${c.state === "WAIVED" ? "–" : brl(c.amount)}<br><span class="st st-${c.state}">${esc(cycleStateLabel(c))}</span></td>
+      </tr>`,
+    )
+    .join("");
+
   const pixRows = s.payments
     .map((p) =>
       p.kind === "credit"
@@ -260,6 +324,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     ${debtBlock}
     ${monthBlocks(s.days)}
     ${legend(s.days)}
+    ${cycleRows ? `<h3>Vigências</h3><table class="cycles">${cycleRows}</table>` : ""}
     ${
       s.payments.length
         ? `<h3>Seus pagamentos</h3>
