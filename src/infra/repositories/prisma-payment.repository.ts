@@ -129,10 +129,12 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const row = await this.db.payment.findFirst({
       where: { rentalId, purpose: "RENT", dueDate: { not: null } },
       orderBy: { dueDate: "desc" },
-      select: { dueDate: true, amount: true },
+      select: { dueDate: true, referenceDate: true, amount: true },
     });
+    // A vigência, não o vencimento: cobrança empurrada de domingo/feriado
+    // (ou regerada para outro dia) segue a série do dia que ela cobre.
     return row?.dueDate
-      ? { dueDate: row.dueDate, amount: row.amount.toNumber() }
+      ? { dueDate: row.referenceDate ?? row.dueDate, amount: row.amount.toNumber() }
       : null;
   }
 

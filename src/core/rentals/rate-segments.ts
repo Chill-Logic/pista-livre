@@ -1,5 +1,6 @@
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental, RentBillingTiming } from "./rental.entity";
+import { nextDueDay } from "../shared/business-day";
 
 /**
  * Trecho da linha do tempo de valores da locação: a partir de `from`, vale
@@ -148,7 +149,14 @@ export interface CycleDay {
 export interface RentCycle {
   start: Date;
   end: Date;
+  /** Quando a cobrança vence: o nominal, empurrado de domingo/feriado. */
   due: Date;
+  /**
+   * O vencimento pela conta do ciclo (fim no pós-pago, começo no pré-pago),
+   * antes de empurrar. É ele que a cobrança guarda como "referente a" e de
+   * onde o próximo ciclo segue contando.
+   */
+  nominalDue: Date;
   period: RatePeriod;
   /** Cortado por uma troca de periodicidade (cobra proporcional). */
   partial: boolean;
@@ -164,7 +172,10 @@ export interface RentCycle {
  *   valor ÷ dias do ciclo (então o ciclo inteiro dá o valor exato, inclusive
  *   num mês de 28 ou 31 dias). Uma troca de PERIODICIDADE no meio corta o
  *   ciclo ali — o pedaço é cobrado proporcional.
- * - Vence no fim do ciclo (pós-pago) ou no começo (pré-pago).
+ * - Vence no fim do ciclo (pós-pago) ou no começo (pré-pago). Fora da
+ *   diária, vencimento em domingo ou feriado nacional vai para o próximo dia
+ *   útil — só o vencimento: o ciclo (e o seguinte) não mudam. Na diária o
+ *   vencimento é o próprio dia; empurrar encavalaria com a diária seguinte.
  */
 export function rentCycleAt(
   rental: Rental,
@@ -207,10 +218,12 @@ export function rentCycleAt(
   }
 
   const amount = Math.round(days.reduce((sum, d) => sum + d.accrual, 0) * 100) / 100;
+  const nominalDue = timing === "CYCLE_START" ? s : end;
   return {
     start: s,
     end,
-    due: timing === "CYCLE_START" ? s : end,
+    due: period === "DAILY" ? nominalDue : nextDueDay(nominalDue),
+    nominalDue,
     period,
     partial: end < naturalEnd,
     amount,
@@ -240,6 +253,7 @@ export function isCycleDue(cycle: RentCycle, today: Date): boolean {
 
 /** A última cobrança de aluguel: vencimento e valor original. */
 export interface LastRentCharge {
+  /** O vencimento NOMINAL do ciclo ("referente a" quando houver, senão o vencimento). */
   dueDate: Date;
   amount: number;
 }

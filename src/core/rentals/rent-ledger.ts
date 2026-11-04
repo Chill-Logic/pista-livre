@@ -133,7 +133,7 @@ export function buildRentLedger(input: {
     // uma semana anterior que ficou sem pagar. Só quando a janela termina hoje:
     // um "até" escolhido no filtro continua cortando.
     const upTo =
-      due && !ended && cycle.due.getTime() === cycle.start.getTime() &&
+      due && !ended && cycle.nominalDue.getTime() === cycle.start.getTime() &&
       through.getTime() === utcDay(today).getTime() && cycle.end > through
         ? cycle.end
         : through;

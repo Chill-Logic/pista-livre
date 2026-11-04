@@ -62,7 +62,7 @@ export interface RentReconciliation {
  */
 function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number {
   const paid = p.paidValue ?? p.amount;
-  if (periodOn(rental, utcDay(new Date(p.dueDate))) === "DAILY" || !p.paidAt) {
+  if (periodOn(rental, utcDay(new Date(p.referenceDate ?? p.dueDate))) === "DAILY" || !p.paidAt) {
     return paid;
   }
   const late = utcDay(new Date(p.paidAt)) > utcDay(new Date(p.dueDate));

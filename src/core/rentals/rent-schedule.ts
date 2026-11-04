@@ -248,8 +248,10 @@ export function plannedRentCharges(input: {
   if (!last) {
     const due = nextRentDueDate(rental, now);
     if (!due) return { cycles: [], skippedPast: 0 };
+    // Começa no vencimento: o pré-pago dá o vencimento nominal = `due` (e o
+    // empurrado de domingo/feriado, fora da diária).
     const first = rentCycleAt(rental, due, "CYCLE_START");
-    return { cycles: first.amount > 0 ? [{ ...first, due }] : [], skippedPast: 0 };
+    return { cycles: first.amount > 0 ? [first] : [], skippedPast: 0 };
   }
 
   const lastPeriod = periodOn(rental, last.dueDate);

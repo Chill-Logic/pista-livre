@@ -16,6 +16,7 @@ import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { addRateSegmentAction } from "@/app/gestao/locacoes/actions";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { nextDueDay } from "@/core/shared/business-day";
 import { ratePeriodSuffix } from "@/lib/labels";
 import type { ActionState } from "@/lib/action-result";
 
@@ -57,8 +58,12 @@ function transitionPreview(input: {
   const start = input.from > input.firstUncovered ? input.from : input.firstUncovered;
   let s = parse(start);
   const today = parse(input.today);
-  const dueOf = (cs: Date) =>
+  const nominalOf = (cs: Date) =>
     input.timing === "CYCLE_START" ? cs : cycleEnd(cs, input.period);
+  // Fora da diária, domingo/feriado empurra só o vencimento (como no ciclo).
+  const dueOf = (cs: Date) =>
+    input.period === "DAILY" ? nominalOf(cs) : nextDueDay(nominalOf(cs));
+  const firstNominal = nominalOf(s);
   const firstDue = dueOf(s);
   let catchUp = 0;
   for (let i = 0; i < 400; i += 1) {
@@ -69,6 +74,7 @@ function transitionPreview(input: {
   return {
     start,
     firstDue: iso(firstDue),
+    shiftedFrom: firstDue.getTime() !== firstNominal.getTime() ? iso(firstNominal) : null,
     catchUp,
     partialFrom: input.from > input.firstUncovered ? input.firstUncovered : null,
   };
@@ -219,6 +225,14 @@ export function AddRateSegmentDialog({
                 de {formatCalendarDate(preview.start)}: a primeira vence em{" "}
                 <strong>{formatCalendarDate(preview.firstDue)}</strong>.
               </p>
+              {preview.shiftedFrom ? (
+                <p className="text-muted-foreground">
+                  {formatCalendarDate(preview.shiftedFrom)} cai em domingo ou
+                  feriado; o vencimento passa para o próximo dia útil, e o ciclo
+                  seguinte continua contando de{" "}
+                  {formatCalendarDate(preview.shiftedFrom)}.
+                </p>
+              ) : null}
               {preview.partialFrom ? (
                 <p className="text-muted-foreground">
                   De {formatCalendarDate(preview.partialFrom)} até a véspera,
