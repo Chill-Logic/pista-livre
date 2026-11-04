@@ -103,6 +103,12 @@ export interface RentPaymentEntry {
   kind: "payment" | "credit";
   /** Desconto: o motivo, quando o staff liberou para o cliente ver. */
   label?: string | null;
+  /**
+   * Vencimento da cobrança que o pagamento quitou — diz a VIGÊNCIA que ele
+   * pagava (a semana de 19/10 paga em 25/10 é a de 19/10). Pix avulso e
+   * desconto não têm.
+   */
+  forDate?: Date | null;
 }
 
 /**
@@ -126,6 +132,7 @@ export function paidRentInPeriod(
       paidAt: utcDay(new Date(c.paidAt ?? c.dueDate)),
       amount: paidTowardRent(rental, c),
       kind: "payment" as const,
+      forDate: utcDay(new Date(c.dueDate)),
     }));
   const fromReceipts = receipts
     .map((r) => ({

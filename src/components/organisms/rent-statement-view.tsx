@@ -5,9 +5,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/atoms/car
 import {
   CLOSES,
   closingLegend,
-  cycleDetailLabel,
+  cycleDueLabel,
+  cyclePaymentLines,
   cycleRangeLabel,
   cycleStateLabel,
+  statementTotals,
   type RentStatementReportModel,
 } from "@/core/rentals/rent-statement-report.html";
 import type {
@@ -16,6 +18,15 @@ import type {
   StatementMode,
 } from "@/core/rentals/rent-statement";
 import { Badge, type BadgeProps } from "@/components/atoms/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/atoms/table";
 import { cn } from "@/lib/utils";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
 
@@ -172,6 +183,7 @@ export function RentStatementView({
   }
   const legend = LEGEND.filter(([state]) => s.days.some((d) => d.state === state));
   const closing = closingLegend(s.days);
+  const totals = statementTotals(s);
   const active = STATEMENT_MODES.find((m) => m.mode === s.mode) ?? STATEMENT_MODES[0];
 
   return (
@@ -306,54 +318,67 @@ export function RentStatementView({
       {s.cycles.length ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Vigências</CardTitle>
+            <CardTitle className="text-base">Vigências e pagamentos</CardTitle>
           </CardHeader>
           <CardContent>
-            <ul className="divide-y divide-border text-sm">
-              {s.cycles.map((c) => (
-                <li key={c.start.toISOString()} className="flex items-start justify-between gap-3 py-2">
-                  <div className="min-w-0">
-                    <p className="font-medium">{cycleRangeLabel(c)}</p>
-                    <p className="text-xs text-muted-foreground">{cycleDetailLabel(c)}</p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span>{c.state === "WAIVED" ? "–" : formatCurrency(c.amount)}</span>
-                    <Badge variant={CYCLE_BADGE[c.state]}>{cycleStateLabel(c)}</Badge>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {s.payments.length ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Pagamentos</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ul className="divide-y divide-border text-sm">
-              {s.payments.map((p, i) => (
-                <li
-                  key={i}
-                  className={cn(
-                    "flex justify-between py-2",
-                    p.kind === "credit" && "text-muted-foreground",
-                  )}
-                >
-                  <span>
-                    {formatCalendarDate(p.paidAt)}
-                    {p.kind === "credit" ? ` · Desconto${p.label ? ` (${p.label})` : ""}` : ""}
-                  </span>
-                  <span>{formatCurrency(p.amount)}</span>
-                </li>
-              ))}
-              <li className="flex justify-between py-2 font-semibold">
-                <span>Total</span>
-                <span>{formatCurrency(s.totalPaid)}</span>
-              </li>
-            </ul>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Vigência</TableHead>
+                  <TableHead className="text-right">Valor</TableHead>
+                  <TableHead>Pagamento</TableHead>
+                  <TableHead>Situação</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {s.cycles.map((c) => {
+                  const lines = cyclePaymentLines(c);
+                  return (
+                    <TableRow key={c.start.toISOString()}>
+                      <TableCell className="align-top">
+                        <p className="whitespace-nowrap font-medium">{cycleRangeLabel(c)}</p>
+                        <p className="text-xs text-muted-foreground">{cycleDueLabel(c)}</p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-right align-top">
+                        {c.state === "WAIVED" ? "–" : formatCurrency(c.amount)}
+                      </TableCell>
+                      <TableCell className="align-top">
+                        {lines.length
+                          ? lines.map((l) => (
+                              <p key={l} className="whitespace-nowrap">
+                                {l}
+                              </p>
+                            ))
+                          : <span className="text-muted-foreground">–</span>}
+                      </TableCell>
+                      <TableCell className="align-top">
+                        <Badge variant={CYCLE_BADGE[c.state]} className="whitespace-nowrap">
+                          {cycleStateLabel(c)}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+                {totals.advance ? (
+                  <TableRow>
+                    <TableCell className="font-medium">Adiantamento</TableCell>
+                    <TableCell className="text-right">–</TableCell>
+                    <TableCell>{formatCurrency(totals.advance)}</TableCell>
+                    <TableCell />
+                  </TableRow>
+                ) : null}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell>Total</TableCell>
+                  <TableCell className="whitespace-nowrap text-right">
+                    {formatCurrency(totals.expected)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">{formatCurrency(totals.paid)}</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableFooter>
+            </Table>
           </CardContent>
         </Card>
       ) : null}

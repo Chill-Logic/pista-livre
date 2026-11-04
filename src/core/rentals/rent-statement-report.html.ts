@@ -46,22 +46,32 @@ export function cycleStateLabel(c: StatementCycle): string {
   }
 }
 
-/** "Vence 05/10/26 · pago em 10/10/26 (R$ 12,06) e 14/10/26 (R$ 6,02)". */
-export function cycleDetailLabel(c: StatementCycle): string {
+/** Quando devia pagar: "Venceu 05/10/26" / "Vence 09/11/26". */
+export function cycleDueLabel(c: StatementCycle): string {
   if (c.state === "WAIVED") return "Não cobra";
-  const parts = [`${c.state === "UPCOMING" ? "Vence" : "Venceu"} ${ddmmyy(c.due)}`];
-  if (c.paidBy.length) {
-    // Um pagamento só que quitou tudo dispensa o valor; parcial sempre mostra quanto.
-    const single = c.state === "PAID" && c.paidBy.length === 1;
-    const items = c.paidBy.map((p) => {
-      const what = p.kind === "credit" ? `desconto em ${ddmmyy(p.at)}` : ddmmyy(p.at);
-      return single ? what : `${what} (${brl(p.amount)})`;
-    });
-    const list =
-      items.length > 1 ? `${items.slice(0, -1).join(", ")} e ${items.at(-1)}` : items[0];
-    parts.push(`pago em ${list}`);
-  }
-  return parts.join(" · ");
+  return `${c.state === "UPCOMING" ? "Vence" : "Venceu"} ${ddmmyy(c.due)}`;
+}
+
+/** Cada pagamento que entrou na vigência: "15/09/26 · R$ 400,00". */
+export const cyclePaymentLines = (c: StatementCycle): string[] =>
+  c.paidBy.map((p) =>
+    p.kind === "credit"
+      ? `Desconto${p.label ? ` (${p.label})` : ""} ${ddmmyy(p.at)} · ${brl(p.amount)}`
+      : `${ddmmyy(p.at)} · ${brl(p.amount)}`,
+  );
+
+/**
+ * Fechamento da tabela: o ESPERADO (vigências já vencidas — a vencer e abonado
+ * não entram) contra o PAGO (todo pagamento do período). O que foi pago e não
+ * coube em nenhuma vigência vencida é adiantamento, mostrado à parte para a
+ * coluna de pagamento fechar com o total.
+ */
+export function statementTotals(s: RentStatement) {
+  const due = s.cycles.filter((c) => c.state !== "UPCOMING" && c.state !== "WAIVED");
+  const expected = Math.round(due.reduce((t, c) => t + c.amount, 0) * 100) / 100;
+  const allocated = s.cycles.reduce((t, c) => t + c.paid, 0);
+  const advance = Math.round((s.totalPaid - allocated) * 100) / 100;
+  return { expected, paid: s.totalPaid, advance: advance > 0.005 ? advance : 0 };
 }
 
 const MONTHS = [
@@ -143,17 +153,17 @@ export const RENT_STATEMENT_CSS = `
   .legend span.sw { display: inline-block; width: 16pt; text-align: center; border-radius: 3pt; margin-right: 4pt; }
 
   h3 { font-size: 12pt; margin: 0 0 6pt; letter-spacing: 0.6pt; text-transform: uppercase; }
-  table.pix { width: 100%; border-collapse: collapse; font-size: 12pt; }
-  table.pix td { padding: 5pt 4pt; border-bottom: 0.5pt solid #E4E4E7; }
-  table.pix td.num { text-align: right; }
-  table.pix tr.credit td { color: #52525B; }
-  table.pix tr.total td { font-weight: bold; border-bottom: none; border-top: 1.5pt solid #18181B; }
 
   table.cycles { width: 100%; border-collapse: collapse; font-size: 11pt; margin-bottom: 18pt; }
   table.cycles td { padding: 5pt 4pt; border-bottom: 0.5pt solid #E4E4E7; vertical-align: top; }
   table.cycles td.num { text-align: right; white-space: nowrap; }
   table.cycles .v { font-weight: bold; }
   table.cycles .x { color: #52525B; font-size: 9.5pt; }
+  .cycles-page { break-inside: avoid; }
+  .cycles-page.next { break-before: page; }
+  table.cycles tr { break-inside: avoid; }
+  table.cycles tr.head td { font-size: 9pt; color: #52525B; font-weight: bold; text-transform: uppercase; letter-spacing: 0.4pt; }
+  table.cycles tr.total td { font-weight: bold; border-bottom: none; border-top: 1.5pt solid #18181B; }
   table.cycles .st { display: inline-block; font-size: 9pt; font-weight: bold; border-radius: 3pt; padding: 1pt 5pt; margin-top: 2pt; }
   .st-PAID { background: #DCFCE7; color: #166534; }
   .st-PARTIAL { background: #FEF3C7; color: #92400E; }
@@ -287,20 +297,41 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
         .join("")}</div>`
     : "";
 
-  const cycleRows = s.cycles
-    .map(
-      (c) => `<tr>
-        <td><div class="v">${esc(cycleRangeLabel(c))}</div><div class="x">${esc(cycleDetailLabel(c))}</div></td>
-        <td class="num">${c.state === "WAIVED" ? "–" : brl(c.amount)}<br><span class="st st-${c.state}">${esc(cycleStateLabel(c))}</span></td>
+  const totals = statementTotals(s);
+  const cycleRows = s.cycles.map(
+    (c) => `<tr>
+        <td><div class="v">${esc(cycleRangeLabel(c))}</div><div class="x">${esc(cycleDueLabel(c))}</div></td>
+        <td class="num">${c.state === "WAIVED" ? "–" : brl(c.amount)}</td>
+        <td>${cyclePaymentLines(c).map((l) => `<div>${esc(l)}</div>`).join("") || "–"}</td>
+        <td><span class="st st-${c.state}">${esc(cycleStateLabel(c))}</span></td>
       </tr>`,
-    )
-    .join("");
-
-  const pixRows = s.payments
-    .map((p) =>
-      p.kind === "credit"
-        ? `<tr class="credit"><td>${ddmm(p.paidAt)} · Desconto${p.label ? ` (${esc(p.label)})` : ""}</td><td class="num">${brl(p.amount)}</td></tr>`
-        : `<tr><td>${ddmm(p.paidAt)}</td><td class="num">${brl(p.amount)}</td></tr>`,
+  );
+  if (totals.advance) {
+    cycleRows.push(
+      `<tr><td><div class="v">Adiantamento</div></td><td class="num">–</td><td>${brl(totals.advance)}</td><td></td></tr>`,
+    );
+  }
+  // Até 10 linhas por página, cada pedaço com o próprio cabeçalho; o total
+  // fecha o último. Uma diária de meses viraria uma tabela sem fim.
+  const ROWS_PER_PAGE = 10;
+  const chunks: string[][] = [];
+  for (let i = 0; i < cycleRows.length; i += ROWS_PER_PAGE) {
+    chunks.push(cycleRows.slice(i, i + ROWS_PER_PAGE));
+  }
+  const cycleTable = chunks
+    .map(
+      (rows, i) => `<div class="cycles-page${i > 0 ? " next" : ""}">
+        <h3>Vigências e pagamentos${chunks.length > 1 ? ` (${i + 1}/${chunks.length})` : ""}</h3>
+        <table class="cycles">
+          <tr class="head"><td>Vigência</td><td class="num">Valor</td><td>Pagamento</td><td>Situação</td></tr>
+          ${rows.join("")}
+          ${
+            i === chunks.length - 1
+              ? `<tr class="total"><td>Total</td><td class="num">${brl(totals.expected)}</td><td>${brl(totals.paid)}</td><td></td></tr>`
+              : ""
+          }
+        </table>
+      </div>`,
     )
     .join("");
 
@@ -324,15 +355,6 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     ${debtBlock}
     ${monthBlocks(s.days)}
     ${legend(s.days)}
-    ${cycleRows ? `<h3>Vigências</h3><table class="cycles">${cycleRows}</table>` : ""}
-    ${
-      s.payments.length
-        ? `<h3>Seus pagamentos</h3>
-          <table class="pix">
-            ${pixRows}
-            <tr class="total"><td>Total</td><td class="num">${brl(s.totalPaid)}</td></tr>
-          </table>`
-        : ""
-    }
+    ${cycleTable}
   `;
 }

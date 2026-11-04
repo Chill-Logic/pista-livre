@@ -64,6 +64,8 @@ export interface PaidBy {
   at: Date;
   amount: number;
   kind: RentPaymentEntry["kind"];
+  /** Desconto: o motivo, quando o staff liberou para o cliente ver. */
+  label?: string | null;
 }
 
 /**
@@ -177,7 +179,9 @@ export function buildRentStatement(input: {
 
   const billable = ledger.dueDays.filter((d) => !d.waived && !d.off && d.accrual > 0);
   const { allocated, paidOn, paidBy } =
-    mode === "BY_DAY" ? allocateByDay(billable, payments) : allocateOldest(billable, payments);
+    mode === "BY_DAY"
+      ? allocateByDay(billable, payments, ledger.current?.due ?? null)
+      : allocateOldest(billable, payments);
 
   const days: StatementDay[] = [];
   let i = 0;
@@ -257,7 +261,7 @@ export function buildRentStatement(input: {
   };
 }
 
-type BillableDay = { date: Date; accrual: number; cycleStart: Date; cycleDue: Date };
+type BillableDay = { date: Date; accrual: number; cycleStart: Date; cycleEnd: Date; cycleDue: Date };
 interface Allocation {
   /** Quanto dos pagamentos foi para cada dia que cobra (mesma ordem). */
   allocated: number[];
@@ -284,7 +288,7 @@ function allocateOldest(days: BillableDay[], payments: RentPaymentEntry[]): Allo
       left -= take;
       if (take > 0) {
         paidOn[i] = p.paidAt;
-        paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind });
+        paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label });
       }
       if (days[i].accrual - allocated[i] <= CENT) i += 1;
     }
@@ -293,15 +297,27 @@ function allocateOldest(days: BillableDay[], payments: RentPaymentEntry[]): Allo
 }
 
 /**
- * Cada pagamento vale para o CICLO em que caiu: o primeiro que ainda não tinha
- * vencido quando ele foi pago (na diária, o próprio dia; caiu em dia que não
- * cobra, o próximo que cobra). Enche esse ciclo; o que sobra tapa primeiro os
- * buracos para TRÁS, do mais recente para o mais antigo (quem deve dois dias e
- * paga os dois no segundo fica em dia), e só então vai para a frente como
- * adiantamento. Pagamento que não sobra não mexe no passado — então o buraco
- * aparece onde ele de fato aconteceu, que é o que o cliente precisa ver.
+ * Cada pagamento vale para a VIGÊNCIA que pagava. Veio de uma cobrança: o ciclo
+ * do vencimento DELA (a cobrança diz qual semana/dia era — paga com atraso, é
+ * aquela semana paga com atraso, não a seguinte). Pix avulso e desconto, que
+ * não dizem: o ciclo de vencimento MAIS PRÓXIMO da data em que caiu, antes ou
+ * depois (empate → o de depois). Na diária é o próprio dia (caiu
+ * em dia que não cobra, o vizinho; domingo empata e vai para a segunda). No
+ * semanal/mensal, quem paga a semana um dia depois de fechar paga ESSA semana,
+ * não a seguinte — "o primeiro ciclo ainda não vencido" jogava esse pix para a
+ * frente e abria um buraco na semana que ele de fato pagou. Se o mais próximo
+ * é o ciclo em curso (ainda não devido), não há ciclo próprio na conta.
+ * Primeiro cada pagamento enche a própria vigência; só depois as SOBRAS vão
+ * para os dias incompletos mais próximos (ver a 2ª passada). Pagamento que não
+ * sobra não mexe em outro dia — então o buraco aparece onde ele de fato
+ * aconteceu, que é o que o cliente precisa ver.
  */
-function allocateByDay(days: BillableDay[], payments: RentPaymentEntry[]): Allocation {
+function allocateByDay(
+  days: BillableDay[],
+  payments: RentPaymentEntry[],
+  /** Vencimento do ciclo em curso (fora da conta), para o pix adiantado. */
+  upcomingDue: Date | null,
+): Allocation {
   const allocated = days.map(() => 0);
   const paidOn: (Date | null)[] = days.map(() => null);
   const paidBy: PaidBy[][] = days.map(() => []);
@@ -310,23 +326,85 @@ function allocateByDay(days: BillableDay[], payments: RentPaymentEntry[]): Alloc
     if (take <= 0) return left;
     allocated[i] += take;
     paidOn[i] = p.paidAt;
-    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind });
+    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label });
     return left - take;
   };
 
+  // 1ª passada: cada pagamento enche só a PRÓPRIA vigência; a sobra espera.
+  const leftovers: { p: RentPaymentEntry; left: number; start: number; end: number }[] = [];
   for (const p of payments) {
     let left = p.amount;
-    let start = days.findIndex((d) => d.cycleDue >= p.paidAt);
-    if (start === -1) start = days.length;
+    const start = p.forDate
+      ? (cycleContaining(days, p.forDate) ?? nearestCycle(days, p.forDate, upcomingDue))
+      : nearestCycle(days, p.paidAt, upcomingDue);
     let end = start;
     while (end < days.length && days[end].cycleStart.getTime() === days[start].cycleStart.getTime()) {
       end += 1;
     }
     for (let i = start; i < end && left > CENT; i += 1) left = fill(i, left, p);
-    for (let i = start - 1; i >= 0 && left > CENT; i -= 1) left = fill(i, left, p);
-    for (let i = end; i < days.length && left > CENT; i += 1) left = fill(i, left, p);
+    if (left > CENT) leftovers.push({ p, left, start, end });
+  }
+
+  // 2ª passada: as sobras completam primeiro um dia que já está PELA METADE
+  // (R$ 100 hoje + R$ 70 amanhã = duas diárias, não dois parciais), depois
+  // tapam os buracos para TRÁS, do mais recente ao mais antigo (deve dois dias
+  // e paga os dois no segundo = em dia), e só então vão para a frente. Sem dia
+  // incompleto, vira adiantamento (fica fora de todas as vigências).
+  for (const l of leftovers) {
+    const own = l.end > l.start;
+    const lo = own ? days[l.start].date.getTime() : null;
+    const hi = own ? days[l.end - 1].date.getTime() : (upcomingDue?.getTime() ?? Infinity);
+    // Preferência: [inteiro em aberto?, à frente?, distância] — menor ganha.
+    const rank = (i: number): number[] => {
+      const t = days[i].date.getTime();
+      const before = lo == null || t < lo;
+      return [allocated[i] > CENT ? 0 : 1, before ? 0 : 1, before ? (lo ?? hi) - t : t - hi];
+    };
+    const better = (a: number[], b: number[]) =>
+      a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] < b[2];
+    while (l.left > CENT) {
+      let best = -1;
+      let bestRank: number[] = [];
+      for (let i = 0; i < days.length; i += 1) {
+        if (days[i].accrual - allocated[i] <= CENT) continue;
+        const r = rank(i);
+        if (best === -1 || better(r, bestRank)) {
+          best = i;
+          bestRank = r;
+        }
+      }
+      if (best === -1) break;
+      l.left = fill(best, l.left, l.p);
+    }
   }
   return { allocated, paidOn, paidBy };
+}
+
+/** Índice do 1º dia (que cobra) do ciclo que contém `date`; null se nenhum. */
+function cycleContaining(days: BillableDay[], date: Date): number | null {
+  const i = days.findIndex((d) => d.cycleStart <= date && d.cycleEnd >= date);
+  return i === -1 ? null : i;
+}
+
+/**
+ * Índice do 1º dia do ciclo cujo vencimento é o mais próximo de `at` (empate →
+ * o de depois); `days.length` quando o mais próximo é o ciclo em curso.
+ */
+function nearestCycle(days: BillableDay[], at: Date, upcomingDue: Date | null): number {
+  let best = days.length;
+  let bestDistance = upcomingDue ? Math.abs(upcomingDue.getTime() - at.getTime()) : Infinity;
+  let bestAfter = upcomingDue != null && upcomingDue >= at;
+  for (let i = 0; i < days.length; i += 1) {
+    if (i > 0 && days[i].cycleStart.getTime() === days[i - 1].cycleStart.getTime()) continue;
+    const distance = Math.abs(days[i].cycleDue.getTime() - at.getTime());
+    const after = days[i].cycleDue >= at;
+    if (distance < bestDistance || (distance === bestDistance && after && !bestAfter)) {
+      best = i;
+      bestDistance = distance;
+      bestAfter = after;
+    }
+  }
+  return best;
 }
 
 /**
