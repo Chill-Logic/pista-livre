@@ -314,9 +314,8 @@ function allocateOldest(days: BillableDay[], payments: RentPaymentEntry[]): Allo
  * frente e abria um buraco na semana que ele de fato pagou. Se o mais próximo
  * é o ciclo em curso (ainda não devido), não há ciclo próprio na conta.
  * Primeiro cada pagamento enche a própria vigência; só depois as SOBRAS vão
- * para os dias incompletos mais próximos (ver a 2ª passada). Pagamento que não
- * sobra não mexe em outro dia — então o buraco aparece onde ele de fato
- * aconteceu, que é o que o cliente precisa ver.
+ * para o vencido mais antigo (ver a 2ª passada). Pagamento que não sobra não
+ * mexe em outro dia — então o buraco aparece onde ele de fato aconteceu.
  */
 function allocateByDay(
   days: BillableDay[],
@@ -337,7 +336,7 @@ function allocateByDay(
   };
 
   // 1ª passada: cada pagamento enche só a PRÓPRIA vigência; a sobra espera.
-  const leftovers: { p: RentPaymentEntry; left: number; start: number; end: number }[] = [];
+  const leftovers: { p: RentPaymentEntry; left: number }[] = [];
   for (const p of payments) {
     let left = p.amount;
     const start = p.forDate
@@ -348,40 +347,18 @@ function allocateByDay(
       end += 1;
     }
     for (let i = start; i < end && left > CENT; i += 1) left = fill(i, left, p, true);
-    if (left > CENT) leftovers.push({ p, left, start, end });
+    if (left > CENT) leftovers.push({ p, left });
   }
 
-  // 2ª passada: as sobras completam primeiro um dia PARCIAL (já tem algum valor e ainda falta)
-  // (R$ 100 hoje + R$ 70 amanhã = duas diárias, não dois parciais), depois
-  // tapam os buracos para TRÁS, do mais recente ao mais antigo (deve dois dias
-  // e paga os dois no segundo = em dia), e só então vão para a frente. Sem dia
-  // incompleto, vira adiantamento (fica fora de todas as vigências).
+  // 2ª passada: a sobra vai para o dia vencido MAIS ANTIGO em aberto, antes
+  // ou depois do pagamento — o padrão de imputação (Código Civil, art. 355:
+  // vencidas primeiro) e o de todo contas a receber. Não adivinha intenção, e
+  // o que já foi quitado não volta a vencer quando o tempo passa. É uma 2ª
+  // passada para as próprias vigências encherem antes: R$ 100 hoje + R$ 70
+  // amanhã, sem dívida, são duas diárias, não dois parciais. O que passar de
+  // tudo o que venceu vira adiantamento.
   for (const l of leftovers) {
-    const own = l.end > l.start;
-    const lo = own ? days[l.start].date.getTime() : null;
-    const hi = own ? days[l.end - 1].date.getTime() : (upcomingDue?.getTime() ?? Infinity);
-    // Preferência: [inteiro em aberto?, à frente?, distância] — menor ganha.
-    const rank = (i: number): number[] => {
-      const t = days[i].date.getTime();
-      const before = lo == null || t < lo;
-      return [allocated[i] > CENT ? 0 : 1, before ? 0 : 1, before ? (lo ?? hi) - t : t - hi];
-    };
-    const better = (a: number[], b: number[]) =>
-      a[0] !== b[0] ? a[0] < b[0] : a[1] !== b[1] ? a[1] < b[1] : a[2] < b[2];
-    while (l.left > CENT) {
-      let best = -1;
-      let bestRank: number[] = [];
-      for (let i = 0; i < days.length; i += 1) {
-        if (days[i].accrual - allocated[i] <= CENT) continue;
-        const r = rank(i);
-        if (best === -1 || better(r, bestRank)) {
-          best = i;
-          bestRank = r;
-        }
-      }
-      if (best === -1) break;
-      l.left = fill(best, l.left, l.p);
-    }
+    for (let i = 0; i < days.length && l.left > CENT; i += 1) l.left = fill(i, l.left, l.p);
   }
   return { allocated, paidOn, paidBy };
 }

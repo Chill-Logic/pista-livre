@@ -85,13 +85,17 @@ export function cyclePaymentLines(c: StatementCycle, s: RentStatement): CyclePay
     const all = pieces.get(p.payment) ?? [];
     // A vigência DONA do pagamento: a que ele pertence (dia a dia); sem ela
     // (saldo devedor, ou pagamento sem vigência própria), a que levou a maior parte.
+    // No dia a dia, pagamento sem vigência própria (ela já estava paga) é todo
+    // sobra: nenhuma linha o mostra como se fosse dela.
     const home =
       all.find((x) => x.own) ??
-      all.reduce((best, x) => (x.amount > best.amount + 0.005 ? x : best), all[0]);
+      (s.mode === "BY_DAY"
+        ? null
+        : all.reduce((best, x) => (x.amount > best.amount + 0.005 ? x : best), all[0]));
     if (Math.abs(p.amount - p.total) <= 0.005) {
       return { text: `${what(p)} · ${brl(p.total)}`, note: null };
     }
-    if (home?.cycle !== c) {
+    if (!home || home.cycle !== c) {
       return {
         text: `${brl(p.amount)} · sobra de ${ddmmyy(p.at)}`,
         note: `do pagamento de ${brl(p.total)}`,
