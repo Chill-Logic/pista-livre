@@ -109,6 +109,13 @@ export function cyclePaymentLines(c: StatementCycle, s: RentStatement): CyclePay
  * coube em nenhuma vigência vencida é adiantamento, mostrado à parte para a
  * coluna de pagamento fechar com o total.
  */
+/** Situação do total: o mesmo saldo do topo ("Falta pagar"), dito em uma palavra. */
+export function totalsStateLabel(s: RentStatement): { label: string; state: "OPEN" | "PAID" } {
+  if (s.balance > 0.005) return { label: `Deve ${brl(s.balance)}`, state: "OPEN" };
+  if (s.credit > 0.005) return { label: `Crédito de ${brl(s.credit)}`, state: "PAID" };
+  return { label: "Em dia", state: "PAID" };
+}
+
 export function statementTotals(s: RentStatement) {
   const due = s.cycles.filter((c) => c.state !== "UPCOMING" && c.state !== "WAIVED");
   const expected = Math.round(due.reduce((t, c) => t + c.amount, 0) * 100) / 100;
@@ -341,6 +348,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     : "";
 
   const totals = statementTotals(s);
+  const totalsState = totalsStateLabel(s);
   const cycleRows = s.cycles.map(
     (c) => `<tr>
         <td><div class="v">${esc(cycleRangeLabel(c))}</div><div class="x">${esc(cycleDueLabel(c))}</div></td>
@@ -374,7 +382,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
           ${rows.join("")}
           ${
             i === chunks.length - 1
-              ? `<tr class="total"><td>Total</td><td class="num">${brl(totals.expected)}</td><td>${brl(totals.paid)}</td><td></td></tr>`
+              ? `<tr class="total"><td>Total</td><td class="num">${brl(totals.expected)}</td><td>${brl(totals.paid)}</td><td><span class="st st-${totalsState.state}">${esc(totalsState.label)}</span></td></tr>`
               : ""
           }
         </table>

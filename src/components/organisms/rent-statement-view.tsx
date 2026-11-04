@@ -10,6 +10,7 @@ import {
   cycleRangeLabel,
   cycleStateLabel,
   statementTotals,
+  totalsStateLabel,
   type RentStatementReportModel,
 } from "@/core/rentals/rent-statement-report.html";
 import type {
@@ -184,6 +185,7 @@ export function RentStatementView({
   const legend = LEGEND.filter(([state]) => s.days.some((d) => d.state === state));
   const closing = closingLegend(s.days);
   const totals = statementTotals(s);
+  const totalsState = totalsStateLabel(s);
   const active = STATEMENT_MODES.find((m) => m.mode === s.mode) ?? STATEMENT_MODES[0];
 
   return (
@@ -378,7 +380,11 @@ export function RentStatementView({
                     {formatCurrency(totals.expected)}
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{formatCurrency(totals.paid)}</TableCell>
-                  <TableCell />
+                  <TableCell>
+                    <Badge variant={CYCLE_BADGE[totalsState.state]} className="whitespace-nowrap">
+                      {totalsState.label}
+                    </Badge>
+                  </TableCell>
                 </TableRow>
               </TableFooter>
             </Table>
