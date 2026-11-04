@@ -408,7 +408,7 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
       <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>
       <div class="sub">${
         s.mode === "BY_DAY"
-          ? "Cada pagamento aparece no dia (ou na semana/mês) em que você pagou"
+          ? "Cada pagamento aparece no dia (ou na semana/mês) a que ele se refere, com a data em que você pagou"
           : "Seus pagamentos abatem o aluguel mais antigo primeiro"
       }</div>
     </div>

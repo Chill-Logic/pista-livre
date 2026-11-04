@@ -81,7 +81,7 @@ export const STATEMENT_MODES: { mode: StatementMode; slug: "saldo" | "dia"; labe
     mode: "BY_DAY",
     slug: "dia",
     label: "Dia a dia",
-    hint: "Cada pagamento conta no dia (ou na semana/mês) em que caiu — o calendário mostra onde faltou pagamento.",
+    hint: "Cada pagamento aparece no dia (ou na semana/mês) a que ele se refere, com a data em que entrou — o calendário mostra onde faltou pagamento.",
   },
 ];
 

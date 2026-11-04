@@ -1,6 +1,7 @@
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
 import type { PaymentRepository } from "../payments/payment.repository";
-import { todayCalendarInBrasilia } from "../shared/date";
+import { stampInBrasilia, todayCalendarInBrasilia } from "../shared/date";
+import { slugify } from "../shared/slug";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { RentalRepository } from "./rental.repository";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
@@ -12,6 +13,28 @@ import {
   renderRentStatementHtml,
   type RentStatementReportModel,
 } from "./rent-statement-report.html";
+
+/** yyyymmdd de uma data de calendário (UTC). */
+const yyyymmdd = (d: Date) => d.toISOString().slice(0, 10).replaceAll("-", "");
+
+/**
+ * `extrato-<cliente>-<placa>-<de>-a-<até>-<yyyymmddhhmmss>-<modelo>.pdf`: quem,
+ * qual moto, que período, QUANDO saiu (Brasília — dois extratos do mesmo
+ * cliente no mesmo dia não colidem) e em que modelo, para quem recebe no
+ * WhatsApp saber o que está abrindo.
+ */
+function statementFileName(model: RentStatementReportModel): string {
+  const s = model.statement;
+  const mode = s.mode === "BY_DAY" ? "dia-a-dia" : "saldo-devedor";
+  return [
+    "extrato",
+    slugify(model.customerName),
+    slugify(model.plate),
+    `${yyyymmdd(s.from)}-a-${yyyymmdd(s.through)}`,
+    stampInBrasilia(),
+    mode,
+  ].join("-") + ".pdf";
+}
 
 /** Janela do extrato (o mesmo filtro da conciliação na tela). */
 export interface StatementPeriod {
@@ -97,10 +120,6 @@ export class RentStatementReportService {
       title: `Extrato — ${model.customerName}`,
       css: RENT_STATEMENT_CSS,
     });
-    const day = todayCalendarInBrasilia().toISOString().slice(0, 10);
-    return {
-      fileName: `extrato-${model.plate}-${day}.pdf`,
-      pdf,
-    };
+    return { fileName: statementFileName(model), pdf };
   }
 }
