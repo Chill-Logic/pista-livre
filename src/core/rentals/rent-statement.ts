@@ -70,6 +70,8 @@ export interface PaidBy {
   payment: number;
   /** Valor INTEIRO desse pagamento (o pedaço é `amount`). */
   total: number;
+  /** Pedaço na vigência a que o pagamento PERTENCE (dia a dia); o resto é sobra. */
+  own?: boolean;
 }
 
 /**
@@ -325,12 +327,12 @@ function allocateByDay(
   const allocated = days.map(() => 0);
   const paidOn: (Date | null)[] = days.map(() => null);
   const paidBy: PaidBy[][] = days.map(() => []);
-  const fill = (i: number, left: number, p: RentPaymentEntry) => {
+  const fill = (i: number, left: number, p: RentPaymentEntry, own = false) => {
     const take = Math.min(days[i].accrual - allocated[i], left);
     if (take <= 0) return left;
     allocated[i] += take;
     paidOn[i] = p.paidAt;
-    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label, payment: payments.indexOf(p), total: p.amount });
+    paidBy[i].push({ at: p.paidAt, amount: take, kind: p.kind, label: p.label, payment: payments.indexOf(p), total: p.amount, own });
     return left - take;
   };
 
@@ -345,11 +347,11 @@ function allocateByDay(
     while (end < days.length && days[end].cycleStart.getTime() === days[start].cycleStart.getTime()) {
       end += 1;
     }
-    for (let i = start; i < end && left > CENT; i += 1) left = fill(i, left, p);
+    for (let i = start; i < end && left > CENT; i += 1) left = fill(i, left, p, true);
     if (left > CENT) leftovers.push({ p, left, start, end });
   }
 
-  // 2ª passada: as sobras completam primeiro um dia que já está PELA METADE
+  // 2ª passada: as sobras completam primeiro um dia PARCIAL (já tem algum valor e ainda falta)
   // (R$ 100 hoje + R$ 70 amanhã = duas diárias, não dois parciais), depois
   // tapam os buracos para TRÁS, do mais recente ao mais antigo (deve dois dias
   // e paga os dois no segundo = em dia), e só então vão para a frente. Sem dia
@@ -461,7 +463,10 @@ function statementCycles(
     for (const p of billed.flatMap((d) => d.paidBy)) {
       const key = String(p.payment);
       const prev = merged.get(key);
-      merged.set(key, prev ? { ...prev, amount: prev.amount + p.amount } : { ...p });
+      merged.set(
+        key,
+        prev ? { ...prev, amount: prev.amount + p.amount, own: prev.own || p.own } : { ...p },
+      );
     }
     const paidBy = [...merged.values()]
       .map((p) => ({ ...p, amount: round2(p.amount) }))

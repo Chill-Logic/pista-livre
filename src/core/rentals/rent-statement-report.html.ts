@@ -60,17 +60,20 @@ export interface CyclePaymentLine {
 
 /**
  * Cada pagamento que entrou na vigência. O mesmo pix pode se dividir (R$ 100
- * numa diária de R$ 85): na vigência que ficou com a maior parte ele aparece
+ * numa diária de R$ 85): na vigência a que ele pertence ele aparece
  * INTEIRO, dizendo para onde foi a sobra; nas outras, só o pedaço, dizendo de
  * qual pagamento veio — senão o cliente vê R$ 85 e contesta o comprovante de
  * R$ 100.
  */
 export function cyclePaymentLines(c: StatementCycle, s: RentStatement): CyclePaymentLine[] {
   // Onde cada pagamento caiu, em todas as vigências.
-  const pieces = new Map<number, { cycle: StatementCycle; amount: number }[]>();
+  const pieces = new Map<number, { cycle: StatementCycle; amount: number; own: boolean }[]>();
   for (const cy of s.cycles) {
     for (const p of cy.paidBy) {
-      pieces.set(p.payment, [...(pieces.get(p.payment) ?? []), { cycle: cy, amount: p.amount }]);
+      pieces.set(p.payment, [
+        ...(pieces.get(p.payment) ?? []),
+        { cycle: cy, amount: p.amount, own: p.own === true },
+      ]);
     }
   }
   const what = (p: StatementCycle["paidBy"][number]) =>
@@ -80,7 +83,11 @@ export function cyclePaymentLines(c: StatementCycle, s: RentStatement): CyclePay
 
   return c.paidBy.map((p) => {
     const all = pieces.get(p.payment) ?? [];
-    const home = all.reduce((best, x) => (x.amount > best.amount + 0.005 ? x : best), all[0]);
+    // A vigência DONA do pagamento: a que ele pertence (dia a dia); sem ela
+    // (saldo devedor, ou pagamento sem vigência própria), a que levou a maior parte.
+    const home =
+      all.find((x) => x.own) ??
+      all.reduce((best, x) => (x.amount > best.amount + 0.005 ? x : best), all[0]);
     if (Math.abs(p.amount - p.total) <= 0.005) {
       return { text: `${what(p)} · ${brl(p.total)}`, note: null };
     }
@@ -366,9 +373,9 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
       `<tr><td><div class="v">Adiantamento</div></td><td class="num">–</td><td>${brl(totals.advance)}</td><td></td></tr>`,
     );
   }
-  // Até 10 linhas por página, cada pedaço com o próprio cabeçalho; o total
+  // Até 15 linhas por página, cada pedaço com o próprio cabeçalho; o total
   // fecha o último. Uma diária de meses viraria uma tabela sem fim.
-  const ROWS_PER_PAGE = 10;
+  const ROWS_PER_PAGE = 15;
   const chunks: string[][] = [];
   for (let i = 0; i < cycleRows.length; i += ROWS_PER_PAGE) {
     chunks.push(cycleRows.slice(i, i + ROWS_PER_PAGE));
