@@ -26,17 +26,9 @@ import { FinanceLiveRefresh } from "@/components/molecules/finance-live-refresh"
 import { container } from "@/infra/container";
 import { formatCurrency, formatCalendarDate, formatDateTime } from "@/lib/format";
 import { paymentPurposeLabel, pixKeyTypeLabel } from "@/lib/labels";
-import {
-  mergeStatements,
-  applyOwnDescriptions,
-  type EmittedPix,
-  type StatementSource,
-} from "@/lib/statement";
 import { debtVehicleOptions } from "@/lib/debt-view";
 import { transferSourceLabel } from "@/core/transfers/transfer.entity";
 import { syncTransferAction } from "./actions";
-import type { AsaasTransaction } from "@/core/ports/payment-read.port";
-import type { BankTransaction } from "@/core/ports/bank-read.port";
 import type { TransferStatus } from "@/core/transfers/transfer.entity";
 
 export const dynamic = "force-dynamic";
@@ -66,53 +58,32 @@ export default async function FinanceiroPage({
   const start = inicio || isoDate(new Date(today.getTime() - 30 * 86400000));
   const end = fim || isoDate(today);
 
-  // Asaas (read-through). Cap at 100/req (Asaas max page); truncation is flagged.
-  let asaasBalance: number | null = null;
-  let asaasItems: AsaasTransaction[] = [];
-  let asaasTruncated = false;
-  let asaasFailed = false;
-  try {
-    const [bal, statement] = await Promise.all([
-      container.billing.getBalance(),
-      container.billing.listTransactions({
-        offset: 0,
-        limit: 100,
-        startDate: start,
-        finishDate: end,
-      }),
-    ]);
-    asaasBalance = bal;
-    asaasItems = statement.items;
-    asaasTruncated = statement.hasMore;
-  } catch {
-    asaasFailed = true;
-  }
-
-  // Inter (read-through). Independent of Asaas: null/empty when not configured.
-  let interBalance: number | null = null;
-  let interItems: BankTransaction[] = [];
-  try {
-    const [bal, statement] = await Promise.all([
-      container.bankReader.getBalance(),
-      container.bankReader.getStatement({ start, end }),
-    ]);
-    interBalance = bal?.available ?? null;
-    interItems = statement.items;
-  } catch {
-    interBalance = null;
-    interItems = [];
-  }
+  // Saldos (read-through). Cada banco independe do outro.
+  const [asaasBalance, interBalance] = await Promise.all([
+    container.billing.getBalance().catch(() => null),
+    container.bankReader
+      .getBalance()
+      .then((bal) => bal?.available ?? null)
+      .catch(() => null),
+  ]);
 
   const totalBalance =
     asaasBalance == null && interBalance == null
       ? null
       : (asaasBalance ?? 0) + (interBalance ?? 0);
 
-  // Company (to tag transfers between our own accounts).
-  const company = await container.company.getCurrent();
-
-  // Merge both statements into one feed, newest first (internals tagged).
-  const mergedRows = mergeStatements(asaasItems, interItems, company);
+  // As MESMAS linhas da tela "Exportar extrato" (StatementService): extrato
+  // completo do Inter com quem pagou/recebeu, as nossas descrições, as marcas
+  // de transferência interna e a sugestão dos pix que nós emitimos. Antes esta
+  // tela lia o extrato cru e mostrava só "Pix recebido".
+  const [asaasView, interView] = await Promise.all([
+    container.statements.load("ASAAS", { start, end }),
+    container.statements.load("INTER", { start, end }),
+  ]);
+  const rows = [
+    ...asaasView.lines.map((l) => ({ ...l, source: "Asaas" as const })),
+    ...interView.lines.map((l) => ({ ...l, source: "Inter" as const })),
+  ].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
   // Clientes + locações p/ os diálogos de emitir cobrança/NF (cliente por busca,
   // locação opcional). Cobre todos com locação + os primeiros 100 clientes.
@@ -194,27 +165,6 @@ export default async function FinanceiroPage({
       ownerName: r.pixOwnerName,
     }));
 
-  // Overlay OUR descriptions (com "· por <usuário>") sobre as saídas do banco,
-  // pro extrato consolidado ficar legível (contador). Só sobrescreve match único.
-  const emittedPix: EmittedPix[] = [
-    ...emittedTransfers
-      .filter((t) => t.externalTransferId)
-      .map((t) => ({
-        source: (t.sourceAccount === "ASAAS" ? "Asaas" : "Inter") as StatementSource,
-        date: isoDate(t.createdAt),
-        amount: t.amount,
-        description: t.description,
-      })),
-    ...allReimbursements
-      .filter((r) => r.status === "APPROVED" || r.status === "PAID")
-      .map((r) => ({
-        source: "Inter" as StatementSource,
-        date: isoDate(r.reviewedAt ?? r.createdAt),
-        amount: r.amount,
-        description: `Reembolso: ${r.reason}`,
-      })),
-  ];
-  const rows = applyOwnDescriptions(mergedRows, emittedPix);
 
   // Inadimplência é dado LOCAL (nossos Payment) — independe do Asaas. A fila do
   // recebimento vem da mesma fonte local: o que vence hoje ou já venceu e
@@ -511,9 +461,9 @@ export default async function FinanceiroPage({
             <Badge variant="neutral">Inter</Badge>
           </CardTitle>
           <p className="text-xs text-muted-foreground">
-            Visão gerencial de caixa (não contábil). Transferências entre as
-            contas da empresa aparecem marcadas como{" "}
-            <strong>internas</strong>. Para a contabilidade, envie o extrato{" "}
+            Visão gerencial de caixa (não contábil) — os mesmos lançamentos de{" "}
+            <strong>Exportar extrato</strong>, com as descrições e as
+            transferências internas marcadas lá. Para a contabilidade, envie o extrato{" "}
             <strong>por conta</strong> — em{" "}
             <strong>Exportar extrato</strong> dá para descrever cada lançamento
             antes de gerar a planilha.
@@ -550,16 +500,18 @@ export default async function FinanceiroPage({
             ) : null}
           </form>
 
-          {asaasFailed ? (
-            <p className="text-sm text-destructive">
-              Não foi possível carregar o extrato do Asaas agora — mostrando só o
-              Inter (se disponível).
-            </p>
-          ) : null}
-          {asaasTruncated ? (
+          {[asaasView, interView]
+            .filter((v) => v.error)
+            .map((v) => (
+              <p key={v.source} className="text-sm text-destructive">
+                Não foi possível carregar o extrato do{" "}
+                {v.source === "ASAAS" ? "Asaas" : "Inter"} agora: {v.error}
+              </p>
+            ))}
+          {asaasView.truncated ? (
             <p className="text-xs text-muted-foreground">
-              Muitas movimentações no Asaas neste período — mostrando as 100 mais
-              recentes. Refine o período para ver o restante.
+              Muitas movimentações no Asaas neste período — a lista parou no teto
+              de 5.000. Refine o período para ver o restante.
             </p>
           ) : null}
 
@@ -580,7 +532,7 @@ export default async function FinanceiroPage({
                 </TableHeader>
                 <TableBody>
                   {rows.map((t) => (
-                    <TableRow key={t.key}>
+                    <TableRow key={`${t.source}-${t.key}`}>
                       <TableCell>
                         <Badge variant="neutral">{t.source}</Badge>
                       </TableCell>
@@ -589,11 +541,25 @@ export default async function FinanceiroPage({
                       </TableCell>
                       <TableCell className="text-sm">
                         <span className="flex flex-wrap items-center gap-1.5">
-                          {t.description}
+                          {t.note ?? t.suggestion ?? t.originalDescription}
                           {t.internal ? (
                             <Badge variant="neutral">interna</Badge>
+                          ) : t.internalSuggested ? (
+                            <Badge variant="outline" title="Parece transferência entre as nossas contas — marque em Exportar extrato">
+                              interna?
+                            </Badge>
                           ) : null}
                         </span>
+                        {t.note || t.suggestion ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {t.originalDescription}
+                          </span>
+                        ) : null}
+                        {t.counterparty ? (
+                          <span className="block text-xs text-muted-foreground">
+                            {t.counterparty}
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell
                         className={`whitespace-nowrap text-right font-medium tabular-nums ${
