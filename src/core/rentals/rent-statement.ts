@@ -1,6 +1,7 @@
 import type { Payment } from "../payments/payment.entity";
+import type { RatePeriod } from "../vehicles/vehicle.entity";
 import { waivedReasonVisible, type Rental } from "./rental.entity";
-import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
+import { buildRentLedger, type CurrentCycle, type LedgerDay } from "./rent-ledger";
 import {
   paidRentInPeriod,
   reconcileRent,
@@ -12,6 +13,9 @@ const CENT = 0.005;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+/** Na diária o ciclo é o dia — marcar o fechamento seria marcar todos. */
+const closesCycle = (d: LedgerDay): RatePeriod | null =>
+  d.period !== "DAILY" && d.date.getTime() === d.cycleEnd.getTime() ? d.period : null;
 
 /**
  * Situação de um dia no extrato:
@@ -44,9 +48,21 @@ export interface StatementDay {
   allocated: number;
   /** Do devido no dia, quanto é parcela de débito (0 = nenhuma). */
   debtShare: number;
+  /** Último dia de um ciclo semanal/mensal/anual: a periodicidade dele (na diária, sempre null). */
+  closesCycle: RatePeriod | null;
 }
 
+/**
+ * Como os pagamentos se distribuem nos dias do extrato (o saldo é o mesmo):
+ * - OLDEST ("saldo devedor"): cada pagamento abate o dia em aberto mais antigo,
+ *   então o atraso vira um bloco contínuo no fim;
+ * - BY_DAY ("dia a dia"): cada pagamento vale para o dia em que caiu, então o
+ *   calendário mostra os buracos onde eles de fato aconteceram.
+ */
+export type StatementMode = "OLDEST" | "BY_DAY";
+
 export interface RentStatement {
+  mode: StatementMode;
   from: Date;
   through: Date;
   rate: number;
@@ -86,7 +102,10 @@ export function buildRentStatement(input: {
   today: Date;
   /** Janela do filtro da tela (ver `reconcileRent`). */
   period?: { from?: Date | null; through?: Date | null };
+  /** Distribuição dos pagamentos no calendário (default: OLDEST). */
+  mode?: StatementMode;
 }): RentStatement | null {
+  const mode = input.mode ?? "OLDEST";
   const { rental, charges } = input;
   const reconciliation = reconcileRent(input);
   const ledger = buildRentLedger(input);
@@ -108,13 +127,14 @@ export function buildRentStatement(input: {
     ]),
   );
 
-  // Cascata: cada pagamento vai enchendo os dias devidos, do mais antigo para
-  // a frente. Sem arredondar no meio — num semanal o dia vale valor ÷ 7.
-  let p = 0;
-  let left = payments[0]?.amount ?? 0;
+  const billable = ledger.dueDays.filter((d) => !d.waived && !d.off && d.accrual > 0);
+  const { allocated, paidOn } =
+    mode === "BY_DAY" ? allocateByDay(billable, payments) : allocateOldest(billable, payments);
+
   const days: StatementDay[] = [];
+  let i = 0;
   for (const d of ledger.dueDays) {
-    const base = { date: d.date, reason: null, rate: d.accrual, debtShare: d.debtShare };
+    const base = { date: d.date, reason: null, rate: d.accrual, debtShare: d.debtShare, closesCycle: closesCycle(d) };
     if (d.waived) {
       days.push({ ...base, state: "WAIVED", paidOn: null, missing: 0, allocated: 0, reason: reasons.get(dayKey(d.date)) ?? null });
       continue;
@@ -123,30 +143,20 @@ export function buildRentStatement(input: {
       days.push({ ...base, state: "OFF", paidOn: null, missing: 0, allocated: 0 });
       continue;
     }
-    let need = d.accrual;
-    let paidOn: Date | null = null;
-    while (need > CENT && p < payments.length) {
-      const take = Math.min(need, left);
-      need -= take;
-      left -= take;
-      if (take > 0) paidOn = payments[p].paidAt;
-      if (left <= CENT) {
-        p += 1;
-        left = payments[p]?.amount ?? 0;
-      }
-    }
+    const need = d.accrual - allocated[i];
     const state: StatementDayState =
       need <= CENT ? "PAID" : need < d.accrual - CENT ? "PARTIAL" : "OPEN";
     days.push({
       ...base,
       state,
-      paidOn: state === "PAID" ? paidOn : null,
+      paidOn: state === "PAID" ? paidOn[i] : null,
       missing: state === "PAID" ? 0 : round2(need),
-      allocated: state === "PAID" ? d.accrual : d.accrual - need,
+      allocated: state === "PAID" ? d.accrual : allocated[i],
     });
+    i += 1;
   }
   for (const d of ledger.upcomingDays) {
-    days.push({ date: d.date, state: "UPCOMING", paidOn: null, missing: 0, reason: null, rate: d.accrual, allocated: 0, debtShare: d.debtShare });
+    days.push({ date: d.date, state: "UPCOMING", paidOn: null, missing: 0, reason: null, rate: d.accrual, allocated: 0, debtShare: d.debtShare, closesCycle: closesCycle(d) });
   }
 
   const unpaid = days.filter((d) => d.state === "OPEN" || d.state === "PARTIAL");
@@ -155,6 +165,7 @@ export function buildRentStatement(input: {
   const lastPaid = firstUnpaid === -1 ? billed.at(-1) : billed[firstUnpaid - 1];
 
   return {
+    mode,
     from,
     through,
     rate,
@@ -168,4 +179,68 @@ export function buildRentStatement(input: {
     paidThrough: lastPaid?.date ?? null,
     current: ledger.current,
   };
+}
+
+type BillableDay = { date: Date; accrual: number; cycleStart: Date; cycleDue: Date };
+interface Allocation {
+  /** Quanto dos pagamentos foi para cada dia que cobra (mesma ordem). */
+  allocated: number[];
+  /** Dia do pagamento que por último entrou em cada dia. */
+  paidOn: (Date | null)[];
+}
+
+/**
+ * Cascata: cada pagamento vai enchendo os dias devidos, do mais antigo para a
+ * frente. Sem arredondar no meio — num semanal o dia vale valor ÷ 7.
+ */
+function allocateOldest(days: BillableDay[], payments: RentPaymentEntry[]): Allocation {
+  const allocated = days.map(() => 0);
+  const paidOn: (Date | null)[] = days.map(() => null);
+  let i = 0;
+  for (const p of payments) {
+    let left = p.amount;
+    while (left > CENT && i < days.length) {
+      const take = Math.min(days[i].accrual - allocated[i], left);
+      allocated[i] += take;
+      left -= take;
+      if (take > 0) paidOn[i] = p.paidAt;
+      if (days[i].accrual - allocated[i] <= CENT) i += 1;
+    }
+  }
+  return { allocated, paidOn };
+}
+
+/**
+ * Cada pagamento vale para o CICLO em que caiu: o primeiro que ainda não tinha
+ * vencido quando ele foi pago (na diária, o próprio dia; caiu em dia que não
+ * cobra, o próximo que cobra). Enche esse ciclo; o que sobra tapa primeiro os
+ * buracos para TRÁS, do mais recente para o mais antigo (quem deve dois dias e
+ * paga os dois no segundo fica em dia), e só então vai para a frente como
+ * adiantamento. Pagamento que não sobra não mexe no passado — então o buraco
+ * aparece onde ele de fato aconteceu, que é o que o cliente precisa ver.
+ */
+function allocateByDay(days: BillableDay[], payments: RentPaymentEntry[]): Allocation {
+  const allocated = days.map(() => 0);
+  const paidOn: (Date | null)[] = days.map(() => null);
+  const fill = (i: number, left: number, at: Date) => {
+    const take = Math.min(days[i].accrual - allocated[i], left);
+    if (take <= 0) return left;
+    allocated[i] += take;
+    paidOn[i] = at;
+    return left - take;
+  };
+
+  for (const p of payments) {
+    let left = p.amount;
+    let start = days.findIndex((d) => d.cycleDue >= p.paidAt);
+    if (start === -1) start = days.length;
+    let end = start;
+    while (end < days.length && days[end].cycleStart.getTime() === days[start].cycleStart.getTime()) {
+      end += 1;
+    }
+    for (let i = start; i < end && left > CENT; i += 1) left = fill(i, left, p.paidAt);
+    for (let i = start - 1; i >= 0 && left > CENT; i -= 1) left = fill(i, left, p.paidAt);
+    for (let i = end; i < days.length && left > CENT; i += 1) left = fill(i, left, p.paidAt);
+  }
+  return { allocated, paidOn };
 }

@@ -26,6 +26,24 @@ const MONTHS = [
 ];
 const WEEKDAYS = ["D", "S", "T", "Q", "Q", "S", "S"];
 
+/** Rótulo curto no dia em que o ciclo fecha. */
+export const CLOSES: Partial<Record<string, string>> = {
+  WEEKLY: "fecha semana",
+  MONTHLY: "fecha mês",
+  YEARLY: "fecha ano",
+};
+/** Legenda do fechamento, pelas periodicidades que aparecem no extrato. */
+export function closingLegend(days: StatementDay[]): string | null {
+  const periods = new Set(days.map((d) => d.closesCycle).filter(Boolean));
+  const names = [
+    periods.has("WEEKLY") ? "a semana" : null,
+    periods.has("MONTHLY") ? "o mês" : null,
+    periods.has("YEARLY") ? "o ano" : null,
+  ].filter(Boolean);
+  if (!names.length) return null;
+  return `Dia em que fecha ${names.join(" / ")}`;
+}
+
 const MARK: Record<StatementDay["state"], string> = {
   PAID: "✓",
   PARTIAL: "◐",
@@ -72,6 +90,10 @@ export const RENT_STATEMENT_CSS = `
   .d-WAIVED { background: #F4F4F5; color: #52525B; }
   .d-OFF { color: #A1A1AA; }
   .d-UPCOMING { border: 0.75pt dashed #D4D4D8; color: #52525B; }
+  /* Último dia da semana/mês: contorno escuro + "fecha", para o ciclo ter borda. */
+  .cal td.close { box-shadow: inset 0 0 0 1.5pt #18181B; }
+  .cal .c { font-size: 6.5pt; display: block; line-height: 1; font-weight: bold; }
+  .legend span.sw.close { box-shadow: inset 0 0 0 1.5pt #18181B; }
 
   .legend { display: flex; flex-wrap: wrap; gap: 6pt 14pt; margin: 0 0 18pt; font-size: 11pt; }
   .legend span.sw { display: inline-block; width: 16pt; text-align: center; border-radius: 3pt; margin-right: 4pt; }
@@ -123,7 +145,9 @@ function monthBlocks(days: StatementDay[]): string {
             : `<span class="m">${d ? MARK[d.state] : ""}</span>`;
         cells.push(
           d
-            ? `<td class="d-${d.state}"><span class="n">${n}</span>${mark}</td>`
+            ? `<td class="d-${d.state}${d.closesCycle ? " close" : ""}"><span class="n">${n}</span>${mark}${
+                d.closesCycle ? `<span class="c">${CLOSES[d.closesCycle] ?? "fecha"}</span>` : ""
+              }</td>`
             : "<td></td>",
         );
       }
@@ -156,13 +180,14 @@ function legend(days: StatementDay[]): string {
     has("OPEN") ? ["OPEN", "Falta pagar"] : null,
     has("UPCOMING") ? ["UPCOMING", "Ainda não venceu"] : null,
   ].filter((i): i is string[] => i !== null);
+  const closing = closingLegend(days);
 
   return `<div class="legend">${items
     .map(
       ([state, label]) =>
         `<div><span class="sw d-${state}">${MARK[state as StatementDay["state"]]}</span>${label}</div>`,
     )
-    .join("")}</div>`;
+    .join("")}${closing ? `<div><span class="sw close">&nbsp;</span>${closing}</div>` : ""}</div>`;
 }
 
 export function renderRentStatementHtml(m: RentStatementReportModel): string {
@@ -173,7 +198,13 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     ? `<div class="hero owe">
         <div class="k">FALTA PAGAR</div>
         <div class="v">${brl(s.balance)}</div>
-        ${s.openFrom ? `<div class="s">Em aberto desde ${ddmm(s.openFrom)}</div>` : ""}
+        ${
+          !s.openFrom
+            ? ""
+            : s.mode === "BY_DAY"
+              ? `<div class="s">${s.openDays} ${s.openDays === 1 ? "dia" : "dias"} sem pagamento completo</div>`
+              : `<div class="s">Em aberto desde ${ddmm(s.openFrom)}</div>`
+        }
       </div>`
     : `<div class="hero ok">
         <div class="k">TUDO EM DIA ✓</div>
@@ -214,6 +245,11 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
       <div class="name">${esc(m.customerName)}</div>
       <div class="sub">${esc(m.vehicleLabel)} · ${esc(m.plate)}</div>
       <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>
+      <div class="sub">${
+        s.mode === "BY_DAY"
+          ? "Cada pagamento aparece no dia (ou na semana/mês) em que você pagou"
+          : "Seus pagamentos abatem o aluguel mais antigo primeiro"
+      }</div>
     </div>
     ${hero}
     ${

@@ -1,13 +1,14 @@
 import { container } from "@/infra/container";
 import { getStaff } from "@/lib/staff-auth";
+import { getCustomer } from "@/lib/customer-auth";
 import { toErrorResponse } from "@/lib/http";
-import { UnauthorizedError } from "@/core/shared/errors";
+import { NotFoundError, UnauthorizedError } from "@/core/shared/errors";
 import { customerDebtOriginLabel } from "@/lib/labels";
 
 /**
- * Extrato da diária em PDF, para o staff mandar ao locatário. Staff-only: o
- * middleware não cobre `/api/*`, a rota se defende sozinha. Abre inline (o
- * staff confere antes de encaminhar).
+ * Extrato do aluguel em PDF: o staff (qualquer locação) ou o PRÓPRIO locatário
+ * (só a dele — de outra, 404 como no portal). O middleware não cobre `/api/*`,
+ * a rota se defende sozinha. Abre inline.
  */
 /** yyyy-mm-dd da query → data de calendário (meia-noite UTC); senão null. */
 function calendarParam(value: string | null): Date | null {
@@ -21,17 +22,23 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const staff = await getStaff();
-    if (!staff) throw new UnauthorizedError("Apenas usuários da gestão");
-
     const { id } = await params;
-    // Mesmo período do filtro da conciliação (`?de=&ate=`), quando houver.
+    if (!(await getStaff())) {
+      const customer = await getCustomer();
+      if (!customer) throw new UnauthorizedError("Faça login para ver o extrato");
+      const rental = await container.rentals.getById(id);
+      if (rental.customer.id !== customer.id) throw new NotFoundError("Locação", id);
+    }
+
+    // Mesmo período do filtro da conciliação (`?de=&ate=`), quando houver, e
+    // o modelo (`?modelo=dia` = cada pix no dia em que caiu; senão saldo devedor).
     const query = new URL(req.url).searchParams;
     const { fileName, pdf } = await container.rentStatements.generatePdf(
       id,
       {
         from: calendarParam(query.get("de")),
         through: calendarParam(query.get("ate")),
+        mode: query.get("modelo") === "dia" ? "BY_DAY" : "OLDEST",
       },
       customerDebtOriginLabel,
     );

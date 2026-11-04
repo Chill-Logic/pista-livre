@@ -6,7 +6,7 @@ import type { RentalRepository } from "./rental.repository";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
 import type { CustomerDebtService } from "../customer-debts/customer-debt.service";
 import type { CustomerDebtOrigin } from "../customer-debts/customer-debt.entity";
-import { buildRentStatement } from "./rent-statement";
+import { buildRentStatement, type StatementMode } from "./rent-statement";
 import {
   RENT_STATEMENT_CSS,
   renderRentStatementHtml,
@@ -17,6 +17,11 @@ import {
 export interface StatementPeriod {
   from?: Date | null;
   through?: Date | null;
+}
+
+/** Período + como os pagamentos aparecem no calendário. */
+export interface StatementOptions extends StatementPeriod {
+  mode?: StatementMode;
 }
 
 /**
@@ -35,7 +40,7 @@ export class RentStatementReportService {
   /** Monta o modelo (sem Chromium — dá para conferir sozinho). */
   async buildModel(
     rentalId: string,
-    period?: StatementPeriod,
+    options?: StatementOptions,
     originLabel: (origin: CustomerDebtOrigin) => string = (o) => o,
   ): Promise<RentStatementReportModel> {
     const rental = await this.rentals.findById(rentalId);
@@ -49,10 +54,11 @@ export class RentStatementReportService {
       charges,
       receipts,
       today: todayCalendarInBrasilia(),
-      period,
+      period: options,
+      mode: options?.mode,
     });
     if (!statement) {
-      throw new ValidationError("Extrato só existe para locação na diária");
+      throw new ValidationError("Esta locação ainda não tem extrato de aluguel");
     }
     // Os débitos do cliente com a origem (ele precisa saber o que está pagando).
     const { standings } = await this.customerDebts.overview(rental.customer.id);
@@ -83,10 +89,10 @@ export class RentStatementReportService {
 
   async generatePdf(
     rentalId: string,
-    period?: StatementPeriod,
+    options?: StatementOptions,
     originLabel?: (origin: CustomerDebtOrigin) => string,
   ): Promise<{ fileName: string; pdf: Buffer }> {
-    const model = await this.buildModel(rentalId, period, originLabel);
+    const model = await this.buildModel(rentalId, options, originLabel);
     const pdf = await this.htmlPdf.fromHtml(renderRentStatementHtml(model), {
       title: `Extrato — ${model.customerName}`,
       css: RENT_STATEMENT_CSS,

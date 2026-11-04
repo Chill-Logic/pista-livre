@@ -65,9 +65,10 @@ export function RentReconciliationCard({
 }) {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   // O PDF do cliente sai com a mesma janela que a tela está mostrando.
-  const statementQuery = r.filtered
-    ? `?${new URLSearchParams({ de: iso(r.from), ate: iso(r.through) })}`
-    : "";
+  // Extrato em tela (com os dois modelos e o PDF), na mesma janela da conta.
+  const statementHref = `/gestao/locacoes/${rentalId}/extrato${
+    r.filtered ? `?${new URLSearchParams({ de: iso(r.from), ate: iso(r.through) })}` : ""
+  }`;
   const skippedParts = [
     r.skippedWeekdays ? `${r.skippedWeekdays} dia(s) que não cobram` : null,
     r.waivedDays ? `${r.waivedDays} abonado(s)` : null,
@@ -111,14 +112,10 @@ export function RentReconciliationCard({
           <WaivedDaysDialog rentalId={rentalId} days={waivedDays} />
           <RentCreditsDialog rentalId={rentalId} credits={credits} />
           <Button asChild variant="outline" size="sm">
-            <a
-              href={`/api/rentals/${rentalId}/statement${statementQuery}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <Link href={statementHref}>
               <FileText className="h-4 w-4" />
-              Extrato para o cliente
-            </a>
+              Extrato
+            </Link>
           </Button>
         </div>
       </CardHeader>

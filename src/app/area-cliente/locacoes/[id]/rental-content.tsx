@@ -349,8 +349,16 @@ export async function CustomerRentalContent({
 
       {/* Cobranças desta locação — sempre visíveis (independe do status) */}
       <Card>
-        <CardHeader>
+        <CardHeader className="flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base">Cobranças</CardTitle>
+          {interactive ? (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/area-cliente/locacoes/${id}/extrato`}>
+                <FileText className="h-4 w-4" />
+                Extrato
+              </Link>
+            </Button>
+          ) : null}
         </CardHeader>
         <CardContent>
           <ChargesLiveRefresh rentalId={id} />

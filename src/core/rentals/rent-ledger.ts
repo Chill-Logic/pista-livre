@@ -19,6 +19,10 @@ const MAX_CYCLES = 4000;
 /** Um dia da conta, com o ciclo a que pertence. */
 export interface LedgerDay extends CycleDay {
   period: RatePeriod;
+  /** O ciclo a que o dia pertence (na diária, o próprio dia). */
+  cycleStart: Date;
+  cycleEnd: Date;
+  cycleDue: Date;
 }
 
 /** O ciclo que contém hoje e ainda não é devido (pós-pago em andamento). */
@@ -124,8 +128,23 @@ export function buildRentLedger(input: {
     // Locação encerrada: o que correu até o fim é devido, mesmo no meio do ciclo.
     const due = isCycleDue(cycle, today) || ended;
     const days = cycle.days.filter((d) => !end || d.date <= end);
-    const inWindow = days.filter((d) => d.date >= from && d.date <= through);
-    const tagged = inWindow.map((d) => ({ ...d, period: cycle.period }));
+    // Pré-pago: o ciclo vence no PRIMEIRO dia e é devido inteiro a partir dali
+    // — contar só até hoje faria o adiantamento do resto da semana/mês cobrir
+    // uma semana anterior que ficou sem pagar. Só quando a janela termina hoje:
+    // um "até" escolhido no filtro continua cortando.
+    const upTo =
+      due && !ended && cycle.due.getTime() === cycle.start.getTime() &&
+      through.getTime() === utcDay(today).getTime() && cycle.end > through
+        ? cycle.end
+        : through;
+    const inWindow = days.filter((d) => d.date >= from && d.date <= upTo);
+    const tagged = inWindow.map((d) => ({
+      ...d,
+      period: cycle.period,
+      cycleStart: cycle.start,
+      cycleEnd: cycle.end,
+      cycleDue: cycle.due,
+    }));
     if (due) {
       dueDays.push(...tagged);
       if (tagged.some((d) => d.accrual > 0)) {
