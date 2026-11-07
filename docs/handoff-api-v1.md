@@ -1,0 +1,79 @@
+# Handoff — `/api/v1` (desacoplamento do monolito)
+
+Documento vivo de quem está tocando o backend do desacoplamento. **Quem assumir: leia inteiro antes de mexer.**
+
+## Contexto
+
+Em 2026-11-07 o dono decidiu que o Pista Livre deixa de ser monolito. O front novo é o repo
+**Chill-Logic/pistalivre-webapp** (`~/projetos/Chill-Logic/pistalivre-webapp`, React + Vite + TanStack
+Query, PWA, mobile first), tocado por outra sessão Claude. Este repo (Next) passa a servir o backend em
+**`/api/v1`**, sem tocar nas telas Next atuais.
+
+O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas entre as sessões:
+
+1. **Nada em produção.** Sem merge na `main` do pista-livre (o Railway faz deploy dela). Trabalho na
+   branch `feat/api-v1-spa` (commit + push liberados).
+2. **Não derrubar** o container `dev` (:3000) nem o front (:5173) — o dono pode estar olhando. Nada de
+   `docker compose restart/down`. Banco: só migration aditiva.
+3. **Contrato por mensagem**: o front pede, o back entrega com formato exato + teste com curl.
+4. **Handoff** em ~85% de contexto: atualizar este arquivo e passar para uma sessão ociosa
+   (backend: `pista-livre-d3`, `pista-livre-a3`, `pista-livre-34`; frontend: `-48`, `-38`, `-dd`).
+   Quem assumir avisa o par (`pista-livre-5d` é o front hoje) com o novo nome.
+5. Decisão ambígua → o padrão mais conservador, anotado aqui. **Exceção: qualquer coisa que mexa em
+   dinheiro (cobrança, baixa, pix) ou em dado de cliente fica de fora e vai para "Decisões pendentes".**
+6. Não remover as páginas Next antigas até o dono validar.
+
+## Padrões (não quebrar)
+
+- Helpers em `src/lib/api-v1.ts`: `apiRoute(handler)` (erro + CORS em toda resposta), `preflight`
+  (`export const OPTIONS = preflight` em TODA rota v1), `requireBearerStaff` / `requireBearerCustomer` /
+  `getBearer`, `parseQuery(schema, data, aliases)` (erro com o nome PÚBLICO do parâmetro), `pageParams`,
+  `pageOf` (paginação em memória p/ serviços que só têm `listAll`), `matchesSearch`.
+- Token: `src/lib/api-token.ts` (JWE do Auth.js, salt próprio `pistalivre.api-token`, 30 dias). Socket.io
+  aceita `auth.token` (`src/lib/socket-auth.ts`). `/api/files` aceita Bearer.
+- Login: `src/lib/credentials.ts` — a MESMA verificação/lockout do Auth.js (cookie) e do Bearer.
+- Erro: `{error:{code,message,fields?}}`, status de `httpStatus`; NOT_FOUND traduzido p/ PT
+  (`NOT_FOUND_MESSAGES`); mensagem padrão do Zod em inglês vira "Valor inválido".
+- Lista: `{items,total,page,pageSize}`; query `?page=&pageSize=&q=`.
+- DTOs ficam ao lado das rotas (`src/app/api/v1/<recurso>/<recurso>-dto.ts`). Não expor colunas mortas
+  (`Vehicle.rate/ratePeriod/mileage`). Valores de dinheiro são calculados NO SERVIDOR (`paymentAmounts`) —
+  o front nunca reimplementa multa/juros.
+- "Alugado" = tem locação ACTIVE (a coluna `Vehicle.status` pode estar defasada) — filtro de veículos e
+  `dashboard.analytics.fleet` seguem essa regra.
+- Rótulos: `GET /api/v1/labels` expõe todos os `*_LABELS` de `src/lib/labels.ts` (fonte única).
+- Antes de commitar: `npx tsc --noEmit` + `npx next lint --dir src` (binários por caminho absoluto, ver
+  CLAUDE.md) e curl contra `localhost:3000` (o dev recarrega sozinho via `tsx watch`).
+  Login de teste: `admin@pistalivre.dev` / `admin123` (cuidado: o lockout trava em 5 erros/15 min).
+
+## Endpoints entregues
+
+| Método | Rota | Auth |
+|---|---|---|
+| POST | `/auth/login` `{email,password}` → `{token,user}` | — |
+| POST | `/auth/customer/login` `{identifier,password}` → `{token,user}` | — |
+| GET | `/auth/me` → `{user:{kind,id,name,email,role}}` | staff/cliente |
+| GET | `/labels` | público |
+| GET | `/vehicle-types` | staff |
+| GET | `/vehicles?type=&status=` (+ `currentMileage`, `activeRental`) · `/vehicles/:id` (+ documentos) | staff |
+| GET | `/rentals?status=` · `/rentals/:id` · `/rentals/:id/charges` | staff |
+| GET | `/customers?status=&test=` · `/customers/:id` (+ locações, documentos) | staff |
+| GET | `/maintenances?type=&vehicleId=&rentalId=` · `/inspections?type=&performedBy=&vehicleId=&rentalId=` | staff |
+| GET | `/dashboard` | staff |
+
+## Próximos (ordem combinada com o front)
+
+1. Detalhe de vistoria (fotos) e de manutenção (anexos).
+2. Portal do cliente com Bearer de cliente: minhas locações, cobranças (com pix), NFs autorizadas.
+3. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
+   cobrança/baixa/pix esperam o dono.
+
+## Decisões pendentes (para o dono)
+
+- Escritas que movem dinheiro (emitir/editar/excluir cobrança, dar baixa, pix, NF) via API v1: não feitas.
+
+## Observações do ambiente
+
+- No dev local as credenciais S3 estão quebradas (`SignatureDoesNotMatch`) — qualquer arquivo dá 500,
+  pelo cookie ou pelo Bearer. Não é desta branch.
+- No dev, PLA1012 tem locação ativa com `status=AVAILABLE` (dado antigo) — motivo da regra "alugado =
+  locação ativa".
