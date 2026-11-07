@@ -4,7 +4,7 @@ import next from "next";
 import { Server as SocketIOServer } from "socket.io";
 import { env } from "./src/infra/config/env";
 import { setSocketServer } from "./src/infra/events/socket-registry";
-import { identifySocket } from "./src/lib/socket-auth";
+import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 
 const dev = env.NODE_ENV !== "production";
@@ -23,14 +23,15 @@ async function main() {
   // domain events can be emitted straight to connected browsers.
   const io = new SocketIOServer(httpServer, {
     path: "/socket.io",
-    cors: { origin: dev ? true : env.APP_URL },
+    // The SPA (WEBAPP_ORIGIN) connects cross-origin, Bearer in `auth.token`.
+    cors: { origin: dev ? true : [env.APP_URL, ...env.WEBAPP_ORIGIN] },
   });
 
-  // Authenticate every socket from its session cookie and reject anonymous
+  // Authenticate every socket (SPA Bearer or session cookie) and reject anonymous
   // connections — domain events are scoped to rooms, so a socket must be tied to
   // a known realm/identity before it can receive anything.
   io.use(async (socket, nextFn) => {
-    const identity = await identifySocket(socket.handshake.headers.cookie);
+    const identity = await identifySocketHandshake(socket.handshake);
     if (!identity) {
       nextFn(new Error("unauthorized"));
       return;

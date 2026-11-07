@@ -15,9 +15,12 @@ export abstract class DomainError extends Error {
 export class NotFoundError extends DomainError {
   readonly code = "NOT_FOUND";
   readonly httpStatus = 404;
+  /** What wasn't found ("Vehicle", "Locação"…) — lets a transport reword it. */
+  readonly entity: string;
 
   constructor(entity: string, id?: string) {
     super(id ? `${entity} "${id}" was not found` : `${entity} was not found`);
+    this.entity = entity;
   }
 }
 

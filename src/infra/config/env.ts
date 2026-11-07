@@ -45,6 +45,17 @@ const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().int().default(3000),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  // Origens do SPA (pistalivre-webapp) liberadas no CORS de /api/v1/* e do
+  // Socket.io — lista separada por vírgula. Default = o Vite em dev.
+  WEBAPP_ORIGIN: z
+    .string()
+    .default("http://localhost:5173")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((o) => o.trim().replace(/\/+$/, ""))
+        .filter(Boolean),
+    ),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 

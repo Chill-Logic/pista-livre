@@ -116,6 +116,11 @@ export class PrismaVehicleRepository implements VehicleRepository {
   async list(filter: ListVehiclesFilter): Promise<Page<Vehicle>> {
     const where: Prisma.VehicleWhereInput = {
       status: filter.status,
+      ...(filter.rented === undefined
+        ? {}
+        : filter.rented
+          ? { rentals: { some: { status: "ACTIVE" } } }
+          : { rentals: { none: { status: "ACTIVE" } } }),
       ...(filter.typeSlug
         ? { category: { vehicleType: { slug: filter.typeSlug } } }
         : {}),

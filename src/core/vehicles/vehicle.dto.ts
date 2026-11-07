@@ -52,6 +52,7 @@ export const updateVehicleStatusSchema = z.object({
 
 export const listVehiclesSchema = z.object({
   status: z.enum(VEHICLE_STATUSES).optional(),
+  rented: z.boolean().optional(),
   typeSlug: z.string().trim().max(40).optional(),
   search: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).default(1),

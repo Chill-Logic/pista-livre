@@ -3,6 +3,7 @@ import { container } from "@/infra/container";
 import { getStaff } from "@/lib/staff-auth";
 import { getCustomer } from "@/lib/customer-auth";
 import { toErrorResponse } from "@/lib/http";
+import { getBearer, preflight, withCors } from "@/lib/api-v1";
 import { UnauthorizedError } from "@/core/shared/errors";
 import type { Document } from "@/core/documents/document.entity";
 
@@ -88,14 +89,35 @@ async function customerCanRead(
   return false;
 }
 
+// The SPA (pistalivre-webapp) fetches files cross-origin with its Bearer.
+export const OPTIONS = preflight;
+
+/** Session cookie (Next pages) or the SPA's Bearer — same two realms. */
+async function identify(req: Request) {
+  const [staff, customer] = await Promise.all([getStaff(), getCustomer()]);
+  if (staff || customer) return { staff, customer };
+  const bearer = await getBearer(req);
+  return {
+    staff: bearer?.kind === "user" ? bearer : null,
+    customer: bearer?.kind === "customer" ? bearer : null,
+  };
+}
+
 // Streams stored files behind auth (never served as public static assets), and
 // authorizes access: staff read anything; a customer reads only their own docs.
 export async function GET(
   req: Request,
-  { params }: { params: Promise<{ key: string[] }> },
+  ctx: { params: Promise<{ key: string[] }> },
 ) {
+  return withCors(req, await serveFile(req, ctx));
+}
+
+async function serveFile(
+  req: Request,
+  { params }: { params: Promise<{ key: string[] }> },
+): Promise<Response> {
   try {
-    const [staff, customer] = await Promise.all([getStaff(), getCustomer()]);
+    const { staff, customer } = await identify(req);
     if (!staff && !customer) {
       throw new UnauthorizedError("Authentication required");
     }

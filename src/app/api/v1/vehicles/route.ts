@@ -1,0 +1,57 @@
+import { NextResponse } from "next/server";
+import { listVehiclesSchema } from "@/core/vehicles/vehicle.dto";
+import { container } from "@/infra/container";
+import {
+  apiRoute,
+  pageParams,
+  preflight,
+  requireBearerStaff,
+} from "@/lib/api-v1";
+import {
+  activeRentalsByVehicle,
+  currentMileageOf,
+  toVehicleDto,
+} from "./vehicle-dto";
+
+export const OPTIONS = preflight;
+
+/**
+ * `status` as the SPA means it: RENTED = has an ACTIVE rental; AVAILABLE =
+ * AVAILABLE and no active rental (the column may lag behind the rental).
+ */
+function statusFilter(status: string | null) {
+  if (status === "RENTED") return { rented: true };
+  if (status === "AVAILABLE") return { status, rented: false };
+  return { status: status || undefined };
+}
+
+/** GET /api/v1/vehicles?page=&pageSize=&q=&type=<slug>&status=<STATUS> */
+export const GET = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const url = new URL(req.url);
+  const page = await container.vehicles.list(
+    listVehiclesSchema.parse({
+      ...pageParams(url),
+      typeSlug: url.searchParams.get("type") || undefined,
+      ...statusFilter(url.searchParams.get("status")),
+    }),
+  );
+
+  // km is two indexed lookups per vehicle (pageSize ≤ 100); rentals are one query.
+  const ids = page.items.map((v) => v.id);
+  const [mileages, rentals] = await Promise.all([
+    Promise.all(ids.map(currentMileageOf)),
+    activeRentalsByVehicle(ids),
+  ]);
+
+  return NextResponse.json({
+    items: page.items.map((vehicle, i) => ({
+      ...toVehicleDto(vehicle),
+      currentMileage: mileages[i],
+      activeRental: rentals.get(vehicle.id) ?? null,
+    })),
+    total: page.total,
+    page: page.page,
+    pageSize: page.pageSize,
+  });
+});
