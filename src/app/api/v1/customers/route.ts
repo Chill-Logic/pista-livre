@@ -8,7 +8,8 @@ import {
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
-import { toCustomerListDto } from "./customer-dto";
+import { toCustomerDetailDto, toCustomerListDto } from "./customer-dto";
+import { readCustomerBody, syncCustomerToAsaas } from "./customer-write";
 
 export const OPTIONS = preflight;
 
@@ -37,4 +38,29 @@ export const GET = apiRoute(async (req) => {
     page: page.page,
     pageSize: page.pageSize,
   });
+});
+
+/**
+ * POST /api/v1/customers {name, email, phone, document (CPF), maritalStatus?,
+ * profession?, birthDate?, rg?, emergencyContact*?, addressLine?, addressNumber?,
+ * neighborhood?, complement?, city?, state?, zip?, leadId?} → 201 +
+ * `{ customer, asaas: {synced} | {synced:false, error} }`. Same validation as the
+ * gestão (422 with `fields`); CPF/e-mail taken → 409 `fields.document|email`.
+ * `leadId` = lead conversion: links the lead to the new customer (like the
+ * gestão's "Criar cadastro do cliente"). Then pushes to Asaas, best-effort.
+ */
+export const POST = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const leadId = typeof body.leadId === "string" ? body.leadId.trim() : "";
+  if (leadId) await container.crm.getLead(leadId); // 404 before creating anything
+  const customer = await container.customers.create(readCustomerBody(body));
+  if (leadId) await container.crm.linkLeadToCustomer(leadId, customer.id, staff.id);
+
+  const asaas = await syncCustomerToAsaas(customer.id);
+  const fresh = await container.customers.getById(customer.id);
+  return NextResponse.json(
+    { customer: toCustomerDetailDto(fresh), asaas },
+    { status: 201 },
+  );
 });

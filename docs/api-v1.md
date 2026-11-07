@@ -69,6 +69,18 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   document, status, isTest, lastLoginAt, createdAt }`
 - `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
   `excludeFromMetrics`, `rentals[]`, `documents[]`
+- `POST /customers` `{ name, email, phone, document (CPF), maritalStatus?, profession?, birthDate? (yyyy-mm-dd), rg?,
+  emergencyContactName?, emergencyContactRelation?, emergencyContactPhone?, emergencyContactEmail?, addressLine?,
+  addressNumber?, neighborhood?, complement?, city?, state?, zip?, leadId? }` → 201 `{ customer (= GET /:id sem
+  rentals/documents), asaas }`. `leadId` = conversão: liga o lead ao cliente (lead inexistente → 404 antes de
+  criar). Nacionalidade fixa ("Brasileiro(a)"), como na gestão. 422 com `fields`; CPF/e-mail repetido → 409
+  `fields.document|email`.
+- `PUT /customers/:id` (mesmo corpo, substitui) → `{ customer, asaas }`
+- **`asaas`** = `{ synced: true }` ou `{ synced: false, error }`: depois de salvar, o cliente sobe para o Asaas
+  (acha ou cria por CPF + perfil completo, pré-requisito de NF). É best-effort como na gestão: falha NUNCA
+  desfaz o salvamento local. `error` é a descrição do Asaas (ex.: CPF/e-mail recusado lá) ou "Falha na
+  comunicação com o Asaas (<status>)"; sem credencial configurada, a mensagem da config. Mostre como aviso.
+- `DELETE /customers/:id` → 204 (apaga os documentos dele junto; o Asaas não é tocado). Com locação → 409.
 - `GET /maintenances?q=&type=&vehicleId=&rentalId=` → item `{ id, type, performedAt, services, serviceDetails,
   cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
 - `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,

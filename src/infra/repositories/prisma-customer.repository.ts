@@ -370,8 +370,12 @@ export class PrismaCustomerRepository implements CustomerRepository {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      const field = conflictFieldLabel(error.meta?.target);
-      return new ConflictError(`Já existe um cliente com esse(a) ${field}`);
+      const target = error.meta?.target;
+      const raw = Array.isArray(target) ? String(target[0]) : String(target);
+      const message = `Já existe um cliente com esse(a) ${conflictFieldLabel(target)}`;
+      // `details` names the form field that collided (documentHash → document).
+      const field = raw === "documentHash" ? "document" : raw;
+      return new ConflictError(message, { [field]: message });
     }
     return error;
   }
