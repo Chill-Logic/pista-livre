@@ -20,7 +20,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
   prontos em `amounts` — o cliente da API não recalcula.
 - **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
-- **Documento** (formato único): `{ id, category: { name } | null, fileName, contentType, size, url, createdAt }`.
+- **Documento** (formato único): `{ id, category: { id, name } | null, fileName, contentType, size, url, createdAt }`.
   `url` é relativa à RAIZ do servidor (`/api/files/...`) e exige o Bearer → baixe com `fetch` + blob
   (`?dl=1&name=<arquivo>` força download).
 - **Tempo real**: Socket.io em `/socket.io`, `io(origem, { auth: { token } })`. Staff entra na sala `staff`;

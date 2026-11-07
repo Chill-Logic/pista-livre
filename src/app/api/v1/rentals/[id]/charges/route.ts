@@ -52,7 +52,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
           .filter((d) => d.ownerId === c.id)
           .map((d) => ({
             id: d.id,
-            category: d.category ? { name: d.category.name } : null,
+            category: d.category ? { id: d.category.id, name: d.category.name } : null,
             fileName: d.filename,
             url: d.url,
           })),

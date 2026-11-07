@@ -7,7 +7,7 @@ import type { Document } from "@/core/documents/document.entity";
 export function toDocumentDto(d: Document) {
   return {
     id: d.id,
-    category: d.category ? { name: d.category.name } : null,
+    category: d.category ? { id: d.category.id, name: d.category.name } : null,
     fileName: d.filename,
     contentType: d.contentType,
     size: d.size,

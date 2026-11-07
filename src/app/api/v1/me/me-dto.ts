@@ -62,7 +62,7 @@ export function toPortalChargeDto(
     attachments: (row.payment ? (docsByPayment.get(row.payment.id) ?? []) : []).map(
       (d) => ({
         id: d.id,
-        category: d.category ? { name: d.category.name } : null,
+        category: d.category ? { id: d.category.id, name: d.category.name } : null,
         fileName: d.filename,
         url: d.url,
       }),
