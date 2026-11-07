@@ -72,6 +72,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 ## Próximos (ordem combinada com o front)
 
 0. ~~Pedido do front: CRM, Usuários/Empresa, Planos (leitura)~~ — entregue (pista-livre-34).
+0b. Front sem pedido de leitura em aberto (2026-11-07): tudo o que estava na fila dele já tem endpoint.
 1. Mais escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 
@@ -83,6 +84,16 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   sessões não criaram cliente de teste nem usaram CPF como senha (dado de cliente/credencial). O front
   validou o portal com respostas simuladas. Para testar de verdade: criar um cliente de teste (`isTest`)
   ligado a uma locação de teste, ou informar a credencial de um cliente de dev.
+
+- **Dados de DEMONSTRAÇÃO para validar o webapp** (pedido do front, 2026-11-07): o dev não tem cliente com
+  senha, nem vistoria, dívida ou fornecedor, e o front valida essas telas com respostas simuladas. Proposta,
+  NÃO executada: um script `db:seed:demo` só para dev (nunca no boot), idempotente e apagável, com um cliente
+  `isTest` + `excludeFromMetrics` (senha conhecida, ex.: CPF de teste válido), uma locação ligada a um
+  veículo de demonstração, uma vistoria, uma manutenção, um fornecedor e uma dívida. Ressalva: hoje só
+  `Customer` e `Lead`/`CampaignLink` têm marca de teste — veículo, fornecedor e dívida de demonstração
+  entrariam na projeção, no painel e no "Débitos da empresa" do dev, a menos que se crie uma marca para eles
+  (migration) ou que o script tenha um `db:seed:demo:clean`. Mexe em dado de cliente e em números do
+  Financeiro, então fica para o dono decidir.
 
 - **Revogação de token**: o Bearer vale 30 dias e não cai ao trocar a senha (o cookie do Auth.js também
   não). Excluir a conta derruba na hora. Revogar na troca de senha exige guardar uma versão de senha no
