@@ -68,8 +68,13 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   document, status, isTest, lastLoginAt, createdAt }`
 - `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
   `excludeFromMetrics`, `rentals[]`, `documents[]`
-- `GET /maintenances?q=&type=&vehicleId=&rentalId=` · `GET /maintenances/:id` (+ `documents[]`)
-- `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=` · `GET /inspections/:id` (`photos[]`, `checks[]`)
+- `GET /maintenances?q=&type=&vehicleId=&rentalId=` → item `{ id, type, performedAt, services, serviceDetails,
+  cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
+- `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,
+  documents[]`
+- `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=`
+- `GET /inspections/:id` → `{ …, performedByName, vehicle{id,plate,label}, rental{id,code,customer{id,name}}|null,
+  photos[{key,label,document|null}], checks[{key,label,ok,note}] }`
 - `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
   (saldo indisponível = `null`, nunca 0)
 

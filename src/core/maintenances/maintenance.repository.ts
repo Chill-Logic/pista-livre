@@ -36,6 +36,8 @@ export interface MaintenanceListItem {
   mileage: number | null;
   provider: string | null;
   performedAt: Date;
+  /** Portal customer who registered it (null = staff). */
+  performedByCustomerId: string | null;
 }
 
 export interface MaintenanceRepository {

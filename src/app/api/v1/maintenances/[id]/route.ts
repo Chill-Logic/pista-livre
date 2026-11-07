@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { actorName } from "@/app/api/v1/actor";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
@@ -12,10 +13,11 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const m = await container.maintenances.getById(id); // 404 if missing
 
-    const [vehicle, rental, documents] = await Promise.all([
+    const [vehicle, rental, documents, performedByName] = await Promise.all([
       container.vehicles.getById(m.vehicleId),
       m.rentalId ? container.rentals.getById(m.rentalId) : null,
       container.documents.listByOwner("MAINTENANCE", id),
+      actorName({ userId: m.performedByUserId, customerId: m.performedByCustomerId }),
     ]);
 
     return NextResponse.json({
@@ -30,6 +32,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       description: m.description,
       performedByUserId: m.performedByUserId,
       performedByCustomerId: m.performedByCustomerId,
+      registeredBy: m.performedByCustomerId ? "CUSTOMER" : "STAFF",
+      performedByName,
       createdAt: m.createdAt,
       vehicle: {
         id: vehicle.id,
