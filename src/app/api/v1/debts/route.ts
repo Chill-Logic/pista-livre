@@ -1,23 +1,27 @@
 import { NextResponse } from "next/server";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
-import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { apiRoute, pageOf, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toDebtListDto } from "./debt-dto";
 
 export const OPTIONS = preflight;
 
 /**
- * GET /api/v1/debts → the company's debts (what WE owe) + the summary card.
- * ?vehicleId= narrows to one vehicle's debts.
+ * GET /api/v1/debts?vehicleId=&page=&pageSize= → { summary, items, total, page,
+ * pageSize }: the company's debts (what WE owe), paged. `summary` (the card)
+ * always covers ALL debts — not the page, not the vehicle filter.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const vehicleId = new URL(req.url).searchParams.get("vehicleId") || undefined;
+  const url = new URL(req.url);
+  const vehicleId = url.searchParams.get("vehicleId") || undefined;
   const today = todayCalendarInBrasilia();
   const { debts, summary } = await container.debts.listWithSummary();
   const items = vehicleId ? debts.filter((d) => d.vehicleId === vehicleId) : debts;
+  const page = pageOf(items, url);
   return NextResponse.json({
     summary,
-    items: items.map((d) => toDebtListDto(d, today)),
+    ...page,
+    items: page.items.map((d) => toDebtListDto(d, today)),
   });
 });

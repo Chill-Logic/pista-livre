@@ -1,12 +1,21 @@
 import { NextResponse } from "next/server";
 import { ForbiddenError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
-import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
+import {
+  apiRoute,
+  matchesSearch,
+  pageOf,
+  preflight,
+  requireBearerStaff,
+} from "@/lib/api-v1";
 import { toUserDetailDto, toUserListDto } from "./user-dto";
 
 export const OPTIONS = preflight;
 
-/** GET /api/v1/users?q=&role=ADMIN|AGENT → { items: [{id, name, email, role, lastLoginAt, createdAt}] } */
+/**
+ * GET /api/v1/users?q=&role=ADMIN|AGENT&page=&pageSize= → { items: [{id, name,
+ * email, role, lastLoginAt, createdAt}], total, page, pageSize }
+ */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const url = new URL(req.url);
@@ -16,7 +25,8 @@ export const GET = apiRoute(async (req) => {
   const users = (await container.users.list()).filter(
     (u) => (!role || u.role === role) && matchesSearch(q, u.name, u.email),
   );
-  return NextResponse.json({ items: users.map(toUserListDto) });
+  const page = pageOf(users, url);
+  return NextResponse.json({ ...page, items: page.items.map(toUserListDto) });
 });
 
 /**

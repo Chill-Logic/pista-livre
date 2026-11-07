@@ -128,8 +128,8 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   `internal`, `internalSuggested`, `balance`), mais `period` e `sources: [{ source, totals{inflow, outflow,
   net, internalIn, internalOut, internalCount}, truncated, error }]`. Padrão: últimos 30 dias. Origem fora do ar
   vem em `error` sem anular a outra; `truncated` = total parcial.
-- `GET /debts?vehicleId=` → `{ summary{borrowed, interest, total, paid, outstanding, count, openCount,
-  overdueCount, overdueAmount}, items: [{ id, lenders[], lendersLabel, kind, vehicleId, countsAsCost,
+- `GET /debts?vehicleId=&page=&pageSize=` → `{ summary{borrowed, interest, total, paid, outstanding, count, openCount,
+  overdueCount, overdueAmount} (de TODAS as dívidas, não da página nem do filtro), total, page, pageSize, items: [{ id, lenders[], lendersLabel, kind, vehicleId, countsAsCost,
   principal, interest*, borrowedAt, dueDate, installments, nextDueDate, overdue, status{label, variant},
   monthlyCost, remainingInstallments, balance{…}, createdAt }] }` — `status` é o selo da gestão
 - `GET /debts/:id` → item + `notes, createdByName, vehicle{id,plate,label}|null, plan[{number, dueDate, amount,
@@ -147,8 +147,8 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). Só PENDING (senão 422);
   código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
   dinheiro não sai pelo sistema (decisão do dono); "marcar como pago" por fora aguarda o dono (ver handoff).
-- `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=` → `{ items: [{ id, name, scope, monthlyAmount,
-  active, vehicleCount, createdAt }] }`
+- `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=` → lista paginada `{ items: [{ id, name,
+  scope, monthlyAmount, active, vehicleCount, createdAt }], total, page, pageSize }`
 - `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
   POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
 - `POST /suppliers` `{ name, scope (COMPANY|VEHICLE), monthlyAmount, active? (true) }` → 201 + detalhe.
@@ -190,7 +190,8 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
     createdAt, documents: [] }`. Anexos: `POST /documents` com `ownerType=LEAD_ACTIVITY`, `ownerId=<id da atividade>`.
   - `POST /crm/leads/:id/questionnaire` → detalhe com `questionnaire.link`. Cria o link do questionário público ou
     REUSA o aberto (clicar de novo não invalida o link já enviado).
-- `GET /users?q=&role=ADMIN|AGENT` → `{ items: [{ id, name, email, role, lastLoginAt, createdAt }] }`
+- `GET /users?q=&role=ADMIN|AGENT&page=&pageSize=` → lista paginada `{ items: [{ id, name, email, role, lastLoginAt,
+  createdAt }], total, page, pageSize }`
 - `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
 - `POST /users` `{ name, email, cpf, birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
   E-mail repetido → 409 `fields.email`.

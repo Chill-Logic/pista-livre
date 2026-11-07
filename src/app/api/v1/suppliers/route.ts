@@ -2,13 +2,20 @@ import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { supplierDetail } from "./supplier-detail";
 import { readSupplierBody } from "./supplier-write";
-import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
+import {
+  apiRoute,
+  matchesSearch,
+  pageOf,
+  preflight,
+  requireBearerStaff,
+} from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
 
 /**
- * GET /api/v1/suppliers?scope=COMPANY|VEHICLE&active=true|false&q= →
- * {items:[{id, name, scope, monthlyAmount, active, vehicleCount, createdAt}]}.
+ * GET /api/v1/suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=
+ * → {items:[{id, name, scope, monthlyAmount, active, vehicleCount, createdAt}],
+ * total, page, pageSize}.
  * COMPANY: `monthlyAmount` is the fixed monthly cost. VEHICLE: it's only the
  * base used when linking — what counts is the per-vehicle value (see detail).
  */
@@ -25,14 +32,17 @@ export const GET = apiRoute(async (req) => {
       (active == null || String(s.active) === active) &&
       matchesSearch(q, s.name),
   );
+  // Links only for the page shown (one query per VEHICLE supplier).
+  const page = pageOf(suppliers, url);
   const links = await Promise.all(
-    suppliers.map((s) =>
+    page.items.map((s) =>
       s.scope === "VEHICLE" ? container.suppliers.linksBySupplier(s.id) : [],
     ),
   );
 
   return NextResponse.json({
-    items: suppliers.map((s, i) => ({
+    ...page,
+    items: page.items.map((s, i) => ({
       id: s.id,
       name: s.name,
       scope: s.scope,
