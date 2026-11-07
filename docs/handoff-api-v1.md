@@ -74,6 +74,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET/POST/PATCH/DELETE | `/document-categories` · `/documents` · `/documents/:id` (upload multipart, 1 por request) | staff |
 | POST/PUT/DELETE | `/suppliers` · `/suppliers/:id` · `/suppliers/:id/vehicles/:vehicleId` · `POST /suppliers/:id/propagate` | staff |
 | GET/POST/PATCH/DELETE | `/crm/options` · `/crm/leads` · `/crm/leads/:id` · `…/status` · `…/lost` · `…/reopen` · `…/activities` · `…/questionnaire` | staff |
+| POST/PUT/DELETE | `/users` · `/users/:id` · `/users/:id/password` (regras de perfil, 403) · `/plans` · `/plans/:id` · `/contract-templates` · `/contract-templates/:id` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
@@ -131,6 +132,8 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 - CRM: o v1 barra o que a gestão só esconde na UI — mudar estágio/perder lead terminal, retomar lead aberto,
   atividade STATUS_CHANGE manual, LOST pelo seletor de estágio. A sessão do questionário NÃO tem FK para o lead:
   apagar o lead deixa a sessão órfã (igual na gestão).
+- `ForbiddenError` (403, `core/shared/errors.ts`) existe por causa do SPA: regra de perfil como 401 deslogaria o
+  usuário. As actions Next antigas seguem usando `UnauthorizedError`.
 - Next só aceita handler HTTP como export de `route.ts` (o `tsc` passa e o BUILD quebra): helper compartilhado
   vai num arquivo ao lado (ex.: `maintenances/maintenance-detail.ts`).
 - **Bug na gestão Next (não corrigido, tela antiga)**: `deleteRentalAction` tem a mesma ordem errada do cliente.

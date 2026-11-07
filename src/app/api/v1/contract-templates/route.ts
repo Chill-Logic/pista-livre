@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { readTemplateBody, toContractTemplateDetailDto } from "./contract-template-dto";
 
 export const OPTIONS = preflight;
 
@@ -19,4 +20,16 @@ export const GET = apiRoute(async (req) => {
       updatedAt: t.updatedAt,
     })),
   });
+});
+
+/**
+ * POST /api/v1/contract-templates {name, bodyHtml, caucaoClauses{FIXED, WEEKLY,
+ * INSTALLMENTS}, active?} → 201 + detail (version 1). Same name as another
+ * template → 409.
+ */
+export const POST = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const t = await container.contractTemplates.create(readTemplateBody(body));
+  return NextResponse.json(toContractTemplateDetailDto(t), { status: 201 });
 });

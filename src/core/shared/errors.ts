@@ -52,6 +52,12 @@ export class UnauthorizedError extends DomainError {
   readonly httpStatus = 401;
 }
 
+/** Logged in, but not allowed (e.g. an agent editing another user). 401 would log the SPA out. */
+export class ForbiddenError extends DomainError {
+  readonly code = "FORBIDDEN";
+  readonly httpStatus = 403;
+}
+
 /**
  * "Não encontrado?" — pelo CÓDIGO, não por `instanceof` (ver acima: a identidade
  * de classe não atravessa os grafos de módulo do Next). É o que uma página usa

@@ -11,7 +11,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
-  Códigos: `UNAUTHORIZED` 401 · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
 - **Lista**: `{ items, total, page, pageSize }`; query `?page=&pageSize=&q=` (pageSize ≤ 100, padrão 20).
   Listas curtas e não paginadas devolvem só `{ items }`.
 - **Datas**: ISO. Datas de calendário (início/fim de locação, `dueDate`, `paidAt`, `referenceDate`,
@@ -192,18 +192,34 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
     REUSA o aberto (clicar de novo não invalida o link já enviado).
 - `GET /users?q=&role=ADMIN|AGENT` → `{ items: [{ id, name, email, role, lastLoginAt, createdAt }] }`
 - `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
+- `POST /users` `{ name, email, cpf, birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
+  E-mail repetido → 409 `fields.email`.
+- `PUT /users/:id` `{ name, email, cpf, birthDate?, role }` → detalhe. ADMIN edita qualquer um; AGENT só a si (403) e o
+  `role` dele é IGNORADO (mantém o atual — sem autopromoção).
+- `PUT /users/:id/password` `{ currentPassword, newPassword (≥ 8) }` → 204. A própria: confirma com a senha atual. ADMIN
+  trocando a de outro confirma com a senha DELE. AGENT em outro → 403. Senha atual errada → 422 `fields.currentPassword`.
+  Tokens já emitidos seguem válidos até expirar.
+- `DELETE /users/:id` → 204. ADMIN exclui qualquer um; AGENT só a si (403). Excluir a si derruba o token na hora.
+  O ÚNICO administrador não pode ser excluído (422 — regra só do v1, a gestão não barra).
 - `GET /company` → `{ id, slug, document (CNPJ), legalName, tradeName, representative, email, phone, whatsapp,
   address{line,number,complement,neighborhood,city,state,zip}, createdAt, updatedAt, documents[],
   integrations[{provider, label, configured, active}] }` — nunca o `config` (segredos)
 - `GET /plans?active=true|false` → `{ items: [{ id, name, slug, description, rate, ratePeriod, durationMonths,
   renewable, noFidelity, ownershipAtEnd, highlights[], active, sortOrder, createdAt, updatedAt }] }`
   (ordem da gestão) · `GET /plans/:id`
+- `POST /plans` `{ name, description?, rate, ratePeriod, durationMonths? (null = sem prazo), renewable?, noFidelity?,
+  ownershipAtEnd?, highlights?[] (vazios descartados), active? (true), sortOrder? (0) }` → 201 + plano. `PUT /plans/:id`
+  (substitui) → plano. `DELETE /plans/:id` → 204 (lead que escolheu perde a referência — prefira `active:false`).
+  Mudar plano muda o que o questionário público mostra, sem deploy.
 
 ### Modelos e documentos (só leitura)
 
 - `GET /contract-templates` → `{ items: [{ id, name, slug, version, active, createdAt, updatedAt }] }`
 - `GET /contract-templates/:id` → item + `bodyHtml` (cru, com `{{vars}}` e o slot `{{{caucaoClause}}}`) e
   `caucaoClauses` (`{ FIXED|WEEKLY|INSTALLMENTS: html }`) — HTML cru: sanitize antes de renderizar
+- `POST /contract-templates` `{ name, bodyHtml, caucaoClauses{FIXED, WEEKLY, INSTALLMENTS} (ausente = ""), active? }` →
+  201 + detalhe (version 1). Nome repetido → 409 `fields.name`. `PUT /contract-templates/:id` (substitui) → detalhe;
+  **todo save sobe a `version`** (contrato já emitido guarda o próprio snapshot). `DELETE` → 204.
 - `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
   types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
   position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)

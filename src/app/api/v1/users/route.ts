@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { ForbiddenError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
-import { toUserListDto } from "./user-dto";
+import { toUserDetailDto, toUserListDto } from "./user-dto";
 
 export const OPTIONS = preflight;
 
@@ -16,4 +17,25 @@ export const GET = apiRoute(async (req) => {
     (u) => (!role || u.role === role) && matchesSearch(q, u.name, u.email),
   );
   return NextResponse.json({ items: users.map(toUserListDto) });
+});
+
+/**
+ * POST /api/v1/users {name, email, cpf, birthDate?, password (≥ 8), role
+ * (ADMIN|AGENT)} → 201 + detail. ADMIN only (else 403). E-mail taken → 409
+ * `fields.email`.
+ */
+export const POST = apiRoute(async (req) => {
+  const me = await requireBearerStaff(req);
+  if (me.role !== "ADMIN") throw new ForbiddenError("Apenas administradores criam usuários");
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const str = (k: string) => (body[k] == null ? "" : String(body[k]));
+  const user = await container.users.create({
+    name: str("name"),
+    email: str("email"),
+    cpf: str("cpf"),
+    birthDate: str("birthDate"),
+    password: str("password"),
+    role: body.role as never,
+  });
+  return NextResponse.json(toUserDetailDto(user), { status: 201 });
 });
