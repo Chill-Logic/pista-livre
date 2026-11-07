@@ -134,6 +134,23 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   renewable, noFidelity, ownershipAtEnd, highlights[], active, sortOrder, createdAt, updatedAt }] }`
   (ordem da gestão) · `GET /plans/:id`
 
+### Modelos e documentos (só leitura)
+
+- `GET /contract-templates` → `{ items: [{ id, name, slug, version, active, createdAt, updatedAt }] }`
+- `GET /contract-templates/:id` → item + `bodyHtml` (cru, com `{{vars}}` e o slot `{{{caucaoClause}}}`) e
+  `caucaoClauses` (`{ FIXED|WEEKLY|INSTALLMENTS: html }`) — HTML cru: sanitize antes de renderizar
+- `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
+  types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
+  position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)
+- `GET /documents/tree?path=` → o navegador de pastas da gestão: `{ path, breadcrumbs[{label, path|null}],
+  folders[{label, count, path}], files[Documento + ownerType, ownerId, signature{requestId,status}|null],
+  owner{type,id}|null }`. `path` = segmentos separados por `/` (o `?p=` da página Next): raiz → tipo de dono
+  (`veiculos`, `clientes`, `vistorias`…) → dono → categoria (folha, com `files`). Vistorias/manutenções
+  aninham veículo → evento (data, mais novo primeiro) → categoria; atividades de lead, lead → atividade →
+  categoria. Caminho desconhecido = pasta vazia. Arquivo com `signature` não pode ser excluído.
+- `GET /documents/tree?q=` → busca em todos os tipos (nome do arquivo, dono, categoria):
+  `{ query, results[{ document, location ("Manutenções › … › Nota Fiscal"), path (pasta que o contém) }] }` (≤ 100)
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.

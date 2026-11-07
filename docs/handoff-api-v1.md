@@ -66,6 +66,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/finance/balances` · `/finance/delinquency` · `/finance/to-collect` · `/finance/statement` · `/debts` · `/debts/:id` | staff |
 | GET | `/reimbursements` (fila + histórico) · `/suppliers` · `/suppliers/:id` | staff |
 | GET | `/crm/funnel` · `/crm/leads` · `/crm/leads/:id` · `/users` · `/users/:id` · `/company` · `/plans` · `/plans/:id` | staff |
+| GET | `/contract-templates` · `/contract-templates/:id` · `/inspection-requirements` · `/documents/tree?path=&q=` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
@@ -96,6 +97,10 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   config de multa). As telas Next fazem o mesmo. Qual é o "devido hoje" que o cliente deve ver?
 
 ## Notas de implementação
+
+- `src/lib/document-tree.ts` é uma CÓPIA da lógica de `src/app/gestao/documentos/page.tsx` (a página Next não
+  foi tocada, pela regra de não mexer nas telas atuais). Novo `DocumentOwnerType` → entra nos DOIS
+  `OWNER_CONFIG` (os dois são exaustivos, o `tsc` acusa). Quando a página antiga sair, só sobra a do lib.
 
 - `src/lib/customer-finance.ts` (`loadCustomerFinance`) é a regra ÚNICA do que o cliente vê de dinheiro
   (divulgação progressiva por status da locação, mescla Asaas + manual, só NF autorizada) — usada pela home
