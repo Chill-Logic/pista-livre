@@ -34,3 +34,32 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     });
   },
 );
+
+/** PUT /api/v1/vehicles/:id — same body as POST (full replace, as the form). */
+export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    const body = await req.json().catch(() => ({}));
+    const vehicle = await container.vehicles.update(id, body);
+    return NextResponse.json(toVehicleDto(vehicle));
+  },
+);
+
+/**
+ * DELETE /api/v1/vehicles/:id → 204. Removes the vehicle's documents first
+ * (rows + bucket), so nothing is orphaned — same as the gestão action.
+ */
+export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    await container.vehicles.getById(id); // 404 before touching documents
+    const docs = await container.documents.listByOwner("VEHICLE", id);
+    for (const doc of docs) {
+      await container.documents.delete(doc.id);
+    }
+    await container.vehicles.delete(id);
+    return new Response(null, { status: 204 });
+  },
+);

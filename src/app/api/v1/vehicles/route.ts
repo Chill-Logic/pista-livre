@@ -60,3 +60,15 @@ export const GET = apiRoute(async (req) => {
     pageSize: page.pageSize,
   });
 });
+
+/**
+ * POST /api/v1/vehicles {plate, brand, model, year, categoryId, color?,
+ * chassis, renavam, rate, ratePeriod, mileage?} → 201 + the vehicle. Brand and
+ * model are names (find-or-create by slug), as in the gestão form.
+ */
+export const POST = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const body = await req.json().catch(() => ({}));
+  const vehicle = await container.vehicles.create(body);
+  return NextResponse.json(toVehicleDto(vehicle), { status: 201 });
+});

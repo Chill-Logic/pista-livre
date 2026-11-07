@@ -14,8 +14,9 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
   Códigos: `UNAUTHORIZED` 401 · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
 - **Lista**: `{ items, total, page, pageSize }`; query `?page=&pageSize=&q=` (pageSize ≤ 100, padrão 20).
   Listas curtas e não paginadas devolvem só `{ items }`.
-- **Datas**: ISO. Datas de calendário (início/fim de locação, vencimento, `performedAt`, nascimento, CNH)
-  vêm como meia-noite UTC → **formatar em UTC**. Timestamps (`createdAt`, `paidAt`…) → America/Sao_Paulo.
+- **Datas**: ISO. Datas de calendário (início/fim de locação, `dueDate`, `paidAt`, `referenceDate`,
+  `performedAt`, nascimento, CNH, `effectiveDate`) vêm como meia-noite UTC → **formatar em UTC**.
+  Timestamps (`createdAt`, `updatedAt`, `lastLoginAt`, `reviewedAt`, `validatedAt`) → America/Sao_Paulo.
 - **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
   prontos em `amounts` — o cliente da API não recalcula.
 - **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
@@ -48,6 +49,12 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   currentMileage, activeRental{ id, code, customer{id,name} } | null }`.
   `status=RENTED` = tem locação ativa; `AVAILABLE` = disponível e sem locação ativa.
 - `GET /vehicles/:id` → item + `documents[]`
+- `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
+  models[{id,name,brandId}], years[] }`
+- `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
+  mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa repetida → 409.
+- `PUT /vehicles/:id` (mesmo corpo, substitui) · `PATCH /vehicles/:id/status` `{ status }` (transição
+  ilegal → 422) · `DELETE /vehicles/:id` → 204 (apaga os documentos do veículo junto)
 - `GET /rentals?q=&status=` → item `{ id, code, status, startDate, endDate, rate, ratePeriod,
   customer{id,name}, vehicle{id,plate,year,brand{name},model{name}} }` (q: código, cliente, placa)
 - `GET /rentals/:id` → item + `source, notes, paymentMethod, paymentWeekday, billingChannel,

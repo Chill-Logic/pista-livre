@@ -66,9 +66,22 @@ function notFoundMessage(entity: string): string {
   return NOT_FOUND_MESSAGES[entity] ?? "Registro não encontrado";
 }
 
+/**
+ * ZodError by shape, not `instanceof`: a schema parsed inside core/ can come
+ * from another bundle graph's copy of zod (same gotcha as domain errors).
+ */
+function isZodError(error: unknown): error is ZodError {
+  return (
+    error instanceof ZodError ||
+    (error instanceof Error &&
+      error.name === "ZodError" &&
+      Array.isArray((error as { issues?: unknown }).issues))
+  );
+}
+
 /** Status from `httpStatus` (duck-typed, see core/shared/errors). */
 export function apiErrorResponse(error: unknown): NextResponse {
-  if (error instanceof ZodError) {
+  if (isZodError(error)) {
     return NextResponse.json(
       errorBody("VALIDATION_ERROR", "Dados inválidos", zodFields(error)),
       { status: 422 },
