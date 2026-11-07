@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
   activeRentalsByVehicle,
@@ -29,15 +30,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       ...toVehicleDto(vehicle),
       currentMileage,
       activeRental: rentals.get(id) ?? null,
-      documents: documents.map((d) => ({
-        id: d.id,
-        category: d.category ? { name: d.category.name } : null,
-        fileName: d.filename,
-        contentType: d.contentType,
-        size: d.size,
-        url: d.url,
-        createdAt: d.createdAt,
-      })),
+      documents: documents.map(toDocumentDto),
     });
   },
 );
