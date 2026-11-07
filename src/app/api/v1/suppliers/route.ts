@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { supplierDetail } from "./supplier-detail";
+import { readSupplierBody } from "./supplier-write";
 import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
@@ -40,4 +42,16 @@ export const GET = apiRoute(async (req) => {
       createdAt: s.createdAt,
     })),
   });
+});
+
+/**
+ * POST /api/v1/suppliers {name, scope (COMPANY|VEHICLE), monthlyAmount,
+ * active?} → 201 + detail. COMPANY: the amount is the fixed monthly cost.
+ * VEHICLE: it's the base suggested when linking a vehicle.
+ */
+export const POST = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const s = await container.suppliers.create(readSupplierBody(body));
+  return NextResponse.json(await supplierDetail(s.id), { status: 201 });
 });

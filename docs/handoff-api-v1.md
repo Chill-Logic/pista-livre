@@ -72,6 +72,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | POST | `/reimbursements/:id/reject` | staff |
 | POST/PUT/DELETE | `/maintenances` · `/maintenances/:id` | staff |
 | GET/POST/PATCH/DELETE | `/document-categories` · `/documents` · `/documents/:id` (upload multipart, 1 por request) | staff |
+| POST/PUT/DELETE | `/suppliers` · `/suppliers/:id` · `/suppliers/:id/vehicles/:vehicleId` · `POST /suppliers/:id/propagate` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)

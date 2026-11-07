@@ -151,6 +151,14 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   active, vehicleCount, createdAt }] }`
 - `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
   POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
+- `POST /suppliers` `{ name, scope (COMPANY|VEHICLE), monthlyAmount, active? (true) }` → 201 + detalhe.
+  `PUT /suppliers/:id` (mesmo corpo) → detalhe. `DELETE /suppliers/:id` → 204 (vínculos e documentos vão junto;
+  dívida que tinha o fornecedor como credor guarda o nome).
+- `PUT /suppliers/:id/vehicles/:vehicleId` `{ monthlyAmount }` → detalhe: vincula o veículo ou atualiza o valor
+  dele (é esse valor por veículo que conta na projeção). `DELETE` na mesma rota → detalhe (desvincula; idempotente).
+  Só fornecedor VEHICLE (COMPANY → 422).
+- `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
+  informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
 
 ### CRM, usuários, empresa e planos (só leitura)
 
