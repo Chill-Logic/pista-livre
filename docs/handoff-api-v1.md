@@ -61,11 +61,12 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/dashboard` | staff |
 | GET | `/inspections/:id` (fotos + checks) · `/maintenances/:id` (+ anexos) | staff |
 | GET | `/me/rentals` · `/me/rentals/:id` (404 se não for dele) · `/me/charges` · `/me/invoices` (só AUTORIZADAS) | cliente |
+| GET/POST/PUT/PATCH/DELETE | `/vehicles/form-options` · `POST /vehicles` · `PUT/DELETE /vehicles/:id` · `PATCH /vehicles/:id/status` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
 
-1. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
+1. Mais escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
@@ -90,6 +91,11 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   `/me/invoices` e `/me/rentals/:id/sections`. Mexeu numa, mexeu em todas.
 
 ## Observações do ambiente
+
+- **Incidente (2026-11-07, já revertido)**: num teste de transição de status, PLA1012 (dado de dev com
+  locação ativa) foi para INACTIVE por engano e voltou para AVAILABLE em seguida — só o `updatedAt` mudou.
+  O modelo "CG 160" criado pelo veículo de teste foi removido. **Teste escrita SEMPRE num registro
+  descartável criado para isso**, nunca em dado existente.
 
 - No dev local as credenciais S3 estão quebradas (`SignatureDoesNotMatch`) — qualquer arquivo dá 500,
   pelo cookie ou pelo Bearer. Não é desta branch.
