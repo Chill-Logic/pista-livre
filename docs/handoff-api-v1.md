@@ -65,19 +65,12 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET/POST/PUT/PATCH/DELETE | `/vehicles/form-options` · `POST /vehicles` · `PUT/DELETE /vehicles/:id` · `PATCH /vehicles/:id/status` | staff |
 | GET | `/finance/balances` · `/finance/delinquency` · `/finance/to-collect` · `/finance/statement` · `/debts` · `/debts/:id` | staff |
 | GET | `/reimbursements` (fila + histórico) · `/suppliers` · `/suppliers/:id` | staff |
+| GET | `/crm/funnel` · `/crm/leads` · `/crm/leads/:id` · `/users` · `/users/:id` · `/company` · `/plans` · `/plans/:id` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
 
-0. **Pedido em aberto do front (pista-livre-5d), LEITURA, nesta ordem**:
-   - **CRM**: leads (funil por estágio — `container.crm.funnel()`; filtros estágio/origem; `isTest` fora por
-     padrão) + detalhe do lead (trilha `LeadActivity`, cadeia de retomadas `reopenedFromId`, questionário
-     `QuestionnaireSession` — o `draft` é CIFRADO e tem CPF/RG/endereço: só expor o que a página
-     `/gestao/crm/[id]` já mostra). Base: `src/app/gestao/crm/page.tsx` e `[id]/page.tsx`.
-   - **Usuários** (lista + detalhe, NUNCA `passwordHash`) e **Empresa** (dados cadastrais + documentos
-     `ownerType=COMPANY`; integrações = só `provider` e se está configurada — **NUNCA** o `config`, que tem
-     segredos). Base: `src/app/gestao/usuarios/*`, `src/app/gestao/empresa/*`.
-   - **Planos**: lista (`container.plans`).
+0. ~~Pedido do front: CRM, Usuários/Empresa, Planos (leitura)~~ — entregue (pista-livre-34).
 1. Mais escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 

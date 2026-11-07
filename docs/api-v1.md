@@ -110,6 +110,30 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
   POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
 
+### CRM, usuários, empresa e planos (só leitura)
+
+- `GET /crm/funnel` → `{ byStatus{NEW…LOST: n}, bySource[{source, total, won}], lostReasons[{code, label, count}] }`
+  (lead de sandbox nunca conta)
+- `GET /crm/leads?q=&status=&source=&test=real|test|all&page=&pageSize=` → lista paginada, mais novo primeiro;
+  item `{ id, name, phone, email, status, isTest, interest, source (first-touch utm_source ou "direto"),
+  campaign, campaignLabel, customerId, reopenedFromId, createdAt }`. `test` padrão `real` (sandbox fora).
+- `GET /crm/leads/:id` → item + `desiredModelId, desiredVehicle, notes, lostReasons[{code,label}], lostReason,
+  reopenReason, qualification{workApps, appsExperience, appsExperienceLabel, incomeType, incomeTypeLabel,
+  wantsOwnVehicle, qualifiedAt}|null, first{utm*, referrer, landing, touchAt}, last{…}, updatedAt,
+  interestedPlan{id,name,rate,ratePeriod,durationMonths}|null, questionnaire{step, submittedAt, expiresAt,
+  expired, link (só enquanto aberto)}|null, activities[{id,type,note,createdByName,createdAt,documents[]}]
+  (mais nova primeiro), proposals[{id,status,rejectionReason,renderedHtml,document|null,createdAt}],
+  chain[{id,name,status,lostReasons[],lostReason,reopenReason,createdAt,current}]` — a cadeia de retomadas
+  inteira (raiz + cópias), mais antiga primeiro. O `draft` do questionário (cifrado, CPF/RG/endereço) NÃO sai.
+- `GET /users?q=&role=ADMIN|AGENT` → `{ items: [{ id, name, email, role, lastLoginAt, createdAt }] }`
+- `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
+- `GET /company` → `{ id, slug, document (CNPJ), legalName, tradeName, representative, email, phone, whatsapp,
+  address{line,number,complement,neighborhood,city,state,zip}, createdAt, updatedAt, documents[],
+  integrations[{provider, label, configured, active}] }` — nunca o `config` (segredos)
+- `GET /plans?active=true|false` → `{ items: [{ id, name, slug, description, rate, ratePeriod, durationMonths,
+  renewable, noFidelity, ownershipAtEnd, highlights[], active, sortOrder, createdAt, updatedAt }] }`
+  (ordem da gestão) · `GET /plans/:id`
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.

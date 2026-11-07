@@ -60,6 +60,8 @@ const NOT_FOUND_MESSAGES: Record<string, string> = {
   DebtPayment: "Pagamento não encontrado",
   Lead: "Lead não encontrado",
   Proposal: "Proposta não encontrada",
+  Plano: "Plano não encontrado",
+  Empresa: "Empresa não encontrada",
 };
 
 function notFoundMessage(entity: string): string {
