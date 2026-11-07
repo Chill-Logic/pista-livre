@@ -71,6 +71,18 @@ export async function verifyStaffCredentials(
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 }
 
+/**
+ * One lockout counter per PERSON: a CPF typed with or without the mask
+ * ("123.456.789-00" × "12345678900") must hit the same key, or each spelling
+ * would get its own 5 tries — and the initial password is the CPF itself.
+ */
+function lockoutIdentity(identifier: string): string {
+  const value = identifier.trim().toLowerCase();
+  if (value.includes("@")) return value;
+  const digits = value.replace(/\D/g, "");
+  return digits || value;
+}
+
 export interface VerifiedCustomer {
   id: string;
   name: string;
@@ -88,7 +100,7 @@ export async function verifyCustomerCredentials(
   const parsed = customerCredentialsSchema.safeParse(raw);
   if (!parsed.success) return null;
 
-  const rlKey = `login:customer:${parsed.data.identifier.toLowerCase()}`;
+  const rlKey = `login:customer:${lockoutIdentity(parsed.data.identifier)}`;
   if (peekRateLimit(rlKey)) return null; // locked out
 
   const customer = await container.customers.login(

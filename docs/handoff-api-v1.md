@@ -68,7 +68,13 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 1. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 
+Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
+
 ## Decisões pendentes (para o dono)
+
+- **Revogação de token**: o Bearer vale 30 dias e não cai ao trocar a senha (o cookie do Auth.js também
+  não). Excluir a conta derruba na hora. Revogar na troca de senha exige guardar uma versão de senha no
+  usuário/cliente (migration) — mexe em dado de cliente, então ficou para ele decidir.
 
 - Escritas que movem dinheiro (emitir/editar/excluir cobrança, dar baixa, pix, NF) via API v1: não feitas.
 - **Valor da mesma cobrança diverge entre gestão e portal** (anterior a esta branch): a caução vencida de

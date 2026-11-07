@@ -1,0 +1,82 @@
+# API v1 — contrato
+
+JSON consumido pelo webapp separado (**Chill-Logic/pistalivre-webapp**). Base: `<origem do backend>/api/v1`.
+Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
+
+## Convenções
+
+- **Auth**: `Authorization: Bearer <token>`. O token é opaco (JWE do Auth.js, salt próprio), vale 30 dias;
+  não dá para decodificar no cliente — use `GET /auth/me`. Sem cookie. Token de cliente em rota de staff (e
+  vice-versa) → 401. Conta excluída perde o acesso na hora (a identidade é relida a cada request).
+- **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
+- **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
+  PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
+  Códigos: `UNAUTHORIZED` 401 · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+- **Lista**: `{ items, total, page, pageSize }`; query `?page=&pageSize=&q=` (pageSize ≤ 100, padrão 20).
+  Listas curtas e não paginadas devolvem só `{ items }`.
+- **Datas**: ISO. Datas de calendário (início/fim de locação, vencimento, `performedAt`, nascimento, CNH)
+  vêm como meia-noite UTC → **formatar em UTC**. Timestamps (`createdAt`, `paidAt`…) → America/Sao_Paulo.
+- **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
+  prontos em `amounts` — o cliente da API não recalcula.
+- **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
+- **Documento** (formato único): `{ id, category: { name } | null, fileName, contentType, size, url, createdAt }`.
+  `url` é relativa à RAIZ do servidor (`/api/files/...`) e exige o Bearer → baixe com `fetch` + blob
+  (`?dl=1&name=<arquivo>` força download).
+- **Tempo real**: Socket.io em `/socket.io`, `io(origem, { auth: { token } })`. Staff entra na sala `staff`;
+  cliente, em `customer:<id>`.
+
+## Autenticação
+
+| | |
+|---|---|
+| `POST /auth/login` `{ email, password }` | `{ token, user: { kind: "user", id, name, email, role } }` |
+| `POST /auth/customer/login` `{ identifier (e-mail ou CPF), password }` | `{ token, user: { kind: "customer", id, name, email, role: "CUSTOMER" } }` |
+| `GET /auth/me` | `{ user: { kind, id, name, email, role } }` |
+
+Lockout compartilhado com os logins das páginas Next: 5 erros por identificador → 15 min (a resposta segue
+401 genérico).
+
+## Público
+
+- `GET /labels` → `{ RENTAL_STATUS_LABELS: { ACTIVE: "Ativa", … }, … }` (todos os mapas de `src/lib/labels.ts`).
+
+## Gestão (Bearer de staff)
+
+- `GET /vehicle-types` → `[{ id, name, slug }]`
+- `GET /vehicles?q=&type=<slug>&status=` → item `{ id, plate, type{id,name,slug}, brand{id,name},
+  model{id,name}, year, category{id,name,slug}, color, chassis, renavam, status, createdAt, updatedAt,
+  currentMileage, activeRental{ id, code, customer{id,name} } | null }`.
+  `status=RENTED` = tem locação ativa; `AVAILABLE` = disponível e sem locação ativa.
+- `GET /vehicles/:id` → item + `documents[]`
+- `GET /rentals?q=&status=` → item `{ id, code, status, startDate, endDate, rate, ratePeriod,
+  customer{id,name}, vehicle{id,plate,year,brand{name},model{name}} }` (q: código, cliente, placa)
+- `GET /rentals/:id` → item + `source, notes, paymentMethod, paymentWeekday, billingChannel,
+  autoBillingEnabled, rentBillingTiming, billingSkipWeekdays, caution{type,total,installmentValue,weekday,
+  installments}|null, createdAt, updatedAt`
+- `GET /rentals/:id/charges` → `{ items: [{ id, purpose, label, method, status, channel, amount, dueDate,
+  referenceDate, finePercent, interestPercent, surchargeFree, paidValue, paidAt, settledByReceipt,
+  amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl, pix{encodedImage,payload,
+  expirationDate}|null, attachments[], createdAt }] }` — só leitura
+- `GET /customers?q=&status=all|active|prospect&test=real|test|all` → item `{ id, name, email, phone,
+  document, status, isTest, lastLoginAt, createdAt }`
+- `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
+  `excludeFromMetrics`, `rentals[]`, `documents[]`
+- `GET /maintenances?q=&type=&vehicleId=&rentalId=` · `GET /maintenances/:id` (+ `documents[]`)
+- `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=` · `GET /inspections/:id` (`photos[]`, `checks[]`)
+- `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
+  (saldo indisponível = `null`, nunca 0)
+
+## Portal (Bearer de cliente)
+
+Recurso de outro cliente responde **404**, igual a inexistente.
+
+- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution`
+- `GET /me/rentals/:id/sections` → a página da locação, com a divulgação progressiva aplicada
+  (`contracts`, `crlv` só ativa, `charges`, `invoices` a partir da caução, e — a partir de "Ativa" —
+  `documents`, `inspections`, `maintenances`, `reimbursements`; flags `closed`, `financialVisible`,
+  `operationalVisible`)
+- `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
+  invoiceUrl, pix, attachments }] }`
+- `GET /me/invoices` → só NFs AUTORIZADAS `{ id, number, value, serviceDescription, effectiveDate, pdfUrl, rentalCode }`
+- `GET /me/wallet` → chaves pix validadas
+- `GET /me/reimbursements` → pedidos, os que pedem ação primeiro
