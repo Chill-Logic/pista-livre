@@ -70,6 +70,8 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | POST/PUT/DELETE | `/customers` · `/customers/:id` (+ upsert no Asaas, best-effort) | staff |
 | POST/PUT/PATCH/DELETE | `/rentals` · `/rentals/:id` · `/rentals/:id/status` | staff |
 | POST | `/reimbursements/:id/reject` | staff |
+| POST/PUT/DELETE | `/maintenances` · `/maintenances/:id` | staff |
+| GET/POST/PATCH/DELETE | `/document-categories` · `/documents` · `/documents/:id` (upload multipart, 1 por request) | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
@@ -122,6 +124,10 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 - Locação: escritas do v1 = só o que o form/status da gestão faz. Ficaram de fora porque mudam o que o cliente
   deve: ligar/desligar cobrança automática (emite cobrança), trechos de valor (+ acerto `billRental`), dias sem
   cobrança, abonos, descontos, "contar a partir de", pix recebidos (`RentReceipt`).
+- Documentos: o v1 confere se o DONO existe antes do upload (a gestão não confere e deixaria arquivo órfão).
+  "Assinável" no upload (cria pedido de assinatura em rascunho) ainda não está no v1 — entra com Assinaturas.
+- Next só aceita handler HTTP como export de `route.ts` (o `tsc` passa e o BUILD quebra): helper compartilhado
+  vai num arquivo ao lado (ex.: `maintenances/maintenance-detail.ts`).
 - **Bug na gestão Next (não corrigido, tela antiga)**: `deleteRentalAction` tem a mesma ordem errada do cliente.
 - **Bug na gestão Next (não corrigido, tela antiga)**: `deleteCustomerAction` apaga os documentos ANTES do
   cliente; com locação o delete falha (409) e os arquivos já se foram. O v1 apaga o cliente primeiro.

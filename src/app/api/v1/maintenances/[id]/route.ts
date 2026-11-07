@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { actorName } from "@/app/api/v1/actor";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { maintenanceDetail } from "../maintenance-detail";
+import { readMaintenanceBody } from "../maintenance-write";
 
 export const OPTIONS = preflight;
 
@@ -11,43 +11,36 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    const m = await container.maintenances.getById(id); // 404 if missing
+    return NextResponse.json(await maintenanceDetail(id));
+  },
+);
 
-    const [vehicle, rental, documents, performedByName] = await Promise.all([
-      container.vehicles.getById(m.vehicleId),
-      m.rentalId ? container.rentals.getById(m.rentalId) : null,
-      container.documents.listByOwner("MAINTENANCE", id),
-      actorName({ userId: m.performedByUserId, customerId: m.performedByCustomerId }),
-    ]);
+/**
+ * PUT /api/v1/maintenances/:id {type, performedAt, services[], serviceDetails?,
+ * mileage?, cost?, provider?, description?} → detail. Never moves it to another
+ * vehicle/rental nor changes who registered it (like the gestão).
+ */
+export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    await container.maintenances.update(id, readMaintenanceBody(body) as never);
+    return NextResponse.json(await maintenanceDetail(id));
+  },
+);
 
-    return NextResponse.json({
-      id: m.id,
-      type: m.type,
-      performedAt: m.performedAt,
-      services: m.services,
-      serviceDetails: m.serviceDetails,
-      mileage: m.mileage,
-      cost: m.cost,
-      provider: m.provider,
-      description: m.description,
-      performedByUserId: m.performedByUserId,
-      performedByCustomerId: m.performedByCustomerId,
-      registeredBy: m.performedByCustomerId ? "CUSTOMER" : "STAFF",
-      performedByName,
-      createdAt: m.createdAt,
-      vehicle: {
-        id: vehicle.id,
-        plate: vehicle.plate,
-        label: `${vehicle.brand.name} ${vehicle.model.name}`,
-      },
-      rental: rental
-        ? {
-            id: rental.id,
-            code: rental.code,
-            customer: { id: rental.customer.id, name: rental.customer.name },
-          }
-        : null,
-      documents: documents.map(toDocumentDto),
-    });
+/**
+ * DELETE /api/v1/maintenances/:id → 204 (+ attachments). A reimbursement
+ * request that came from it keeps existing (loses the link).
+ */
+export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    const docs = await container.documents.listByOwner("MAINTENANCE", id);
+    await container.maintenances.delete(id); // 404
+    for (const doc of docs) await container.documents.delete(doc.id);
+    return new Response(null, { status: 204 });
   },
 );

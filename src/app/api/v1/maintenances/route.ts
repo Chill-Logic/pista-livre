@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
+import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
+import { maintenanceDetail } from "./maintenance-detail";
+import { readMaintenanceBody } from "./maintenance-write";
 import {
   apiRoute,
   matchesSearch,
@@ -48,4 +52,33 @@ export const GET = apiRoute(async (req) => {
       rental: m.rentalId ? { id: m.rentalId, code: m.rentalCode } : null,
     })),
   });
+});
+
+/**
+ * POST /api/v1/maintenances {vehicleId, rentalId?, type, performedAt
+ * (yyyy-mm-dd, retroactive ok), services[], serviceDetails? {CODE: spec},
+ * mileage?, cost?, provider?, description?} → 201 + detail. Registered as the
+ * staff behind the Bearer. Attachments: POST /documents (ownerType=MAINTENANCE).
+ */
+export const POST = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const vehicleId = typeof body.vehicleId === "string" ? body.vehicleId : "";
+  const rentalId = typeof body.rentalId === "string" && body.rentalId ? body.rentalId : null;
+  const fields: Record<string, string> = {};
+  if (vehicleId && !(await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } }))) {
+    fields.vehicleId = "Veículo não encontrado";
+  }
+  if (rentalId && !(await prisma.rental.findUnique({ where: { id: rentalId }, select: { id: true } }))) {
+    fields.rentalId = "Locação não encontrada";
+  }
+  if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
+
+  const m = await container.maintenances.create({
+    vehicleId,
+    rentalId,
+    performedByUserId: staff.id,
+    ...readMaintenanceBody(body),
+  } as never);
+  return NextResponse.json(await maintenanceDetail(m.id), { status: 201 });
 });

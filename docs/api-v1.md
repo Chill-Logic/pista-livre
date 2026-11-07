@@ -102,6 +102,14 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
 - `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,
   documents[]`
+- `POST /maintenances` `{ vehicleId, rentalId?, type (PREVENTIVE|CORRECTIVE|REVISION|OTHER), performedAt (yyyy-mm-dd,
+  retroativo ok), services? [CODE], serviceDetails? {CODE: especificação}, mileage?, cost?, provider?, description? }`
+  → 201 + detalhe (formato do GET /:id). Registrada em nome do staff do Bearer. Veículo/locação inexistente → 422
+  `fields.vehicleId|rentalId`; sem data → 422 `fields.performedAt`. `serviceDetails` só guarda serviços marcados.
+  `mileage` entra no km atual do veículo.
+- `PUT /maintenances/:id` (mesmo corpo sem vehicleId/rentalId; substitui) → detalhe. Não troca veículo/locação nem
+  quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
+- Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
 - `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=`
 - `GET /inspections/:id` → `{ …, performedByName, vehicle{id,plate,label}, rental{id,code,customer{id,name}}|null,
   photos[{key,label,document|null}], checks[{key,label,ok,note}] }`
@@ -176,6 +184,13 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
   types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
   position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)
+- `GET /document-categories?ownerType=` → `{ items: [{ id, name, slug }] }` (as espécies daquele dono)
+- `POST /documents` (multipart/form-data: `ownerType`, `ownerId`, `categoryId?`, `file`) → 201 + Documento + `ownerType,
+  ownerId`. **Um arquivo por request** (como a gestão). Dono inexistente → 422 `fields.ownerId`; sem arquivo → 422
+  `fields.file`; tipo/tamanho (15 MB; PDF, imagens, office) → 422; categoria de outro dono → 422.
+- `PATCH /documents/:id` — JSON `{ categoryId?, filename? }` (renomear/recategorizar; `categoryId: null` = sem
+  categoria; omitido = mantém) ou multipart com `file` para trocar o arquivo. Trocar o arquivo de documento em
+  assinatura → 409. `DELETE /documents/:id` → 204; em assinatura → 409.
 - `GET /documents/tree?path=` → o navegador de pastas da gestão: `{ path, breadcrumbs[{label, path|null}],
   folders[{label, count, path}], files[Documento + ownerType, ownerId, signature{requestId,status}|null],
   owner{type,id}|null }`. `path` = segmentos separados por `/` (o `?p=` da página Next): raiz → tipo de dono
