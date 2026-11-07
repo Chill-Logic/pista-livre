@@ -222,6 +222,9 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `POST /contract-templates` `{ name, bodyHtml, caucaoClauses{FIXED, WEEKLY, INSTALLMENTS} (ausente = ""), active? }` →
   201 + detalhe (version 1). Nome repetido → 409 `fields.name`. `PUT /contract-templates/:id` (substitui) → detalhe;
   **todo save sobe a `version`** (contrato já emitido guarda o próprio snapshot). `DELETE` → 204.
+- `GET /contract-templates/variables` → o catálogo de variáveis do editor (`VariableCatalogDto` de
+  `core/contracts/variable-catalog.types.ts`: `groups[{key, label, variables[], rawVariables[]}], slots[]`), o mesmo da
+  gestão — para o "inserir variável".
 - `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
   types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
   position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)
