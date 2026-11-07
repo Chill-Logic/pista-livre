@@ -99,6 +99,17 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   paid, status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
   createdAt, documents[]}], documents[]`
 
+### Reembolsos e fornecedores (só leitura)
+
+- `GET /reimbursements` → `{ pending: [R], history: [R] }`, R = `{ id, status, amount, reason, staffNote,
+  customer{id,name}, rental{id,code}|null, destination{pixKey, pixKeyType, ownerName, validated},
+  maintenance{id,type,performedAt,cost,description,documents[]}|null, documents[], transferId, reviewedAt,
+  createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão; aprovar/recusar não existe aqui)
+- `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=` → `{ items: [{ id, name, scope, monthlyAmount,
+  active, vehicleCount, createdAt }] }`
+- `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
+  POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.
