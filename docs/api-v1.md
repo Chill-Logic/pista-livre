@@ -110,6 +110,7 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `PUT /maintenances/:id` (mesmo corpo sem vehicleId/rentalId; substitui) → detalhe. Não troca veículo/locação nem
   quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
 - Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
+- `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
 - `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=`
 - `GET /inspections/:id` → `{ …, performedByName, vehicle{id,plate,label}, rental{id,code,customer{id,name}}|null,
   photos[{key,label,document|null}], checks[{key,label,ok,note}] }`
