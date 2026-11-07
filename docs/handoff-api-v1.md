@@ -63,6 +63,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/inspections/:id` (fotos + checks) · `/maintenances/:id` (+ anexos) | staff |
 | GET | `/me/rentals` · `/me/rentals/:id` (404 se não for dele) · `/me/charges` · `/me/invoices` (só AUTORIZADAS) | cliente |
 | GET/POST/PUT/PATCH/DELETE | `/vehicles/form-options` · `POST /vehicles` · `PUT/DELETE /vehicles/:id` · `PATCH /vehicles/:id/status` | staff |
+| GET | `/finance/balances` · `/finance/delinquency` · `/finance/to-collect` · `/finance/statement` · `/debts` · `/debts/:id` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)

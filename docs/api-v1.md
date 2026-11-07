@@ -79,6 +79,26 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
   (saldo indisponível = `null`, nunca 0)
 
+### Financeiro (só leitura — emitir/baixa/pix/NF ficam com o dono)
+
+- `GET /finance/balances` → `{ asaas, bank, consolidated }` (null = indisponível; mesma regra do `/dashboard`)
+- `GET /finance/delinquency` → `DelinquencyStats` (o mesmo objeto de `/dashboard.delinquency`)
+- `GET /finance/to-collect` → `{ total, count, days: [{ dueDate (yyyy-mm-dd), daysLate, total, items: [{ id,
+  purpose, label, method, status, channel, dueDate, amounts, customer{id,name}|null, rental{id,code}|null }] }] }`
+  — vence hoje + vencido em aberto, hoje no topo, o atraso mais antigo no fim ("hoje" de Brasília)
+- `GET /finance/statement?start=&end=&source=ASAAS|INTER|ALL&page=&pageSize=` → lista paginada de
+  `StatementLine` + `source` (`date` yyyy-mm-dd, `amount` com sinal, `counterparty`, `note`, `suggestion`,
+  `internal`, `internalSuggested`, `balance`), mais `period` e `sources: [{ source, totals{inflow, outflow,
+  net, internalIn, internalOut, internalCount}, truncated, error }]`. Padrão: últimos 30 dias. Origem fora do ar
+  vem em `error` sem anular a outra; `truncated` = total parcial.
+- `GET /debts?vehicleId=` → `{ summary{borrowed, interest, total, paid, outstanding, count, openCount,
+  overdueCount, overdueAmount}, items: [{ id, lenders[], lendersLabel, kind, vehicleId, countsAsCost,
+  principal, interest*, borrowedAt, dueDate, installments, nextDueDate, overdue, status{label, variant},
+  monthlyCost, remainingInstallments, balance{…}, createdAt }] }` — `status` é o selo da gestão
+- `GET /debts/:id` → item + `notes, createdByName, vehicle{id,plate,label}|null, plan[{number, dueDate, amount,
+  paid, status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
+  createdAt, documents[]}], documents[]`
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.

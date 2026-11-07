@@ -1,17 +1,9 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { loadBalances } from "../finance/balances-dto";
 
 export const OPTIONS = preflight;
-
-/** Read-through balance that may be down or not configured → null, never 500. */
-async function safeBalance(read: () => Promise<number | null | undefined>) {
-  try {
-    return (await read()) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Fleet counts with the same rule as the vehicles filter: rented = has an
@@ -35,14 +27,13 @@ async function fleetByRental() {
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const [analytics, delinquency, funnel, birthdays, asaas, bank, fleet] =
+  const [analytics, delinquency, funnel, birthdays, balances, fleet] =
     await Promise.all([
       container.analytics.getDashboard(),
       container.billing.getDelinquencyStats(),
       container.crm.funnel(),
       container.birthdays.today(),
-      safeBalance(() => container.billing.getBalance()),
-      safeBalance(async () => (await container.bankReader.getBalance())?.available),
+      loadBalances(),
       fleetByRental(),
     ]);
 
@@ -51,11 +42,6 @@ export const GET = apiRoute(async (req) => {
     delinquency,
     funnel,
     birthdays,
-    balances: {
-      asaas,
-      bank,
-      // null when neither source answered (don't show R$ 0,00 as a balance).
-      consolidated: asaas == null && bank == null ? null : (asaas ?? 0) + (bank ?? 0),
-    },
+    balances,
   });
 });
