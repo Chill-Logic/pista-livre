@@ -8,7 +8,8 @@ import {
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
-import { toRentalListDto } from "./rental-dto";
+import { toRentalDetailDto, toRentalListDto } from "./rental-dto";
+import { assertRentalRefs, pickRentalBody } from "./rental-write";
 
 export const OPTIONS = preflight;
 
@@ -29,4 +30,23 @@ export const GET = apiRoute(async (req) => {
     page: page.page,
     pageSize: page.pageSize,
   });
+});
+
+/**
+ * POST /api/v1/rentals {customerId, vehicleId, startDate, endDate?, rate,
+ * ratePeriod, paymentMethod?, paymentWeekday?, cautionType?, cautionTotal?,
+ * cautionInstallmentValue?, cautionWeekday?, cautionInstallments?,
+ * rentBillingTiming?, notes?, status? (default DRAFT), source? (SYSTEM |
+ * MANUAL = retroactive)} → 201 + the rental (detail shape).
+ * SYSTEM + ACTIVE takes the vehicle (RENTED); any ACTIVE activates the customer.
+ * Never turns on auto-billing nor emits a charge.
+ */
+export const POST = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  await assertRentalRefs(body);
+  const rental = await container.rentals.create(
+    pickRentalBody(body, ["status", "source"]) as never,
+  );
+  return NextResponse.json(toRentalDetailDto(rental), { status: 201 });
 });

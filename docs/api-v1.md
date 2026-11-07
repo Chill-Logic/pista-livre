@@ -61,6 +61,23 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /rentals/:id` → item + `source, notes, paymentMethod, paymentWeekday, billingChannel,
   autoBillingEnabled, rentBillingTiming, billingSkipWeekdays, caution{type,total,installmentValue,weekday,
   installments}|null, createdAt, updatedAt`
+- `POST /rentals` `{ customerId, vehicleId, startDate, endDate?, rate, ratePeriod, paymentMethod?, paymentWeekday?
+  (0=Dom..6), cautionType? (FIXED|WEEKLY|INSTALLMENTS), cautionTotal?, cautionInstallmentValue?, cautionWeekday?,
+  cautionInstallments? [{label, amount, dueDate, description?}], rentBillingTiming? (CYCLE_END padrão), notes?,
+  status? (DRAFT padrão), source? (SYSTEM padrão | MANUAL = retroativa) }` → 201 + locação (formato do GET /:id).
+  Cliente/veículo inexistente → 422 `fields.customerId|vehicleId`. **Nunca** liga cobrança automática nem emite
+  cobrança (isso tem fluxo próprio, fora do v1 por ora).
+- `PUT /rentals/:id` (mesmo corpo sem status/source; SUBSTITUI — campo omitido vira vazio, ex.: tirar a caução)
+  → locação. Valor/periodicidade novos viram um trecho **a partir de hoje** (o histórico não é reescrito); nada é
+  cobrado.
+- `PATCH /rentals/:id/status` `{ status }` → locação. Transições do domínio: DRAFT/RESERVED/CONTRACT_PENDING/SIGNED
+  → qualquer etapa seguinte, ACTIVE, CANCELLED ou WITHDRAWN; AWAITING_CAUTION → AWAITING_DELIVERY/ACTIVE/
+  CANCELLED/WITHDRAWN; AWAITING_DELIVERY → ACTIVE/CANCELLED/WITHDRAWN; ACTIVE → RETURNED (encerrar) ou
+  CANCELLED; RETURNED/CANCELLED/WITHDRAWN são finais. Ilegal → 422 `fields.status` com os rótulos em PT.
+  **Veículo** (só locação SYSTEM; a retroativa MANUAL nunca mexe): ACTIVE → RENTED; RETURNED/CANCELLED/WITHDRAWN →
+  AVAILABLE. ACTIVE também efetiva o cliente.
+- `DELETE /rentals/:id` → 204 (+ documentos da locação). Com cobrança vinculada → 409. Não mexe no veículo (como a
+  gestão) — encerre/cancele antes se ela estava ativa.
 - `GET /rentals/:id/charges` → `{ items: [{ id, purpose, label, method, status, channel, amount, dueDate,
   referenceDate, finePercent, interestPercent, surchargeFree, paidValue, paidAt, settledByReceipt,
   amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl, pix{encodedImage,payload,
