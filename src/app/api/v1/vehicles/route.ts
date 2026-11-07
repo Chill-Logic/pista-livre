@@ -4,6 +4,7 @@ import { container } from "@/infra/container";
 import {
   apiRoute,
   pageParams,
+  parseQuery,
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
@@ -30,11 +31,15 @@ export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const url = new URL(req.url);
   const page = await container.vehicles.list(
-    listVehiclesSchema.parse({
-      ...pageParams(url),
-      typeSlug: url.searchParams.get("type") || undefined,
-      ...statusFilter(url.searchParams.get("status")),
-    }),
+    parseQuery(
+      listVehiclesSchema,
+      {
+        ...pageParams(url),
+        typeSlug: url.searchParams.get("type") || undefined,
+        ...statusFilter(url.searchParams.get("status")),
+      },
+      { typeSlug: "type" },
+    ),
   );
 
   // km is two indexed lookups per vehicle (pageSize ≤ 100); rentals are one query.

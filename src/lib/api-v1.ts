@@ -5,6 +5,7 @@ import {
   isNotFoundError,
   UnauthorizedError,
 } from "@/core/shared/errors";
+import { normalizePageQuery } from "@/core/shared/pagination";
 import { env } from "@/infra/config/env";
 import { prisma } from "@/infra/db/prisma";
 import { bearerFrom, verifyApiToken } from "@/lib/api-token";
@@ -193,6 +194,27 @@ export async function requireBearerCustomer(
   return { id: identity.id, name: identity.name, email: identity.email };
 }
 
+/**
+ * Parses query params into a core schema, reporting errors under the PUBLIC
+ * param name (`status`, not the core's `statusFilter`). `aliases` maps core
+ * field → query param; `search` → `q` is always on.
+ */
+export function parseQuery<S extends z.ZodTypeAny>(
+  schema: S,
+  data: Record<string, unknown>,
+  aliases: Record<string, string> = {},
+): z.infer<S> {
+  const result = schema.safeParse(data);
+  if (result.success) return result.data;
+  const names: Record<string, string> = { search: "q", ...aliases };
+  throw new ZodError(
+    result.error.issues.map((issue) => ({
+      ...issue,
+      path: issue.path.map((p) => (typeof p === "string" ? (names[p] ?? p) : p)),
+    })),
+  );
+}
+
 /** `?page=&pageSize=&q=` → the shape the core list schemas take. */
 export function pageParams(url: URL) {
   return {
@@ -200,4 +222,35 @@ export function pageParams(url: URL) {
     pageSize: url.searchParams.get("pageSize") ?? undefined,
     search: url.searchParams.get("q")?.trim() || undefined,
   };
+}
+
+/**
+ * In-memory page for services that only expose `listAll()` (manutenções,
+ * vistorias): small tables today. Same `{items,total,page,pageSize}` contract,
+ * so moving to a paged repository later doesn't change the API.
+ */
+export function pageOf<T>(all: T[], url: URL) {
+  const { page, pageSize } = normalizePageQuery({
+    page: Number(url.searchParams.get("page")) || undefined,
+    pageSize: Number(url.searchParams.get("pageSize")) || undefined,
+  });
+  const start = (page - 1) * pageSize;
+  return {
+    items: all.slice(start, start + pageSize),
+    total: all.length,
+    page,
+    pageSize,
+  };
+}
+
+/** Case/accent-insensitive "contains" for in-memory search. */
+export function matchesSearch(
+  q: string | undefined,
+  ...values: (string | null | undefined)[]
+): boolean {
+  if (!q) return true;
+  const fold = (v: string) =>
+    v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const needle = fold(q);
+  return values.some((v) => v != null && fold(v).includes(needle));
 }

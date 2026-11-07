@@ -4,6 +4,7 @@ import { container } from "@/infra/container";
 import {
   apiRoute,
   pageParams,
+  parseQuery,
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
@@ -16,7 +17,7 @@ export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const url = new URL(req.url);
   const page = await container.rentals.list(
-    listRentalsSchema.parse({
+    parseQuery(listRentalsSchema, {
       ...pageParams(url),
       status: url.searchParams.get("status") || undefined,
     }),
