@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { staffLeadOrigin } from "@/core/crm/channel-presets";
 import { LEAD_STATUSES } from "@/core/crm/lead.entity";
 import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
 import {
   apiRoute,
   matchesSearch,
@@ -10,7 +12,9 @@ import {
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
+import { leadDetail } from "../lead-detail";
 import { leadSource, toLeadListDto } from "../lead-dto";
+import { fieldError, readJson } from "../lead-write";
 
 export const OPTIONS = preflight;
 
@@ -45,4 +49,40 @@ export const GET = apiRoute(async (req) => {
 
   const page = pageOf(leads, url);
   return NextResponse.json({ ...page, items: page.items.map(toLeadListDto) });
+});
+
+/**
+ * POST /api/v1/crm/leads {name, phone, email?, desiredModelId?,
+ * desiredVehicle?, origin, note?} → 201 + detail. OUTBOUND lead created by the
+ * staff: `origin` (GET /crm/options → origins) becomes the attribution, so it
+ * shows in the funnel by source with the inbound ones.
+ */
+export const POST = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  const body = await readJson(req);
+  const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : "");
+  // Same checks as the core, said per field (the core only gives a message).
+  if (str("name").trim().length < 2) fieldError("name", "Informe o nome");
+  if (str("phone").replace(/\D/g, "").length < 10) {
+    fieldError("phone", "Informe um telefone válido com DDD");
+  }
+  if (!staffLeadOrigin(str("origin"))) fieldError("origin", "Escolha a origem do lead");
+  const desiredModelId = str("desiredModelId") || null;
+  if (desiredModelId) {
+    const model = await prisma.model.findUnique({ where: { id: desiredModelId }, select: { id: true } });
+    if (!model) fieldError("desiredModelId", "Modelo não encontrado");
+  }
+  const lead = await container.crm.createStaffLead(
+    {
+      name: str("name"),
+      phone: str("phone"),
+      email: str("email"),
+      desiredModelId,
+      desiredVehicle: str("desiredVehicle") || null,
+      origin: str("origin"),
+      note: str("note"),
+    },
+    staff.id,
+  );
+  return NextResponse.json(await leadDetail(lead.id), { status: 201 });
 });

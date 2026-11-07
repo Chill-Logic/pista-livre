@@ -18,8 +18,8 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 3. **Contrato por mensagem**: o front pede, o back entrega com formato exato + teste com curl.
 4. **Handoff** em ~85% de contexto: atualizar este arquivo e passar para uma sessão ociosa
    (confira as vivas com ListAgents — várias das ociosas originais já fecharam).
-   Quem assumir avisa o par com o novo nome. Front hoje: `pista-livre-5d` (voltou após a `-48`; handoff do
-   front em `pistalivre-webapp/docs/handoff.md`). Back hoje: `pista-livre-34` (assumiu da `-bf` em 2026-11-07; `-d3`/`-a3` já não existiam).
+   Quem assumir avisa o par com o novo nome. Front hoje: `pista-livre-82` (assumiu da `-5d` em 2026-11-07; handoff do
+   front em `pistalivre-webapp/docs/handoff.md`). A `-5d` ajuda no back: leituras de propostas/assinaturas/projeções. Back hoje: `pista-livre-34` (assumiu da `-bf` em 2026-11-07; `-d3`/`-a3` já não existiam).
 5. Decisão ambígua → o padrão mais conservador, anotado aqui. **Exceção: qualquer coisa que mexa em
    dinheiro (cobrança, baixa, pix) ou em dado de cliente fica de fora e vai para "Decisões pendentes".**
 6. Não remover as páginas Next antigas até o dono validar.
@@ -73,6 +73,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | POST/PUT/DELETE | `/maintenances` · `/maintenances/:id` | staff |
 | GET/POST/PATCH/DELETE | `/document-categories` · `/documents` · `/documents/:id` (upload multipart, 1 por request) | staff |
 | POST/PUT/DELETE | `/suppliers` · `/suppliers/:id` · `/suppliers/:id/vehicles/:vehicleId` · `POST /suppliers/:id/propagate` | staff |
+| GET/POST/PATCH/DELETE | `/crm/options` · `/crm/leads` · `/crm/leads/:id` · `…/status` · `…/lost` · `…/reopen` · `…/activities` · `…/questionnaire` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
@@ -127,6 +128,9 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   cobrança, abonos, descontos, "contar a partir de", pix recebidos (`RentReceipt`).
 - Documentos: o v1 confere se o DONO existe antes do upload (a gestão não confere e deixaria arquivo órfão).
   "Assinável" no upload (cria pedido de assinatura em rascunho) ainda não está no v1 — entra com Assinaturas.
+- CRM: o v1 barra o que a gestão só esconde na UI — mudar estágio/perder lead terminal, retomar lead aberto,
+  atividade STATUS_CHANGE manual, LOST pelo seletor de estágio. A sessão do questionário NÃO tem FK para o lead:
+  apagar o lead deixa a sessão órfã (igual na gestão).
 - Next só aceita handler HTTP como export de `route.ts` (o `tsc` passa e o BUILD quebra): helper compartilhado
   vai num arquivo ao lado (ex.: `maintenances/maintenance-detail.ts`).
 - **Bug na gestão Next (não corrigido, tela antiga)**: `deleteRentalAction` tem a mesma ordem errada do cliente.

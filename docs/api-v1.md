@@ -175,6 +175,21 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   (mais nova primeiro), proposals[{id,status,rejectionReason,renderedHtml,document|null,createdAt}],
   chain[{id,name,status,lostReasons[],lostReason,reopenReason,createdAt,current}]` — a cadeia de retomadas
   inteira (raiz + cópias), mais antiga primeiro. O `draft` do questionário (cifrado, CPF/RG/endereço) NÃO sai.
+- `GET /crm/options` → `{ origins[{key,label}], statuses[] (estágios escolhíveis — sem LOST), activityTypes[] (as do SDR),
+  lostReasons[{code,label}], workApps[], appsExperience[{code,label}], incomeTypes[{code,label}] }`
+- **Escritas do CRM** — todas devolvem o detalhe do lead (formato do GET /crm/leads/:id), salvo onde dito:
+  - `POST /crm/leads` `{ name, phone, email?, desiredModelId?, desiredVehicle?, origin (key de options.origins), note? }`
+    → 201. Lead OUTBOUND: a origem vira a atribuição. 422 `fields.name|phone|origin|desiredModelId` (um por vez).
+  - `PATCH /crm/leads/:id` `{ notes }` (vazio limpa) · `DELETE /crm/leads/:id` → 204 (com trilha e anexos)
+  - `PATCH /crm/leads/:id/status` `{ status }` — estágio do funil (registra na trilha). `LOST` aqui → 422 (use /lost).
+  - `POST /crm/leads/:id/lost` `{ reasons: code[] (≥ 1), note? }` — perda com motivos; nunca é desfeita.
+  - `POST /crm/leads/:id/reopen` `{ reason }` → **201 + detalhe da CÓPIA nova** (só lead LOST/WON; o original fica
+    intacto e entra na `chain`).
+  - Lead LOST/WON não muda estágio nem é perdido de novo → 422 ("retome para criar uma nova tentativa").
+  - `POST /crm/leads/:id/activities` `{ type (options.activityTypes), note? }` → 201 `{ id, type, note, createdByName,
+    createdAt, documents: [] }`. Anexos: `POST /documents` com `ownerType=LEAD_ACTIVITY`, `ownerId=<id da atividade>`.
+  - `POST /crm/leads/:id/questionnaire` → detalhe com `questionnaire.link`. Cria o link do questionário público ou
+    REUSA o aberto (clicar de novo não invalida o link já enviado).
 - `GET /users?q=&role=ADMIN|AGENT` → `{ items: [{ id, name, email, role, lastLoginAt, createdAt }] }`
 - `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
 - `GET /company` → `{ id, slug, document (CNPJ), legalName, tradeName, representative, email, phone, whatsapp,
