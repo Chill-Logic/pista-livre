@@ -38,7 +38,8 @@ export class VehicleService {
 
     const existing = await this.repo.findByPlate(data.plate);
     if (existing) {
-      throw new ConflictError(`Já existe um veículo com a placa ${data.plate}`);
+      const message = `Já existe um veículo com a placa ${data.plate}`;
+      throw new ConflictError(message, { plate: message });
     }
 
     // Resolve brand/model names to catalogue rows (creating them if new).

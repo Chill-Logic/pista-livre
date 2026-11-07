@@ -52,7 +52,8 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
   models[{id,name,brandId}], years[] }`
 - `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
-  mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa repetida → 409.
+  mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa/chassi/renavam repetido →
+  409 com `fields.plate|chassis|renavam`.
 - `PUT /vehicles/:id` (mesmo corpo, substitui) · `PATCH /vehicles/:id/status` `{ status }` (transição
   ilegal → 422) · `DELETE /vehicles/:id` → 204 (apaga os documentos do veículo junto)
 - `GET /rentals?q=&status=` → item `{ id, code, status, startDate, endDate, rate, ratePeriod,

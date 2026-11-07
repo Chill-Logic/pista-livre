@@ -38,6 +38,13 @@ export class ValidationError extends DomainError {
 export class ConflictError extends DomainError {
   readonly code = "CONFLICT";
   readonly httpStatus = 409;
+  /** Optional `{ field: message }` — which input collided (e.g. `chassis`). */
+  readonly details?: Record<string, string>;
+
+  constructor(message: string, details?: Record<string, string>) {
+    super(message);
+    this.details = details;
+  }
 }
 
 export class UnauthorizedError extends DomainError {
