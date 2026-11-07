@@ -69,6 +69,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/contract-templates` · `/contract-templates/:id` · `/inspection-requirements` · `/documents/tree?path=&q=` | staff |
 | POST/PUT/DELETE | `/customers` · `/customers/:id` (+ upsert no Asaas, best-effort) | staff |
 | POST/PUT/PATCH/DELETE | `/rentals` · `/rentals/:id` · `/rentals/:id/status` | staff |
+| POST | `/reimbursements/:id/reject` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
@@ -97,6 +98,10 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   (migration) ou que o script tenha um `db:seed:demo:clean`. Mexe em dado de cliente e em números do
   Financeiro, então fica para o dono decidir.
 
+- **Reembolso "Marcar como pago" (por fora)**: proposta enviada à pista-livre-5d, que vai perguntar ao dono.
+  O status PAID e o `transferId` nullable já existem, e o comprovante vai em Document REIMBURSEMENT. A data e o
+  valor pagos pedem uma migration ADITIVA (`paidAt DATE?`, `paidAmount Decimal?`). Fluxo PENDING → PAID |
+  REJECTED; APPROVED/FAILED ficam só para o legado de transferência. NÃO implementado até o "ok".
 - **Revogação de token**: o Bearer vale 30 dias e não cai ao trocar a senha (o cookie do Auth.js também
   não). Excluir a conta derruba na hora. Revogar na troca de senha exige guardar uma versão de senha no
   usuário/cliente (migration) — mexe em dado de cliente, então ficou para ele decidir.

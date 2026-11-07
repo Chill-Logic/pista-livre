@@ -61,6 +61,7 @@ const NOT_FOUND_MESSAGES: Record<string, string> = {
   Lead: "Lead não encontrado",
   Proposal: "Proposta não encontrada",
   Plano: "Plano não encontrado",
+  "Solicitação de reembolso": "Reembolso não encontrado",
   Empresa: "Empresa não encontrada",
 };
 

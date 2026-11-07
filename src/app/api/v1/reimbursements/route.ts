@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REIMBURSEMENT_MISSING_ITEMS } from "@/core/reimbursements/reimbursement.entity";
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -9,8 +10,9 @@ export const OPTIONS = preflight;
  * GET /api/v1/reimbursements → staff queue: `pending` (Aguardando análise) and
  * `history`, newest first. Each request carries the validated pix destination,
  * the maintenance it came from and the receipts the staff checks before paying
- * (its own attachments + the maintenance's). Read-only: approve (pix out) and
- * reject stay with the gestão until the owner decides.
+ * (its own attachments + the maintenance's). Approving (pix out) does not
+ * exist in v1 — money never leaves through the system; reject is
+ * POST /:id/reject.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -66,5 +68,7 @@ export const GET = apiRoute(async (req) => {
   return NextResponse.json({
     pending: all.filter((r) => r.status === "PENDING").map(toDto),
     history: all.filter((r) => r.status !== "PENDING").map(toDto),
+    /** The rejection checklist ({code, label}) — what POST /:id/reject takes. */
+    missingItems: REIMBURSEMENT_MISSING_ITEMS,
   });
 });

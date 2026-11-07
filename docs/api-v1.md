@@ -128,12 +128,17 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   paid, status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
   createdAt, documents[]}], documents[]`
 
-### Reembolsos e fornecedores (só leitura)
+### Reembolsos e fornecedores
 
 - `GET /reimbursements` → `{ pending: [R], history: [R] }`, R = `{ id, status, amount, reason, staffNote,
   customer{id,name}, rental{id,code}|null, destination{pixKey, pixKeyType, ownerName, validated},
   maintenance{id,type,performedAt,cost,description,documents[]}|null, documents[], transferId, reviewedAt,
   createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão; aprovar/recusar não existe aqui)
+- `GET /reimbursements` também traz `missingItems: [{code, label}]` (o checklist da recusa).
+- `POST /reimbursements/:id/reject` `{ missing?: code[], note? }` → `{ id, status: "REJECTED", staffNote, reviewedAt }`.
+  `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). Só PENDING (senão 422);
+  código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
+  dinheiro não sai pelo sistema (decisão do dono); "marcar como pago" por fora aguarda o dono (ver handoff).
 - `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=` → `{ items: [{ id, name, scope, monthlyAmount,
   active, vehicleCount, createdAt }] }`
 - `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
