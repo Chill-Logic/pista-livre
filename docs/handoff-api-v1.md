@@ -88,11 +88,9 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 
 ## Decisões pendentes (para o dono)
 
-- **Login de cliente para validar o portal no navegador**: o dev não tem cliente com senha conhecida. As
-  sessões não criaram cliente de teste nem usaram CPF como senha (dado de cliente/credencial). O front
-  validou o portal com respostas simuladas. Para testar de verdade: criar um cliente de teste (`isTest`)
-  ligado a uma locação de teste, ou informar a credencial de um cliente de dev.
-
+- ~~Login de cliente para validar o portal~~ **Resolvido pelo dono (2026-11-07)**: cliente de teste
+  `cliente.teste@pistalivre.dev` / `teste123` ("Cliente Teste Portal", `isTest`, NÃO está no Asaas). Ainda
+  sem locação — o portal dele aparece vazio até alguém criar uma locação de teste.
 - **Dados de DEMONSTRAÇÃO para validar o webapp** (pedido do front, 2026-11-07): o dev não tem cliente com
   senha, nem vistoria, dívida ou fornecedor, e o front valida essas telas com respostas simuladas. Proposta,
   NÃO executada: um script `db:seed:demo` só para dev (nunca no boot), idempotente e apagável, com um cliente
