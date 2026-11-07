@@ -74,6 +74,11 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 
 ## Decisões pendentes (para o dono)
 
+- **Login de cliente para validar o portal no navegador**: o dev não tem cliente com senha conhecida. As
+  sessões não criaram cliente de teste nem usaram CPF como senha (dado de cliente/credencial). O front
+  validou o portal com respostas simuladas. Para testar de verdade: criar um cliente de teste (`isTest`)
+  ligado a uma locação de teste, ou informar a credencial de um cliente de dev.
+
 - **Revogação de token**: o Bearer vale 30 dias e não cai ao trocar a senha (o cookie do Auth.js também
   não). Excluir a conta derruba na hora. Revogar na troca de senha exige guardar uma versão de senha no
   usuário/cliente (migration) — mexe em dado de cliente, então ficou para ele decidir.
