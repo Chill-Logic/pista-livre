@@ -85,6 +85,8 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   usuário/cliente (migration) — mexe em dado de cliente, então ficou para ele decidir.
 
 - Escritas que movem dinheiro (emitir/editar/excluir cobrança, dar baixa, pix, NF) via API v1: não feitas.
+- Escritas do Financeiro que NÃO movem dinheiro mas mudam números do contador — nota do extrato e a marca
+  "transferência interna" (tira o lançamento dos totais) — também ficaram de fora até ele decidir.
 - **Valor da mesma cobrança diverge entre gestão e portal** (anterior a esta branch): a caução vencida de
   LOC-DEBAWQZO sai R$ 730,16 em `/rentals/:id/charges` (`paymentAmounts` da linha local, multa 10% + juros)
   e R$ 650 em `/me/charges` (`asaasChargeAmounts` do read-through do Asaas, que no portal não traz a
