@@ -3,6 +3,7 @@ import { z } from "zod";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { STATEMENT_SOURCES } from "@/core/statements/statement.entity";
 import { container } from "@/infra/container";
+import { transactionTypeLabel } from "@/lib/labels";
 import {
   apiRoute,
   pageOf,
@@ -49,7 +50,15 @@ export const GET = apiRoute(async (req) => {
     sources.map((s) => container.statements.load(s, { start, end })),
   );
   const lines = views
-    .flatMap((v) => v.lines.map((l) => ({ ...l, source: v.source })))
+    .flatMap((v) =>
+      v.lines.map((l) => ({
+        ...l,
+        source: v.source,
+        // PT label with the gestão's fallback (prettified code), so a type the
+        // map doesn't know yet still reads as words, never as a raw code.
+        typeLabel: l.type ? transactionTypeLabel(l.type) : null,
+      })),
+    )
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 
   return NextResponse.json({

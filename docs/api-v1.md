@@ -87,7 +87,7 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   purpose, label, method, status, channel, dueDate, amounts, customer{id,name}|null, rental{id,code}|null }] }] }`
   — vence hoje + vencido em aberto, hoje no topo, o atraso mais antigo no fim ("hoje" de Brasília)
 - `GET /finance/statement?start=&end=&source=ASAAS|INTER|ALL&page=&pageSize=` → lista paginada de
-  `StatementLine` + `source` (`date` yyyy-mm-dd, `amount` com sinal, `counterparty`, `note`, `suggestion`,
+  `StatementLine` + `source` + `typeLabel` (PT, com fallback; null sem tipo) (`date` yyyy-mm-dd, `amount` com sinal, `counterparty`, `note`, `suggestion`,
   `internal`, `internalSuggested`, `balance`), mais `period` e `sources: [{ source, totals{inflow, outflow,
   net, internalIn, internalOut, internalCount}, truncated, error }]`. Padrão: últimos 30 dias. Origem fora do ar
   vem em `error` sem anular a outra; `truncated` = total parcial.
