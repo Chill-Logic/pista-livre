@@ -55,26 +55,7 @@ export class ProjectionReportService {
       this.companies.getCurrent(),
     ]);
 
-    const vehicles: ProjectionVehicle[] = dashboard.vehicleRanking.map((v) => ({
-      id: v.vehicleId,
-      label: v.label,
-      plate: v.plate,
-      rented: v.status === "RENTED",
-      weeklyRent: v.weeklyRent,
-      supplierMonthly: v.supplierMonthly,
-      financings: v.financings,
-    }));
-
-    const defaults = {
-      rent: PROJECTION_DEFAULTS.weeklyRent,
-      maint: Math.round(dashboard.conservative.monthlyPerVehicle),
-      // Mesmo overhead que a tela semeia (fornecedores + parcelas de dívida da
-      // empresa): se divergir, o PDF não bate com o que o sócio viu.
-      company: Math.round(
-        dashboard.companyMonthlySuppliers + dashboard.companyMonthlyDebts,
-      ),
-      months: PROJECTION_DEFAULTS.months,
-    };
+    const { vehicles, defaults } = projectionSeed(dashboard);
     const state = decodeProjectionState(input.sim, vehicles, defaults);
     const totals = projectOperation(state, vehicles);
 
@@ -168,6 +149,38 @@ export class ProjectionReportService {
 }
 
 // --- helpers (puros) ---------------------------------------------------------
+
+/**
+ * A frota real e os padrões com que a projeção começa. Um lugar só para o PDF,
+ * a tela e a API semearem igual — se divergirem, o PDF não bate com o que o
+ * sócio viu.
+ */
+export function projectionSeed(dashboard: DashboardData): {
+  vehicles: ProjectionVehicle[];
+  defaults: { rent: number; maint: number; company: number; months: number };
+} {
+  const vehicles: ProjectionVehicle[] = dashboard.vehicleRanking.map((v) => ({
+    id: v.vehicleId,
+    label: v.label,
+    plate: v.plate,
+    rented: v.status === "RENTED",
+    weeklyRent: v.weeklyRent,
+    supplierMonthly: v.supplierMonthly,
+    financings: v.financings,
+  }));
+
+  const defaults = {
+    rent: PROJECTION_DEFAULTS.weeklyRent,
+    maint: Math.round(dashboard.conservative.monthlyPerVehicle),
+    // Mesmo overhead que a tela semeia: fornecedores + parcelas de dívida da
+    // empresa.
+    company: Math.round(
+      dashboard.companyMonthlySuppliers + dashboard.companyMonthlyDebts,
+    ),
+    months: PROJECTION_DEFAULTS.months,
+  };
+  return { vehicles, defaults };
+}
 
 function brasiliaLabel(d: Date): string {
   return d.toLocaleString("pt-BR", {

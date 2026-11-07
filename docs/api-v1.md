@@ -223,6 +223,34 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /documents/tree?q=` → busca em todos os tipos (nome do arquivo, dono, categoria):
   `{ query, results[{ document, location ("Manutenções › … › Nota Fiscal"), path (pasta que o contém) }] }` (≤ 100)
 
+### Propostas, assinaturas e projeções (só leitura)
+
+- `GET /proposals?status=SENT|ACCEPTED|REJECTED&q=` → `{ items: [{ id, status, rejectionReason,
+  recipient{name, phone, email}, lead{id, name, status}|null (null = AVULSA, fora do funil),
+  vehicle{id, plate, label}|null, document|null, createdAt, updatedAt }] }`, mais nova primeiro (as 200 últimas,
+  como a tela da gestão). `q` busca no nome/telefone/e-mail do destinatário.
+- `GET /proposals/:id` → item + `template{id, name, version}|null`, `clauses[{key, label}]` (as cláusulas opcionais
+  que entraram) e `renderedHtml` (o snapshot congelado, já com os termos; HTML cru: sanitize antes de renderizar).
+- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=` → `{ items: [{ id, name, status, source
+  (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o PDF sumiu),
+  deadlineAt, sentAt, signedAt, createdAt, updatedAt }] }`. A gestão agrupa por status com os rascunhos primeiro.
+- `GET /signatures/:id` → item + `message, remindInterval, autoClose, provider, blockers[]` (só em DRAFT: o que
+  ainda impede o envio) e `signers[{ id, name, email, phone, documentation (CPF), order, role, notify, status
+  (PENDING|SIGNED|REFUSED), signedAt, customerId, userId }]`. Nenhum id nem config do provedor sai.
+- `GET /projections/seed?sim=` → `{ vehicles[{id, label, plate, rented, weeklyRent, supplierMonthly,
+  financings[{monthly, remaining}]}], defaults{rent, maint, company, months}, companySuppliersMonthly,
+  companyDebtsMonthly, worstVehicle{label, plate, totalCost, months}|null, state, sim, totals }`. `state` =
+  `ProjectionState` `{rent, maint, company, months, rows[{id, active, rent, maint, suppliers, finance,
+  financeMonths}], extras[{label, qty, active, rent, maint, suppliers, finance, financeMonths}]}` semeado da frota
+  real, ou o do `?sim=` (o mesmo link da tela Next; link quebrado cai na semente). `totals` = `projectOperation`
+  `{months, real[linha], extra[linha], revenue, maintenance, suppliers, financing, company, costs, profit, margin}`.
+  Aluguel é R$/semana; o resto é R$/mês.
+- `POST /projections/compute` `{ state }` → `{ state, sim, totals }`. Só conta, nada é salvo: o SPA manda o cenário
+  editado e recebe os números + o `sim` compartilhável. **A conta mora no servidor** (`core/projections`), o front
+  não a reimplementa. Linha de veículo que saiu da frota é descartada; valor inválido → 422 por campo.
+- `GET /projections/report?sim=` → `application/pdf` (inline): o relatório do contador, o mesmo de
+  `/api/projections/report`.
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.
