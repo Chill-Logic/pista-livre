@@ -59,17 +59,28 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/customers?status=&test=` · `/customers/:id` (+ locações, documentos) | staff |
 | GET | `/maintenances?type=&vehicleId=&rentalId=` · `/inspections?type=&performedBy=&vehicleId=&rentalId=` | staff |
 | GET | `/dashboard` | staff |
+| GET | `/inspections/:id` (fotos + checks) · `/maintenances/:id` (+ anexos) | staff |
+| GET | `/me/rentals` · `/me/rentals/:id` (404 se não for dele) · `/me/charges` · `/me/invoices` (só AUTORIZADAS) | cliente |
 
 ## Próximos (ordem combinada com o front)
 
-1. Detalhe de vistoria (fotos) e de manutenção (anexos).
-2. Portal do cliente com Bearer de cliente: minhas locações, cobranças (com pix), NFs autorizadas.
-3. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
+1. Portal: vistorias/manutenções/documentos da locação do cliente, carteira e reembolsos (leitura).
+2. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 
 ## Decisões pendentes (para o dono)
 
 - Escritas que movem dinheiro (emitir/editar/excluir cobrança, dar baixa, pix, NF) via API v1: não feitas.
+- **Valor da mesma cobrança diverge entre gestão e portal** (anterior a esta branch): a caução vencida de
+  LOC-DEBAWQZO sai R$ 730,16 em `/rentals/:id/charges` (`paymentAmounts` da linha local, multa 10% + juros)
+  e R$ 650 em `/me/charges` (`asaasChargeAmounts` do read-through do Asaas, que no portal não traz a
+  config de multa). As telas Next fazem o mesmo. Qual é o "devido hoje" que o cliente deve ver?
+
+## Notas de implementação
+
+- `src/lib/customer-finance.ts` (`loadCustomerFinance`) é a regra ÚNICA do que o cliente vê de dinheiro
+  (divulgação progressiva por status da locação, mescla Asaas + manual, só NF autorizada) — usada pela home
+  do portal Next E por `/me/charges`/`/me/invoices`. Mexeu numa, mexeu nas duas.
 
 ## Observações do ambiente
 
