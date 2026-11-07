@@ -18,7 +18,8 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 3. **Contrato por mensagem**: o front pede, o back entrega com formato exato + teste com curl.
 4. **Handoff** em ~85% de contexto: atualizar este arquivo e passar para uma sessão ociosa
    (backend: `pista-livre-d3`, `pista-livre-a3`, `pista-livre-34`; frontend: `-48`, `-38`, `-dd`).
-   Quem assumir avisa o par (`pista-livre-5d` é o front hoje) com o novo nome.
+   Quem assumir avisa o par com o novo nome. Front hoje: `pista-livre-48` (assumiu da `-5d`; handoff do
+   front em `pistalivre-webapp/docs/handoff.md`). Back hoje: `pista-livre-bf`.
 5. Decisão ambígua → o padrão mais conservador, anotado aqui. **Exceção: qualquer coisa que mexa em
    dinheiro (cobrança, baixa, pix) ou em dado de cliente fica de fora e vai para "Decisões pendentes".**
 6. Não remover as páginas Next antigas até o dono validar.
