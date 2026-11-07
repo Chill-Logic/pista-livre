@@ -61,11 +61,11 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET | `/dashboard` | staff |
 | GET | `/inspections/:id` (fotos + checks) · `/maintenances/:id` (+ anexos) | staff |
 | GET | `/me/rentals` · `/me/rentals/:id` (404 se não for dele) · `/me/charges` · `/me/invoices` (só AUTORIZADAS) | cliente |
+| GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
 
 ## Próximos (ordem combinada com o front)
 
-1. Portal: vistorias/manutenções/documentos da locação do cliente, carteira e reembolsos (leitura).
-2. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
+1. Escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
    cobrança/baixa/pix esperam o dono.
 
 ## Decisões pendentes (para o dono)
@@ -80,7 +80,8 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 
 - `src/lib/customer-finance.ts` (`loadCustomerFinance`) é a regra ÚNICA do que o cliente vê de dinheiro
   (divulgação progressiva por status da locação, mescla Asaas + manual, só NF autorizada) — usada pela home
-  do portal Next E por `/me/charges`/`/me/invoices`. Mexeu numa, mexeu nas duas.
+  do portal Next, pela página da locação do portal (`scope: {rentalId}`) E por `/me/charges`,
+  `/me/invoices` e `/me/rentals/:id/sections`. Mexeu numa, mexeu em todas.
 
 ## Observações do ambiente
 

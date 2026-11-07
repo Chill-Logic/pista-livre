@@ -33,6 +33,12 @@ export interface CustomerFinance {
 export async function loadCustomerFinance(
   customerId: string,
   rentals: Rental[],
+  /**
+   * One rental's page: only its charges — ALWAYS visible there (if a charge
+   * exists on the rental the customer may see/pay it, even before the caução)
+   * — and its invoices, from "Aguardando caução" on.
+   */
+  scope?: { rentalId: string },
 ): Promise<CustomerFinance> {
   const rentalCodeById = new Map(rentals.map((r) => [r.id, r.code]));
 
@@ -57,6 +63,10 @@ export async function loadCustomerFinance(
   );
   const financialVisibleFor = (ref: string | null) =>
     !ref || financialByRentalId.get(ref) !== false;
+  const chargeVisible = (ref: string | null) =>
+    scope ? ref === scope.rentalId : financialVisibleFor(ref);
+  const invoiceVisible = (ref: string | null) =>
+    financialVisibleFor(ref) && (!scope || ref === scope.rentalId);
 
   // NOSSAS cobranças do cliente. As manuais (pix direto para a locadora) viram
   // linha própria — o Asaas não as conhece — e aparecem mesmo com o provedor
@@ -79,26 +89,29 @@ export async function loadCustomerFinance(
     docsByPayment.set(doc.ownerId, list);
   }
 
+  // On the rental's own page its code is redundant on every row.
+  const codeOf = (ref: string | null) =>
+    scope || !ref ? null : rentalCodeById.get(ref);
   const chargeRows = sortChargeRows([
     ...charges
-      .filter((c) => financialVisibleFor(c.externalReference))
+      .filter((c) => chargeVisible(c.externalReference))
       .map((c) =>
         asaasChargeRow(
           c,
-          c.externalReference ? rentalCodeById.get(c.externalReference) : null,
+          codeOf(c.externalReference),
           localByExternalId.get(c.id),
         ),
       ),
     ...localCharges
-      .filter((c) => isManualPayment(c) && financialVisibleFor(c.rentalId))
+      .filter((c) => isManualPayment(c) && chargeVisible(c.rentalId))
       .map((c) =>
-        manualChargeRow(c, c.rentalId ? rentalCodeById.get(c.rentalId) : null),
+        manualChargeRow(c, codeOf(c.rentalId)),
       ),
   ]);
 
   // O cliente só vê NFs AUTORIZADAS (nunca pendentes/agendadas nem canceladas).
   const authorizedInvoices = invoices.filter(
-    (i) => i.status === "AUTHORIZED" && financialVisibleFor(i.externalReference),
+    (i) => i.status === "AUTHORIZED" && invoiceVisible(i.externalReference),
   );
 
   return { chargeRows, authorizedInvoices, docsByPayment, rentalCodeById };
