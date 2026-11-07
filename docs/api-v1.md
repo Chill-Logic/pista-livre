@@ -48,7 +48,7 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   model{id,name}, year, category{id,name,slug}, color, chassis, renavam, status, createdAt, updatedAt,
   currentMileage, activeRental{ id, code, customer{id,name} } | null }`.
   `status=RENTED` = tem locação ativa; `AVAILABLE` = disponível e sem locação ativa.
-- `GET /vehicles/:id` → item + `documents[]`
+- `GET /vehicles/:id` → item + `rate`, `ratePeriod` (p/ o form de edição) + `documents[]`
 - `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
   models[{id,name,brandId}], years[] }`
 - `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
