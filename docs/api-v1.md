@@ -131,6 +131,22 @@ recebe eventos; cai na expiração do token).
   finePercent?, interestPercent?, items[{amount, dueDate, label?}] }` → 201 `{ created, skipped }` (207 `PARTIAL`).
   O NOSSO parcelamento (N cobranças independentes, não o parcelado do Asaas). Dedup por (finalidade, vencimento) →
   `skipped`; todas → 409. `failed[].index`/`skipped[].index` = a posição no `items` que você mandou.
+- **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
+  CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
+  - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,
+    serviceDescription}], caution{sum, serviceDescription} }, error }`. NFs DESTA locação + o que o diálogo da
+    gestão pré-preenche (Aluguel = soma das cobranças de aluguel do mês, "Competência <mês>"; Caução = soma das de
+    caução). Asaas fora → `items: []` + `error` (as sugestões vêm igual).
+  - `POST /rentals/:id/invoices` **IK** `{ value, serviceDescription, effectiveDate? (padrão hoje) }` → 201 NF (nasce
+    SCHEDULED). Pegue valor/descrição das `suggestions` (na gestão a descrição é fixa; o valor, editável). Asaas
+    recusando (config fiscal, cadastro do cliente incompleto) → 502 com a mensagem dele.
+  - `GET /customers/:id/invoices` → `{ items: [NF], error }` — todas do cliente, qualquer status; `rentalId: null` =
+    solta (vinculável).
+  - `POST /invoices` **IK** `{ customerId, rentalId?, value, description }` → 201 NF. NF avulsa do Financeiro (data =
+    hoje; locação tem de ser do cliente).
+  - `DELETE /invoices/:invoiceId` → 204. **Cancela** no Asaas (fora da janela do município → 502).
+  - `POST /invoices/:invoiceId/link` `{ rentalId }` → 204. Vincula NF solta à locação (o Asaas só aceita em alguns
+    status → 502).
 - `POST /charges` **IK** `{ customerId, rentalId?, purpose, method, description?, finePercent?, interestPercent?,
   amount + dueDate | items[{amount, dueDate, label?}] }` → 201 `{ created: [Cobrança] }`. Avulsa do Financeiro /
   ficha do cliente: cliente obrigatório, locação opcional (tem de ser dele → 422 `fields.rentalId`). Com locação e
