@@ -8,6 +8,7 @@ import {
 } from "@/core/shared/errors";
 import { normalizePageQuery } from "@/core/shared/pagination";
 import { env } from "@/infra/config/env";
+import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { bearerFrom, signApiToken, verifyApiToken } from "@/lib/api-token";
 import type { CustomerSession } from "@/lib/customer-auth";
@@ -231,6 +232,28 @@ export async function getBearer(req: Request): Promise<BearerIdentity | null> {
   return null;
 }
 
+/**
+ * "Último acesso" by activity, like the Next layouts: the repository only
+ * writes when the stored value is older than 5 min; this in-process stamp
+ * (globalThis, like the rate limiter) skips even that query for the next 5 min.
+ * Fire-and-forget — a failed touch never fails the request.
+ */
+const SEEN_TTL_MS = 5 * 60 * 1000;
+const seenStore = ((globalThis as unknown as { __plLastSeen?: Map<string, number> }).__plLastSeen ??=
+  new Map<string, number>());
+
+function touchLastSeen(kind: "user" | "customer", id: string): void {
+  const key = `${kind}:${id}`;
+  const now = Date.now();
+  if ((seenStore.get(key) ?? 0) > now - SEEN_TTL_MS) return;
+  seenStore.set(key, now);
+  const touch =
+    kind === "user"
+      ? container.users.touchLastSeen(id)
+      : container.customers.touchLastSeen(id);
+  touch.catch((error: unknown) => console.warn("[api/v1] touchLastSeen failed", error));
+}
+
 /** Bearer equivalent of `assertStaff`: the staff user, or 401. */
 export async function requireBearerStaff(req: Request): Promise<StaffSession> {
   const identity = await getBearer(req);
@@ -238,6 +261,7 @@ export async function requireBearerStaff(req: Request): Promise<StaffSession> {
     throw new UnauthorizedError("Apenas usuários da gestão");
   }
   const { id, name, email, role } = identity;
+  touchLastSeen("user", id);
   return { id, name, email, role };
 }
 
@@ -249,6 +273,7 @@ export async function requireBearerCustomer(
   if (identity?.kind !== "customer") {
     throw new UnauthorizedError("Apenas clientes");
   }
+  touchLastSeen("customer", identity.id);
   return { id: identity.id, name: identity.name, email: identity.email };
 }
 

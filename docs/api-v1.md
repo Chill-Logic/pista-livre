@@ -8,6 +8,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Auth**: `Authorization: Bearer <token>`. O token é opaco (JWE do Auth.js, salt próprio), vale 30 dias;
   não dá para decodificar no cliente — use `GET /auth/me`. Sem cookie. Token de cliente em rota de staff (e
   vice-versa) → 401. Conta excluída perde o acesso na hora (a identidade é relida a cada request).
+  Toda chamada autenticada atualiza o "último acesso" (`lastLoginAt`) do usuário/cliente, no máximo 1×/5 min.
 - **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
