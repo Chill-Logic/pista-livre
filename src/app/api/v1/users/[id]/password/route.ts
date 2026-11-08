@@ -1,15 +1,17 @@
 import { ForbiddenError, isDomainError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
-import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { NextResponse } from "next/server";
+import { apiRoute, issueApiToken, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
 
 /**
- * PUT /api/v1/users/:id/password {currentPassword, newPassword (≥ 8)} → 204.
- * Your own: confirm with your current password. ADMIN resetting someone else's
- * confirms with THEIR OWN current password (the actor authenticates). AGENT on
- * someone else → 403. Wrong current password → 422 `fields.currentPassword`.
- * Note: existing tokens stay valid until they expire (see handoff, revocation).
+ * PUT /api/v1/users/:id/password {currentPassword, newPassword (≥ 8)}.
+ * Your own: confirm with your current password → 200 {token} (every older
+ * Bearer of yours is revoked, this one replaces it). ADMIN resetting someone
+ * else's confirms with THEIR OWN current password → 204 (that user's tokens are
+ * revoked). AGENT on someone else → 403. Wrong current password → 422
+ * `fields.currentPassword`.
  */
 export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
@@ -32,6 +34,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
       }
       throw error;
     }
-    return new Response(null, { status: 204 });
+    if (me.id !== id) return new Response(null, { status: 204 });
+    return NextResponse.json({ token: await issueApiToken("user", me.id, me.role) });
   },
 );

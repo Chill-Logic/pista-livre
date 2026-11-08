@@ -196,7 +196,11 @@ export class PrismaCustomerRepository implements CustomerRepository {
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
-    await this.db.customer.update({ where: { id }, data: { passwordHash } });
+    // A new password revokes every SPA Bearer signed before it.
+    await this.db.customer.update({
+      where: { id },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
   }
 
   async recordLogin(id: string): Promise<void> {

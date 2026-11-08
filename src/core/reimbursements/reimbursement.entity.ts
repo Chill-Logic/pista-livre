@@ -35,6 +35,10 @@ export interface ReimbursementRequest {
   reviewedByUserId: string | null;
   reviewedAt: Date | null;
   transferId: string | null;
+  /** Paid outside the system (recorded by staff): when, how much, note. */
+  paidAt: Date | null;
+  paidAmount: number | null;
+  paidNote: string | null;
   createdAt: Date;
   /** Enriched (read side): customer name + rental code, for the staff list. */
   customerName?: string;

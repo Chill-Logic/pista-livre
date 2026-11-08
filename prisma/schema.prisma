@@ -477,6 +477,8 @@ model User {
   // usuários antigos não têm. Alimenta o banner de aniversariantes do painel.
   birthDate    DateTime?
   lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
+  // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
+  tokenVersion Int       @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -558,6 +560,8 @@ model Customer {
   // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
   passwordHash  String?
   lastLoginAt   DateTime? // último login no portal (null = nunca acessou)
+  // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
+  tokenVersion  Int       @default(0)
   // Quando true, as cobranças deste cliente NÃO entram nas métricas de
   // inadimplência (ex.: clientes de teste que sujaram a base).
   excludeFromMetrics Boolean @default(false)
@@ -1010,6 +1014,10 @@ model ReimbursementRequest {
   reviewedByUserId String? // quem analisou (staff)
   reviewedAt       DateTime?
   transferId       String?             @unique // id da transferência no Asaas
+  // Pago POR FORA (Asaas/banco) e registrado pelo staff — o sistema não move dinheiro.
+  paidAt           DateTime?
+  paidAmount       Decimal?            @db.Decimal(10, 2)
+  paidNote         String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 

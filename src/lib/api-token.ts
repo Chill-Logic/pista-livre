@@ -17,6 +17,8 @@ export interface ApiTokenPayload {
   id: string;
   role: string;
   kind: string; // "user" (staff) | "customer"
+  /** Row's `tokenVersion` at signing; a password change bumps it (revocation). */
+  ver: number;
 }
 
 export function signApiToken(payload: ApiTokenPayload): Promise<string> {
@@ -46,7 +48,9 @@ export async function verifyApiToken(
     ) {
       return null;
     }
-    return { id, role: payload.role, kind: payload.kind };
+    // Tokens signed before versioning carry no `ver`: they were version 0.
+    const ver = typeof payload.ver === "number" ? payload.ver : 0;
+    return { id, role: payload.role, kind: payload.kind, ver };
   } catch {
     return null; // wrong secret/salt, malformed or expired
   }

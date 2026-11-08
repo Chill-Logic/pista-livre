@@ -46,6 +46,26 @@ export interface ChargeRowView {
 
 const isOpenStatus = (s: PaymentStatus) => s === "PENDING" || s === "OVERDUE";
 
+/**
+ * The amount a charge row shows. With OUR row behind it, the same number the
+ * rental's screen shows (`paymentAmounts`: the fine/interest we sent at
+ * creation, 10%/1% by default) — the live Asaas ref often comes without them,
+ * and the portal showed R$ 650 for a charge the gestão showed as R$ 730,16
+ * (owner's decision, 2026-11-08: the gestão's number on both sides). Falls back
+ * to the provider's numbers when there's no local row, or when it lags behind
+ * the provider on paid/open (missed webhook) — then Asaas is the fresher truth.
+ */
+function rowAmounts(
+  c: AsaasChargeRef,
+  status: PaymentStatus,
+  local: Payment | null | undefined,
+): ChargeAmounts {
+  if (local && isOpenStatus(local.status) === isOpenStatus(status)) {
+    return paymentAmounts(local);
+  }
+  return asaasChargeAmounts(c);
+}
+
 export function asaasChargeRow(
   c: AsaasChargeRef,
   rentalCode?: string | null,
@@ -61,7 +81,7 @@ export function asaasChargeRow(
         : "A definir",
     dueDate: c.dueDate,
     status,
-    amounts: asaasChargeAmounts(c),
+    amounts: rowAmounts(c, status, local),
     paidAtLabel: c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null,
     meta: rentalCode ?? null,
     invoiceUrl: c.invoiceUrl,

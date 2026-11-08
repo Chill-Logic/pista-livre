@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { UnauthorizedError } from "@/core/shared/errors";
-import { signApiToken } from "@/lib/api-token";
-import { apiRoute, preflight } from "@/lib/api-v1";
+import { apiRoute, issueApiToken, preflight } from "@/lib/api-v1";
 import { verifyStaffCredentials } from "@/lib/credentials";
 
 export const OPTIONS = preflight;
@@ -13,6 +12,6 @@ export const POST = apiRoute(async (req) => {
   const user = await verifyStaffCredentials(body);
   if (!user) throw new UnauthorizedError("E-mail ou senha inválidos");
 
-  const token = await signApiToken({ id: user.id, role: user.role, kind: "user" });
+  const token = await issueApiToken("user", user.id, user.role);
   return NextResponse.json({ token, user: { ...user, kind: "user" } });
 });

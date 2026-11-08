@@ -102,7 +102,11 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
-    await this.db.user.update({ where: { id }, data: { passwordHash } });
+    // A new password revokes every SPA Bearer signed before it.
+    await this.db.user.update({
+      where: { id },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
   }
 
   async recordLogin(id: string): Promise<void> {

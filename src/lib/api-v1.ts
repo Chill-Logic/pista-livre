@@ -8,7 +8,7 @@ import {
 import { normalizePageQuery } from "@/core/shared/pagination";
 import { env } from "@/infra/config/env";
 import { prisma } from "@/infra/db/prisma";
-import { bearerFrom, verifyApiToken } from "@/lib/api-token";
+import { bearerFrom, signApiToken, verifyApiToken } from "@/lib/api-token";
 import type { CustomerSession } from "@/lib/customer-auth";
 import type { StaffSession } from "@/lib/staff-auth";
 
@@ -164,9 +164,26 @@ export type BearerIdentity =
   | ({ kind: "customer"; role: "CUSTOMER" } & CustomerSession);
 
 /**
+ * Signs a Bearer with the row's CURRENT `tokenVersion` — the only way v1 should
+ * issue one, so a later password change revokes it.
+ */
+export async function issueApiToken(
+  kind: "user" | "customer",
+  id: string,
+  role: string,
+): Promise<string> {
+  const row =
+    kind === "user"
+      ? await prisma.user.findUnique({ where: { id }, select: { tokenVersion: true } })
+      : await prisma.customer.findUnique({ where: { id }, select: { tokenVersion: true } });
+  return signApiToken({ id, role, kind, ver: row?.tokenVersion ?? 0 });
+}
+
+/**
  * Whoever is behind the request's Bearer — staff or portal customer — or null.
  * Re-reads the row, so a deleted account stops working at once instead of
- * riding its token for 30 days.
+ * riding its token for 30 days, and a token older than the last password
+ * change (`tokenVersion`) is refused.
  */
 export async function getBearer(req: Request): Promise<BearerIdentity | null> {
   const token = bearerFrom(req.headers.get("authorization"));
@@ -176,16 +193,24 @@ export async function getBearer(req: Request): Promise<BearerIdentity | null> {
   if (payload.kind === "user") {
     const user = await prisma.user.findUnique({
       where: { id: payload.id },
-      select: { id: true, name: true, email: true, role: true },
+      select: { id: true, name: true, email: true, role: true, tokenVersion: true },
     });
-    return user ? { kind: "user", ...user } : null;
+    if (!user || user.tokenVersion !== payload.ver) return null;
+    return { kind: "user", id: user.id, name: user.name, email: user.email, role: user.role };
   }
   if (payload.kind === "customer") {
     const customer = await prisma.customer.findUnique({
       where: { id: payload.id },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, tokenVersion: true },
     });
-    return customer ? { kind: "customer", role: "CUSTOMER", ...customer } : null;
+    if (!customer || customer.tokenVersion !== payload.ver) return null;
+    return {
+      kind: "customer",
+      role: "CUSTOMER",
+      id: customer.id,
+      name: customer.name,
+      email: customer.email,
+    };
   }
   return null;
 }

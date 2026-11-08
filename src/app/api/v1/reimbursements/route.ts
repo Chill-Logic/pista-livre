@@ -12,7 +12,7 @@ export const OPTIONS = preflight;
  * the maintenance it came from and the receipts the staff checks before paying
  * (its own attachments + the maintenance's). Approving (pix out) does not
  * exist in v1 — money never leaves through the system; reject is
- * POST /:id/reject.
+ * POST /:id/reject and "paid outside" is POST /:id/paid.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -60,6 +60,9 @@ export const GET = apiRoute(async (req) => {
         : null,
       documents: requestDocs.filter((d) => d.ownerId === r.id).map(toDocumentDto),
       transferId: r.transferId,
+      paidAt: r.paidAt,
+      paidAmount: r.paidAmount,
+      paidNote: r.paidNote,
       reviewedAt: r.reviewedAt,
       createdAt: r.createdAt,
     };

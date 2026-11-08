@@ -37,6 +37,12 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 Lockout compartilhado com os logins das páginas Next: 5 erros por identificador → 15 min (a resposta segue
 401 genérico).
 
+**Revogação**: o token carrega a `tokenVersion` do usuário/cliente. Trocar a senha (pelo v1 OU pelas páginas Next)
+incrementa a versão e todo token anterior passa a dar **401**. Quem trocou a própria senha recebe um token novo na
+resposta (`PUT /users/:id/password`, `PUT /me/password`) — substitua o guardado. Tokens emitidos antes da revogação
+existir contam como versão 0 e seguem válidos até a primeira troca. O Socket.io ainda não confere a versão (só
+recebe eventos; cai na expiração do token).
+
 ## Público
 
 - `GET /labels` → `{ RENTAL_STATUS_LABELS: { ACTIVE: "Ativa", … }, … }` (todos os mapas de `src/lib/labels.ts`).
@@ -119,7 +125,7 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
   (saldo indisponível = `null`, nunca 0)
 
-### Financeiro (só leitura — emitir/baixa/pix/NF ficam com o dono)
+### Financeiro (leitura + anotação do extrato — cobrança/baixa/NF chegam no bloco B)
 
 - `GET /finance/balances` → `{ asaas, bank, consolidated }` (null = indisponível; mesma regra do `/dashboard`)
 - `GET /finance/delinquency` → `DelinquencyStats` (o mesmo objeto de `/dashboard.delinquency`)
@@ -131,6 +137,11 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   `internal`, `internalSuggested`, `balance`), mais `period` e `sources: [{ source, totals{inflow, outflow,
   net, internalIn, internalOut, internalCount}, truncated, error }]`. Padrão: últimos 30 dias. Origem fora do ar
   vem em `error` sem anular a outra; `truncated` = total parcial.
+- `PATCH /finance/statement/annotation` `{ source (ASAAS|INTER), transactionKey, note?, internal?, date?, amount?,
+  originalDescription? }` → 204. Anotação NOSSA de uma linha, casada por `transactionKey` (= `key` da linha). `note`:
+  a nossa descrição (`""` apaga; ≤ 500). `internal`: true/false = transferência entre as nossas contas (sai dos
+  totais, vai à parte) — independente da nota. Mande ao menos um dos dois (senão 422). `date`/`amount`/
+  `originalDescription`: o snapshot da linha, como o GET devolveu (auditoria). O extrato continua read-through.
 - `GET /debts?vehicleId=&page=&pageSize=` → `{ summary{borrowed, interest, total, paid, outstanding, count, openCount,
   overdueCount, overdueAmount} (de TODAS as dívidas, não da página nem do filtro), total, page, pageSize, items: [{ id, lenders[], lendersLabel, kind, vehicleId, countsAsCost,
   principal, interest*, borrowedAt, dueDate, installments, nextDueDate, overdue, status{label, variant},
@@ -144,8 +155,13 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /reimbursements` → `{ pending: [R], history: [R] }`, R = `{ id, status, amount, reason, staffNote,
   customer{id,name}, rental{id,code}|null, destination{pixKey, pixKeyType, ownerName, validated},
   maintenance{id,type,performedAt,cost,description,documents[]}|null, documents[], transferId, reviewedAt,
-  createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão; aprovar/recusar não existe aqui)
+  paidAt, paidAmount, paidNote, createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão;
+  aprovar = pix out NÃO existe — dinheiro não sai pelo sistema)
 - `GET /reimbursements` também traz `missingItems: [{code, label}]` (o checklist da recusa).
+- `POST /reimbursements/:id/paid` `{ paidAt (YYYY-MM-DD), paidAmount, note? }` → `{ id, status: "PAID", paidAt,
+  paidAmount, paidNote, reviewedAt }`. **Registro** de reembolso pago POR FORA (pix no Asaas/banco à mão) — nada sai
+  daqui. Só PENDING ou FAILED (senão **409**). O valor pode diferir do pedido. Comprovante: `POST /documents` com
+  `ownerType=REIMBURSEMENT`, `ownerId` = id do pedido.
 - `POST /reimbursements/:id/reject` `{ missing?: code[], note? }` → `{ id, status: "REJECTED", staffNote, reviewedAt }`.
   `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). Só PENDING (senão 422);
   código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
@@ -200,9 +216,10 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   E-mail repetido → 409 `fields.email`.
 - `PUT /users/:id` `{ name, email, cpf, birthDate?, role }` → detalhe. ADMIN edita qualquer um; AGENT só a si (403) e o
   `role` dele é IGNORADO (mantém o atual — sem autopromoção).
-- `PUT /users/:id/password` `{ currentPassword, newPassword (≥ 8) }` → 204. A própria: confirma com a senha atual. ADMIN
-  trocando a de outro confirma com a senha DELE. AGENT em outro → 403. Senha atual errada → 422 `fields.currentPassword`.
-  Tokens já emitidos seguem válidos até expirar.
+- `PUT /users/:id/password` `{ currentPassword, newPassword (≥ 8) }`. A própria: confirma com a senha atual → **200
+  `{ token }`** (os tokens anteriores dela morrem; troque o guardado por este). ADMIN trocando a de outro confirma com
+  a senha DELE → 204 (os tokens do outro morrem). AGENT em outro → 403. Senha atual errada → 422
+  `fields.currentPassword`.
 - `DELETE /users/:id` → 204. ADMIN exclui qualquer um; AGENT só a si (403). Excluir a si derruba o token na hora.
   O ÚNICO administrador não pode ser excluído (422 — regra só do v1, a gestão não barra).
 - `GET /company` → `{ id, slug, document (CNPJ), legalName, tradeName, representative, email, phone, whatsapp,
@@ -288,7 +305,41 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   `documents`, `inspections`, `maintenances`, `reimbursements`; flags `closed`, `financialVisible`,
   `operationalVisible`)
 - `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
-  invoiceUrl, pix, attachments }] }`
+  invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, isPaid}` é **o mesmo número
+  da gestão** (`/rentals/:id/charges`): com cobrança nossa por trás, multa/juros pela config gravada nela (10%/1% por
+  padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
+  antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o
+  `amount` mostrado.
 - `GET /me/invoices` → só NFs AUTORIZADAS `{ id, number, value, serviceDescription, effectiveDate, pdfUrl, rentalCode }`
 - `GET /me/wallet` → chaves pix validadas
-- `GET /me/reimbursements` → pedidos, os que pedem ação primeiro
+- `GET /me/reimbursements` → pedidos, os que pedem ação primeiro (+ `paidAt, paidAmount, paidNote`)
+
+**Escritas do portal.** Locação de outro cliente → 404; locação **encerrada** → **409** ("Locação encerrada —
+bloqueado"). Arquivos vão em `multipart/form-data`: a **vistoria** e a **manutenção** mandam tudo num request só (é um
+evento; manutenção sem recibo não pode existir); anexos avulsos são **um arquivo por request**. Limites dos
+documentos: 15 MB; PDF, imagens, office.
+
+- `PUT /me/password` `{ currentPassword, newPassword (≥ 6) }` → 200 `{ token }` (a atual pode ser o CPF, a senha
+  inicial). Revoga os tokens anteriores — troque o guardado. Erradas → 422 `fields.currentPassword|newPassword`.
+- `POST /me/wallet/preview` `{ pixKeyType (CPF|CNPJ|EMAIL|PHONE|EVP), pixKey }` → `{ ownerName, bank, ownerDocument
+  (mascarado) }` ("vai para: Fulano — Banco X"). Não achou → 422 `fields.pixKey`. Limite: 15 consultas/min por
+  cliente, somando com o `POST /me/wallet`.
+- `POST /me/wallet` `{ pixKeyType, pixKey, label? }` → 201 `{ id }`. Valida no DICT antes de salvar (chave inexistente
+  → 422). A 1ª vira padrão. `PUT /me/wallet/:id/default` → 204 · `DELETE /me/wallet/:id` → 204 (outra vira padrão).
+- `POST /me/reimbursements` `{ rentalId, walletMethodId, reason, amount?, maintenanceId? }` → 201 `{ id, status,
+  amount }`. Destino re-derivado da carteira (chave validada, nunca digitada). Com `maintenanceId` o valor é
+  **travado no custo** dela (`amount` ignorado); um pedido vivo por manutenção (senão 422). Recusado → faça um novo.
+- `POST /me/reimbursements/:id/documents` (multipart `file`, `categoryId?` — padrão "Recibo") → 201 Documento. Só
+  pedido dele e **PENDING** (depois é registro do staff → 409).
+- `GET /me/document-categories?ownerType=MAINTENANCE|REIMBURSEMENT` → `{ items: [{ id, name, slug }] }`.
+- `GET /me/rentals/:id/inspections/requirements` → `{ photos[{key, label, required}], checks[...] }` do tipo do veículo.
+- `POST /me/rentals/:id/inspections` (multipart: `type` FULL|KM — padrão FULL, `mileage`, `notes?`, um arquivo por
+  foto em `photo_<key>`, cada check em `check_<key>` = "true"/"1"/"on" para ok, ausente = não ok) → 201 `{ id }`.
+  KM não leva foto/check. Foto obrigatória faltando → 422 (a mensagem lista quais). Leituras extras (`READING`) não
+  são coletadas — nem o portal Next coleta.
+- `DELETE /me/rentals/:id/inspections/:inspectionId` → 204. Só a que ele fez nessa locação (senão 404).
+- `POST /me/rentals/:id/maintenances` (multipart: `description`, `cost`, `performedAt?` YYYY-MM-DD — padrão hoje,
+  `files` repetível ≥ 1 = recibo(s), obrigatório) → 201 `{ id }`. Tipo CORRETIVA, recibos na categoria "Recibo".
+  Reembolso dela: `POST /me/reimbursements` com `maintenanceId`.
+- `POST /me/rentals/:id/maintenances/:maintenanceId/documents` (multipart `categoryId`, `file`) → 201 Documento. Só
+  manutenção que ele registrou nessa locação (senão 404).

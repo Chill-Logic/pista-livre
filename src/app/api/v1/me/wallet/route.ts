@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
+import { assertDictBudget } from "../me-write";
 
 export const OPTIONS = preflight;
 
@@ -26,4 +28,23 @@ export const GET = apiRoute(async (req) => {
         validatedAt: m.validatedAt,
       })),
   });
+});
+
+/**
+ * POST /api/v1/me/wallet {pixKeyType (CPF|CNPJ|EMAIL|PHONE|EVP), pixKey, label?}
+ * → 201 {id}. Validated via DICT before saving (the snapshot of the owner is
+ * what staff and customer see); key not found → 422. Throttled with the
+ * preview (15/min). First key becomes the default.
+ */
+export const POST = apiRoute(async (req) => {
+  const customer = await requireBearerCustomer(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  assertDictBudget(customer.id);
+  const method = await container.wallet.addPixMethod({
+    customerId: customer.id,
+    pixKey: String(body.pixKey ?? ""),
+    pixKeyType: String(body.pixKeyType ?? "") as PixKeyType,
+    label: String(body.label ?? ""),
+  });
+  return NextResponse.json({ id: method.id }, { status: 201 });
 });

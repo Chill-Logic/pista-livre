@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { UnauthorizedError } from "@/core/shared/errors";
-import { signApiToken } from "@/lib/api-token";
-import { apiRoute, preflight } from "@/lib/api-v1";
+import { apiRoute, issueApiToken, preflight } from "@/lib/api-v1";
 import { verifyCustomerCredentials } from "@/lib/credentials";
 
 export const OPTIONS = preflight;
@@ -13,11 +12,7 @@ export const POST = apiRoute(async (req) => {
   const customer = await verifyCustomerCredentials(body);
   if (!customer) throw new UnauthorizedError("Credenciais inválidas");
 
-  const token = await signApiToken({
-    id: customer.id,
-    role: "CUSTOMER",
-    kind: "customer",
-  });
+  const token = await issueApiToken("customer", customer.id, "CUSTOMER");
   return NextResponse.json({
     token,
     user: { ...customer, role: "CUSTOMER", kind: "customer" },
