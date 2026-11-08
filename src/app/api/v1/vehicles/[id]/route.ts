@@ -20,10 +20,11 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const vehicle = await container.vehicles.getById(id); // 404 if missing
 
-    const [currentMileage, rentals, documents] = await Promise.all([
+    const [currentMileage, rentals, documents, links] = await Promise.all([
       currentMileageOf(id),
       activeRentalsByVehicle([id]),
       container.documents.listByOwner("VEHICLE", id),
+      container.suppliers.linksByVehicle(id),
     ]);
 
     return NextResponse.json(await withSignatures({
@@ -35,6 +36,13 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       currentMileage,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),
+      /** "Custos fixos do veículo": the per-vehicle value is what counts in the projection. */
+      suppliers: links.map((l) => ({
+        linkId: l.id,
+        supplier: { id: l.supplierId, name: l.supplierName },
+        monthlyAmount: l.monthlyAmount,
+        active: l.active,
+      })),
     }));
   },
 );

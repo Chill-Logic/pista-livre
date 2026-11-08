@@ -175,6 +175,10 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- `GET /vehicles/:id` → ganhou `suppliers[{ linkId, supplier{id, name}, monthlyAmount, active }]` ("Custos fixos do
+  veículo"; o valor POR VEÍCULO é o que conta na projeção). Vincular/editar/desvincular: rotas de `/suppliers` já
+  existentes.
+- `GET /vehicles/:id/datasheet` → `application/pdf` (ficha técnica, com Bearer).
 - `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo").
 - `GET /rentals/:id/customer-view` → `{ rental, sections }`: "ver como cliente" — EXATAMENTE o que o locatário vê
   (`rental` = `GET /me/rentals/:id`, `sections` = `GET /me/rentals/:id/sections`), mesma divulgação progressiva.
