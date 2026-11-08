@@ -11,6 +11,7 @@ import {
 } from "@/lib/api-v1";
 import { SIGNATURE_REQUEST_STATUSES } from "@/core/signatures/signature-request.entity";
 import { toSignatureItem } from "./signature-dto";
+import { signatureDetailById } from "./signature-write";
 
 export const OPTIONS = preflight;
 
@@ -48,4 +49,20 @@ export const GET = apiRoute(async (req) => {
     ...page,
     items: page.items.map((r) => toSignatureItem(r, docById.get(r.documentId))),
   });
+});
+
+/**
+ * POST /api/v1/signatures {documentId (a PDF already attached), name} → 201
+ * detail (DRAFT). Makes a PDF signable; then configure (PUT), set signers (PUT
+ * .../signers) and send (POST .../send). A document with a live request → 409.
+ */
+export const POST = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const request = await container.signatureRequests.createForDocument({
+    documentId: String(body.documentId ?? ""),
+    name: String(body.name ?? ""),
+    createdByUserId: staff.id,
+  });
+  return NextResponse.json(await signatureDetailById(request.id), { status: 201 });
 });

@@ -40,3 +40,13 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     });
   },
 );
+
+/** DELETE /api/v1/proposals/:id → 204 (its PDF goes with it). */
+export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    await container.proposals.delete(id);
+    return new Response(null, { status: 204 });
+  },
+);

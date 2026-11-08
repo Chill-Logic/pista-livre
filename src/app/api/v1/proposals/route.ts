@@ -14,6 +14,9 @@ import {
   proposalRecipientName,
 } from "@/core/proposals/proposal.entity";
 import { proposalRefs, toProposalItem } from "./proposal-dto";
+import { proposalItemById, readClauses, readInputs, readTarget } from "./proposal-write";
+import { idempotent } from "@/lib/api-idempotency";
+import { apiErrorResponse } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
 
@@ -50,4 +53,29 @@ export const GET = apiRoute(async (req) => {
     ...page,
     items: page.items.map((p) => toProposalItem(p, refs)),
   });
+});
+
+/**
+ * POST /api/v1/proposals {leadId? | recipient{…}, templateId, inputs{…},
+ * clauses[], html (the edited one, from /draft)} → 201 item. IK. Issues it:
+ * frozen HTML snapshot + PDF (owned by the lead, or by the proposal itself when
+ * standalone) + Proposal SENT; on a lead, a note in its trail.
+ */
+export const POST = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  return idempotent(req, staff.id, async () => {
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const target = readTarget(body);
+    const proposal = await container.proposals.finalize({
+      target,
+      templateId: String(body.templateId ?? ""),
+      inputs: readInputs(body),
+      selectedClauses: readClauses(body),
+      editedHtml: String(body.html ?? ""),
+    });
+    if (target.leadId) {
+      await container.crm.addActivity(target.leadId, "NOTE", "Proposta de locação emitida", staff.id);
+    }
+    return NextResponse.json(await proposalItemById(proposal.id), { status: 201 });
+  }, apiErrorResponse);
 });

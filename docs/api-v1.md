@@ -404,7 +404,7 @@ recebe eventos; cai na expiração do token).
 - `GET /documents/tree?q=` → busca em todos os tipos (nome do arquivo, dono, categoria):
   `{ query, results[{ document, location ("Manutenções › … › Nota Fiscal"), path (pasta que o contém) }] }` (≤ 100)
 
-### Propostas, assinaturas e projeções (só leitura)
+### Propostas, assinaturas e projeções
 
 - `GET /proposals?status=SENT|ACCEPTED|REJECTED&q=&page=&pageSize=` → lista paginada `{ items: [{ id, status,
   rejectionReason, recipient{name, phone, email}, lead{id, name, status}|null (null = AVULSA, fora do funil),
@@ -413,6 +413,20 @@ recebe eventos; cai na expiração do token).
   destinatário.
 - `GET /proposals/:id` → item + `template{id, name, version}|null`, `clauses[{key, label}]` (as cláusulas opcionais
   que entraram) e `renderedHtml` (o snapshot congelado, já com os termos; HTML cru: sanitize antes de renderizar).
+- `GET /proposal-templates` → `{ items[{id, name, version, clauses[{key, label}]}] }` (os modelos ATIVOS e suas
+  cláusulas opcionais).
+- `POST /proposals/draft` `{ leadId? | recipient{name, phone?, email?}, templateId, inputs{vehicleId?, rate?,
+  ratePeriod?, cautionTotal?, startDate?, notes?}, clauses[] }` → `{ html }` — o HTML mesclado para o editor; nada é
+  gravado. Sem lead, `recipient.name` é obrigatório (422 `fields["recipient.name"]`).
+- `POST /proposals/personalize` `{ html, instructions }` → `{ html }` (IA reescreve; nada é gravado — volta ao editor;
+  falha do assistente → 502).
+- `POST /proposals/preview` `{ html }` → `application/pdf` (prévia; nada é gravado).
+- `POST /proposals` **IK** `{ (mesmo alvo/termos do draft), html (o editado) }` → 201 item. Emite: snapshot + PDF (do
+  lead, ou da própria proposta quando avulsa) + status SENT; com lead, nota na trilha.
+- `POST /proposals/:id/accept` → item · `POST /proposals/:id/reject` `{ reason }` → item (sem motivo → 422
+  `fields.reason`) — com lead, nota na trilha · `DELETE /proposals/:id` → 204 (o PDF vai junto).
+- `POST /proposals/:id/convert-to-lead` `{ name, phone, email? }` → 201 `{ leadId }` (só avulsa; já ligada → 422).
+
 - `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
   name, status, source (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o
   PDF sumiu), deadlineAt, sentAt, signedAt, createdAt, updatedAt }], total, page, pageSize }`, mais novo primeiro.
@@ -420,6 +434,23 @@ recebe eventos; cai na expiração do token).
 - `GET /signatures/:id` → item + `message, remindInterval, autoClose, provider, blockers[]` (só em DRAFT: o que
   ainda impede o envio) e `signers[{ id, name, email, phone, documentation (CPF), order, role, notify, status
   (PENDING|SIGNED|REFUSED), signedAt, customerId, userId }]`. Nenhum id nem config do provedor sai.
+  Toda escrita de assinatura abaixo responde este detalhe (salvo as 204).
+- `POST /signatures` `{ documentId (PDF já anexado), name }` → 201 detalhe (DRAFT). Documento com pedido vivo → 409.
+- `PUT /signatures/:id` `{ name, message?, deadlineAt? (YYYY-MM-DD → fim do dia), remindInterval, autoClose }` →
+  detalhe (só rascunho) · `DELETE /signatures/:id` → 204.
+- `PUT /signatures/:id/signers` `{ signers[{name, email, phone?, documentation? (CPF), order?, role, notify
+  (EMAIL|WHATSAPP|SMS|NONE), customerId?, userId?}] }` → detalhe. SUBSTITUI a lista; linha em branco é ignorada; erro
+  por linha em `signers.<i>.<campo>`.
+- `POST /signatures/:id/send` **IK** → detalhe. Único ponto que fala com o Clicksign (cria o envelope e notifica);
+  os `blockers` são revalidados no servidor (422).
+- `POST /signatures/:id/cancel` → detalhe · `POST /signatures/:id/confirm-signed` → detalhe (assinado no papel/WhatsApp:
+  mesmo efeito do webhook — locação SIGNED, cadastro vira cliente, lead ganho) · `POST /signatures/:id/unlink` → 204
+  (apaga AQUI, o envelope fica no provedor) · `POST /signatures/:id/signers/:signerId/notify` → 204 ("Reenviar"; só
+  enviado → 409).
+- Importar envelope assinado fora: `GET /signatures/envelopes?status=&page=&pageSize=` → `{ items[{externalId, name,
+  status, createdAt}], hasMore }` (os ainda não vinculados) · `GET /signatures/envelopes/:externalId/documents` →
+  `{ items[{id, filename, status}] }` · `POST /signatures/import` `{ externalId, documents[{externalDocumentId,
+  documentId}] }` → 201 `{ created: [detalhe] }` (documento a documento; mesmo PDF duas vezes → 422).
 - `GET /projections/seed?sim=` → `{ vehicles[{id, label, plate, rented, weeklyRent, supplierMonthly,
   financings[{monthly, remaining}]}], defaults{rent, maint, company, months}, companySuppliersMonthly,
   companyDebtsMonthly, worstVehicle{label, plate, totalCost, months}|null, state, sim, totals }`. `state` =
