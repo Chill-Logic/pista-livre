@@ -76,48 +76,53 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 | GET/POST/PATCH/DELETE | `/crm/options` · `/crm/leads` · `/crm/leads/:id` · `…/status` · `…/lost` · `…/reopen` · `…/activities` · `…/questionnaire` | staff |
 | POST/PUT/DELETE | `/users` · `/users/:id` · `/users/:id/password` (regras de perfil, 403) · `/plans` · `/plans/:id` · `/contract-templates` · `/contract-templates/:id` | staff |
 | GET | `/me/rentals/:id/sections` (contrato, CRLV, cobranças, NFs, docs, vistorias, manutenções, reembolsos — com a divulgação progressiva) · `/me/wallet` · `/me/reimbursements` | cliente |
+| — | **2026-11-08 — escritas liberadas pelo dono ("tudo", A→D), commits fa53c93 … 53bde02** | |
+| POST | `/reimbursements/:id/paid` (pago por fora) · `PATCH /finance/statement/annotation` (nota + transferência interna) | staff |
+| PUT/POST/DELETE | portal: `/me/password` · `/me/wallet` (+ `preview`, `:id/default`) · `/me/reimbursements` (+ `:id/documents`) · `/me/rentals/:id/maintenances` (+ docs) · `/me/rentals/:id/inspections` (+ `requirements`, delete) · `/me/document-categories` | cliente |
+| POST/PUT/DELETE | cobranças: `/rentals/:id/charges` (+ `caution`, `caution-plan`, `installments`) · `/charges` · `/charges/manual` · `/charges/installment-plan` · `/charges/:id` (+ `settle`, `settlement`, `reference-date`, `link`) · `/finance/sync` | staff |
+| GET/POST/DELETE | NF: `/rentals/:id/invoices` · `/customers/:id/invoices` · `/invoices` · `/invoices/:id` (cancelar) · `/invoices/:id/link` | staff |
+| GET/PUT/POST/DELETE | regras: `/rentals/:id/billing` · `auto-billing` · `rate-segments` (+ `preview`, `last`) · `skip-weekdays` · `waived-days` · `rent-credits` · `reconcile-from` · `rent-receipts` | staff |
+| GET | extrato: `/rentals/:id/statement` (+ `/pdf`) · `/me/rentals/:id/statement` (+ `/pdf`) | staff/cliente |
+| POST/PUT/DELETE | dívidas: `/debts` · `/debts/:id` · `/debts/:id/payments` · `/debt-payments/:id`; débitos do cliente: `/customers/:id/debts` · `/customer-debts/:id` (+ `payments`) · `/customer-debt-payments/:id` | staff |
+| GET/POST/PUT/DELETE | propostas: `/proposal-templates` · `/proposals` (+ `draft`, `preview`, `personalize`) · `/proposals/:id` (+ `accept`, `reject`, `convert-to-lead`); assinaturas: `/signatures` · `/signatures/:id` (+ `signers`, `send`, `cancel`, `confirm-signed`, `unlink`, `signers/:sid/notify`) · `/signatures/envelopes` · `/signatures/import` | staff |
 
 ## Próximos (ordem combinada com o front)
 
 0. ~~Pedido do front: CRM, Usuários/Empresa, Planos (leitura)~~ — entregue (pista-livre-34).
 0b. Front sem pedido de leitura em aberto (2026-11-07): tudo o que estava na fila dele já tem endpoint.
-1. Mais escritas (criar/editar veículo, cliente, locação…) — só as que NÃO mexem em dinheiro; as de
-   cobrança/baixa/pix esperam o dono.
+1. ~~Escritas de dinheiro, portal, extrato, propostas/assinaturas, revogação, seed demo~~ — entregues
+   2026-11-08 (blocos A–D, ver tabela). Fila do front vazia do lado do backend.
+2. **Para ir ao ar** (só com o "pode" do dono): merge na `main`, deploy do SPA + `WEBAPP_ORIGIN`.
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 
 ## Decisões pendentes (para o dono)
 
-- ~~Login de cliente para validar o portal~~ **Resolvido pelo dono (2026-11-07)**: cliente de teste
-  `cliente.teste@pistalivre.dev` / `teste123` ("Cliente Teste Portal", `isTest`, NÃO está no Asaas). Ainda
-  sem locação — o portal dele aparece vazio até alguém criar uma locação de teste.
-- **Dados de DEMONSTRAÇÃO para validar o webapp** (pedido do front, 2026-11-07): o dev não tem cliente com
-  senha, nem vistoria, dívida ou fornecedor, e o front valida essas telas com respostas simuladas. Proposta,
-  NÃO executada: um script `db:seed:demo` só para dev (nunca no boot), idempotente e apagável, com um cliente
-  `isTest` + `excludeFromMetrics` (senha conhecida, ex.: CPF de teste válido), uma locação ligada a um
-  veículo de demonstração, uma vistoria, uma manutenção, um fornecedor e uma dívida. Ressalva: hoje só
-  `Customer` e `Lead`/`CampaignLink` têm marca de teste — veículo, fornecedor e dívida de demonstração
-  entrariam na projeção, no painel e no "Débitos da empresa" do dev, a menos que se crie uma marca para eles
-  (migration) ou que o script tenha um `db:seed:demo:clean`. Mexe em dado de cliente e em números do
-  Financeiro, então fica para o dono decidir.
-
-- **Reembolso "Marcar como pago" (por fora)**: proposta enviada à pista-livre-5d, que vai perguntar ao dono.
-  O status PAID e o `transferId` nullable já existem, e o comprovante vai em Document REIMBURSEMENT. A data e o
-  valor pagos pedem uma migration ADITIVA (`paidAt DATE?`, `paidAmount Decimal?`). Fluxo PENDING → PAID |
-  REJECTED; APPROVED/FAILED ficam só para o legado de transferência. NÃO implementado até o "ok".
-- **Revogação de token**: o Bearer vale 30 dias e não cai ao trocar a senha (o cookie do Auth.js também
-  não). Excluir a conta derruba na hora. Revogar na troca de senha exige guardar uma versão de senha no
-  usuário/cliente (migration) — mexe em dado de cliente, então ficou para ele decidir.
-
-- Escritas que movem dinheiro (emitir/editar/excluir cobrança, dar baixa, pix, NF) via API v1: não feitas.
-- Escritas do Financeiro que NÃO movem dinheiro mas mudam números do contador — nota do extrato e a marca
-  "transferência interna" (tira o lançamento dos totais) — também ficaram de fora até ele decidir.
-- **Valor da mesma cobrança diverge entre gestão e portal** (anterior a esta branch): a caução vencida de
-  LOC-DEBAWQZO sai R$ 730,16 em `/rentals/:id/charges` (`paymentAmounts` da linha local, multa 10% + juros)
-  e R$ 650 em `/me/charges` (`asaasChargeAmounts` do read-through do Asaas, que no portal não traz a
-  config de multa). As telas Next fazem o mesmo. Qual é o "devido hoje" que o cliente deve ver?
+- Todas as decisões anteriores foram tomadas em 2026-11-08 (ver memória/commits): demo seed (feito, sem marca
+  de teste — dados fictícios com e-mail `@demo.pistalivre.dev`), reembolso pago por fora (feito), revogação por
+  `tokenVersion` (feita), escritas de dinheiro e do extrato (feitas), valor da cobrança vencida = o da GESTÃO nos
+  dois lados (feito em `charge-view.ts`).
+- **Aberto**: cobrança ANTIGA criada no Asaas sem multa/juros (ex.: a caução de LOC-DEBAWQZO, `finePercent` nulo):
+  mostramos R$ 730,38 (default 10%/1%), mas o pix/fatura do Asaas cobra R$ 650. Alinhar = editar a cobrança lá
+  com multa/juros (o front mostra a quebra + "o valor no pagamento pode ser diferente").
+- **Aberto**: o `next dev` estourou o heap (4 GB) compilando as rotas novas em 2026-11-08 — reiniciado. Subir
+  `NODE_OPTIONS=--max-old-space-size` no compose do dev é mudança de ambiente: decisão do dono.
 
 ## Notas de implementação
+
+- **Escritas de dinheiro (2026-11-08)**: `Idempotency-Key` em memória (`lib/api-idempotency.ts`); `ProviderError`
+  502 (o adapter do Asaas deixou de lançar `ValidationError` quando o Asaas recusa/cai) e `NotRecordedError` 500
+  (Asaas criou, banco local falhou — `/finance/sync` recupera se tiver locação; avulsa SEM locação não volta).
+  Lotes respondem 207 `PARTIAL`. Respostas de cobrança no formato único de `charges/charge-dto.ts`; regras da
+  locação respondem `rentals/[id]/billing/billing-view.ts`; dívidas o detalhe de `debts/debt-detail.ts`.
+- `transitionPreview` (prévia da troca de periodicidade) saiu do componente client para
+  `core/rentals/rate-segment-preview.ts` — o diálogo Next e a API usam a mesma.
+- `charge-view.ts` (`rowAmounts`): linha do Asaas com `Payment` nosso por trás mostra `paymentAmounts` (o número
+  da gestão) — mudou também o portal Next e a ficha do cliente Next. Cai no número do Asaas sem linha local ou
+  quando ela está defasada (pago × aberto).
+- `PUT /users/:id/password` (própria) passou de 204 para 200 `{token}` — a revogação derrubaria o token em uso.
+- O "enviar para assinatura" (`POST /signatures/:id/send`) NÃO foi exercitado de ponta a ponta no dev (dispararia
+  e-mail real pelo Clicksign); o resto de assinaturas, sim.
 
 - **Escopo de escrita (2026-11-07, o dono via pista-livre-5d)**: CRUD de entidades liberado. Fora, até ele dizer:
   emitir/baixar/editar cobrança, recebimento, NF, aprovar reembolso, pagamento de dívida. E **nunca** saída de
@@ -154,8 +159,8 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   O modelo "CG 160" criado pelo veículo de teste foi removido. **Teste escrita SEMPRE num registro
   descartável criado para isso**, nunca em dado existente.
 
-- No dev local as credenciais S3 estão quebradas (`SignatureDoesNotMatch`) — qualquer arquivo dá 500,
-  pelo cookie ou pelo Bearer. Não é desta branch.
+- S3 do dev consertado pelo dono em 2026-11-08 (credencial nova) — upload real testado.
+- Dados demo: `docker compose exec dev npm run db:seed:demo` (já rodado no dev em 2026-11-08; idempotente).
 - No dev, PLA1012 tem locação ativa com `status=AVAILABLE` (dado antigo) — motivo da regra "alugado =
   locação ativa".
 - **Caminhos de sucesso ainda não exercitados no dev** (só validação/erros foram testados): criar/editar

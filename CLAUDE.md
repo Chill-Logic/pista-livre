@@ -195,11 +195,13 @@ o front novo é o repo **`../pistalivre-webapp`** (React + Vite, PWA), e este Ne
 do `route.ts` (Next só aceita handler HTTP como export). **Já no v1**: leituras de toda a gestão e do portal +
 CRUD das entidades que não movem dinheiro (veículo, cliente, locação e status, CRM, fornecedor, plano,
 usuário, modelo de contrato, manutenção, documento, recusar reembolso) + Propostas/Assinaturas (leitura) e
-Projeções (`seed`/`compute`/`report`). **Falta, esperando o dono**: escritas de dinheiro (cobrança, baixa,
-recebimento, NF, pagamento de dívida, automação/trechos/abonos/descontos/pix da locação), reembolso "marcar
-como pago" (migration `paidAt`/`paidAmount`), nota/"transferência interna" do extrato, escritas do portal,
-escritas de Propostas/Assinaturas, revogação de token na troca de senha, dados de demonstração no dev e a
-divergência gestão × portal no valor da cobrança vencida. **Para ir ao ar** (só com aval): merge na `main`
+Projeções (`seed`/`compute`/`report`). **2026-11-08 — o dono liberou e foram entregues TODAS as escritas**:
+cobrança (avulsa, lote 207, manual, baixa, correção, vincular, sync) com `Idempotency-Key`, NF, automação e regras
+da locação (`/rentals/:id/billing`), extrato do cliente (JSON + PDF), dívidas e débitos do cliente, escritas do
+portal, reembolso pago por fora (migration `paidAt`/`paidAmount`/`paidNote`), nota/"transferência interna" do
+extrato, revogação do Bearer na troca de senha (`tokenVersion`), Propostas/Assinaturas e `db:seed:demo` (dados
+fictícios em vários estados, dev-only). Saída de dinheiro segue **proibida** (sem rota). Erros novos:
+`PROVIDER_ERROR` 502, `NOT_RECORDED` 500, `PARTIAL` 207. **Para ir ao ar** (só com aval): merge na `main`
 (Railway faz deploy dela), deploy do SPA + `WEBAPP_ORIGIN`, e só então apagar as páginas Next antigas —
 até lá elas NÃO são removidas nem refeitas.
 
