@@ -186,7 +186,7 @@ E2EE não cabe aqui: o servidor é ponta ativa (renderiza RSC, calcula métricas
 
 ## Por vir (roadmap)
 
-**Desacoplamento — SPA separado (em andamento, branch `feat/api-v1-spa`, NÃO mergeada).** Desde 2026-11-07
+**Desacoplamento — SPA separado (backend NO AR desde 2026-11-08: `feat/api-v1-spa` mergeada na `main` em `df0985f`, Railway publicou 13:28).** Desde 2026-11-07
 o front novo é o repo **`../pistalivre-webapp`** (React + Vite, PWA), e este Next vira **backend em
 `/api/v1`** (Bearer, CORS por `WEBAPP_ORIGIN`, erro `{error:{code,message,fields?}}`). Contrato em
 `docs/api-v1.md`, estado vivo em `docs/handoff-api-v1.md` (backend) e `../pistalivre-webapp/docs/handoff.md`
@@ -201,9 +201,9 @@ da locação (`/rentals/:id/billing`), extrato do cliente (JSON + PDF), dívidas
 portal, reembolso pago por fora (migration `paidAt`/`paidAmount`/`paidNote`), nota/"transferência interna" do
 extrato, revogação do Bearer na troca de senha (`tokenVersion`), Propostas/Assinaturas e `db:seed:demo` (dados
 fictícios em vários estados, dev-only). Saída de dinheiro segue **proibida** (sem rota). Erros novos:
-`PROVIDER_ERROR` 502, `NOT_RECORDED` 500, `PARTIAL` 207. **Para ir ao ar** (só com aval): merge na `main`
-(Railway faz deploy dela), deploy do SPA + `WEBAPP_ORIGIN`, e só então apagar as páginas Next antigas —
-até lá elas NÃO são removidas nem refeitas.
+`PROVIDER_ERROR` 502, `NOT_RECORDED` 500, `PARTIAL` 207. **No ar**: `/api/v1` em produção, `WEBAPP_ORIGIN` com app.gestao., app.cliente. e pistalivre-webapp.vercel.app
+(outra origem é recusada). As páginas Next antigas seguem no ar e só saem com NOVO aval do dono — até lá NÃO são
+removidas nem refeitas.
 
 **Integrações restantes:**
 - **Integração bancária — DEFERIDA** (decisão 2026-08-30). Bancos da operação (**C6 empresas + Inter empresas**) ficam **manuais por ora**; cobrança/reembolso seguem **100% Asaas** (reembolso pix já sai pelo Asaas via `createTransfer`). Reavaliar depois, sem retrabalho (tudo atrás de port):

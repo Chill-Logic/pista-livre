@@ -92,7 +92,10 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 0b. Front sem pedido de leitura em aberto (2026-11-07): tudo o que estava na fila dele já tem endpoint.
 1. ~~Escritas de dinheiro, portal, extrato, propostas/assinaturas, revogação, seed demo~~ — entregues
    2026-11-08 (blocos A–D, ver tabela). Fila do front vazia do lado do backend.
-2. **Para ir ao ar** (só com o "pode" do dono): merge na `main`, deploy do SPA + `WEBAPP_ORIGIN`.
+2. ~~Ir ao ar~~ — **no ar em 2026-11-08**: `feat/api-v1-spa` (até `10f4a34`) mergeada na `main` (`df0985f`,
+   pela sessão do webapp com o aval do dono), Railway publicou 13:28; `WEBAPP_ORIGIN` de produção = app.gestao.,
+   app.cliente. e pistalivre-webapp.vercel.app. Migrations aditivas do bloco A aplicadas no boot.
+3. Remover as páginas Next antigas: só com NOVO aval do dono.
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 
