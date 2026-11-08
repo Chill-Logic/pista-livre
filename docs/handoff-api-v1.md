@@ -158,3 +158,7 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   pelo cookie ou pelo Bearer. Não é desta branch.
 - No dev, PLA1012 tem locação ativa com `status=AVAILABLE` (dado antigo) — motivo da regra "alugado =
   locação ativa".
+- **Caminhos de sucesso ainda não exercitados no dev** (só validação/erros foram testados): criar/editar
+  cliente (faz upsert no Asaas — criaria cliente lá), recusar reembolso (o único pendente é dado real),
+  upload de documento (S3 quebrado) e envio do questionário (a sessão ficaria órfã). Testar quando houver
+  sandbox do Asaas/S3 de dev ou registro descartável próprio.
