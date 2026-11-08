@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import {
+  DomainError,
   isDomainError,
   isNotFoundError,
   UnauthorizedError,
@@ -20,6 +21,21 @@ import type { StaffSession } from "@/lib/staff-auth";
  */
 
 type Fields = Record<string, string>;
+
+/**
+ * An error only the transport knows (`DUPLICATE_RENT`, `PARTIAL`…): the SPA
+ * branches on `code`, never on the text. `fields` like any 422.
+ */
+export class ApiError extends DomainError {
+  constructor(
+    readonly code: string,
+    readonly httpStatus: number,
+    message: string,
+    readonly details?: Fields,
+  ) {
+    super(message);
+  }
+}
 
 function errorBody(code: string, message: string, fields?: Fields) {
   return { error: fields ? { code, message, fields } : { code, message } };
@@ -125,7 +141,7 @@ function corsHeaders(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization,Content-Type",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,Idempotency-Key",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
   };

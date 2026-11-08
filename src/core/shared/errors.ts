@@ -59,6 +59,24 @@ export class ForbiddenError extends DomainError {
 }
 
 /**
+ * The payment/signature provider refused or couldn't be reached. Nothing of
+ * ours was written when this is thrown by a gateway call, so retrying is safe.
+ */
+export class ProviderError extends DomainError {
+  readonly code = "PROVIDER_ERROR";
+  readonly httpStatus = 502;
+}
+
+/**
+ * The provider ACCEPTED (e.g. the charge exists in Asaas) but our own record
+ * failed. The "Sincronizar do Asaas" backfill brings it in by externalReference.
+ */
+export class NotRecordedError extends DomainError {
+  readonly code = "NOT_RECORDED";
+  readonly httpStatus = 500;
+}
+
+/**
  * "Não encontrado?" — pelo CÓDIGO, não por `instanceof` (ver acima: a identidade
  * de classe não atravessa os grafos de módulo do Next). É o que uma página usa
  * para virar 404 em vez de 500.

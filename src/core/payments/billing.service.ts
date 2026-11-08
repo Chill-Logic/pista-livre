@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "../shared/errors";
+import { NotFoundError, NotRecordedError, ValidationError } from "../shared/errors";
 import { periodOn } from "../rentals/rate-segments";
 import { onlyDigits } from "../shared/cpf";
 import { todayCalendarInBrasilia } from "../shared/date";
@@ -243,6 +243,8 @@ export class BillingService {
       interestPercent,
     });
 
+    // Asaas already has it: failing here must say so (retrying would bill
+    // twice) — the backfill imports it by externalReference.
     const payment = await this.payments.create({
       rentalId,
       customerId: command.customerId,
@@ -259,6 +261,11 @@ export class BillingService {
       invoiceUrl: result.invoiceUrl ?? null,
       finePercent,
       interestPercent,
+    }).catch((error: unknown) => {
+      console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
+      throw new NotRecordedError(
+        "Cobrança criada no Asaas mas não registrada aqui — sincronize",
+      );
     });
 
     this.events.publish({
@@ -744,6 +751,15 @@ export class BillingService {
    * the next charge to pay is on top: open (unpaid) first, most overdue among
    * them first; settled charges after, most recent first.
    */
+  /** One of our charges, with the live pix while it's open (same as the list). */
+  async getCharge(paymentId: string): Promise<Payment> {
+    const c = await this.payments.findById(paymentId);
+    if (!c) throw new NotFoundError("Cobrança", paymentId);
+    const open = c.status === "PENDING" || c.status === "OVERDUE";
+    if (!open || !c.externalId) return c;
+    return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
+  }
+
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
     const enriched = await Promise.all(

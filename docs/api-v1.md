@@ -12,6 +12,15 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
   Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+  Escritas de dinheiro: `PROVIDER_ERROR` **502** (o Asaas recusou ou está fora — a mensagem é a DELE; nada foi
+  gravado, pode repetir) · `NOT_RECORDED` **500** (o Asaas criou, o nosso banco falhou — "Sincronizar do Asaas"
+  traz de volta; NÃO repita) · `DUPLICATE_RENT` 409 · `PARTIAL` 207 (lote com parte criada). Em lotes os
+  `fields` vêm por linha: `items.<i>.<campo>`.
+- **Idempotency-Key** (header, 8–128 caracteres `[A-Za-z0-9_-]`, um UUID por envio) nas escritas que criam
+  cobrança, baixa, NF ou pagamento (marcadas **IK**): mesmo usuário + mesma rota + mesma chave em 24h devolve a
+  MESMA resposta sem reexecutar (header `Idempotency-Replayed: true`); a 2ª chamada simultânea espera a 1ª.
+  Só ficam guardados sucesso e `NOT_RECORDED`; outro erro não fica, então corrigir e reenviar com a mesma chave
+  funciona. Em memória do processo (um restart do servidor esquece).
 - **Lista**: `{ items, total, page, pageSize }`; query `?page=&pageSize=&q=` (pageSize ≤ 100, padrão 20).
   Listas curtas e não paginadas devolvem só `{ items }`.
 - **Datas**: ISO. Datas de calendário (início/fim de locação, `dueDate`, `paidAt`, `referenceDate`,
@@ -86,10 +95,28 @@ recebe eventos; cai na expiração do token).
   AVAILABLE. ACTIVE também efetiva o cliente.
 - `DELETE /rentals/:id` → 204 (+ documentos da locação). Com cobrança vinculada → 409. Não mexe no veículo (como a
   gestão) — encerre/cancele antes se ela estava ativa.
-- `GET /rentals/:id/charges` → `{ items: [{ id, purpose, label, method, status, channel, amount, dueDate,
-  referenceDate, finePercent, interestPercent, surchargeFree, paidValue, paidAt, settledByReceipt,
-  amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl, pix{encodedImage,payload,
-  expirationDate}|null, attachments[], createdAt }] }` — só leitura
+- `GET /rentals/:id/charges` → `{ items: [Cobrança] }`, Cobrança = `{ id, rentalId, customerId, purpose, label,
+  method, status, channel, amount, dueDate, referenceDate, finePercent, interestPercent, surchargeFree, paidValue,
+  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl,
+  pix{encodedImage,payload,expirationDate}|null, attachments[], createdAt }`. **Toda escrita de cobrança responde
+  neste formato.**
+- `POST /rentals/:id/charges` **IK** `{ purpose (CAUTION|RENT|FINE|DAMAGES|SETTLEMENT|CLAIM|OTHER), method (PIX|BOLETO),
+  amount, dueDate, finePercent?, interestPercent?, referenceDate? (só RENT), description? (só OTHER), channel?
+  (asaas padrão | manual = fora do Asaas, sem fatura/pix), confirmDuplicate? }` → 201 Cobrança. Descrição padrão
+  (não editável) fora de OTHER; aluguel na diária sai sem multa/juros (regra da casa). RENT num dia que já tem →
+  409 `DUPLICATE_RENT` — reenvie com `confirmDuplicate: true` ("Emitir mesmo assim"). 422 `fields.amount|dueDate|
+  method|purpose|referenceDate|finePercent|interestPercent`. Asaas: valor mínimo R$ 5 (502 com a mensagem dele).
+- `GET /charges/:paymentId` → Cobrança (status e pix frescos).
+- `PUT /charges/:paymentId` `{ amount, dueDate }` → Cobrança. Nos dois lados (manual = só aqui). **Paga → 409**.
+- `DELETE /charges/:paymentId` → 204, nos dois lados + comprovantes. Paga: só a **manual** sai (lançamento nosso);
+  paga do Asaas → 409.
+- `POST /charges/:paymentId/settle` **IK** `{ paidValue, paidAt, notifyCustomer? }` → Cobrança. "Dar baixa": no Asaas
+  vira "recebida em dinheiro" (senão seguiria cobrando). `amount`/`dueDate` originais ficam — a diferença é
+  atraso/falta (`amounts.shortfall`). Já paga → 409. Comprovante: `POST /documents` `ownerType=PAYMENT`.
+- `PUT /charges/:paymentId/settlement` `{ paidValue, paidAt }` → Cobrança. "Corrigir recebimento": só **manual já
+  paga** (a do Asaas tem a baixa lá → 409; não paga → 409).
+- `PUT /charges/:paymentId/reference-date` `{ referenceDate: YYYY-MM-DD|null }` → Cobrança. "Referente a" (só RENT,
+  senão 422); vale mesmo paga; igual ao vencimento vira null.
 - `GET /customers?q=&status=all|active|prospect&test=real|test|all` → item `{ id, name, email, phone,
   document, status, isTest, lastLoginAt, createdAt }`
 - `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
