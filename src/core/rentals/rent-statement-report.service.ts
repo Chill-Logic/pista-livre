@@ -45,6 +45,11 @@ export interface StatementPeriod {
 /** Período + como os pagamentos aparecem no calendário. */
 export interface StatementOptions extends StatementPeriod {
   mode?: StatementMode;
+  /**
+   * Staff only: how to word the termination reasons. Absent (the customer's
+   * statement) → only "Rescindida em dd/mm/aaaa", never why (e.g. inadimplência).
+   */
+  terminationReasonsLabel?: (reasons: readonly string[], otherReason: string | null) => string;
 }
 
 /**
@@ -107,6 +112,14 @@ export class RentStatementReportService {
       }),
       statement,
       debts,
+      termination: rental.termination
+        ? {
+            dateLabel: rental.termination.date.toLocaleDateString("pt-BR", { timeZone: "UTC" }),
+            reasons: options?.terminationReasonsLabel
+              ? options.terminationReasonsLabel(rental.termination.reasons, rental.termination.otherReason)
+              : null,
+          }
+        : null,
     };
   }
 

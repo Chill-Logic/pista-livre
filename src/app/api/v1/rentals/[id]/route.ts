@@ -4,6 +4,7 @@ import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
 import { rentalBillingDayLabel } from "@/app/api/v1/me/me-dto";
+import { terminationDto } from "./termination/termination-write";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
 
 export const OPTIONS = preflight;
@@ -23,6 +24,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       /** The lessee's CPF, for the rental summary (staff only). */
       customer: { id: rental.customer.id, name: rental.customer.name, document: rental.customer.document },
       billingDayLabel: await rentalBillingDayLabel(rental),
+      termination: await terminationDto(rental),
       documents: documents.map(toDocumentDto),
     }));
   },

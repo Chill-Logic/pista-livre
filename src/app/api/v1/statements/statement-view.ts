@@ -11,11 +11,11 @@ import {
 import type { StatementMode } from "@/core/rentals/rent-statement";
 import { isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
-import { customerDebtOriginLabel } from "@/lib/labels";
+import { customerDebtOriginLabel, terminationReasonsLabel } from "@/lib/labels";
 import { optIsoDate } from "@/app/api/v1/charges/charge-write";
 
 /** `?from=&through=&mode=OLDEST|BY_DAY` (`saldo`/`dia` accepted too) → options. */
-export function statementOptions(url: URL) {
+export function statementOptions(url: URL, staff = false) {
   const q = url.searchParams;
   const from = optIsoDate(q.get("from"), "from");
   const through = optIsoDate(q.get("through"), "through");
@@ -25,6 +25,8 @@ export function statementOptions(url: URL) {
     from: from ? new Date(`${from}T00:00:00Z`) : null,
     through: through ? new Date(`${through}T00:00:00Z`) : null,
     mode,
+    // Why it was terminated (e.g. inadimplência) is for the staff only.
+    terminationReasonsLabel: staff ? terminationReasonsLabel : undefined,
   };
 }
 
@@ -35,12 +37,12 @@ export function statementOptions(url: URL) {
  * "sobra de", totals, legend) — computed by the same functions, so the SPA
  * never re-words money. A rental without rent ledger yet → `{available: false}`.
  */
-export async function statementView(rentalId: string, url: URL) {
+export async function statementView(rentalId: string, url: URL, staff = false) {
   let model: RentStatementReportModel;
   try {
     model = await container.rentStatements.buildModel(
       rentalId,
-      statementOptions(url),
+      statementOptions(url, staff),
       customerDebtOriginLabel,
     );
   } catch (error) {
@@ -56,6 +58,7 @@ export async function statementView(rentalId: string, url: URL) {
     vehicleLabel: model.vehicleLabel,
     plate: model.plate,
     generatedAtLabel: model.generatedAtLabel,
+    termination: model.termination,
     debts: model.debts,
     statement: s,
     labels: {
@@ -73,10 +76,10 @@ export async function statementView(rentalId: string, url: URL) {
 }
 
 /** The PDF (same as the gestão's "Exportar"), inline with its standard file name. */
-export async function statementPdfResponse(rentalId: string, url: URL): Promise<Response> {
+export async function statementPdfResponse(rentalId: string, url: URL, staff = false): Promise<Response> {
   const { fileName, pdf } = await container.rentStatements.generatePdf(
     rentalId,
-    statementOptions(url),
+    statementOptions(url, staff),
     customerDebtOriginLabel,
   );
   return new Response(new Uint8Array(pdf), {

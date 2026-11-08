@@ -3,7 +3,7 @@ import { getStaff } from "@/lib/staff-auth";
 import { getCustomer } from "@/lib/customer-auth";
 import { toErrorResponse } from "@/lib/http";
 import { NotFoundError, UnauthorizedError } from "@/core/shared/errors";
-import { customerDebtOriginLabel } from "@/lib/labels";
+import { customerDebtOriginLabel, terminationReasonsLabel } from "@/lib/labels";
 
 /**
  * Extrato do aluguel em PDF: o staff (qualquer locação) ou o PRÓPRIO locatário
@@ -23,7 +23,8 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    if (!(await getStaff())) {
+    const isStaff = Boolean(await getStaff());
+    if (!isStaff) {
       const customer = await getCustomer();
       if (!customer) throw new UnauthorizedError("Faça login para ver o extrato");
       const rental = await container.rentals.getById(id);
@@ -38,6 +39,8 @@ export async function GET(
       {
         from: calendarParam(query.get("de")),
         through: calendarParam(query.get("ate")),
+        // Why it was terminated is for the staff only.
+        terminationReasonsLabel: isStaff ? terminationReasonsLabel : undefined,
         mode: query.get("modelo") === "dia" ? "BY_DAY" : "OLDEST",
       },
       customerDebtOriginLabel,

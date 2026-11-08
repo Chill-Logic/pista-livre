@@ -8,7 +8,7 @@ import {
 import { RATE_PERIODS, type RatePeriod } from "../vehicles/vehicle.entity";
 import { todayISOInBrasilia } from "../shared/date";
 import { skippedWeekdaysToWaive } from "./rent-schedule";
-import { NotFoundError, ValidationError } from "../shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Page } from "../shared/pagination";
 import {
@@ -22,7 +22,12 @@ import {
   type UpdateRentalInput,
 } from "./rental.dto";
 import {
-  type RentCredit, canTransition, type Rental } from "./rental.entity";
+  type RentCredit,
+  canTransition,
+  type Rental,
+  RENTAL_TERMINATION_REASONS,
+  type RentalTerminationReason,
+} from "./rental.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 import type { RentalRepository } from "./rental.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
@@ -422,6 +427,68 @@ export class RentalService {
     return updated;
   }
 
+  /**
+   * RESCINDIR — the only way out of an ACTIVE rental (CANCELLED is for one
+   * that never started). Ends it on `date` (calendar day: the settlement/
+   * statement bill up to it), records why (several reasons; OTHER needs a
+   * text), turns auto-billing off and frees the vehicle (SYSTEM rentals, as
+   * on any return). Cancelling the open charges due AFTER `date` is the
+   * caller's job (billing lives outside this service) — see the v1 route.
+   * `today` = the calendar day in Brasília (a date can't be in the future).
+   */
+  async terminate(
+    id: string,
+    input: {
+      date: string;
+      reasons: string[];
+      otherReason?: string | null;
+      notes?: string | null;
+      byUserId: string | null;
+      today: Date;
+    },
+  ): Promise<Rental> {
+    const rental = await this.getById(id);
+    if (rental.status !== "ACTIVE") {
+      throw new ConflictError("Só uma locação ativa pode ser rescindida");
+    }
+    const field = (name: string, message: string) =>
+      new ValidationError(message, { [name]: message });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+      throw field("date", "Informe a data da rescisão");
+    }
+    const date = new Date(`${input.date}T00:00:00.000Z`);
+    if (date < utcStartOfDay(rental.startDate)) {
+      throw field("date", "A rescisão não pode ser antes do início da locação");
+    }
+    if (date > input.today) throw field("date", "A rescisão não pode ser no futuro");
+    const reasons = [...new Set(input.reasons)];
+    if (!reasons.length) throw field("reasons", "Escolha ao menos um motivo");
+    const unknown = reasons.filter(
+      (r) => !(RENTAL_TERMINATION_REASONS as readonly string[]).includes(r),
+    );
+    if (unknown.length) throw field("reasons", `Motivo inválido: ${unknown.join(", ")}`);
+    const otherReason = input.otherReason?.trim() || null;
+    if (reasons.includes("OTHER") && !otherReason) {
+      throw field("otherReason", "Descreva o motivo");
+    }
+
+    const updated = await this.repo.terminate(id, {
+      date,
+      reasons: reasons as RentalTerminationReason[],
+      otherReason: reasons.includes("OTHER") ? otherReason : null,
+      notes: input.notes?.trim() || null,
+      byUserId: input.byUserId,
+    });
+    this.events.publish({
+      type: "rental.status_changed",
+      payload: { id: updated.id, code: updated.code, status: updated.status },
+    });
+    if (updated.source === "SYSTEM") {
+      await this.setVehicleStatus(updated.vehicle.id, "AVAILABLE");
+    }
+    return updated;
+  }
+
   /** Side-effect: move a vehicle's status and broadcast it in real time. */
   private async setVehicleStatus(
     vehicleId: string,
@@ -437,4 +504,9 @@ export class RentalService {
       },
     });
   }
+}
+
+/** The UTC calendar day of a date (midnight). */
+function utcStartOfDay(d: Date): Date {
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }

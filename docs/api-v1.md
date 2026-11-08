@@ -182,6 +182,27 @@ recebe eventos; cai na expiração do token).
 - `GET /vehicles/:id/datasheet` → `application/pdf` (ficha técnica, com Bearer).
 - `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo";
   semanal sem dia gravado = o dia da semana da última cobrança, ou do início antes da 1ª) e `customer.document` (CPF).
+- **Rescisão da locação** (locação ATIVA só sai por aqui; "Cancelada" é para a que ainda não começou). Rótulos dos
+  motivos em `GET /labels` → `RENTAL_TERMINATION_REASON_LABELS`.
+  - `GET /rentals/:id/termination/preview?date=YYYY-MM-DD` (padrão hoje, Brasília) → `{ date, chargesToCancel[{id, dueDate,
+    amount, channel, description, purpose}], autoBillingEnabled, vehicle{id, plate} }` — o que a rescisão naquele dia
+    cancelaria: as cobranças EM ABERTO que vencem DEPOIS dele (Asaas e manuais). As vencidas até o dia ficam (dívida do
+    cliente). Nada muda.
+  - `POST /rentals/:id/termination` **IK** `{ date, reasons: [END_OF_TERM|CUSTOMER_REQUEST|NON_PAYMENT|
+    VEHICLE_REPOSSESSED|CLAIM|BREACH|OTHER] (≥ 1), otherReason? (obrigatório com OTHER), notes? }` → `{ rental (detalhe +
+    termination), cancelledCharges[{id}], failures[{id, message}] }`. Efeitos: status RETURNED, `endDate = date` (acerto e
+    extrato vão até ele), rescisão gravada, cobrança automática DESLIGADA, veículo AVAILABLE (SYSTEM), eventos
+    `rental.status_changed`/`payment.deleted`; depois cancela (exclui no Asaas e aqui; manual só aqui) cada cobrança em
+    aberto com vencimento > `date` — uma a uma: falha do Asaas NÃO desfaz a rescisão, volta em `failures` (cancele depois
+    com `DELETE /charges/:id`). Não ATIVA → 409; data antes do início ou no futuro → 422 `fields.date`; sem motivo → 422
+    `fields.reasons`; OTHER sem texto → 422 `fields.otherReason`.
+  - `GET /rentals/:id` → `termination{ date, reasons[], otherReason, notes, byName, at }|null`. No PORTAL
+    (`/me/rentals[/:id]`, e no `customer-view`, que é a visão do cliente) só `termination{ date }|null` — o motivo (ex.:
+    inadimplência) nunca aparece para o cliente.
+  - Extrato (JSON e PDF): `termination{ dateLabel, reasons|null }` — "Rescindida em dd/mm/aaaa", com os motivos só no
+    extrato da equipe.
+  - O `PATCH /rentals/:id/status` ACTIVE → RETURNED/CANCELLED segue existindo (telas Next antigas); o webapp usa só a
+    rescisão.
 - `GET /rentals/:id/customer-view` → `{ rental, sections }`: "ver como cliente" — EXATAMENTE o que o locatário vê
   (`rental` = `GET /me/rentals/:id`, `sections` = `GET /me/rentals/:id/sections`), mesma divulgação progressiva.
 - **Asaas na lista de clientes**.

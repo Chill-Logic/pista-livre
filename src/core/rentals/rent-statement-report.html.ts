@@ -6,6 +6,8 @@ export interface RentStatementReportModel {
   plate: string;
   generatedAtLabel: string;
   statement: RentStatement;
+  /** Rescinded: the day (always) and why (staff statement only). */
+  termination: { dateLabel: string; reasons: string | null } | null;
   /** Débitos do cliente com a gente, com a origem ("Sinistro (15/09)"). */
   debts: { label: string; description: string | null; amount: number; balance: number }[];
 }
@@ -405,7 +407,14 @@ export function renderRentStatementHtml(m: RentStatementReportModel): string {
     <div class="who">
       <div class="name">${esc(m.customerName)}</div>
       <div class="sub">${esc(m.vehicleLabel)} · ${esc(m.plate)}</div>
-      <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>
+      <div class="sub">Atualizado em ${esc(m.generatedAtLabel)}</div>${
+        m.termination
+          ? `
+      <div class="sub"><strong>Rescindida em ${esc(m.termination.dateLabel)}</strong>${
+            m.termination.reasons ? ` · ${esc(m.termination.reasons)}` : ""
+          }</div>`
+          : ""
+      }
       <div class="sub">${
         s.mode === "BY_DAY"
           ? "Cada pagamento aparece no dia (ou na semana/mês) a que ele se refere, com a data em que você pagou"

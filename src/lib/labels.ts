@@ -603,3 +603,21 @@ export const STATEMENT_SOURCE_LABELS: Record<string, string> = {
 export function statementSourceLabel(source: string): string {
   return STATEMENT_SOURCE_LABELS[source] ?? source;
 }
+
+// Motivos da rescisão da locação (marcação múltipla; "Outro" pede texto).
+export const RENTAL_TERMINATION_REASON_LABELS: Record<string, string> = {
+  END_OF_TERM: "Fim do contrato / devolução",
+  CUSTOMER_REQUEST: "Pedido do cliente",
+  NON_PAYMENT: "Inadimplência",
+  VEHICLE_REPOSSESSED: "Veículo recolhido",
+  CLAIM: "Sinistro / roubo",
+  BREACH: "Quebra de contrato",
+  OTHER: "Outro",
+};
+
+/** "Inadimplência, Veículo recolhido" — o "Outro" vira o texto digitado. */
+export function terminationReasonsLabel(reasons: readonly string[], otherReason: string | null): string {
+  return reasons
+    .map((r) => (r === "OTHER" && otherReason ? otherReason : (RENTAL_TERMINATION_REASON_LABELS[r] ?? r)))
+    .join(", ");
+}

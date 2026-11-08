@@ -110,8 +110,36 @@ export interface Rental {
   status: RentalStatus;
   source: RentalSource;
   notes: string | null;
+  /** Set when the rental was terminated ("Rescindir"); null otherwise. */
+  termination: RentalTermination | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * Why a rental ended early or on time — several at once (e.g. NON_PAYMENT +
+ * VEHICLE_REPOSSESSED). OTHER requires a text.
+ */
+export const RENTAL_TERMINATION_REASONS = [
+  "END_OF_TERM",
+  "CUSTOMER_REQUEST",
+  "NON_PAYMENT",
+  "VEHICLE_REPOSSESSED",
+  "CLAIM",
+  "BREACH",
+  "OTHER",
+] as const;
+export type RentalTerminationReason = (typeof RENTAL_TERMINATION_REASONS)[number];
+
+export interface RentalTermination {
+  /** Calendar date the rental ended (midnight UTC) — billing runs up to it. */
+  date: Date;
+  reasons: RentalTerminationReason[];
+  otherReason: string | null;
+  notes: string | null;
+  byUserId: string | null;
+  /** When it was recorded. */
+  at: Date;
 }
 
 /** Dia abonado na diária: data de calendário (yyyy-mm-dd) + o porquê. */

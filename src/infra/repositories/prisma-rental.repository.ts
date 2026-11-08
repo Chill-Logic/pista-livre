@@ -15,12 +15,14 @@ import type {
   RentBillingTiming,
   WaivedDay,
   RentCredit,
+  RentalTerminationReason,
 } from "@/core/rentals/rental.entity";
 import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
 import type {
   CreateRentalData,
   ListRentalsFilter,
   RentalRepository,
+  TerminateRentalData,
   UpdateRentalData,
 } from "@/core/rentals/rental.repository";
 
@@ -74,6 +76,16 @@ function toEntity(row: RentalRow): Rental {
     status: row.status as RentalStatus,
     source: row.source as RentalSource,
     notes: row.notes,
+    termination: row.terminatedAt
+      ? {
+          date: row.terminatedAt,
+          reasons: row.terminationReasons as RentalTerminationReason[],
+          otherReason: row.terminationOtherReason,
+          notes: row.terminationNotes,
+          byUserId: row.terminatedByUserId,
+          at: row.terminationRecordedAt ?? row.updatedAt,
+        }
+      : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -234,6 +246,25 @@ export class PrismaRentalRepository implements RentalRepository {
     } catch (error) {
       throw mapFkError(error);
     }
+  }
+
+  async terminate(id: string, data: TerminateRentalData): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: {
+        status: "RETURNED",
+        endDate: data.date,
+        autoBillingEnabled: false,
+        terminatedAt: data.date,
+        terminationReasons: data.reasons,
+        terminationOtherReason: data.otherReason,
+        terminationNotes: data.notes,
+        terminatedByUserId: data.byUserId,
+        terminationRecordedAt: new Date(),
+      },
+      include: rentalInclude,
+    });
+    return toEntity(row);
   }
 
   async updateStatus(id: string, status: RentalStatus): Promise<Rental> {

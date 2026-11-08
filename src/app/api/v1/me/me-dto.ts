@@ -28,6 +28,8 @@ export async function ownRental(rentalId: string, customerId: string) {
 export function toPortalRentalDto(r: Rental) {
   return {
     ...toRentalListDto(r),
+    /** Rescinded: only the day — why (e.g. inadimplência) is never shown to the customer. */
+    termination: r.termination ? { date: r.termination.date } : null,
     paymentMethod: r.paymentMethod,
     paymentWeekday: r.paymentWeekday,
     caution: r.cautionType

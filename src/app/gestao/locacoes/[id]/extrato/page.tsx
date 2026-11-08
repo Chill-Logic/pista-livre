@@ -7,7 +7,7 @@ import {
 } from "@/components/organisms/rent-statement-view";
 import { container } from "@/infra/container";
 import { requireStaff } from "@/lib/staff-auth";
-import { customerDebtOriginLabel } from "@/lib/labels";
+import { customerDebtOriginLabel, terminationReasonsLabel } from "@/lib/labels";
 import { isDomainError, isNotFoundError } from "@/core/shared/errors";
 
 const dateParam = (value: string | string[] | undefined): string =>
@@ -39,6 +39,7 @@ export default async function RentalStatementPage({
         from: de ? new Date(`${de}T00:00:00Z`) : null,
         through: ate ? new Date(`${ate}T00:00:00Z`) : null,
         mode,
+        terminationReasonsLabel,
       },
       customerDebtOriginLabel,
     )

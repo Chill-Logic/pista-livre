@@ -12,6 +12,7 @@ import type {
   RentBillingTiming,
   WaivedDay,
   RentCredit,
+  RentalTerminationReason,
 } from "./rental.entity";
 
 export interface CreateRentalData {
@@ -85,7 +86,17 @@ export interface RentalRepository {
   ): Promise<Rental>;
   /** De quando a conciliação da diária conta (null = 1ª cobrança). */
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
+  /** RETURNED + endDate + termination record + auto-billing off, in one write. */
+  terminate(id: string, data: TerminateRentalData): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */
   listAutoBillingActive(): Promise<Rental[]>;
   delete(id: string): Promise<void>;
+}
+
+export interface TerminateRentalData {
+  date: Date;
+  reasons: RentalTerminationReason[];
+  otherReason: string | null;
+  notes: string | null;
+  byUserId: string | null;
 }

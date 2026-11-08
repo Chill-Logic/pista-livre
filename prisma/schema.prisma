@@ -762,6 +762,14 @@ model Rental {
   vehicleId           String
   startDate           DateTime
   endDate             DateTime? // null = em aberto / renovação automática
+  // Rescisão (locação ATIVA só sai por aqui): dia, motivos (códigos), texto do
+  // "Outro", observação, quem e quando registrou. null/vazio = não rescindida.
+  terminatedAt           DateTime?
+  terminationReasons     String[]  @default([])
+  terminationOtherReason String?
+  terminationNotes       String?
+  terminatedByUserId     String?
+  terminationRecordedAt  DateTime?
   rate                Decimal        @db.Decimal(10, 2) // valor recorrente
   ratePeriod          RatePeriod     @default(WEEKLY)
   paymentMethod       PaymentMethod?

@@ -11,6 +11,6 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    return statementPdfResponse(id, new URL(req.url));
+    return statementPdfResponse(id, new URL(req.url), true);
   },
 );
