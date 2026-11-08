@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { STAFF_LEAD_ORIGINS } from "@/core/crm/channel-presets";
+import { CHANNEL_PRESETS, STAFF_LEAD_ORIGINS } from "@/core/crm/channel-presets";
 import {
   APPS_EXPERIENCE_OPTIONS,
   INCOME_TYPE_OPTIONS,
@@ -21,6 +21,13 @@ export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   return NextResponse.json({
     origins: STAFF_LEAD_ORIGINS.map((o) => ({ key: o.key, label: o.label })),
+    /** Campaign link channels: the preset fills utm source/medium. */
+    channels: CHANNEL_PRESETS.map((c) => ({
+      key: c.key,
+      label: c.label,
+      utmSource: c.utmSource,
+      utmMedium: c.utmMedium,
+    })),
     statuses: SELECTABLE_LEAD_STATUSES,
     activityTypes: SDR_ACTIVITY_TYPES,
     lostReasons: LEAD_LOST_REASONS,

@@ -1,3 +1,4 @@
+import { ValidationError } from "@/core/shared/errors";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { staffLeadOrigin } from "@/core/crm/channel-presets";
@@ -85,4 +86,17 @@ export const POST = apiRoute(async (req) => {
     staff.id,
   );
   return NextResponse.json(await leadDetail(lead.id), { status: 201 });
+});
+
+/**
+ * DELETE /api/v1/crm/leads?test=true → {deleted}. Wipes EVERY test lead
+ * (sandbox), their attachments included. `test=true` is mandatory — there's no
+ * bulk delete of real leads.
+ */
+export const DELETE = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  if (new URL(req.url).searchParams.get("test") !== "true") {
+    throw new ValidationError("Só é possível apagar em lote os leads de teste (?test=true)");
+  }
+  return NextResponse.json({ deleted: await container.crm.deleteTestLeads() });
 });

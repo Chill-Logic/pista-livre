@@ -51,3 +51,24 @@ export const GET = apiRoute(async (req) => {
     }),
   });
 });
+
+/**
+ * POST /api/v1/inspection-requirements {vehicleTypeId, label, kind
+ * (PHOTO|READING|CHECK), required} → 201 requirement {id, key, label, required,
+ * position, kind}. Goes to the END of the type's list; the key comes from the
+ * label (never typed).
+ */
+export const POST = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const vehicleTypeId = String(body.vehicleTypeId ?? "");
+  const existing = await container.inspectionRequirements.listByVehicleType(vehicleTypeId);
+  const r = await container.inspectionRequirements.create({
+    vehicleTypeId,
+    label: String(body.label ?? ""),
+    kind: String(body.kind ?? "PHOTO").toUpperCase() as InspectionRequirement["kind"],
+    required: body.required !== false,
+    position: existing.length,
+  });
+  return NextResponse.json({ ...toRequirementDto(r), kind: r.kind }, { status: 201 });
+});

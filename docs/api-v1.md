@@ -192,6 +192,23 @@ recebe eventos; cai na expiração do token).
   - `POST /customers/import-from-asaas` `{ asaasCustomerId }` → 201 detalhe. Traz um "Só no Asaas" já vinculado; nome,
     CPF, e-mail e telefone vêm do ASAAS (lidos no servidor, nunca do corpo). É um esboço: complete com
     `PUT /customers/:id`. Fora do `asaasOnly` → 422; CPF já existe aqui → 409.
+- **Modelos e CRM**.
+  - `GET /proposal-templates?active=all` → todos (sem o parâmetro, só os ativos), itens com `active`.
+    `GET /proposal-templates/:id` → `{ id, name, slug, version, active, bodyHtml, clauses[{key, label, html}],
+    createdAt, updatedAt }` · `POST /proposal-templates` `{ name, bodyHtml, clauses[{label, html}], active? }` → 201
+    (a `key` da cláusula sai do rótulo; linha em branco é ignorada) · `PUT /proposal-templates/:id` (mesmo corpo) ·
+    `DELETE /proposal-templates/:id` → 204 · `GET /proposal-templates/variables` → o catálogo de variáveis (mesmo
+    formato de `/contract-templates/variables`).
+  - `POST /inspection-requirements` `{ vehicleTypeId, label, kind (PHOTO|READING|CHECK), required }` → 201 `{ id, key,
+    label, required, position, kind }` (vai para o FIM da lista do tipo) · `DELETE /inspection-requirements/:id` → 204
+    · `PUT /inspection-policy` `{ fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance }` → a política.
+  - `GET /crm/options` → ganhou `channels[{key, label, utmSource, utmMedium}]` (canais do link de campanha).
+  - `GET /crm/campaign-links` → `{ items[{ id, code, url (o short-link `/l/<code>` para publicar), label, channel,
+    channelLabel, utmSource, utmMedium, utmCampaign, utmTerm, utmContent, isTest, active, createdAt }] }` ·
+    `POST /crm/campaign-links` `{ label, channel, utmCampaign, utmSource?, utmMedium?, utmTerm?, utmContent?, isTest? }`
+    → 201 (o canal preenche source/medium; "outro" exige digitar) · `DELETE /crm/campaign-links/:id` → 204 ·
+    `POST /crm/campaign-links/:id/test-lead` → 201 `{ leadId }` ("Simular lead", lead de teste).
+  - `DELETE /crm/leads?test=true` → `{ deleted }` — apaga TODOS os leads de teste (e anexos). Sem `test=true` → 422.
 - **Vistoria pela gestão**.
   - `GET /inspections` → cada item ganhou `performedByName` (o agente que fez, ou o locatário).
   - `POST /inspections` (multipart: `vehicleId`, `rentalId?` (tem de ser locação DESSE veículo, senão 422
