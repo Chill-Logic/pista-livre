@@ -1,50 +1,45 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { companyView } from "./company-view";
 
 export const OPTIONS = preflight;
 
-/**
- * GET /api/v1/company → the operating company's registration data + its
- * documents + integrations. Integrations carry ONLY provider/label/state —
- * never the stored config (it holds the providers' secrets).
- */
+/** GET /api/v1/company → the operating company (see company-view.ts). */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const c = await container.company.getCurrent();
-  const [documents, integrations] = await Promise.all([
-    container.documents.listByOwner("COMPANY", c.id),
-    container.integrations.listForCurrentCompany(),
-  ]);
+  return NextResponse.json(await companyView());
+});
 
-  return NextResponse.json(await withSignatures({
-    id: c.id,
-    slug: c.slug,
-    document: c.document,
-    legalName: c.legalName,
-    tradeName: c.tradeName,
-    representative: c.representative,
-    email: c.email,
-    phone: c.phone,
-    whatsapp: c.whatsapp,
-    address: {
-      line: c.addressLine,
-      number: c.addressNumber,
-      complement: c.complement,
-      neighborhood: c.neighborhood,
-      city: c.city,
-      state: c.state,
-      zip: c.zip,
-    },
-    createdAt: c.createdAt,
-    updatedAt: c.updatedAt,
-    documents: documents.map(toDocumentDto),
-    integrations: integrations.map((i) => ({
-      provider: i.provider,
-      label: i.label,
-      configured: i.configured,
-      active: i.active,
-    })),
-  }));
+const nullable = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/**
+ * PUT /api/v1/company {document (CNPJ, numeric or the new alphanumeric),
+ * legalName, tradeName, representative?, email?, phone?, whatsapp? (digits
+ * with country code — the questionnaire's hand-off), address{line, number,
+ * complement, neighborhood, city, state, zip}} → the GET body. Replaces; core
+ * validation → 422 with `fields`.
+ */
+export const PUT = apiRoute(async (req) => {
+  await requireBearerStaff(req);
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const a = (b.address ?? {}) as Record<string, unknown>;
+  const current = await container.company.getCurrent();
+  await container.company.update(current.id, {
+    document: String(b.document ?? ""),
+    legalName: String(b.legalName ?? ""),
+    tradeName: String(b.tradeName ?? ""),
+    representative: nullable(b.representative),
+    email: nullable(b.email),
+    phone: nullable(b.phone),
+    whatsapp: nullable(b.whatsapp),
+    addressLine: nullable(a.line),
+    addressNumber: nullable(a.number),
+    neighborhood: nullable(a.neighborhood),
+    complement: nullable(a.complement),
+    city: nullable(a.city),
+    state: nullable(a.state),
+    zip: nullable(a.zip),
+  });
+  return NextResponse.json(await companyView());
 });

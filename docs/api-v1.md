@@ -192,6 +192,25 @@ recebe eventos; cai na expiração do token).
   - `POST /customers/import-from-asaas` `{ asaasCustomerId }` → 201 detalhe. Traz um "Só no Asaas" já vinculado; nome,
     CPF, e-mail e telefone vêm do ASAAS (lidos no servidor, nunca do corpo). É um esboço: complete com
     `PUT /customers/:id`. Fora do `asaasOnly` → 422; CPF já existe aqui → 409.
+- **Empresa e integrações**.
+  - `PUT /company` `{ document (CNPJ numérico ou alfanumérico), legalName, tradeName, representative?, email?, phone?,
+    whatsapp? (só dígitos com DDI — destino do briefing do questionário), address{line, number, complement,
+    neighborhood, city, state, zip} }` → o corpo do `GET /company`. Substitui; validação do domínio → 422.
+  - `GET /company/integrations` → `{ items[{ provider, label, hint, configured, active, fields[{ key, label, secret,
+    required, placeholder, multiline, options[{value, label}], file, accept, help, value, isSet }] }] }` — o catálogo +
+    o que está guardado, para montar o formulário. Campo SECRETO vem sempre com `value: ""`; só `isSet` diz se há
+    valor. Segredo nunca sai do servidor.
+  - `PUT /company/integrations/:provider` `{ values: { <key>: string | string[] }, active }` → `{ items }`. **Só ADMIN**
+    (403 para AGENT — mais estrito que a gestão: são as chaves do gateway). Segredo em BRANCO mantém o guardado;
+    grupo de checkbox = lista (ou texto separado por espaço); campo de arquivo = o CONTEÚDO em texto (ex.: PEM).
+    Obrigatório faltando → 422; provider desconhecido → 422. Vale sem deploy.
+  - `POST /company/integrations/:provider/test` → `{ ok: true, message }` — teste AO VIVO: `clicksign` (lê 1 envelope)
+    e `inter` (mTLS + OAuth: token, validade, scopes). Outros → 422; credencial errada → erro com a mensagem do
+    provedor.
+  - `GET /company/integrations/inter/webhook` → `{ url|null }` (o callback registrado no Inter) ·
+    `POST /company/integrations/inter/webhook` `{ url (https pública) }` → `{ transferUrl, pixInUrl|null }` (registra os
+    NOSSOS callbacks — só notificação de entrada, nada move dinheiro; o caminho da rota é acrescentado se vier só o
+    domínio; pix recebido é pulado sem chave pix de recebimento). Não-https → 422.
 - **Modelos e CRM**.
   - `GET /proposal-templates?active=all` → todos (sem o parâmetro, só os ativos), itens com `active`.
     `GET /proposal-templates/:id` → `{ id, name, slug, version, active, bodyHtml, clauses[{key, label, html}],
