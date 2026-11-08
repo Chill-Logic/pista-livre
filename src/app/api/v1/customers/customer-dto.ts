@@ -10,6 +10,8 @@ export function toCustomerListDto(c: Customer) {
     document: c.document,
     status: c.status,
     isTest: c.isTest,
+    /** Has a linked Asaas customer (billing/NF ready). */
+    asaasLinked: Boolean(c.asaasCustomerId),
     lastLoginAt: c.lastLoginAt,
     createdAt: c.createdAt,
   };

@@ -175,6 +175,16 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- **Asaas na lista de clientes**.
+  - `GET /customers` → cada item ganhou `asaasLinked` (tem cliente vinculado no Asaas).
+  - `GET /customers/asaas-directory` → `{ asaasOnly[{id (cus_…), name, document, email, phone}], reconcilable[{customerId,
+    customerName, document, asaasCustomerId}], inBothDocuments[] (CPFs só-dígitos nos dois lados = "Em ambos"), error }`.
+    Read-through (os 100 primeiros do Asaas), casando por CPF. Asaas fora → listas vazias + `error`.
+  - `POST /customers/:id/asaas-link` `{ asaasCustomerId }` → detalhe do cliente. Vincula ao MESMO CPF no Asaas (outro
+    CPF/inexistente → 422 `fields.asaasCustomerId`).
+  - `POST /customers/import-from-asaas` `{ asaasCustomerId }` → 201 detalhe. Traz um "Só no Asaas" já vinculado; nome,
+    CPF, e-mail e telefone vêm do ASAAS (lidos no servidor, nunca do corpo). É um esboço: complete com
+    `PUT /customers/:id`. Fora do `asaasOnly` → 422; CPF já existe aqui → 409.
 - **Vistoria pela gestão**.
   - `GET /inspections` → cada item ganhou `performedByName` (o agente que fez, ou o locatário).
   - `POST /inspections` (multipart: `vehicleId`, `rentalId?` (tem de ser locação DESSE veículo, senão 422
