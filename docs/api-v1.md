@@ -160,6 +160,18 @@ recebe eventos; cai na expiração do token).
     (só valor + dia). A baixa é DERIVADA: redistribuída da cobrança manual de aluguel mais antiga em aberto para a
     frente (Asaas e baixa à mão ficam intactas); a sobra é `receipts.credit`, que quita a próxima cobrança gerada.
     `DELETE /rentals/:id/rent-receipts/:receiptId` → billing (as baixas são refeitas sem ele).
+  - `billing.timeline` = a ordem da lista "Cobranças" da gestão: `[{kind: "charge", date, chargeId} | {kind: "waived",
+    date, reason, showInReport}]`, mais recente primeiro — os abonos intercalados (senão o dia abonado vira buraco).
+- **Extrato do cliente** (o mesmo da tela e do PDF da gestão).
+  - `GET /rentals/:id/statement?from=&through=&mode=OLDEST|BY_DAY` → `{ available: true, customerName, vehicleLabel,
+    plate, generatedAtLabel, debts[{label, description, amount, balance}], statement{mode, from, through, days[],
+    cycles[], balance, credit, totalPaid, paidThrough…}, labels{ totals{expected, paid, advance}, totalsState{label,
+    state}, closingLegend, cycles[{range, state, due, payments[{text, note}]}] } }`. `OLDEST` = saldo devedor (padrão),
+    `BY_DAY` = dia a dia. `labels.cycles[i]` acompanha `statement.cycles[i]` com os textos que a gestão imprime ("Pago
+    com atraso", "R$ 15,00 foi para 20/10/26"…) — não reescreva dinheiro no front. Sem razão de aluguel ainda →
+    `{ available: false, message }`.
+  - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
+  - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
 - **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
   CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
   - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,

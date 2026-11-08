@@ -55,6 +55,23 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
           .reduce((sum, a) => sum + a.toDebt, 0)
       : 0;
 
+  // Charges by due date (newest first) with the waived days in between — or
+  // the waived day reads as an unexplained hole in the daily sequence.
+  const dayOf = (d: Date | null, fallback: Date) => (d ?? fallback).toISOString().slice(0, 10);
+  const timeline = [
+    ...charges.map((c) => ({
+      kind: "charge" as const,
+      date: dayOf(c.dueDate, c.createdAt),
+      chargeId: c.id,
+    })),
+    ...rental.billingWaivedDays.map((w) => ({
+      kind: "waived" as const,
+      date: w.date,
+      reason: w.reason,
+      showInReport: w.showInReport,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
   return {
     rentalId,
     /** yyyy-mm-dd in Brasília — "today" for every rule here. */
@@ -89,6 +106,8 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
     reconciliation,
     paidThrough: statement?.paidThrough ?? null,
     debtPart: Math.round(debtPart * 100) / 100,
+    /** The "Cobranças" list order: `charge` → the item of GET .../charges by `chargeId`. */
+    timeline,
     period,
   };
 }
