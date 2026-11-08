@@ -251,6 +251,31 @@ recebe eventos; cai na expiração do token).
 - `GET /debts/:id` → item + `notes, createdByName, vehicle{id,plate,label}|null, plan[{number, dueDate, amount,
   paid, status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
   createdAt, documents[]}], documents[]`
+- `POST /debts` `{ lenders[{type (CUSTOMER|SUPPLIER|USER|OTHER), customerId?|supplierId?|userId? (do cadastro) | name?
+  (OTHER)}], kind (LOAN|FINANCING|OTHER), vehicleId?, countsAsCost, principal, interestPercent?, interestPeriod
+  (TOTAL|MONTHLY|YEARLY), interestMode (SIMPLE|COMPOUND), interestBase (PRINCIPAL|OUTSTANDING), borrowedAt, dueDate?,
+  installments, notes? }` → 201 detalhe (`GET /debts/:id`). O que NÓS pegamos emprestado — nenhum gateway é tocado.
+  O nome do credor cadastrado vem do cadastro; credor repetido → 422; parcelar ou `countsAsCost` exige `dueDate`.
+  Anexos: `POST /documents` `ownerType=DEBT`.
+- `PUT /debts/:id` (mesmo corpo; substitui, credores inclusive) → detalhe. Total abaixo do já pago → 422.
+- `DELETE /debts/:id` → 204 (leva os pagamentos e TODOS os anexos, dela e deles).
+- `POST /debts/:id/payments` **IK** `{ amount, paidAt, surcharge?, discount?, barcode?, notes? }` → 201 `{ paymentId,
+  debt (detalhe) }`. Lançamento do livro-razão: `amount` = o que saiu do caixa; `surcharge` = a parte que foi
+  multa/juros (não abate); `discount` = abate sem ter saído. Abater mais do que falta → 422 `fields.amount`; dívida
+  quitada → 409; boleto (linha digitável ou código de barras) já pago em QUALQUER dívida → 409 `fields.barcode`.
+  Comprovantes: `POST /documents` `ownerType=DEBT_PAYMENT` com o `paymentId`.
+- `DELETE /debt-payments/:id` → detalhe da dívida (o saldo volta; comprovantes vão junto). Não há "editar
+  pagamento" — como na gestão, exclua e lance de novo.
+- **Débitos do cliente** (o que o CLIENTE nos deve; abatidos pela parte de débito da diária + pagamentos diretos —
+  pago é DERIVADO). Toda escrita responde a visão abaixo.
+  - `GET /customers/:id/debts` → `{ customerId, totalBalance, weeklyShare, items[{ id, origin, description, amount,
+    incurredAt, startsAt, notes, paidFromRent, paidDirect, balance, settledAt, payments[{id, amount, paidAt, notes}],
+    documents[] }] }`.
+  - `POST /customers/:id/debts` `{ origin (CLAIM|DAMAGES|TRAFFIC_FINE|SETTLEMENT|OTHER), description?, amount,
+    incurredAt, startsAt, notes? }` → 201. Anexos (o cliente lê): `POST /documents` `ownerType=CUSTOMER_DEBT`.
+  - `PUT /customer-debts/:id` (mesmo corpo; valor abaixo do já pago → 422) · `DELETE /customer-debts/:id` (+ anexos).
+  - `POST /customer-debts/:id/payments` **IK** `{ amount, paidAt, notes? }` → 201 (pagamento direto; mais do que falta
+    → 422 `fields.amount`) · `DELETE /customer-debt-payments/:id`.
 
 ### Reembolsos e fornecedores
 

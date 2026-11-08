@@ -1,0 +1,68 @@
+import { NotFoundError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { toDocumentDto } from "@/app/api/v1/document-dto";
+
+/**
+ * The customer's debts WITH US as the ficha shows them: each one's standing
+ * (paid from rent + paid direct, both DERIVED — never a column), its direct
+ * payments and attachments (ownerType=CUSTOMER_DEBT). Also the body of every
+ * customer-debt write.
+ */
+export async function customerDebtsView(customerId: string) {
+  await container.customers.getById(customerId); // 404
+  const overview = await container.customerDebts.overview(customerId);
+  const docs = await container.documents.listByOwnerIds(
+    "CUSTOMER_DEBT",
+    overview.standings.map((s) => s.debt.id),
+  );
+  return {
+    customerId,
+    totalBalance: overview.totalBalance,
+    /** Debt share per week today, summing the active rentals. */
+    weeklyShare: overview.weeklyShare,
+    items: overview.standings.map((s) => ({
+      id: s.debt.id,
+      origin: s.debt.origin,
+      description: s.debt.description,
+      amount: s.debt.amount,
+      incurredAt: s.debt.incurredAt,
+      startsAt: s.debt.startsAt,
+      notes: s.debt.notes,
+      createdAt: s.debt.createdAt,
+      paidFromRent: s.paidFromRent,
+      paidDirect: s.paidDirect,
+      balance: s.balance,
+      settledAt: s.settledAt,
+      payments: s.payments.map((p) => ({
+        id: p.id,
+        amount: p.amount,
+        paidAt: p.paidAt,
+        notes: p.notes,
+        createdAt: p.createdAt,
+      })),
+      documents: docs.filter((d) => d.ownerId === s.debt.id).map(toDocumentDto),
+    })),
+  };
+}
+
+/** The customer a customer-debt belongs to (404 if the debt doesn't exist). */
+export async function customerOfDebt(debtId: string): Promise<string> {
+  const debt = await container.customerDebts.findById(debtId);
+  if (!debt) throw new NotFoundError("Débito", debtId);
+  return debt.customerId;
+}
+
+type Body = Record<string, unknown>;
+
+/** JSON body → the core input (the core validates, with the gestão's messages). */
+export function readCustomerDebtBody(body: Body) {
+  const str = (v: unknown) => (v == null ? "" : String(v).trim());
+  return {
+    origin: str(body.origin),
+    description: str(body.description) || null,
+    amount: Number(body.amount),
+    incurredAt: str(body.incurredAt),
+    startsAt: str(body.startsAt),
+    notes: str(body.notes) || null,
+  };
+}
