@@ -131,6 +131,35 @@ recebe eventos; cai na expiração do token).
   finePercent?, interestPercent?, items[{amount, dueDate, label?}] }` → 201 `{ created, skipped }` (207 `PARTIAL`).
   O NOSSO parcelamento (N cobranças independentes, não o parcelado do Asaas). Dedup por (finalidade, vencimento) →
   `skipped`; todas → 409. `failed[].index`/`skipped[].index` = a posição no `items` que você mandou.
+- **Regras de cobrança da locação.** Toda escrita abaixo responde a **visão de cobrança** (o corpo do `GET .../billing`),
+  para o front atualizar todos os cards de uma vez.
+  - `GET /rentals/:id/billing?from=&through=` → `{ rentalId, today (Brasília), ratePeriod, autoBilling{enabled,
+    channel asaas|manual, timing, canEnable, nextDueDate, nextAmount}, rateSegments{items[{from, rate, ratePeriod,
+    debtShare, debtSharePeriod}], current, minFrom, firstUncovered, debtsSettled}, skipWeekdays[], waivedDays[{date,
+    reason, showInReport}], rentCredits[{id, date, amount, reason, showInReport}], reconcileFrom, receipts{items[{id,
+    amount, receivedAt, notes, createdAt…}], credit}, reconciliation|null, paidThrough, debtPart, period }`. A
+    conciliação é a mesma conta da gestão (`reconcileRent`), recortada pelo período opcional.
+  - `PUT /rentals/:id/auto-billing` **IK** `{ enabled, channel? (asaas|manual), firstDueDate? }` → `{ billing,
+    firstCharge: Cobrança|null, firstChargeError }`. Ligar só em ATIVA (409). Com `firstDueDate` a 1ª cobrança de
+    aluguel sai na hora (dedup pelo dia; o job de hora em hora segue a série a partir dela) — sugestão em
+    `autoBilling.nextDueDate`/`nextAmount`. Como na gestão é best-effort: falha do Asaas aí NÃO desfaz o "ligar" e
+    volta em `firstChargeError`. Desligar mantém o canal para a próxima vez.
+  - `GET /rentals/:id/rate-segments/preview?from=&ratePeriod=` → `{ periodChanged, preview{start, firstDue,
+    shiftedFrom, catchUp, partialFrom}|null }` — a prévia da troca de periodicidade (mesma função do diálogo).
+  - `POST /rentals/:id/rate-segments` **IK** `{ from (depois de `minFrom`), rate, ratePeriod, debtShare?,
+    debtSharePeriod? }` → `{ billing, billed }`. Só acrescenta no fim. Troca de periodicidade com automação ligada e
+    locação ATIVA emite o acerto NA HORA (`billed` = quantas saíram).
+  - `DELETE /rentals/:id/rate-segments/last` → billing. Desfaz o último (o inicial não → 422).
+  - `PUT /rentals/:id/skip-weekdays` `{ weekdays: number[] (0=Dom..6) }` → billing. Só na diária; os 7 → 422.
+  - `POST /rentals/:id/waived-days` `{ date, reason?, showInReport? }` → billing (só em dia de diária → 422) ·
+    `DELETE /rentals/:id/waived-days/:date` → billing (dia que a regra não cobra → 422).
+  - `POST /rentals/:id/rent-credits` `{ date, amount, reason, showInReport? }` → billing (desconto em dinheiro, qualquer
+    periodicidade; conta como pagamento) · `DELETE /rentals/:id/rent-credits/:creditId` → billing.
+  - `PUT /rentals/:id/reconcile-from` `{ from: YYYY-MM-DD|null }` → billing ("Contar a partir de").
+  - `POST /rentals/:id/rent-receipts` **IK** `{ amount, receivedAt, notes? }` → 201 billing. Pix recebido na NOSSA conta
+    (só valor + dia). A baixa é DERIVADA: redistribuída da cobrança manual de aluguel mais antiga em aberto para a
+    frente (Asaas e baixa à mão ficam intactas); a sobra é `receipts.credit`, que quita a próxima cobrança gerada.
+    `DELETE /rentals/:id/rent-receipts/:receiptId` → billing (as baixas são refeitas sem ele).
 - **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
   CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
   - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,
