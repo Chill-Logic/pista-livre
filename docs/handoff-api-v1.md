@@ -177,3 +177,10 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   cliente (faz upsert no Asaas — criaria cliente lá), recusar reembolso (o único pendente é dado real),
   upload de documento (S3 quebrado) e envio do questionário (a sessão ficaria órfã). Testar quando houver
   sandbox do Asaas/S3 de dev ou registro descartável próprio.
+
+## Rescisão da locação — NO AR (2026-11-08 16:59)
+
+`5c5c299` publicado na `main` (fast-forward, com o "pode publicar" do dono nesta sessão). Migration aditiva
+`20261108180000_rental_termination` aplicada no boot. Contrato em `docs/api-v1.md` ("Rescisão da locação"). Cancelar
+cobrança na rescisão = EXCLUIR (não há status "cancelada"); falha do Asaas não desfaz a rescisão (`failures`). As telas
+Next antigas não têm botão de rescindir; o extrato da gestão Next mostra "Rescindida" só no PDF.
