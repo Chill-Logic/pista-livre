@@ -21,10 +21,16 @@ export const GET = apiRoute(async (req) => {
   const { debts, summary } = await container.debts.listWithSummary();
   const items = vehicleId ? debts.filter((d) => d.vehicleId === vehicleId) : debts;
   const page = pageOf(items, url);
+  // Attachments of the page's debts in one query (the list shows the count).
+  const docs = await container.documents.listByOwnerIds("DEBT", page.items.map((d) => d.id));
   return NextResponse.json({
     summary,
     ...page,
-    items: page.items.map((d) => toDebtListDto(d, today)),
+    items: page.items.map((d) => ({
+      ...toDebtListDto(d, today),
+      paymentCount: d.payments.length,
+      documentCount: docs.filter((x) => x.ownerId === d.id).length,
+    })),
   });
 });
 

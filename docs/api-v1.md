@@ -192,6 +192,25 @@ recebe eventos; cai na expiração do token).
   - `POST /customers/import-from-asaas` `{ asaasCustomerId }` → 201 detalhe. Traz um "Só no Asaas" já vinculado; nome,
     CPF, e-mail e telefone vêm do ASAAS (lidos no servidor, nunca do corpo). É um esboço: complete com
     `PUT /customers/:id`. Fora do `asaasOnly` → 422; CPF já existe aqui → 409.
+- **Financeiro — complementos**.
+  - `GET /finance/delinquency` → ganhou `overdueRate` (% vencido ÷ (vencido + a vencer), por valor, 1 casa).
+  - `GET /finance/to-collect` → cada item ganhou `invoiceUrl` e `pix{encodedImage, payload, expirationDate}|null`
+    (só cobrança do Asaas em aberto).
+  - `GET /debts` → cada item ganhou `paymentCount` e `documentCount`. `GET /debts/:id` → `payments[].createdByName`.
+  - `POST /debts/preview` (mesmo corpo do `POST /debts`) → `{ elapsedPeriods, interest, total, perPeriod,
+    installmentAmount|null, firstDue|null, lastDue|null }` — a prévia do diálogo com as MESMAS funções do domínio, "de
+    hoje", sem pagamentos. Nada é gravado.
+  - `POST /debts/:id/payments/preview` `{ amount, surcharge?, discount? }` → `{ outstanding, amortized, remaining,
+    settles, exceeds }` ("Sobra R$ x depois deste pagamento"; `exceeds` = o POST recusaria).
+  - Exportações do extrato: `GET /finance/statement/exports` → `{ items[{id, source, startDate, endDate, exportedAt,
+    fileName, rowCount, size, createdByName}] }` · `POST /finance/statement/exports` **IK** `{ sources: ("ASAAS"|"INTER")[],
+    start, end }` → 201 `{ files[{id, fileName}], failures[{source, label, message}] }` (um .xlsx por origem, guardado;
+    origem fora do ar volta em `failures` sem anular a outra) · `GET /finance/statement/exports/:id` → o .xlsx (o MESMO
+    arquivo de quando foi exportado) · `DELETE /finance/statement/exports/:id` → 204.
+  - `GET /finance/statement/bank-pdf?start=&end=` → `application/pdf`, o extrato OFICIAL do Inter (padrão: 30 dias).
+  - `GET /finance/transfers` → `{ items[{id, sourceAccount, purpose, amount, pixKeyType, pixOwnerName, description,
+    customer{id,name}|null, reimbursementRequestId, endToEnd, status, createdAt}] }` — HISTÓRICO, só leitura, dos pix já
+    emitidos antes de a saída de dinheiro sair do sistema. Não existe rota para emitir pix. A chave pix não sai.
 - **Empresa e integrações**.
   - `PUT /company` `{ document (CNPJ numérico ou alfanumérico), legalName, tradeName, representative?, email?, phone?,
     whatsapp? (só dígitos com DDI — destino do briefing do questionário), address{line, number, complement,

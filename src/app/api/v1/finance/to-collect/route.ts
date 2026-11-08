@@ -18,6 +18,17 @@ export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const today = todayCalendarInBrasilia();
   const charges = await container.billing.listChargesToCollect();
+  // Pix to pay (open Asaas charges only), fetched live like the rental's list.
+  const pixById = new Map(
+    await Promise.all(
+      charges
+        .filter((c) => c.payment.externalId)
+        .map(async (c) => {
+          const full = await container.billing.getCharge(c.payment.id).catch(() => null);
+          return [c.payment.id, full?.pix ?? null] as const;
+        }),
+    ),
+  );
 
   const groups = new Map<string, typeof charges>();
   for (const c of charges) {
@@ -37,6 +48,8 @@ export const GET = apiRoute(async (req) => {
         channel: c.payment.provider === "manual" ? "manual" : "asaas",
         dueDate: c.payment.dueDate,
         amounts: paymentAmounts(c.payment),
+        invoiceUrl: c.payment.invoiceUrl,
+        pix: pixById.get(c.payment.id) ?? null,
         customer: c.customerId ? { id: c.customerId, name: c.customerName } : null,
         rental: c.payment.rentalId
           ? { id: c.payment.rentalId, code: c.rentalCode }
