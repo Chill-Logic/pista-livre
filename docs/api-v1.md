@@ -175,6 +175,9 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo").
+- `GET /rentals/:id/customer-view` → `{ rental, sections }`: "ver como cliente" — EXATAMENTE o que o locatário vê
+  (`rental` = `GET /me/rentals/:id`, `sections` = `GET /me/rentals/:id/sections`), mesma divulgação progressiva.
 - **Asaas na lista de clientes**.
   - `GET /customers` → cada item ganhou `asaasLinked` (tem cliente vinculado no Asaas).
   - `GET /customers/asaas-directory` → `{ asaasOnly[{id (cus_…), name, document, email, phone}], reconcilable[{customerId,
@@ -529,10 +532,11 @@ recebe eventos; cai na expiração do token).
 
 Recurso de outro cliente responde **404**, igual a inexistente.
 
-- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution`
+- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution, billingDayLabel`
 - `GET /me/rentals/:id/sections` → a página da locação, com a divulgação progressiva aplicada
   (`contracts`, `crlv` só ativa, `charges`, `invoices` a partir da caução, e — a partir de "Ativa" —
-  `documents`, `inspections`, `maintenances`, `reimbursements`; flags `closed`, `financialVisible`,
+  `documents`, `inspections`, `maintenances`, `reimbursements`; sempre `personalDocuments` ("Meus documentos",
+  os do cliente); flags `closed`, `financialVisible`,
   `operationalVisible`)
 - `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
   invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, isPaid}` é **o mesmo número
@@ -540,6 +544,8 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
   antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o
   `amount` mostrado.
+- `GET /me/profile` → `{ name, email, document (CPF), phone }` (só leitura).
+- Cobranças do portal: `paidAt` agora vem também nas cobranças só do Asaas (antes saía null).
 - `GET /me/invoices` → só NFs AUTORIZADAS `{ id, number, value, serviceDescription, effectiveDate, pdfUrl, rentalCode }`
 - `GET /me/wallet` → chaves pix validadas
 - `GET /me/reimbursements` → pedidos, os que pedem ação primeiro (+ `paidAt, paidAmount, paidNote`)

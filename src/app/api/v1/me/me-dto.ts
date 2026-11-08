@@ -4,6 +4,7 @@ import type { Rental } from "@/core/rentals/rental.entity";
 import { container } from "@/infra/container";
 import type { ChargeRowView } from "@/lib/charge-view";
 import { toRentalListDto } from "@/app/api/v1/rentals/rental-dto";
+import { billingDayLabel } from "@/lib/labels";
 
 /**
  * The customer's own rental, or 404 — "not yours" answers exactly like "doesn't
@@ -54,7 +55,7 @@ export function toPortalChargeDto(
     status: row.status,
     open: row.open,
     amounts: row.amounts,
-    paidAt: row.payment?.paidAt ?? null,
+    paidAt: row.paidAt,
     /** "Fora do Asaas · LOC-…" or the rental code. */
     meta: row.meta,
     invoiceUrl: row.invoiceUrl,
@@ -68,4 +69,18 @@ export function toPortalChargeDto(
       }),
     ),
   };
+}
+
+/**
+ * "Dia de cobrança" as the gestão and the portal print it ("Segunda-feira",
+ * "Todo dia 5", "Todos os dias, exceto domingo"). Monthly/yearly anchor on the
+ * last rent charge, so it needs one query per rental.
+ */
+export async function rentalBillingDayLabel(r: Rental): Promise<string> {
+  return billingDayLabel({
+    ratePeriod: r.ratePeriod,
+    paymentWeekday: r.paymentWeekday,
+    anchor: await container.billing.latestRentDueDate(r.id),
+    skipWeekdays: r.billingSkipWeekdays,
+  });
 }

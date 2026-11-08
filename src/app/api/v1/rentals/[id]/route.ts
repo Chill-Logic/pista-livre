@@ -3,6 +3,7 @@ import { container } from "@/infra/container";
 import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
+import { rentalBillingDayLabel } from "@/app/api/v1/me/me-dto";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
 
 export const OPTIONS = preflight;
@@ -19,6 +20,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const documents = await container.documents.listByOwner("RENTAL", id);
     return NextResponse.json(await withSignatures({
       ...toRentalDetailDto(rental),
+      billingDayLabel: await rentalBillingDayLabel(rental),
       documents: documents.map(toDocumentDto),
     }));
   },
