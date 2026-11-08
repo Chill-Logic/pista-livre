@@ -90,7 +90,7 @@ export class ProjectionReportService {
 
       expenses: [
         { label: "Manutenção (premissa de pior caso)", total: totals.maintenance },
-        { label: "Fornecedores por veículo", total: totals.suppliers },
+        { label: "Custos fixos por veículo", total: totals.suppliers },
         { label: "Financiamento da frota", total: totals.financing },
         { label: "Custo fixo da empresa", total: totals.company },
       ].filter((e) => e.total > 0),

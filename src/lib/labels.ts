@@ -345,9 +345,11 @@ export function maintenanceTypeLabel(type: string): string {
   return MAINTENANCE_TYPE_LABELS[type] ?? type;
 }
 
+// "Fornecedores" virou "Custos fixos" na interface (decisão do dono, 2026-11-08);
+// o código segue chamando de supplier.
 export const SUPPLIER_SCOPE_LABELS: Record<string, string> = {
-  COMPANY: "Empresa",
-  VEHICLE: "Veículo",
+  COMPANY: "Da empresa",
+  VEHICLE: "Por veículo",
 };
 
 export function supplierScopeLabel(scope: string): string {
@@ -438,7 +440,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   RENTAL: "Locações",
   INSPECTION: "Vistorias",
   MAINTENANCE: "Manutenções",
-  SUPPLIER: "Fornecedores",
+  SUPPLIER: "Custos fixos",
   COMPANY: "Empresa",
   LEAD: "Leads (CRM)",
   LEAD_ACTIVITY: "Atividades de lead",
@@ -530,7 +532,7 @@ export function debtKindLabel(kind: string): string {
 // De quem a empresa pegou emprestado (débitos no Financeiro).
 export const DEBT_LENDER_TYPE_LABELS: Record<string, string> = {
   CUSTOMER: "Cliente",
-  SUPPLIER: "Fornecedor",
+  SUPPLIER: "Custo fixo",
   USER: "Equipe",
   OTHER: "Outro",
 };
