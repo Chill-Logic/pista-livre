@@ -84,3 +84,37 @@ export function readItems(value: unknown): { amount: number; dueDate: string; la
 export function isPaidStatus(status: string): boolean {
   return status === "RECEIVED" || status === "CONFIRMED";
 }
+
+/**
+ * Emits a batch one item at a time — each item is independent at the provider,
+ * so a failure halfway must not lose what already went out. All created → 201
+ * {created}; some → 207 {code:"PARTIAL", created, failed[{index, code,
+ * message}]}; none → the first error is thrown (502/422 like a single one).
+ * A NOT_RECORDED stops the batch: the next items would hit the same database.
+ */
+export async function emitBatch<I, R>(
+  items: I[],
+  emit: (item: I, index: number) => Promise<R>,
+): Promise<{ status: 201 | 207; body: Record<string, unknown> }> {
+  const created: R[] = [];
+  const failed: { index: number; code: string; message: string }[] = [];
+  let firstError: unknown = null;
+  for (const [index, item] of items.entries()) {
+    try {
+      created.push(await emit(item, index));
+    } catch (error) {
+      firstError ??= error;
+      const e = error as { code?: string; message?: string };
+      failed.push({
+        index,
+        code: typeof e.code === "string" ? e.code : "INTERNAL_ERROR",
+        message: e.message ?? "Algo deu errado",
+      });
+      if (e.code === "NOT_RECORDED") break;
+    }
+  }
+  if (!created.length && firstError) throw firstError;
+  return failed.length
+    ? { status: 207, body: { code: "PARTIAL", created, failed } }
+    : { status: 201, body: { created } };
+}

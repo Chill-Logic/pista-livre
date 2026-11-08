@@ -117,6 +117,22 @@ recebe eventos; cai na expiração do token).
   paga** (a do Asaas tem a baixa lá → 409; não paga → 409).
 - `PUT /charges/:paymentId/reference-date` `{ referenceDate: YYYY-MM-DD|null }` → Cobrança. "Referente a" (só RENT,
   senão 422); vale mesmo paga; igual ao vencimento vira null.
+- `POST /charges` **IK** `{ customerId, rentalId?, purpose, method, description?, finePercent?, interestPercent?,
+  amount + dueDate | items[{amount, dueDate, label?}] }` → 201 `{ created: [Cobrança] }`. Avulsa do Financeiro /
+  ficha do cliente: cliente obrigatório, locação opcional (tem de ser dele → 422 `fields.rentalId`). Com locação e
+  finalidade ≠ OTHER a descrição é a padrão dela; senão o texto livre (ou "Cobrança avulsa"). `items` = parcelado
+  (o `label` vira "— Parcela 1/3" na descrição). Lote com parte criada → **207** `{ code: "PARTIAL", created,
+  failed[{index, code, message}] }`; nenhuma criada → o erro da 1ª (422/502). 422 de item: `items.<i>.amount|dueDate`.
+- `POST /charges/manual` **IK** `{ customerId, rentalId?, purpose (padrão RENT), method, amount, dueDate, label?,
+  settled, paidValue?, paidAt? }` → 201 Cobrança. "Registrar recebimento" FORA do Asaas (nada vai ao gateway):
+  `amount`/`dueDate` = quanto/quando devia; `settled: true` + `paidValue`/`paidAt` nasce RECEIVED (o caso comum,
+  retroativo), senão PENDING (dá baixa depois). Conta na inadimplência. 422 `fields.amount|dueDate|paidValue|paidAt|
+  customerId|rentalId`.
+- `POST /charges/:chargeId/link` `{ rentalId }` → 204. Aqui o id é o **do Asaas** (`pay_…`, das cobranças criadas
+  fora do sistema listadas em `/customers/:id`): grava a locação como externalReference lá, em qualquer status. A
+  nossa cópia chega no próximo sync.
+- `POST /finance/sync` → `{ imported, updated, skipped }`. "Sincronizar do Asaas" (resolve webhook perdido e
+  `NOT_RECORDED` de cobrança com locação). Pode demorar.
 - `GET /customers?q=&status=all|active|prospect&test=real|test|all` → item `{ id, name, email, phone,
   document, status, isTest, lastLoginAt, createdAt }`
 - `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
