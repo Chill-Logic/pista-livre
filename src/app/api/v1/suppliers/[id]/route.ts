@@ -1,3 +1,4 @@
+import { withSignatures } from "@/app/api/v1/document-dto";
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -14,7 +15,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    return NextResponse.json(await supplierDetail(id));
+    return NextResponse.json(await withSignatures(await supplierDetail(id)));
   },
 );
 
@@ -25,7 +26,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     await container.suppliers.update(id, readSupplierBody(body));
-    return NextResponse.json(await supplierDetail(id));
+    return NextResponse.json(await withSignatures(await supplierDetail(id)));
   },
 );
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
@@ -18,7 +18,7 @@ export const GET = apiRoute(async (req) => {
     container.integrations.listForCurrentCompany(),
   ]);
 
-  return NextResponse.json({
+  return NextResponse.json(await withSignatures({
     id: c.id,
     slug: c.slug,
     document: c.document,
@@ -46,5 +46,5 @@ export const GET = apiRoute(async (req) => {
       configured: i.configured,
       active: i.active,
     })),
-  });
+  }));
 });

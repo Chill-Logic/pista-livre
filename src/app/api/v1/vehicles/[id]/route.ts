@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
   activeRentalsByVehicle,
@@ -26,7 +26,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       container.documents.listByOwner("VEHICLE", id),
     ]);
 
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       ...toVehicleDto(vehicle),
       // Still required by PUT (the gestão form keeps "Valor/Período da tarifa"),
       // so the edit form needs the current values to avoid overwriting them.
@@ -35,7 +35,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       currentMileage,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),
-    });
+    }));
   },
 );
 

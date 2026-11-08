@@ -29,7 +29,10 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
   prontos em `amounts` — o cliente da API não recalcula.
 - **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
-- **Documento** (formato único): `{ id, category: { id, name } | null, fileName, contentType, size, url, createdAt }`.
+- **Documento** (formato único): `{ id, category: { id, name, slug } | null, fileName, contentType, size, url, createdAt }`.
+  Nas leituras de STAFF (detalhe de cliente, locação, veículo, empresa, vistoria, manutenção, fornecedor, lead,
+  dívida e a árvore de documentos) cada documento traz também `signature: { requestId, status } | null` — o pedido
+  de assinatura mais recente daquele PDF. O portal não recebe.
   `url` é relativa à RAIZ do servidor (`/api/files/...`) e exige o Bearer → baixe com `fetch` + blob
   (`?dl=1&name=<arquivo>` força download).
 - **Tempo real**: Socket.io em `/socket.io`, `io(origem, { auth: { token } })`. Staff entra na sala `staff`;
@@ -172,6 +175,26 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- **Cliente (ficha)**.
+  - `PATCH /customers/:id/flags` `{ isTest?, excludeFromMetrics? }` → `{ isTest, excludeFromMetrics }` ("Cliente de
+    teste" / "Fora das métricas"; mande ao menos um, senão 422).
+  - `GET /customers/:id/charges` → `{ items: [Cobrança] }` — as NOSSAS cobranças dele (os dois canais, com ou sem
+    locação — inclusive as manuais avulsas, que não aparecem em outro lugar). O lado do Asaas é
+    `/customers/:id/asaas-charges` (`paymentId` lá = `id` aqui).
+  - Carteira pela equipe (cadastrar chave NÃO é saída de dinheiro): `GET /customers/:id/wallet` → `{ items[{id, label,
+    isDefault, pixKey, pixKeyType, ownerName, ownerDocument, bank, validatedAt}] }` · `POST /customers/:id/wallet/preview`
+    `{ pixKeyType, pixKey }` → `{ ownerName, bank, ownerDocument }` (não achou → 422 `fields.pixKey`) ·
+    `POST /customers/:id/wallet` `{ pixKeyType, pixKey, label? }` → 201 chave (valida no DICT) ·
+    `PUT /customers/:id/wallet/:methodId/default` → 204 · `DELETE /customers/:id/wallet/:methodId` → 204. Limite: 20
+    consultas DICT/min por usuário.
+  - `GET /customers/:id/notifications` → `{ items[{id, event, enabled, emailEnabledForCustomer, smsEnabledForCustomer,
+    whatsappEnabledForCustomer, phoneCallEnabledForCustomer, scheduleOffset}], linked, error }` (read-through do
+    Asaas; fora do Asaas → `linked: false`) · `PUT /customers/:id/notifications` `{ items[mesmos campos] }` → o GET
+    (regrava no Asaas; sem vínculo → 422; Asaas recusando → 502).
+  - `GET /signatures?ownerType=&ownerId=` (+ `status`, `q`, paginação) → os pedidos sobre os PDFs daquele dono
+    (seções "Assinaturas" do cliente e da locação).
+  - `GET /customers/:id/debts` → cada item ganhou `weeksToPayOff` ("~N semanas para quitar": só o 1º débito em aberto
+    da fila, pela parte de débito semanal; senão null).
 - **Contratos + CNH** (o fluxo "Gerar contrato" da gestão).
   - `PUT /customers/:id/cnh` `{ driverLicense, issuedAt, validUntil }` → `{ ok, number, issuedAt, validUntil }`
     (`ok` = válida hoje). 422 `fields.driverLicense|issuedAt|validUntil`.

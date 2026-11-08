@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
@@ -17,10 +17,10 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const rental = await container.rentals.getById(id); // 404 if missing
     const documents = await container.documents.listByOwner("RENTAL", id);
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       ...toRentalDetailDto(rental),
       documents: documents.map(toDocumentDto),
-    });
+    }));
   },
 );
 

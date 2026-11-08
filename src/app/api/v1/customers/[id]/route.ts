@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalListDto } from "../../rentals/rental-dto";
 import { toCustomerDetailDto } from "../customer-dto";
@@ -20,11 +20,11 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       container.documents.listByOwner("CUSTOMER", id),
     ]);
 
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       ...toCustomerDetailDto(customer),
       rentals: rentals.map(toRentalListDto),
       documents: documents.map(toDocumentDto),
-    });
+    }));
   },
 );
 
