@@ -186,6 +186,23 @@ E2EE não cabe aqui: o servidor é ponta ativa (renderiza RSC, calcula métricas
 
 ## Por vir (roadmap)
 
+**Desacoplamento — SPA separado (em andamento, branch `feat/api-v1-spa`, NÃO mergeada).** Desde 2026-11-07
+o front novo é o repo **`../pistalivre-webapp`** (React + Vite, PWA), e este Next vira **backend em
+`/api/v1`** (Bearer, CORS por `WEBAPP_ORIGIN`, erro `{error:{code,message,fields?}}`). Contrato em
+`docs/api-v1.md`, estado vivo em `docs/handoff-api-v1.md` (backend) e `../pistalivre-webapp/docs/handoff.md`
++ `../pistalivre-webapp/CLAUDE.md` (front). Padrões do v1: `apiRoute` + `export const OPTIONS = preflight` +
+`requireBearerStaff`/`requireBearerCustomer` na 1ª linha, DTO ao lado da rota, `toDocumentDto`, helper fora
+do `route.ts` (Next só aceita handler HTTP como export). **Já no v1**: leituras de toda a gestão e do portal +
+CRUD das entidades que não movem dinheiro (veículo, cliente, locação e status, CRM, fornecedor, plano,
+usuário, modelo de contrato, manutenção, documento, recusar reembolso) + Propostas/Assinaturas (leitura) e
+Projeções (`seed`/`compute`/`report`). **Falta, esperando o dono**: escritas de dinheiro (cobrança, baixa,
+recebimento, NF, pagamento de dívida, automação/trechos/abonos/descontos/pix da locação), reembolso "marcar
+como pago" (migration `paidAt`/`paidAmount`), nota/"transferência interna" do extrato, escritas do portal,
+escritas de Propostas/Assinaturas, revogação de token na troca de senha, dados de demonstração no dev e a
+divergência gestão × portal no valor da cobrança vencida. **Para ir ao ar** (só com aval): merge na `main`
+(Railway faz deploy dela), deploy do SPA + `WEBAPP_ORIGIN`, e só então apagar as páginas Next antigas —
+até lá elas NÃO são removidas nem refeitas.
+
 **Integrações restantes:**
 - **Integração bancária — DEFERIDA** (decisão 2026-08-30). Bancos da operação (**C6 empresas + Inter empresas**) ficam **manuais por ora**; cobrança/reembolso seguem **100% Asaas** (reembolso pix já sai pelo Asaas via `createTransfer`). Reavaliar depois, sem retrabalho (tudo atrás de port):
   - **Inter API** ([docs](https://developers.inter.co/docs/category/introdução)) — candidato a **executar o pix de reembolso** (pix do Inter é grátis; tarifa do Asaas some). Trocar o executor = trocar o adapter do port de transferência.
