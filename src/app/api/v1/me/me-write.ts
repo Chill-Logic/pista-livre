@@ -29,11 +29,6 @@ export function filesOf(form: FormData, field: string): File[] {
     .filter((f): f is File => f instanceof File && f.size > 0);
 }
 
-/** Multipart booleans: "true"/"1"/"on" (a checked box) → true; else false. */
-export function formFlag(value: FormDataEntryValue | null): boolean {
-  return typeof value === "string" && ["true", "1", "on"].includes(value.toLowerCase());
-}
-
 /**
  * Same DICT throttle as the portal (15/min per customer): the lookup is free
  * but rate-limited at the provider, and unthrottled it enumerates keys.

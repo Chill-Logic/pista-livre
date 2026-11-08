@@ -175,6 +175,14 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- **Vistoria pela gestão**.
+  - `GET /inspections` → cada item ganhou `performedByName` (o agente que fez, ou o locatário).
+  - `POST /inspections` (multipart: `vehicleId`, `rentalId?` (tem de ser locação DESSE veículo, senão 422
+    `fields.rentalId`), `performedBy` (LESSOR = o agente, gravado como autor | LESSEE = feita pelo locatário,
+    gravada no cliente da locação), `type` FULL|KM, `mileage`, `notes?`, `photo_<key>`, `check_<key>`) → 201 `{ id }`.
+    Tudo num request só; requisitos em `GET /inspection-requirements` pelo tipo do veículo. Foto obrigatória faltando
+    → 422 (a mensagem lista quais).
+  - `DELETE /inspections/:id` → 204 (as fotos vão junto).
 - **Cliente (ficha)**.
   - `PATCH /customers/:id/flags` `{ isTest?, excludeFromMetrics? }` → `{ isTest, excludeFromMetrics }` ("Cliente de
     teste" / "Fora das métricas"; mande ao menos um, senão 422).

@@ -72,3 +72,13 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     }));
   },
 );
+
+/** DELETE /api/v1/inspections/:id → 204 (its photos go with it). */
+export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    await container.inspections.delete(id); // 404
+    return new Response(null, { status: 204 });
+  },
+);
