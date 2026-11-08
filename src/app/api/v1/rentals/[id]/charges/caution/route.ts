@@ -1,0 +1,87 @@
+import { NextResponse } from "next/server";
+import { planCautionCharges } from "@/core/rentals/caution-plan";
+import { ConflictError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { buildChargeDescription } from "@/lib/charge-description";
+import { idempotent } from "@/lib/api-idempotency";
+import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { chargeDtoById } from "@/app/api/v1/charges/charge-dto";
+import {
+  emitBatch,
+  method as readMethod,
+  percent,
+  readItems,
+  readJson,
+  remapFailed,
+} from "@/app/api/v1/charges/charge-write";
+
+export const OPTIONS = preflight;
+
+/**
+ * POST /api/v1/rentals/:id/charges/caution {method, finePercent?,
+ * interestPercent?, items?[{amount, dueDate, label?}]} → 201 {created:
+ * [Cobrança], skipped[{index, dueDate}]} (207 PARTIAL). IK. `items` = the
+ * preview of GET .../caution-plan with the dates the staff edited; absent →
+ * the plan itself. Dedup: a parcel whose due date already has a CAUTION charge
+ * is `skipped`; all of them → 409 ("já foram emitidas"). No caução configured
+ * and no items → 422.
+ */
+export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    const staff = await requireBearerStaff(req);
+    const { id } = await params;
+    return idempotent(req, staff.id, async () => {
+      const body = await readJson(req);
+      const rental = await container.rentals.getById(id); // 404
+      const method = readMethod(body.method);
+      const finePercent = percent(body.finePercent, "finePercent");
+      const interestPercent = percent(body.interestPercent, "interestPercent");
+      const items =
+        body.items !== undefined
+          ? readItems(body.items)
+          : planCautionCharges(rental).map((i) => ({ ...i, label: i.label as string | null }));
+      if (!items.length) {
+        throw new ConflictError("Esta locação não tem caução configurada");
+      }
+      const many = items.length > 1;
+
+      const skipped: { index: number; dueDate: string }[] = [];
+      const todo: { index: number; item: (typeof items)[number] }[] = [];
+      for (const [index, item] of items.entries()) {
+        if (await container.billing.hasChargeOn(id, "CAUTION", new Date(item.dueDate))) {
+          skipped.push({ index, dueDate: item.dueDate });
+        } else {
+          todo.push({ index, item });
+        }
+      }
+      if (!todo.length) {
+        throw new ConflictError("As cobranças de caução desta locação já foram emitidas");
+      }
+
+      const { status, body: out } = await emitBatch(todo, async ({ item }) => {
+        const label = many ? (item.label ?? undefined) : undefined;
+        const payment = await container.billing.createCharge({
+          rentalId: id,
+          customerId: rental.customer.id,
+          method,
+          amount: item.amount,
+          dueDate: item.dueDate,
+          purpose: "CAUTION",
+          label,
+          description: buildChargeDescription({
+            purpose: "CAUTION",
+            vehicle: rental.vehicle,
+            code: rental.code,
+            installmentLabel: label ?? null,
+          }),
+          finePercent,
+          interestPercent,
+        });
+        return chargeDtoById(payment.id);
+      });
+      remapFailed(out, todo);
+      return NextResponse.json({ ...out, skipped }, { status });
+    }, apiErrorResponse);
+  },
+);
+

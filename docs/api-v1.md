@@ -117,6 +117,20 @@ recebe eventos; cai na expiração do token).
   paga** (a do Asaas tem a baixa lá → 409; não paga → 409).
 - `PUT /charges/:paymentId/reference-date` `{ referenceDate: YYYY-MM-DD|null }` → Cobrança. "Referente a" (só RENT,
   senão 422); vale mesmo paga; igual ao vencimento vira null.
+- `GET /rentals/:id/charges/caution-plan` → `{ items[{label, amount, dueDate, emitted}] }`: a caução que a config
+  da locação implica (FIXED uma; WEEKLY no dia da semana; INSTALLMENTS entrada + saldos) — a prévia do diálogo.
+  `emitted` = já há cobrança de caução nesse vencimento (a emissão pula). Vazio = sem caução configurada.
+- `POST /rentals/:id/charges/caution` **IK** `{ method, finePercent?, interestPercent?, items?[{amount, dueDate,
+  label?}] }` → 201 `{ created: [Cobrança], skipped[{index, dueDate}] }` (207 `PARTIAL` + `failed`). `items` = a
+  prévia com as datas editadas; ausente = o plano. Parcela cujo vencimento já tem caução vai para `skipped`; todas
+  → 409. Sem caução configurada e sem items → 409.
+- `GET /charges/installment-plan?total=&count=&periodicity=WEEKLY|BIWEEKLY|MONTHLY&firstDueDate=` →
+  `{ items[{label "Parcela 1/N", amount, dueDate}] }` — a divisão da gestão (a última leva os centavos; mensal mantém
+  o dia, cortado no fim do mês). Nada é gravado.
+- `POST /rentals/:id/charges/installments` **IK** `{ purpose (≠ CAUTION), method, description? (OTHER),
+  finePercent?, interestPercent?, items[{amount, dueDate, label?}] }` → 201 `{ created, skipped }` (207 `PARTIAL`).
+  O NOSSO parcelamento (N cobranças independentes, não o parcelado do Asaas). Dedup por (finalidade, vencimento) →
+  `skipped`; todas → 409. `failed[].index`/`skipped[].index` = a posição no `items` que você mandou.
 - `POST /charges` **IK** `{ customerId, rentalId?, purpose, method, description?, finePercent?, interestPercent?,
   amount + dueDate | items[{amount, dueDate, label?}] }` → 201 `{ created: [Cobrança] }`. Avulsa do Financeiro /
   ficha do cliente: cliente obrigatório, locação opcional (tem de ser dele → 422 `fields.rentalId`). Com locação e

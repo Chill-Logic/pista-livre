@@ -118,3 +118,9 @@ export async function emitBatch<I, R>(
     ? { status: 207, body: { code: "PARTIAL", created, failed } }
     : { status: 201, body: { created } };
 }
+
+/** `failed[].index` is the position in what was emitted — report the one the SPA sent. */
+export function remapFailed(out: Record<string, unknown>, todo: { index: number }[]): void {
+  const failed = out.failed as { index: number }[] | undefined;
+  for (const f of failed ?? []) f.index = todo[f.index].index;
+}
