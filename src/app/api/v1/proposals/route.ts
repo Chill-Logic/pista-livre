@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { container } from "@/infra/container";
-import { apiRoute, matchesSearch, parseQuery, preflight, requireBearerStaff } from "@/lib/api-v1";
+import {
+  apiRoute,
+  matchesSearch,
+  pageOf,
+  parseQuery,
+  preflight,
+  requireBearerStaff,
+} from "@/lib/api-v1";
 import {
   PROPOSAL_STATUSES,
   proposalRecipientName,
@@ -16,11 +23,12 @@ const querySchema = z.object({
 });
 
 /**
- * GET /api/v1/proposals?status=SENT|ACCEPTED|REJECTED&q= → {items:[{id, status,
- * rejectionReason, recipient{name,phone,email}, lead{id,name,status}|null,
- * vehicle{id,plate,label}|null, document|null, createdAt, updatedAt}]}, newest
- * first. Same set as the Next screen: the funnel's AND the standalone ones
- * (`lead: null`), which have no other screen. Read-only.
+ * GET /api/v1/proposals?status=SENT|ACCEPTED|REJECTED&q=&page=&pageSize= →
+ * {items:[{id, status, rejectionReason, recipient{name,phone,email},
+ * lead{id,name,status}|null, vehicle{id,plate,label}|null, document|null,
+ * createdAt, updatedAt}], total, page, pageSize}, newest first. Same set as the
+ * Next screen (the funnel's AND the standalone ones, `lead: null`), but without
+ * its 200 cut: paging makes `total` the real count. Read-only.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -30,13 +38,16 @@ export const GET = apiRoute(async (req) => {
     q: url.searchParams.get("q") || undefined,
   });
 
-  const proposals = (await container.proposals.listRecent()).filter(
+  const proposals = (await container.proposals.listRecent(null)).filter(
     (p) =>
       (!status || p.status === status) &&
       matchesSearch(q, proposalRecipientName(p), p.recipientPhone, p.recipientEmail),
   );
-  const refs = await proposalRefs(proposals);
+  // Refs only for the page shown.
+  const page = pageOf(proposals, url);
+  const refs = await proposalRefs(page.items);
   return NextResponse.json({
-    items: proposals.map((p) => toProposalItem(p, refs)),
+    ...page,
+    items: page.items.map((p) => toProposalItem(p, refs)),
   });
 });

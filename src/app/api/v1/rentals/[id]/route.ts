@@ -1,18 +1,26 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
 
 export const OPTIONS = preflight;
 
-/** GET /api/v1/rentals/:id */
+/**
+ * GET /api/v1/rentals/:id → detail + `documents[]` (ownerType=RENTAL, contracts
+ * included — the SPA splits them by category, like the gestão does).
+ */
 export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
     const rental = await container.rentals.getById(id); // 404 if missing
-    return NextResponse.json(toRentalDetailDto(rental));
+    const documents = await container.documents.listByOwner("RENTAL", id);
+    return NextResponse.json({
+      ...toRentalDetailDto(rental),
+      documents: documents.map(toDocumentDto),
+    });
   },
 );
 

@@ -25,8 +25,8 @@ export interface ProposalRepository {
   findById(id: string): Promise<Proposal | null>;
   findByIds(ids: string[]): Promise<Proposal[]>;
   findByLeadId(leadId: string): Promise<Proposal[]>;
-  /** Todas as propostas (avulsas e de lead), mais novas primeiro. */
-  listRecent(limit: number): Promise<Proposal[]>;
+  /** Todas as propostas (avulsas e de lead), mais novas primeiro. `null` = sem corte. */
+  listRecent(limit: number | null): Promise<Proposal[]>;
   /** Liga o PDF à proposta — a avulsa só sabe o dono do arquivo depois de existir. */
   setDocument(id: string, documentId: string): Promise<Proposal>;
   /** Liga uma proposta avulsa ao lead criado a partir dela. */

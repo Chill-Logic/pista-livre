@@ -1,7 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { container } from "@/infra/container";
-import { apiRoute, matchesSearch, parseQuery, preflight, requireBearerStaff } from "@/lib/api-v1";
+import {
+  apiRoute,
+  matchesSearch,
+  pageOf,
+  parseQuery,
+  preflight,
+  requireBearerStaff,
+} from "@/lib/api-v1";
 import { SIGNATURE_REQUEST_STATUSES } from "@/core/signatures/signature-request.entity";
 import { toSignatureItem } from "./signature-dto";
 
@@ -13,10 +20,10 @@ const querySchema = z.object({
 });
 
 /**
- * GET /api/v1/signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q= →
- * {items:[{id, name, status, source, signerCount, signedCount,
+ * GET /api/v1/signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=
+ * → {items:[{id, name, status, source, signerCount, signedCount,
  * document{…, ownerType, ownerId}|null, deadlineAt, sentAt, signedAt,
- * createdAt, updatedAt}]}. The Next screen groups by status with drafts first
+ * createdAt, updatedAt}], total, page, pageSize}, newest first. The Next screen groups by status with drafts first
  * (the issuer's work queue). Read-only: sending/canceling stays in the Next UI.
  */
 export const GET = apiRoute(async (req) => {
@@ -30,12 +37,15 @@ export const GET = apiRoute(async (req) => {
   const requests = (
     await container.signatureRequests.list(status ? { status: [status] } : {})
   ).filter((r) => matchesSearch(q, r.name, ...r.signers.map((s) => s.name)));
+  // Documents only for the page shown.
+  const page = pageOf(requests, url);
   const docs = await container.documents.byIds([
-    ...new Set(requests.map((r) => r.documentId)),
+    ...new Set(page.items.map((r) => r.documentId)),
   ]);
   const docById = new Map(docs.map((d) => [d.id, d]));
 
   return NextResponse.json({
-    items: requests.map((r) => toSignatureItem(r, docById.get(r.documentId))),
+    ...page,
+    items: page.items.map((r) => toSignatureItem(r, docById.get(r.documentId))),
   });
 });

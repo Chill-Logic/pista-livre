@@ -60,7 +60,9 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
   customer{id,name}, vehicle{id,plate,year,brand{name},model{name}} }` (q: código, cliente, placa)
 - `GET /rentals/:id` → item + `source, notes, paymentMethod, paymentWeekday, billingChannel,
   autoBillingEnabled, rentBillingTiming, billingSkipWeekdays, caution{type,total,installmentValue,weekday,
-  installments}|null, createdAt, updatedAt`
+  installments}|null, createdAt, updatedAt, documents[]` (Documento, `ownerType=RENTAL` — contratos inclusos; a gestão
+  separa os de categoria "Contrato"/"Contrato assinado" numa seção própria). Anexar: `POST /documents` com
+  `ownerType=RENTAL` + espécies em `GET /document-categories?ownerType=RENTAL`. Só `GET` traz `documents`; o `PUT` não.
 - `POST /rentals` `{ customerId, vehicleId, startDate, endDate?, rate, ratePeriod, paymentMethod?, paymentWeekday?
   (0=Dom..6), cautionType? (FIXED|WEEKLY|INSTALLMENTS), cautionTotal?, cautionInstallmentValue?, cautionWeekday?,
   cautionInstallments? [{label, amount, dueDate, description?}], rentBillingTiming? (CYCLE_END padrão), notes?,
@@ -228,7 +230,9 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 - `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
   types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
   position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)
-- `GET /document-categories?ownerType=` → `{ items: [{ id, name, slug }] }` (as espécies daquele dono)
+- `GET /document-categories?ownerType=` → `{ items: [{ id, name, slug }] }` (as espécies daquele dono). Vale para
+  todo `ownerType` do `POST /documents`, inclusive `RENTAL` e `DEBT_PAYMENT` (Comprovante/Recibo/Nota Fiscal/Outro —
+  comprovante de pagamento de dívida: `ownerId` = id do pagamento; anexar não cria nem edita o pagamento)
 - `POST /documents` (multipart/form-data: `ownerType`, `ownerId`, `categoryId?`, `file`) → 201 + Documento + `ownerType,
   ownerId`. **Um arquivo por request** (como a gestão). Dono inexistente → 422 `fields.ownerId`; sem arquivo → 422
   `fields.file`; tipo/tamanho (15 MB; PDF, imagens, office) → 422; categoria de outro dono → 422.
@@ -246,15 +250,17 @@ Lockout compartilhado com os logins das páginas Next: 5 erros por identificador
 
 ### Propostas, assinaturas e projeções (só leitura)
 
-- `GET /proposals?status=SENT|ACCEPTED|REJECTED&q=` → `{ items: [{ id, status, rejectionReason,
-  recipient{name, phone, email}, lead{id, name, status}|null (null = AVULSA, fora do funil),
-  vehicle{id, plate, label}|null, document|null, createdAt, updatedAt }] }`, mais nova primeiro (as 200 últimas,
-  como a tela da gestão). `q` busca no nome/telefone/e-mail do destinatário.
+- `GET /proposals?status=SENT|ACCEPTED|REJECTED&q=&page=&pageSize=` → lista paginada `{ items: [{ id, status,
+  rejectionReason, recipient{name, phone, email}, lead{id, name, status}|null (null = AVULSA, fora do funil),
+  vehicle{id, plate, label}|null, document|null, createdAt, updatedAt }], total, page, pageSize }`, mais nova
+  primeiro. **Sem** o corte das 200 da tela da gestão (o `total` é o real). `q` busca no nome/telefone/e-mail do
+  destinatário.
 - `GET /proposals/:id` → item + `template{id, name, version}|null`, `clauses[{key, label}]` (as cláusulas opcionais
   que entraram) e `renderedHtml` (o snapshot congelado, já com os termos; HTML cru: sanitize antes de renderizar).
-- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=` → `{ items: [{ id, name, status, source
-  (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o PDF sumiu),
-  deadlineAt, sentAt, signedAt, createdAt, updatedAt }] }`. A gestão agrupa por status com os rascunhos primeiro.
+- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
+  name, status, source (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o
+  PDF sumiu), deadlineAt, sentAt, signedAt, createdAt, updatedAt }], total, page, pageSize }`, mais novo primeiro.
+  A gestão agrupa por status com os rascunhos primeiro (com paginação, filtre por `status` para montar os grupos).
 - `GET /signatures/:id` → item + `message, remindInterval, autoClose, provider, blockers[]` (só em DRAFT: o que
   ainda impede o envio) e `signers[{ id, name, email, phone, documentation (CPF), order, role, notify, status
   (PENDING|SIGNED|REFUSED), signedAt, customerId, userId }]`. Nenhum id nem config do provedor sai.
