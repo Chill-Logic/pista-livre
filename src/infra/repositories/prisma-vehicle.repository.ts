@@ -53,9 +53,11 @@ function toEntity(row: VehicleRow): Vehicle {
   };
 }
 
-function conflictFieldLabel(target: unknown): string {
+function uniqueConflict(target: unknown): ConflictError {
   const field = Array.isArray(target) ? String(target[0]) : String(target);
-  return UNIQUE_FIELD_LABELS[field] ?? field;
+  const label = UNIQUE_FIELD_LABELS[field] ?? field;
+  const message = `Já existe um veículo com esse(a) ${label}`;
+  return new ConflictError(message, { [field]: message });
 }
 
 export class PrismaVehicleRepository implements VehicleRepository {
@@ -73,8 +75,7 @@ export class PrismaVehicleRepository implements VehicleRepository {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
-        const field = conflictFieldLabel(error.meta?.target);
-        throw new ConflictError(`Já existe um veículo com esse(a) ${field}`);
+        throw uniqueConflict(error.meta?.target);
       }
       throw error;
     }
@@ -116,6 +117,11 @@ export class PrismaVehicleRepository implements VehicleRepository {
   async list(filter: ListVehiclesFilter): Promise<Page<Vehicle>> {
     const where: Prisma.VehicleWhereInput = {
       status: filter.status,
+      ...(filter.rented === undefined
+        ? {}
+        : filter.rented
+          ? { rentals: { some: { status: "ACTIVE" } } }
+          : { rentals: { none: { status: "ACTIVE" } } }),
       ...(filter.typeSlug
         ? { category: { vehicleType: { slug: filter.typeSlug } } }
         : {}),
@@ -169,8 +175,7 @@ export class PrismaVehicleRepository implements VehicleRepository {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
-        const field = conflictFieldLabel(error.meta?.target);
-        throw new ConflictError(`Já existe um veículo com esse(a) ${field}`);
+        throw uniqueConflict(error.meta?.target);
       }
       throw error;
     }

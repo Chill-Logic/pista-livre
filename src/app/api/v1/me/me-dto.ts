@@ -1,0 +1,71 @@
+import { NotFoundError } from "@/core/shared/errors";
+import type { Document } from "@/core/documents/document.entity";
+import type { Rental } from "@/core/rentals/rental.entity";
+import { container } from "@/infra/container";
+import type { ChargeRowView } from "@/lib/charge-view";
+import { toRentalListDto } from "@/app/api/v1/rentals/rental-dto";
+
+/**
+ * The customer's own rental, or 404 — "not yours" answers exactly like "doesn't
+ * exist", so ids can't be probed.
+ */
+export async function ownRental(rentalId: string, customerId: string) {
+  let rental: Rental;
+  try {
+    rental = await container.rentals.getById(rentalId);
+  } catch {
+    throw new NotFoundError("Rental", rentalId);
+  }
+  if (rental.customer.id !== customerId) throw new NotFoundError("Rental", rentalId);
+  return rental;
+}
+
+/**
+ * Portal view of a rental: what /area-cliente/locacoes/[id] shows — no
+ * `source`/`notes` (internal), no billing internals.
+ */
+export function toPortalRentalDto(r: Rental) {
+  return {
+    ...toRentalListDto(r),
+    paymentMethod: r.paymentMethod,
+    paymentWeekday: r.paymentWeekday,
+    caution: r.cautionType
+      ? {
+          type: r.cautionType,
+          total: r.cautionTotal,
+          installmentValue: r.cautionInstallmentValue,
+          weekday: r.cautionWeekday,
+          installments: r.cautionInstallments,
+        }
+      : null,
+  };
+}
+
+/** A charge row as the portal shows it (read-only; pix to pay when open). */
+export function toPortalChargeDto(
+  row: ChargeRowView,
+  docsByPayment: Map<string, Document[]>,
+) {
+  return {
+    id: row.key,
+    title: row.title,
+    methodLabel: row.methodLabel,
+    dueDate: row.dueDate,
+    status: row.status,
+    open: row.open,
+    amounts: row.amounts,
+    paidAt: row.payment?.paidAt ?? null,
+    /** "Fora do Asaas · LOC-…" or the rental code. */
+    meta: row.meta,
+    invoiceUrl: row.invoiceUrl,
+    pix: row.pix,
+    attachments: (row.payment ? (docsByPayment.get(row.payment.id) ?? []) : []).map(
+      (d) => ({
+        id: d.id,
+        category: d.category ? { id: d.category.id, name: d.category.name } : null,
+        fileName: d.filename,
+        url: d.url,
+      }),
+    ),
+  };
+}

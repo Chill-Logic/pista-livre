@@ -69,8 +69,8 @@ export class ProposalService {
     return this.proposals.findByLeadId(leadId);
   }
 
-  /** Todas as propostas (avulsas e de lead) — a tela global. */
-  listRecent(limit = 200): Promise<Proposal[]> {
+  /** Todas as propostas (avulsas e de lead) — a tela global. `null` = sem corte. */
+  listRecent(limit: number | null = 200): Promise<Proposal[]> {
     return this.proposals.listRecent(limit);
   }
 

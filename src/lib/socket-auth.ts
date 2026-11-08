@@ -1,5 +1,6 @@
 import { decode } from "next-auth/jwt";
 import { env } from "@/infra/config/env";
+import { verifyApiToken } from "@/lib/api-token";
 
 export interface SocketIdentity {
   kind: string; // "user" (staff) | "customer"
@@ -24,6 +25,23 @@ function parseCookies(header: string): Record<string, string> {
     if (name) out[name] = decodeURIComponent(value);
   }
   return out;
+}
+
+/**
+ * Identify a Socket.io connection: the SPA's Bearer (`auth.token` in the
+ * handshake) first, then the Auth.js session cookie (the Next pages). Rooms are
+ * the same either way — only how the identity arrives differs.
+ */
+export async function identifySocketHandshake(handshake: {
+  auth?: Record<string, unknown>;
+  headers: { cookie?: string };
+}): Promise<SocketIdentity | null> {
+  const token = handshake.auth?.token;
+  if (typeof token === "string" && token) {
+    const payload = await verifyApiToken(token.replace(/^Bearer\s+/i, ""));
+    return payload ? { kind: payload.kind, id: payload.id } : null;
+  }
+  return identifySocket(handshake.headers.cookie);
 }
 
 /**

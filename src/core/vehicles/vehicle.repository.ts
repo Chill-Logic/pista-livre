@@ -16,6 +16,8 @@ export interface CreateVehicleData {
 
 export interface ListVehiclesFilter extends PageQuery {
   status?: VehicleStatus;
+  /** true = has an ACTIVE rental; false = has none (status may lag behind). */
+  rented?: boolean;
   typeSlug?: string;
   search?: string;
 }

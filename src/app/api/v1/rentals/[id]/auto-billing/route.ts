@@ -1,0 +1,71 @@
+import { NextResponse } from "next/server";
+import { rateOn } from "@/core/rentals/rate-segments";
+import { ValidationError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { buildChargeDescription } from "@/lib/charge-description";
+import { idempotent } from "@/lib/api-idempotency";
+import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { chargeDtoById } from "@/app/api/v1/charges/charge-dto";
+import { optIsoDate, readJson } from "@/app/api/v1/charges/charge-write";
+import { rentalBillingView } from "../billing/billing-view";
+
+export const OPTIONS = preflight;
+
+/**
+ * PUT /api/v1/rentals/:id/auto-billing {enabled, channel? (asaas|manual),
+ * firstDueDate?} → {billing, firstCharge: Cobrança|null, firstChargeError:
+ * string|null}. IK. Turning ON (ACTIVE only, else 409) with `firstDueDate`
+ * emits the 1st rent charge right away (deduped by day; the hourly job anchors
+ * the series on it). Like the gestão it's best-effort: a provider failure there
+ * doesn't undo the switch — it comes back in `firstChargeError`. Turning OFF
+ * keeps the channel for next time.
+ */
+export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    const staff = await requireBearerStaff(req);
+    const { id } = await params;
+    return idempotent(req, staff.id, async () => {
+      const body = await readJson(req);
+      if (typeof body.enabled !== "boolean") {
+        throw new ValidationError("Dados inválidos", { enabled: "Informe se liga ou desliga" });
+      }
+      const channel = body.channel === "manual" ? "manual" : "asaas";
+      const firstDueDate = body.enabled ? optIsoDate(body.firstDueDate, "firstDueDate") : null;
+      await container.rentals.setAutoBilling(id, body.enabled, channel); // 404 / 409
+
+      let firstCharge = null;
+      let firstChargeError: string | null = null;
+      if (body.enabled && firstDueDate) {
+        try {
+          const rental = await container.rentals.getById(id);
+          if (!(await container.billing.hasRentChargeOn(id, new Date(firstDueDate)))) {
+            const payment = await container.billing.createCharge({
+              channel,
+              rentalId: id,
+              customerId: rental.customer.id,
+              purpose: "RENT",
+              method: rental.paymentMethod ?? "PIX",
+              amount: rateOn(rental, new Date(firstDueDate)),
+              dueDate: firstDueDate,
+              description: buildChargeDescription({
+                purpose: "RENT",
+                ratePeriod: rental.ratePeriod,
+                vehicle: rental.vehicle,
+                code: rental.code,
+              }),
+            });
+            firstCharge = await chargeDtoById(payment.id);
+          }
+        } catch (error) {
+          console.warn("[api/v1 auto-billing] first charge failed:", error);
+          firstChargeError = (error as Error).message || "Falha ao emitir a 1ª cobrança";
+        }
+      }
+      return NextResponse.json({
+        billing: await rentalBillingView(id),
+        firstCharge,
+        firstChargeError,
+      });
+    }, apiErrorResponse);
+  },
+);

@@ -1,0 +1,89 @@
+import {
+  closingLegend,
+  cycleDueLabel,
+  cyclePaymentLines,
+  cycleRangeLabel,
+  cycleStateLabel,
+  statementTotals,
+  totalsStateLabel,
+  type RentStatementReportModel,
+} from "@/core/rentals/rent-statement-report.html";
+import type { StatementMode } from "@/core/rentals/rent-statement";
+import { isDomainError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { customerDebtOriginLabel } from "@/lib/labels";
+import { optIsoDate } from "@/app/api/v1/charges/charge-write";
+
+/** `?from=&through=&mode=OLDEST|BY_DAY` (`saldo`/`dia` accepted too) → options. */
+export function statementOptions(url: URL) {
+  const q = url.searchParams;
+  const from = optIsoDate(q.get("from"), "from");
+  const through = optIsoDate(q.get("through"), "through");
+  const raw = (q.get("mode") ?? "").toUpperCase();
+  const mode: StatementMode = raw === "BY_DAY" || raw === "DIA" ? "BY_DAY" : "OLDEST";
+  return {
+    from: from ? new Date(`${from}T00:00:00Z`) : null,
+    through: through ? new Date(`${through}T00:00:00Z`) : null,
+    mode,
+  };
+}
+
+/**
+ * The rent statement as JSON: the same model the screen and the PDF render
+ * (`statement` = calendar days, cycles, payments, balance…) PLUS every label
+ * the gestão prints (cycle range/state/due, payment lines with "foi para"/
+ * "sobra de", totals, legend) — computed by the same functions, so the SPA
+ * never re-words money. A rental without rent ledger yet → `{available: false}`.
+ */
+export async function statementView(rentalId: string, url: URL) {
+  let model: RentStatementReportModel;
+  try {
+    model = await container.rentStatements.buildModel(
+      rentalId,
+      statementOptions(url),
+      customerDebtOriginLabel,
+    );
+  } catch (error) {
+    if (isDomainError(error) && error.code === "VALIDATION_ERROR") {
+      return { available: false as const, message: error.message };
+    }
+    throw error;
+  }
+  const s = model.statement;
+  return {
+    available: true as const,
+    customerName: model.customerName,
+    vehicleLabel: model.vehicleLabel,
+    plate: model.plate,
+    generatedAtLabel: model.generatedAtLabel,
+    debts: model.debts,
+    statement: s,
+    labels: {
+      totals: statementTotals(s),
+      totalsState: totalsStateLabel(s),
+      closingLegend: closingLegend(s.days),
+      cycles: s.cycles.map((c) => ({
+        range: cycleRangeLabel(c),
+        state: cycleStateLabel(c),
+        due: cycleDueLabel(c),
+        payments: cyclePaymentLines(c, s),
+      })),
+    },
+  };
+}
+
+/** The PDF (same as the gestão's "Exportar"), inline with its standard file name. */
+export async function statementPdfResponse(rentalId: string, url: URL): Promise<Response> {
+  const { fileName, pdf } = await container.rentStatements.generatePdf(
+    rentalId,
+    statementOptions(url),
+    customerDebtOriginLabel,
+  );
+  return new Response(new Uint8Array(pdf), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${fileName}"`,
+    },
+  });
+}

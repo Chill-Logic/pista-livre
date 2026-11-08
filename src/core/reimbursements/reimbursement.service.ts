@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from "../shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import type {
   TransferGateway,
@@ -187,6 +187,49 @@ export class ReimbursementService {
       reviewedAt: new Date(),
     });
 
+    this.publishUpdated(updated);
+    return updated;
+  }
+
+  /**
+   * Record a request as paid OUTSIDE the system (pix sent in Asaas/the bank by
+   * hand — money never leaves through here). PENDING or FAILED only: an
+   * APPROVED one still has a transfer in flight. `paidAt` is a calendar date
+   * (midnight UTC); the amount may differ from what was asked (partial/rounded).
+   */
+  async markPaid(
+    id: string,
+    userId: string,
+    command: { paidAt: Date; paidAmount: number; note?: string | null },
+  ): Promise<ReimbursementRequest> {
+    const request = await this.mustFind(id);
+    if (request.status !== "PENDING" && request.status !== "FAILED") {
+      throw new ConflictError(
+        request.status === "PAID"
+          ? "Este reembolso já está pago"
+          : "Este reembolso não pode mais ser marcado como pago",
+      );
+    }
+    const paidAmount = Number(command.paidAmount);
+    if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+      throw new ValidationError("Dados inválidos", {
+        paidAmount: "Informe o valor pago",
+      });
+    }
+    if (Number.isNaN(command.paidAt.getTime())) {
+      throw new ValidationError("Dados inválidos", {
+        paidAt: "Informe a data do pagamento",
+      });
+    }
+
+    const updated = await this.repo.update(id, {
+      status: "PAID",
+      paidAt: command.paidAt,
+      paidAmount,
+      paidNote: command.note?.trim() || null,
+      reviewedByUserId: userId,
+      reviewedAt: new Date(),
+    });
     this.publishUpdated(updated);
     return updated;
   }

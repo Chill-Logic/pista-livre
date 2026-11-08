@@ -26,6 +26,10 @@ export interface UpdateReimbursementData {
   /** Corrected destination key (staff may fix it at approval time). */
   pixKey?: string;
   pixKeyType?: PixKeyType;
+  /** Paid outside the system (recorded by staff). */
+  paidAt?: Date | null;
+  paidAmount?: number | null;
+  paidNote?: string | null;
 }
 
 /** Outbound port for reimbursement persistence. Services never touch Prisma. */

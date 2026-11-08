@@ -47,7 +47,8 @@ export class PrismaUserRepository implements UserRepository {
       return toEntity(row);
     } catch (error) {
       if (isEmailConflict(error)) {
-        throw new ConflictError(`Já existe um usuário com o e-mail ${data.email}`);
+        const message = `Já existe um usuário com o e-mail ${data.email}`;
+        throw new ConflictError(message, { email: message });
       }
       throw error;
     }
@@ -85,7 +86,8 @@ export class PrismaUserRepository implements UserRepository {
       return toEntity(row);
     } catch (error) {
       if (isEmailConflict(error)) {
-        throw new ConflictError(`Já existe um usuário com o e-mail ${data.email}`);
+        const message = `Já existe um usuário com o e-mail ${data.email}`;
+        throw new ConflictError(message, { email: message });
       }
       throw error;
     }
@@ -100,7 +102,11 @@ export class PrismaUserRepository implements UserRepository {
   }
 
   async updatePasswordHash(id: string, passwordHash: string): Promise<void> {
-    await this.db.user.update({ where: { id }, data: { passwordHash } });
+    // A new password revokes every SPA Bearer signed before it.
+    await this.db.user.update({
+      where: { id },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
   }
 
   async recordLogin(id: string): Promise<void> {

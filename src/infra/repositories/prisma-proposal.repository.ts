@@ -51,10 +51,10 @@ export class PrismaProposalRepository implements ProposalRepository {
     return rows.map(toEntity);
   }
 
-  async listRecent(limit: number): Promise<Proposal[]> {
+  async listRecent(limit: number | null): Promise<Proposal[]> {
     const rows = await this.db.proposal.findMany({
       orderBy: { createdAt: "desc" },
-      take: limit,
+      take: limit ?? undefined,
     });
     return rows.map(toEntity);
   }

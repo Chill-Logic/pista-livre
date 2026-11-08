@@ -36,6 +36,9 @@ function toEntity(row: Row): ReimbursementRequest {
     reviewedByUserId: row.reviewedByUserId,
     reviewedAt: row.reviewedAt,
     transferId: row.transferId,
+    paidAt: row.paidAt,
+    paidAmount: row.paidAmount?.toNumber() ?? null,
+    paidNote: row.paidNote,
     createdAt: row.createdAt,
     customerName: row.customer?.name,
     rentalCode: row.rental?.code ?? null,
@@ -156,6 +159,9 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
         ...(data.pixKeyType !== undefined
           ? { pixKeyType: data.pixKeyType }
           : {}),
+        ...(data.paidAt !== undefined ? { paidAt: data.paidAt } : {}),
+        ...(data.paidAmount !== undefined ? { paidAmount: data.paidAmount } : {}),
+        ...(data.paidNote !== undefined ? { paidNote: data.paidNote } : {}),
       },
       include: withRefs,
     });

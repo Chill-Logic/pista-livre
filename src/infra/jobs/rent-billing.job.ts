@@ -66,7 +66,9 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
 
   let issued = 0;
   for (const cycle of cycles) {
-    if (await container.billing.hasRentChargeOn(rental.id, cycle.due)) continue;
+    // Dedup pela vigência: a cobrança empurrada de domingo/feriado guarda o
+    // vencimento nominal como "referente a".
+    if (await container.billing.hasRentChargeOn(rental.id, cycle.nominalDue)) continue;
     await container.billing.createCharge({
       // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
       // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
@@ -79,6 +81,8 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
       // periodicidade cortou o ciclo).
       amount: cycle.amount,
       dueDate: cycle.due.toISOString().slice(0, 10),
+      // Igual ao vencimento vira null no serviço; difere quando empurrado.
+      referenceDate: cycle.nominalDue.toISOString().slice(0, 10),
       description: buildChargeDescription({
         purpose: "RENT",
         ratePeriod: cycle.period,

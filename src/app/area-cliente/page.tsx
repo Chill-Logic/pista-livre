@@ -21,25 +21,13 @@ import { container } from "@/infra/container";
 import { requireCustomer } from "@/lib/customer-auth";
 import { formatCurrency, formatCalendarDate } from "@/lib/format";
 import { ratePeriodSuffix } from "@/lib/labels";
-import {
-  asaasChargeRow,
-  manualChargeRow,
-  sortChargeRows,
-} from "@/lib/charge-view";
-import { isManualPayment } from "@/core/payments/payment.entity";
+import { loadCustomerFinance } from "@/lib/customer-finance";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import { ReimbursementCard } from "@/components/molecules/reimbursement-card";
 import { ReimbursementsLiveRefresh } from "@/components/molecules/reimbursements-live-refresh";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
-import type {
-  AsaasChargeRef,
-  AsaasInvoiceRef,
-} from "@/core/ports/payment-read.port";
 import type { Rental } from "@/core/rentals/rental.entity";
-import {
-  rentalFinancialVisible,
-  rentalOperationalVisible,
-} from "@/core/rentals/rental.entity";
+import { rentalOperationalVisible } from "@/core/rentals/rental.entity";
 
 function isClosed(status: Rental["status"]): boolean {
   return (
@@ -125,73 +113,9 @@ export default async function CustomerHomePage() {
   const hiddenReimbursements =
     homeReimbursements.length - HOME_REIMBURSEMENTS;
 
-  const rentalCodeById = new Map(rentals.map((r) => [r.id, r.code]));
-
-  // Everything billed/invoiced to this customer (read-through by asaasCustomerId).
-  // Best-effort: a provider outage must never break the customer's home.
-  let charges: AsaasChargeRef[] = [];
-  let invoices: AsaasInvoiceRef[] = [];
-  try {
-    [charges, invoices] = await Promise.all([
-      container.billing.listAsaasChargesForCustomer(customer.id),
-      container.billing.listInvoicesForCustomer(customer.id),
-    ]);
-  } catch {
-    // Asaas indisponível — segue sem as seções financeiras.
-  }
-
-  // Divulgação progressiva: cobrança/NF de uma locação só aparecem quando ela já
-  // está ≥ "Aguardando caução". Avulsas (sem locação vinculada, ou de locação
-  // não listada) seguem visíveis — são emitidas direto pelo staff.
-  const financialByRentalId = new Map(
-    rentals.map((r) => [r.id, rentalFinancialVisible(r.status)]),
-  );
-  const financialVisibleFor = (ref: string | null) =>
-    !ref || financialByRentalId.get(ref) !== false;
-
-  // NOSSAS cobranças do cliente. As manuais (pix direto para a locadora) viram
-  // linha própria — o Asaas não as conhece — e aparecem mesmo com o provedor
-  // fora do ar; as do gateway dão o id por trás do read-through, que é o que
-  // permite mostrar os anexos (comprovante/recibo). Tudo só leitura aqui.
-  const localCharges = await container.billing.listChargesForCustomer(
-    customer.id,
-  );
-  const localByExternalId = new Map(
-    localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
-  );
-  const paymentDocs = await container.documents.listByOwnerIds(
-    "PAYMENT",
-    localCharges.map((c) => c.id),
-  );
-  const docsByPayment = new Map<string, typeof paymentDocs>();
-  for (const doc of paymentDocs) {
-    const list = docsByPayment.get(doc.ownerId) ?? [];
-    list.push(doc);
-    docsByPayment.set(doc.ownerId, list);
-  }
-
-  const chargeRows = sortChargeRows([
-    ...charges
-      .filter((c) => financialVisibleFor(c.externalReference))
-      .map((c) =>
-        asaasChargeRow(
-          c,
-          c.externalReference ? rentalCodeById.get(c.externalReference) : null,
-          localByExternalId.get(c.id),
-        ),
-      ),
-    ...localCharges
-      .filter((c) => isManualPayment(c) && financialVisibleFor(c.rentalId))
-      .map((c) =>
-        manualChargeRow(c, c.rentalId ? rentalCodeById.get(c.rentalId) : null),
-      ),
-  ]);
+  const { chargeRows, authorizedInvoices, docsByPayment, rentalCodeById } =
+    await loadCustomerFinance(customer.id, rentals);
   const openCharges = chargeRows.filter((r) => r.open);
-
-  // O cliente só vê NFs AUTORIZADAS (nunca pendentes/agendadas nem canceladas).
-  const authorizedInvoices = invoices.filter(
-    (i) => i.status === "AUTHORIZED" && financialVisibleFor(i.externalReference),
-  );
 
   return (
     <div className="space-y-8">

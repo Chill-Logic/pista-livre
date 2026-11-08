@@ -127,6 +127,7 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
       mileage: r.mileage,
       provider: r.provider,
       performedAt: r.performedAt,
+      performedByCustomerId: r.performedByCustomerId,
     }));
   }
 

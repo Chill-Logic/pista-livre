@@ -1,0 +1,520 @@
+# API v1 — contrato
+
+JSON consumido pelo webapp separado (**Chill-Logic/pistalivre-webapp**). Base: `<origem do backend>/api/v1`.
+Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
+
+## Convenções
+
+- **Auth**: `Authorization: Bearer <token>`. O token é opaco (JWE do Auth.js, salt próprio), vale 30 dias;
+  não dá para decodificar no cliente — use `GET /auth/me`. Sem cookie. Token de cliente em rota de staff (e
+  vice-versa) → 401. Conta excluída perde o acesso na hora (a identidade é relida a cada request).
+- **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
+- **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
+  PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
+  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+  Escritas de dinheiro: `PROVIDER_ERROR` **502** (o Asaas recusou ou está fora — a mensagem é a DELE; nada foi
+  gravado, pode repetir) · `NOT_RECORDED` **500** (o Asaas criou, o nosso banco falhou — "Sincronizar do Asaas"
+  traz de volta; NÃO repita) · `DUPLICATE_RENT` 409 · `PARTIAL` 207 (lote com parte criada). Em lotes os
+  `fields` vêm por linha: `items.<i>.<campo>`.
+- **Idempotency-Key** (header, 8–128 caracteres `[A-Za-z0-9_-]`, um UUID por envio) nas escritas que criam
+  cobrança, baixa, NF ou pagamento (marcadas **IK**): mesmo usuário + mesma rota + mesma chave em 24h devolve a
+  MESMA resposta sem reexecutar (header `Idempotency-Replayed: true`); a 2ª chamada simultânea espera a 1ª.
+  Só ficam guardados sucesso e `NOT_RECORDED`; outro erro não fica, então corrigir e reenviar com a mesma chave
+  funciona. Em memória do processo (um restart do servidor esquece).
+- **Lista**: `{ items, total, page, pageSize }`; query `?page=&pageSize=&q=` (pageSize ≤ 100, padrão 20).
+  Listas curtas e não paginadas devolvem só `{ items }`.
+- **Datas**: ISO. Datas de calendário (início/fim de locação, `dueDate`, `paidAt`, `referenceDate`,
+  `performedAt`, nascimento, CNH, `effectiveDate`) vêm como meia-noite UTC → **formatar em UTC**.
+  Timestamps (`createdAt`, `updatedAt`, `lastLoginAt`, `reviewedAt`, `validatedAt`) → America/Sao_Paulo.
+- **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
+  prontos em `amounts` — o cliente da API não recalcula.
+- **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
+- **Documento** (formato único): `{ id, category: { id, name } | null, fileName, contentType, size, url, createdAt }`.
+  `url` é relativa à RAIZ do servidor (`/api/files/...`) e exige o Bearer → baixe com `fetch` + blob
+  (`?dl=1&name=<arquivo>` força download).
+- **Tempo real**: Socket.io em `/socket.io`, `io(origem, { auth: { token } })`. Staff entra na sala `staff`;
+  cliente, em `customer:<id>`.
+
+## Autenticação
+
+| | |
+|---|---|
+| `POST /auth/login` `{ email, password }` | `{ token, user: { kind: "user", id, name, email, role } }` |
+| `POST /auth/customer/login` `{ identifier (e-mail ou CPF), password }` | `{ token, user: { kind: "customer", id, name, email, role: "CUSTOMER" } }` |
+| `GET /auth/me` | `{ user: { kind, id, name, email, role } }` |
+
+Lockout compartilhado com os logins das páginas Next: 5 erros por identificador → 15 min (a resposta segue
+401 genérico).
+
+**Revogação**: o token carrega a `tokenVersion` do usuário/cliente. Trocar a senha (pelo v1 OU pelas páginas Next)
+incrementa a versão e todo token anterior passa a dar **401**. Quem trocou a própria senha recebe um token novo na
+resposta (`PUT /users/:id/password`, `PUT /me/password`) — substitua o guardado. Tokens emitidos antes da revogação
+existir contam como versão 0 e seguem válidos até a primeira troca. O Socket.io ainda não confere a versão (só
+recebe eventos; cai na expiração do token).
+
+## Público
+
+- `GET /labels` → `{ RENTAL_STATUS_LABELS: { ACTIVE: "Ativa", … }, … }` (todos os mapas de `src/lib/labels.ts`).
+
+## Gestão (Bearer de staff)
+
+- `GET /vehicle-types` → `[{ id, name, slug }]`
+- `GET /vehicles?q=&type=<slug>&status=` → item `{ id, plate, type{id,name,slug}, brand{id,name},
+  model{id,name}, year, category{id,name,slug}, color, chassis, renavam, status, createdAt, updatedAt,
+  currentMileage, activeRental{ id, code, customer{id,name} } | null }`.
+  `status=RENTED` = tem locação ativa; `AVAILABLE` = disponível e sem locação ativa.
+- `GET /vehicles/:id` → item + `rate`, `ratePeriod` (p/ o form de edição) + `documents[]`
+- `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
+  models[{id,name,brandId}], years[] }`
+- `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
+  mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa/chassi/renavam repetido →
+  409 com `fields.plate|chassis|renavam`.
+- `PUT /vehicles/:id` (mesmo corpo, substitui) · `PATCH /vehicles/:id/status` `{ status }` (transição
+  ilegal → 422) · `DELETE /vehicles/:id` → 204 (apaga os documentos do veículo junto)
+- `GET /rentals?q=&status=` → item `{ id, code, status, startDate, endDate, rate, ratePeriod,
+  customer{id,name}, vehicle{id,plate,year,brand{name},model{name}} }` (q: código, cliente, placa)
+- `GET /rentals/:id` → item + `source, notes, paymentMethod, paymentWeekday, billingChannel,
+  autoBillingEnabled, rentBillingTiming, billingSkipWeekdays, caution{type,total,installmentValue,weekday,
+  installments}|null, createdAt, updatedAt, documents[]` (Documento, `ownerType=RENTAL` — contratos inclusos; a gestão
+  separa os de categoria "Contrato"/"Contrato assinado" numa seção própria). Anexar: `POST /documents` com
+  `ownerType=RENTAL` + espécies em `GET /document-categories?ownerType=RENTAL`. Só `GET` traz `documents`; o `PUT` não.
+- `POST /rentals` `{ customerId, vehicleId, startDate, endDate?, rate, ratePeriod, paymentMethod?, paymentWeekday?
+  (0=Dom..6), cautionType? (FIXED|WEEKLY|INSTALLMENTS), cautionTotal?, cautionInstallmentValue?, cautionWeekday?,
+  cautionInstallments? [{label, amount, dueDate, description?}], rentBillingTiming? (CYCLE_END padrão), notes?,
+  status? (DRAFT padrão), source? (SYSTEM padrão | MANUAL = retroativa) }` → 201 + locação (formato do GET /:id).
+  Cliente/veículo inexistente → 422 `fields.customerId|vehicleId`. **Nunca** liga cobrança automática nem emite
+  cobrança (isso tem fluxo próprio, fora do v1 por ora).
+- `PUT /rentals/:id` (mesmo corpo sem status/source; SUBSTITUI — campo omitido vira vazio, ex.: tirar a caução)
+  → locação. Valor/periodicidade novos viram um trecho **a partir de hoje** (o histórico não é reescrito); nada é
+  cobrado.
+- `PATCH /rentals/:id/status` `{ status }` → locação. Transições do domínio: DRAFT/RESERVED/CONTRACT_PENDING/SIGNED
+  → qualquer etapa seguinte, ACTIVE, CANCELLED ou WITHDRAWN; AWAITING_CAUTION → AWAITING_DELIVERY/ACTIVE/
+  CANCELLED/WITHDRAWN; AWAITING_DELIVERY → ACTIVE/CANCELLED/WITHDRAWN; ACTIVE → RETURNED (encerrar) ou
+  CANCELLED; RETURNED/CANCELLED/WITHDRAWN são finais. Ilegal → 422 `fields.status` com os rótulos em PT.
+  **Veículo** (só locação SYSTEM; a retroativa MANUAL nunca mexe): ACTIVE → RENTED; RETURNED/CANCELLED/WITHDRAWN →
+  AVAILABLE. ACTIVE também efetiva o cliente.
+- `DELETE /rentals/:id` → 204 (+ documentos da locação). Com cobrança vinculada → 409. Não mexe no veículo (como a
+  gestão) — encerre/cancele antes se ela estava ativa.
+- `GET /rentals/:id/charges` → `{ items: [Cobrança] }`, Cobrança = `{ id, rentalId, customerId, purpose, label,
+  method, status, channel, amount, dueDate, referenceDate, finePercent, interestPercent, surchargeFree, paidValue,
+  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl,
+  pix{encodedImage,payload,expirationDate}|null, attachments[], createdAt }`. **Toda escrita de cobrança responde
+  neste formato.**
+- `POST /rentals/:id/charges` **IK** `{ purpose (CAUTION|RENT|FINE|DAMAGES|SETTLEMENT|CLAIM|OTHER), method (PIX|BOLETO),
+  amount, dueDate, finePercent?, interestPercent?, referenceDate? (só RENT), description? (só OTHER), channel?
+  (asaas padrão | manual = fora do Asaas, sem fatura/pix), confirmDuplicate? }` → 201 Cobrança. Descrição padrão
+  (não editável) fora de OTHER; aluguel na diária sai sem multa/juros (regra da casa). RENT num dia que já tem →
+  409 `DUPLICATE_RENT` — reenvie com `confirmDuplicate: true` ("Emitir mesmo assim"). 422 `fields.amount|dueDate|
+  method|purpose|referenceDate|finePercent|interestPercent`. Asaas: valor mínimo R$ 5 (502 com a mensagem dele).
+- `GET /charges/:paymentId` → Cobrança (status e pix frescos).
+- `PUT /charges/:paymentId` `{ amount, dueDate }` → Cobrança. Nos dois lados (manual = só aqui). **Paga → 409**.
+- `DELETE /charges/:paymentId` → 204, nos dois lados + comprovantes. Paga: só a **manual** sai (lançamento nosso);
+  paga do Asaas → 409.
+- `POST /charges/:paymentId/settle` **IK** `{ paidValue, paidAt, notifyCustomer? }` → Cobrança. "Dar baixa": no Asaas
+  vira "recebida em dinheiro" (senão seguiria cobrando). `amount`/`dueDate` originais ficam — a diferença é
+  atraso/falta (`amounts.shortfall`). Já paga → 409. Comprovante: `POST /documents` `ownerType=PAYMENT`.
+- `PUT /charges/:paymentId/settlement` `{ paidValue, paidAt }` → Cobrança. "Corrigir recebimento": só **manual já
+  paga** (a do Asaas tem a baixa lá → 409; não paga → 409).
+- `PUT /charges/:paymentId/reference-date` `{ referenceDate: YYYY-MM-DD|null }` → Cobrança. "Referente a" (só RENT,
+  senão 422); vale mesmo paga; igual ao vencimento vira null.
+- `GET /rentals/:id/charges/caution-plan` → `{ items[{label, amount, dueDate, emitted}] }`: a caução que a config
+  da locação implica (FIXED uma; WEEKLY no dia da semana; INSTALLMENTS entrada + saldos) — a prévia do diálogo.
+  `emitted` = já há cobrança de caução nesse vencimento (a emissão pula). Vazio = sem caução configurada.
+- `POST /rentals/:id/charges/caution` **IK** `{ method, finePercent?, interestPercent?, items?[{amount, dueDate,
+  label?}] }` → 201 `{ created: [Cobrança], skipped[{index, dueDate}] }` (207 `PARTIAL` + `failed`). `items` = a
+  prévia com as datas editadas; ausente = o plano. Parcela cujo vencimento já tem caução vai para `skipped`; todas
+  → 409. Sem caução configurada e sem items → 409.
+- `GET /charges/installment-plan?total=&count=&periodicity=WEEKLY|BIWEEKLY|MONTHLY&firstDueDate=` →
+  `{ items[{label "Parcela 1/N", amount, dueDate}] }` — a divisão da gestão (a última leva os centavos; mensal mantém
+  o dia, cortado no fim do mês). Nada é gravado.
+- `POST /rentals/:id/charges/installments` **IK** `{ purpose (≠ CAUTION), method, description? (OTHER),
+  finePercent?, interestPercent?, items[{amount, dueDate, label?}] }` → 201 `{ created, skipped }` (207 `PARTIAL`).
+  O NOSSO parcelamento (N cobranças independentes, não o parcelado do Asaas). Dedup por (finalidade, vencimento) →
+  `skipped`; todas → 409. `failed[].index`/`skipped[].index` = a posição no `items` que você mandou.
+- **Regras de cobrança da locação.** Toda escrita abaixo responde a **visão de cobrança** (o corpo do `GET .../billing`),
+  para o front atualizar todos os cards de uma vez.
+  - `GET /rentals/:id/billing?from=&through=` → `{ rentalId, today (Brasília), ratePeriod, autoBilling{enabled,
+    channel asaas|manual, timing, canEnable, nextDueDate, nextAmount}, rateSegments{items[{from, rate, ratePeriod,
+    debtShare, debtSharePeriod}], current, minFrom, firstUncovered, debtsSettled}, skipWeekdays[], waivedDays[{date,
+    reason, showInReport}], rentCredits[{id, date, amount, reason, showInReport}], reconcileFrom, receipts{items[{id,
+    amount, receivedAt, notes, createdAt…}], credit}, reconciliation|null, paidThrough, debtPart, period }`. A
+    conciliação é a mesma conta da gestão (`reconcileRent`), recortada pelo período opcional.
+  - `PUT /rentals/:id/auto-billing` **IK** `{ enabled, channel? (asaas|manual), firstDueDate? }` → `{ billing,
+    firstCharge: Cobrança|null, firstChargeError }`. Ligar só em ATIVA (409). Com `firstDueDate` a 1ª cobrança de
+    aluguel sai na hora (dedup pelo dia; o job de hora em hora segue a série a partir dela) — sugestão em
+    `autoBilling.nextDueDate`/`nextAmount`. Como na gestão é best-effort: falha do Asaas aí NÃO desfaz o "ligar" e
+    volta em `firstChargeError`. Desligar mantém o canal para a próxima vez.
+  - `GET /rentals/:id/rate-segments/preview?from=&ratePeriod=` → `{ periodChanged, preview{start, firstDue,
+    shiftedFrom, catchUp, partialFrom}|null }` — a prévia da troca de periodicidade (mesma função do diálogo).
+  - `POST /rentals/:id/rate-segments` **IK** `{ from (depois de `minFrom`), rate, ratePeriod, debtShare?,
+    debtSharePeriod? }` → `{ billing, billed }`. Só acrescenta no fim. Troca de periodicidade com automação ligada e
+    locação ATIVA emite o acerto NA HORA (`billed` = quantas saíram).
+  - `DELETE /rentals/:id/rate-segments/last` → billing. Desfaz o último (o inicial não → 422).
+  - `PUT /rentals/:id/skip-weekdays` `{ weekdays: number[] (0=Dom..6) }` → billing. Só na diária; os 7 → 422.
+  - `POST /rentals/:id/waived-days` `{ date, reason?, showInReport? }` → billing (só em dia de diária → 422) ·
+    `DELETE /rentals/:id/waived-days/:date` → billing (dia que a regra não cobra → 422).
+  - `POST /rentals/:id/rent-credits` `{ date, amount, reason, showInReport? }` → billing (desconto em dinheiro, qualquer
+    periodicidade; conta como pagamento) · `DELETE /rentals/:id/rent-credits/:creditId` → billing.
+  - `PUT /rentals/:id/reconcile-from` `{ from: YYYY-MM-DD|null }` → billing ("Contar a partir de").
+  - `POST /rentals/:id/rent-receipts` **IK** `{ amount, receivedAt, notes? }` → 201 billing. Pix recebido na NOSSA conta
+    (só valor + dia). A baixa é DERIVADA: redistribuída da cobrança manual de aluguel mais antiga em aberto para a
+    frente (Asaas e baixa à mão ficam intactas); a sobra é `receipts.credit`, que quita a próxima cobrança gerada.
+    `DELETE /rentals/:id/rent-receipts/:receiptId` → billing (as baixas são refeitas sem ele).
+  - `billing.timeline` = a ordem da lista "Cobranças" da gestão: `[{kind: "charge", date, chargeId} | {kind: "waived",
+    date, reason, showInReport}]`, mais recente primeiro — os abonos intercalados (senão o dia abonado vira buraco).
+- **Extrato do cliente** (o mesmo da tela e do PDF da gestão).
+  - `GET /rentals/:id/statement?from=&through=&mode=OLDEST|BY_DAY` → `{ available: true, customerName, vehicleLabel,
+    plate, generatedAtLabel, debts[{label, description, amount, balance}], statement{mode, from, through, days[],
+    cycles[], balance, credit, totalPaid, paidThrough…}, labels{ totals{expected, paid, advance}, totalsState{label,
+    state}, closingLegend, cycles[{range, state, due, payments[{text, note}]}] } }`. `OLDEST` = saldo devedor (padrão),
+    `BY_DAY` = dia a dia. `labels.cycles[i]` acompanha `statement.cycles[i]` com os textos que a gestão imprime ("Pago
+    com atraso", "R$ 15,00 foi para 20/10/26"…) — não reescreva dinheiro no front. Sem razão de aluguel ainda →
+    `{ available: false, message }`.
+  - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
+  - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
+  CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
+  - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,
+    serviceDescription}], caution{sum, serviceDescription} }, error }`. NFs DESTA locação + o que o diálogo da
+    gestão pré-preenche (Aluguel = soma das cobranças de aluguel do mês, "Competência <mês>"; Caução = soma das de
+    caução). Asaas fora → `items: []` + `error` (as sugestões vêm igual).
+  - `POST /rentals/:id/invoices` **IK** `{ value, serviceDescription, effectiveDate? (padrão hoje) }` → 201 NF (nasce
+    SCHEDULED). Pegue valor/descrição das `suggestions` (na gestão a descrição é fixa; o valor, editável). Asaas
+    recusando (config fiscal, cadastro do cliente incompleto) → 502 com a mensagem dele.
+  - `GET /customers/:id/invoices` → `{ items: [NF], error }` — todas do cliente, qualquer status; `rentalId: null` =
+    solta (vinculável).
+  - `POST /invoices` **IK** `{ customerId, rentalId?, value, description }` → 201 NF. NF avulsa do Financeiro (data =
+    hoje; locação tem de ser do cliente).
+  - `DELETE /invoices/:invoiceId` → 204. **Cancela** no Asaas (fora da janela do município → 502).
+  - `POST /invoices/:invoiceId/link` `{ rentalId }` → 204. Vincula NF solta à locação (o Asaas só aceita em alguns
+    status → 502).
+- `POST /charges` **IK** `{ customerId, rentalId?, purpose, method, description?, finePercent?, interestPercent?,
+  amount + dueDate | items[{amount, dueDate, label?}] }` → 201 `{ created: [Cobrança] }`. Avulsa do Financeiro /
+  ficha do cliente: cliente obrigatório, locação opcional (tem de ser dele → 422 `fields.rentalId`). Com locação e
+  finalidade ≠ OTHER a descrição é a padrão dela; senão o texto livre (ou "Cobrança avulsa"). `items` = parcelado
+  (o `label` vira "— Parcela 1/3" na descrição). Lote com parte criada → **207** `{ code: "PARTIAL", created,
+  failed[{index, code, message}] }`; nenhuma criada → o erro da 1ª (422/502). 422 de item: `items.<i>.amount|dueDate`.
+- `POST /charges/manual` **IK** `{ customerId, rentalId?, purpose (padrão RENT), method, amount, dueDate, label?,
+  settled, paidValue?, paidAt? }` → 201 Cobrança. "Registrar recebimento" FORA do Asaas (nada vai ao gateway):
+  `amount`/`dueDate` = quanto/quando devia; `settled: true` + `paidValue`/`paidAt` nasce RECEIVED (o caso comum,
+  retroativo), senão PENDING (dá baixa depois). Conta na inadimplência. 422 `fields.amount|dueDate|paidValue|paidAt|
+  customerId|rentalId`.
+- `GET /customers/:id/asaas-charges` → `{ items[{ id (pay_…), description, value, dueDate, status, billingType,
+  invoiceUrl, paidDate, rentalId|null, paymentId|null, amounts }], error }` — TODAS as cobranças do cliente no Asaas
+  (read-through), inclusive as criadas fora do sistema, como a ficha do cliente da gestão. `rentalId: null` = sem
+  locação (vinculável abaixo); `paymentId` = a nossa linha por trás (null = só no Asaas). Cliente fora do Asaas →
+  `items: []`; Asaas fora → `items: []` + `error`.
+- `POST /charges/:chargeId/link` `{ rentalId }` → 204. Aqui o id é o **do Asaas** (`pay_…`, das cobranças criadas
+  fora do sistema listadas em `/customers/:id`): grava a locação como externalReference lá, em qualquer status. A
+  nossa cópia chega no próximo sync.
+- `POST /finance/sync` → `{ imported, updated, skipped }`. "Sincronizar do Asaas" (resolve webhook perdido e
+  `NOT_RECORDED` de cobrança com locação). Pode demorar.
+- `GET /customers?q=&status=all|active|prospect&test=real|test|all` → item `{ id, name, email, phone,
+  document, status, isTest, lastLoginAt, createdAt }`
+- `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
+  `excludeFromMetrics`, `rentals[]`, `documents[]`
+- `POST /customers` `{ name, email, phone, document (CPF), maritalStatus?, profession?, birthDate? (yyyy-mm-dd), rg?,
+  emergencyContactName?, emergencyContactRelation?, emergencyContactPhone?, emergencyContactEmail?, addressLine?,
+  addressNumber?, neighborhood?, complement?, city?, state?, zip?, leadId? }` → 201 `{ customer (= GET /:id sem
+  rentals/documents), asaas }`. `leadId` = conversão: liga o lead ao cliente (lead inexistente → 404 antes de
+  criar). Nacionalidade fixa ("Brasileiro(a)"), como na gestão. 422 com `fields`; CPF/e-mail repetido → 409
+  `fields.document|email`.
+- `PUT /customers/:id` (mesmo corpo, substitui) → `{ customer, asaas }`
+- **`asaas`** = `{ synced: true }` ou `{ synced: false, error }`: depois de salvar, o cliente sobe para o Asaas
+  (acha ou cria por CPF + perfil completo, pré-requisito de NF). É best-effort como na gestão: falha NUNCA
+  desfaz o salvamento local. `error` é a descrição do Asaas (ex.: CPF/e-mail recusado lá) ou "Falha na
+  comunicação com o Asaas (<status>)"; sem credencial configurada, a mensagem da config. Mostre como aviso.
+- `DELETE /customers/:id` → 204 (apaga os documentos dele junto; o Asaas não é tocado). Com locação → 409.
+- `GET /maintenances?q=&type=&vehicleId=&rentalId=` → item `{ id, type, performedAt, services, serviceDetails,
+  cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
+- `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,
+  documents[]`
+- `POST /maintenances` `{ vehicleId, rentalId?, type (PREVENTIVE|CORRECTIVE|REVISION|OTHER), performedAt (yyyy-mm-dd,
+  retroativo ok), services? [CODE], serviceDetails? {CODE: especificação}, mileage?, cost?, provider?, description? }`
+  → 201 + detalhe (formato do GET /:id). Registrada em nome do staff do Bearer. Veículo/locação inexistente → 422
+  `fields.vehicleId|rentalId`; sem data → 422 `fields.performedAt`. `serviceDetails` só guarda serviços marcados.
+  `mileage` entra no km atual do veículo.
+- `PUT /maintenances/:id` (mesmo corpo sem vehicleId/rentalId; substitui) → detalhe. Não troca veículo/locação nem
+  quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
+- Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
+- `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
+- `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=`
+- `GET /inspections/:id` → `{ …, performedByName, vehicle{id,plate,label}, rental{id,code,customer{id,name}}|null,
+  photos[{key,label,document|null}], checks[{key,label,ok,note}] }`
+- `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
+  (saldo indisponível = `null`, nunca 0)
+
+### Financeiro (leitura + anotação do extrato — cobrança/baixa/NF chegam no bloco B)
+
+- `GET /finance/balances` → `{ asaas, bank, consolidated }` (null = indisponível; mesma regra do `/dashboard`)
+- `GET /finance/delinquency` → `DelinquencyStats` (o mesmo objeto de `/dashboard.delinquency`)
+- `GET /finance/to-collect` → `{ total, count, days: [{ dueDate (yyyy-mm-dd), daysLate, total, items: [{ id,
+  purpose, label, method, status, channel, dueDate, amounts, customer{id,name}|null, rental{id,code}|null }] }] }`
+  — vence hoje + vencido em aberto, hoje no topo, o atraso mais antigo no fim ("hoje" de Brasília)
+- `GET /finance/statement?start=&end=&source=ASAAS|INTER|ALL&page=&pageSize=` → lista paginada de
+  `StatementLine` + `source` + `typeLabel` (PT, com fallback; null sem tipo) (`date` yyyy-mm-dd, `amount` com sinal, `counterparty`, `note`, `suggestion`,
+  `internal`, `internalSuggested`, `balance`), mais `period` e `sources: [{ source, totals{inflow, outflow,
+  net, internalIn, internalOut, internalCount}, truncated, error }]`. Padrão: últimos 30 dias. Origem fora do ar
+  vem em `error` sem anular a outra; `truncated` = total parcial.
+- `PATCH /finance/statement/annotation` `{ source (ASAAS|INTER), transactionKey, note?, internal?, date?, amount?,
+  originalDescription? }` → 204. Anotação NOSSA de uma linha, casada por `transactionKey` (= `key` da linha). `note`:
+  a nossa descrição (`""` apaga; ≤ 500). `internal`: true/false = transferência entre as nossas contas (sai dos
+  totais, vai à parte) — independente da nota. Mande ao menos um dos dois (senão 422). `date`/`amount`/
+  `originalDescription`: o snapshot da linha, como o GET devolveu (auditoria). O extrato continua read-through.
+- `GET /debts?vehicleId=&page=&pageSize=` → `{ summary{borrowed, interest, total, paid, outstanding, count, openCount,
+  overdueCount, overdueAmount} (de TODAS as dívidas, não da página nem do filtro), total, page, pageSize, items: [{ id, lenders[], lendersLabel, kind, vehicleId, countsAsCost,
+  principal, interest*, borrowedAt, dueDate, installments, nextDueDate, overdue, status{label, variant},
+  monthlyCost, remainingInstallments, balance{…}, createdAt }] }` — `status` é o selo da gestão
+- `GET /debts/:id` → item + `notes, createdByName, vehicle{id,plate,label}|null, plan[{number, dueDate, amount,
+  paid, due (o que falta na parcela), status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
+  createdAt, documents[]}], documents[]`
+- `POST /debts` `{ lenders[{type (CUSTOMER|SUPPLIER|USER|OTHER), customerId?|supplierId?|userId? (do cadastro) | name?
+  (OTHER)}], kind (LOAN|FINANCING|OTHER), vehicleId?, countsAsCost, principal, interestPercent?, interestPeriod
+  (TOTAL|MONTHLY|YEARLY), interestMode (SIMPLE|COMPOUND), interestBase (PRINCIPAL|OUTSTANDING), borrowedAt, dueDate?,
+  installments, notes? }` → 201 detalhe (`GET /debts/:id`). O que NÓS pegamos emprestado — nenhum gateway é tocado.
+  O nome do credor cadastrado vem do cadastro; credor repetido → 422; parcelar ou `countsAsCost` exige `dueDate`.
+  Anexos: `POST /documents` `ownerType=DEBT`.
+- `PUT /debts/:id` (mesmo corpo; substitui, credores inclusive) → detalhe. Total abaixo do já pago → 422.
+- `DELETE /debts/:id` → 204 (leva os pagamentos e TODOS os anexos, dela e deles).
+- `POST /debts/:id/payments` **IK** `{ amount, paidAt, surcharge?, discount?, barcode?, notes? }` → 201 `{ paymentId,
+  debt (detalhe) }`. Lançamento do livro-razão: `amount` = o que saiu do caixa; `surcharge` = a parte que foi
+  multa/juros (não abate); `discount` = abate sem ter saído. Abater mais do que falta → 422 `fields.amount`; dívida
+  quitada → 409; boleto (linha digitável ou código de barras) já pago em QUALQUER dívida → 409 `fields.barcode`.
+  Comprovantes: `POST /documents` `ownerType=DEBT_PAYMENT` com o `paymentId`.
+- `DELETE /debt-payments/:id` → detalhe da dívida (o saldo volta; comprovantes vão junto). Não há "editar
+  pagamento" — como na gestão, exclua e lance de novo.
+- **Débitos do cliente** (o que o CLIENTE nos deve; abatidos pela parte de débito da diária + pagamentos diretos —
+  pago é DERIVADO). Toda escrita responde a visão abaixo.
+  - `GET /customers/:id/debts` → `{ customerId, totalBalance, weeklyShare, items[{ id, origin, description, amount,
+    incurredAt, startsAt, notes, paidFromRent, paidDirect, balance, settledAt, payments[{id, amount, paidAt, notes}],
+    documents[] }] }`.
+  - `POST /customers/:id/debts` `{ origin (CLAIM|DAMAGES|TRAFFIC_FINE|SETTLEMENT|OTHER), description?, amount,
+    incurredAt, startsAt, notes? }` → 201. Anexos (o cliente lê): `POST /documents` `ownerType=CUSTOMER_DEBT`.
+  - `PUT /customer-debts/:id` (mesmo corpo; valor abaixo do já pago → 422) · `DELETE /customer-debts/:id` (+ anexos).
+  - `POST /customer-debts/:id/payments` **IK** `{ amount, paidAt, notes? }` → 201 (pagamento direto; mais do que falta
+    → 422 `fields.amount`) · `DELETE /customer-debt-payments/:id`.
+
+### Reembolsos e fornecedores
+
+- `GET /reimbursements` → `{ pending: [R], history: [R] }`, R = `{ id, status, amount, reason, staffNote,
+  customer{id,name}, rental{id,code}|null, destination{pixKey, pixKeyType, ownerName, validated},
+  maintenance{id,type,performedAt,cost,description,documents[]}|null, documents[], transferId, reviewedAt,
+  paidAt, paidAmount, paidNote, createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão;
+  aprovar = pix out NÃO existe — dinheiro não sai pelo sistema)
+- `GET /reimbursements` também traz `missingItems: [{code, label}]` (o checklist da recusa).
+- `POST /reimbursements/:id/paid` `{ paidAt (YYYY-MM-DD), paidAmount, note? }` → `{ id, status: "PAID", paidAt,
+  paidAmount, paidNote, reviewedAt }`. **Registro** de reembolso pago POR FORA (pix no Asaas/banco à mão) — nada sai
+  daqui. Só PENDING ou FAILED (senão **409**). O valor pode diferir do pedido. Comprovante: `POST /documents` com
+  `ownerType=REIMBURSEMENT`, `ownerId` = id do pedido.
+- `POST /reimbursements/:id/reject` `{ missing?: code[], note? }` → `{ id, status: "REJECTED", staffNote, reviewedAt }`.
+  `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). Só PENDING (senão 422);
+  código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
+  dinheiro não sai pelo sistema (decisão do dono); "marcar como pago" por fora aguarda o dono (ver handoff).
+- `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=` → lista paginada `{ items: [{ id, name,
+  scope, monthlyAmount, active, vehicleCount, createdAt }], total, page, pageSize }`
+- `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
+  POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
+- `POST /suppliers` `{ name, scope (COMPANY|VEHICLE), monthlyAmount, active? (true) }` → 201 + detalhe.
+  `PUT /suppliers/:id` (mesmo corpo) → detalhe. `DELETE /suppliers/:id` → 204 (vínculos e documentos vão junto;
+  dívida que tinha o fornecedor como credor guarda o nome).
+- `PUT /suppliers/:id/vehicles/:vehicleId` `{ monthlyAmount }` → detalhe: vincula o veículo ou atualiza o valor
+  dele (é esse valor por veículo que conta na projeção). `DELETE` na mesma rota → detalhe (desvincula; idempotente).
+  Só fornecedor VEHICLE (COMPANY → 422).
+- `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
+  informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
+
+### CRM, usuários, empresa e planos (só leitura)
+
+- `GET /crm/funnel` → `{ byStatus{NEW…LOST: n}, bySource[{source, total, won}], lostReasons[{code, label, count}] }`
+  (lead de sandbox nunca conta)
+- `GET /crm/leads?q=&status=&source=&test=real|test|all&page=&pageSize=` → lista paginada, mais novo primeiro;
+  item `{ id, name, phone, email, status, isTest, interest, source (first-touch utm_source ou "direto"),
+  campaign, campaignLabel, customerId, reopenedFromId, createdAt }`. `test` padrão `real` (sandbox fora).
+- `GET /crm/leads/:id` → item + `desiredModelId, desiredVehicle, notes, lostReasons[{code,label}], lostReason,
+  reopenReason, qualification{workApps, appsExperience, appsExperienceLabel, incomeType, incomeTypeLabel,
+  wantsOwnVehicle, qualifiedAt}|null, first{utm*, referrer, landing, touchAt}, last{…}, updatedAt,
+  interestedPlan{id,name,rate,ratePeriod,durationMonths}|null, questionnaire{step, submittedAt, expiresAt,
+  expired, link (só enquanto aberto)}|null, activities[{id,type,note,createdByName,createdAt,documents[]}]
+  (mais nova primeiro), proposals[{id,status,rejectionReason,renderedHtml,document|null,createdAt}],
+  chain[{id,name,status,lostReasons[],lostReason,reopenReason,createdAt,current}]` — a cadeia de retomadas
+  inteira (raiz + cópias), mais antiga primeiro. O `draft` do questionário (cifrado, CPF/RG/endereço) NÃO sai.
+- `GET /crm/options` → `{ origins[{key,label}], statuses[] (estágios escolhíveis — sem LOST), activityTypes[] (as do SDR),
+  lostReasons[{code,label}], workApps[], appsExperience[{code,label}], incomeTypes[{code,label}] }`
+- **Escritas do CRM** — todas devolvem o detalhe do lead (formato do GET /crm/leads/:id), salvo onde dito:
+  - `POST /crm/leads` `{ name, phone, email?, desiredModelId?, desiredVehicle?, origin (key de options.origins), note? }`
+    → 201. Lead OUTBOUND: a origem vira a atribuição. 422 `fields.name|phone|origin|desiredModelId` (um por vez).
+  - `PATCH /crm/leads/:id` `{ notes }` (vazio limpa) · `DELETE /crm/leads/:id` → 204 (com trilha e anexos)
+  - `PATCH /crm/leads/:id/status` `{ status }` — estágio do funil (registra na trilha). `LOST` aqui → 422 (use /lost).
+  - `POST /crm/leads/:id/lost` `{ reasons: code[] (≥ 1), note? }` — perda com motivos; nunca é desfeita.
+  - `POST /crm/leads/:id/reopen` `{ reason }` → **201 + detalhe da CÓPIA nova** (só lead LOST/WON; o original fica
+    intacto e entra na `chain`).
+  - Lead LOST/WON não muda estágio nem é perdido de novo → 422 ("retome para criar uma nova tentativa").
+  - `POST /crm/leads/:id/activities` `{ type (options.activityTypes), note? }` → 201 `{ id, type, note, createdByName,
+    createdAt, documents: [] }`. Anexos: `POST /documents` com `ownerType=LEAD_ACTIVITY`, `ownerId=<id da atividade>`.
+  - `POST /crm/leads/:id/questionnaire` → detalhe com `questionnaire.link`. Cria o link do questionário público ou
+    REUSA o aberto (clicar de novo não invalida o link já enviado).
+- `GET /users?q=&role=ADMIN|AGENT&page=&pageSize=` → lista paginada `{ items: [{ id, name, email, role, lastLoginAt,
+  createdAt }], total, page, pageSize }`
+- `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
+- `POST /users` `{ name, email, cpf, birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
+  E-mail repetido → 409 `fields.email`.
+- `PUT /users/:id` `{ name, email, cpf, birthDate?, role }` → detalhe. ADMIN edita qualquer um; AGENT só a si (403) e o
+  `role` dele é IGNORADO (mantém o atual — sem autopromoção).
+- `PUT /users/:id/password` `{ currentPassword, newPassword (≥ 8) }`. A própria: confirma com a senha atual → **200
+  `{ token }`** (os tokens anteriores dela morrem; troque o guardado por este). ADMIN trocando a de outro confirma com
+  a senha DELE → 204 (os tokens do outro morrem). AGENT em outro → 403. Senha atual errada → 422
+  `fields.currentPassword`.
+- `DELETE /users/:id` → 204. ADMIN exclui qualquer um; AGENT só a si (403). Excluir a si derruba o token na hora.
+  O ÚNICO administrador não pode ser excluído (422 — regra só do v1, a gestão não barra).
+- `GET /company` → `{ id, slug, document (CNPJ), legalName, tradeName, representative, email, phone, whatsapp,
+  address{line,number,complement,neighborhood,city,state,zip}, createdAt, updatedAt, documents[],
+  integrations[{provider, label, configured, active}] }` — nunca o `config` (segredos)
+- `GET /plans?active=true|false` → `{ items: [{ id, name, slug, description, rate, ratePeriod, durationMonths,
+  renewable, noFidelity, ownershipAtEnd, highlights[], active, sortOrder, createdAt, updatedAt }] }`
+  (ordem da gestão) · `GET /plans/:id`
+- `POST /plans` `{ name, description?, rate, ratePeriod, durationMonths? (null = sem prazo), renewable?, noFidelity?,
+  ownershipAtEnd?, highlights?[] (vazios descartados), active? (true), sortOrder? (0) }` → 201 + plano. `PUT /plans/:id`
+  (substitui) → plano. `DELETE /plans/:id` → 204 (lead que escolheu perde a referência — prefira `active:false`).
+  Mudar plano muda o que o questionário público mostra, sem deploy.
+
+### Modelos e documentos (só leitura)
+
+- `GET /contract-templates` → `{ items: [{ id, name, slug, version, active, createdAt, updatedAt }] }`
+- `GET /contract-templates/:id` → item + `bodyHtml` (cru, com `{{vars}}` e o slot `{{{caucaoClause}}}`) e
+  `caucaoClauses` (`{ FIXED|WEEKLY|INSTALLMENTS: html }`) — HTML cru: sanitize antes de renderizar
+- `POST /contract-templates` `{ name, bodyHtml, caucaoClauses{FIXED, WEEKLY, INSTALLMENTS} (ausente = ""), active? }` →
+  201 + detalhe (version 1). Nome repetido → 409 `fields.name`. `PUT /contract-templates/:id` (substitui) → detalhe;
+  **todo save sobe a `version`** (contrato já emitido guarda o próprio snapshot). `DELETE` → 204.
+- `GET /contract-templates/variables` → o catálogo de variáveis do editor (`VariableCatalogDto` de
+  `core/contracts/variable-catalog.types.ts`: `groups[{key, label, variables[], rawVariables[]}], slots[]`), o mesmo da
+  gestão — para o "inserir variável".
+- `GET /inspection-requirements` → `{ policy{fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance},
+  types: [{ type{id,name,slug}, photos[], readings[], checks[] }] }`, requisito = `{ id, key, label, required,
+  position }` em ordem de `position` (o km é embutido em toda vistoria, não aparece como requisito)
+- `GET /document-categories?ownerType=` → `{ items: [{ id, name, slug }] }` (as espécies daquele dono). Vale para
+  todo `ownerType` do `POST /documents`, inclusive `RENTAL` e `DEBT_PAYMENT` (Comprovante/Recibo/Nota Fiscal/Outro —
+  comprovante de pagamento de dívida: `ownerId` = id do pagamento; anexar não cria nem edita o pagamento)
+- `POST /documents` (multipart/form-data: `ownerType`, `ownerId`, `categoryId?`, `file`) → 201 + Documento + `ownerType,
+  ownerId`. **Um arquivo por request** (como a gestão). Dono inexistente → 422 `fields.ownerId`; sem arquivo → 422
+  `fields.file`; tipo/tamanho (15 MB; PDF, imagens, office) → 422; categoria de outro dono → 422.
+- `PATCH /documents/:id` — JSON `{ categoryId?, filename? }` (renomear/recategorizar; `categoryId: null` = sem
+  categoria; omitido = mantém) ou multipart com `file` para trocar o arquivo. Trocar o arquivo de documento em
+  assinatura → 409. `DELETE /documents/:id` → 204; em assinatura → 409.
+- `GET /documents/tree?path=` → o navegador de pastas da gestão: `{ path, breadcrumbs[{label, path|null}],
+  folders[{label, count, path}], files[Documento + ownerType, ownerId, signature{requestId,status}|null],
+  owner{type,id}|null }`. `path` = segmentos separados por `/` (o `?p=` da página Next): raiz → tipo de dono
+  (`veiculos`, `clientes`, `vistorias`…) → dono → categoria (folha, com `files`). Vistorias/manutenções
+  aninham veículo → evento (data, mais novo primeiro) → categoria; atividades de lead, lead → atividade →
+  categoria. Caminho desconhecido = pasta vazia. Arquivo com `signature` não pode ser excluído.
+- `GET /documents/tree?q=` → busca em todos os tipos (nome do arquivo, dono, categoria):
+  `{ query, results[{ document, location ("Manutenções › … › Nota Fiscal"), path (pasta que o contém) }] }` (≤ 100)
+
+### Propostas, assinaturas e projeções
+
+- `GET /proposals?status=SENT|ACCEPTED|REJECTED&q=&page=&pageSize=` → lista paginada `{ items: [{ id, status,
+  rejectionReason, recipient{name, phone, email}, lead{id, name, status}|null (null = AVULSA, fora do funil),
+  vehicle{id, plate, label}|null, document|null, createdAt, updatedAt }], total, page, pageSize }`, mais nova
+  primeiro. **Sem** o corte das 200 da tela da gestão (o `total` é o real). `q` busca no nome/telefone/e-mail do
+  destinatário.
+- `GET /proposals/:id` → item + `template{id, name, version}|null`, `clauses[{key, label}]` (as cláusulas opcionais
+  que entraram) e `renderedHtml` (o snapshot congelado, já com os termos; HTML cru: sanitize antes de renderizar).
+- `GET /proposal-templates` → `{ items[{id, name, version, clauses[{key, label}]}] }` (os modelos ATIVOS e suas
+  cláusulas opcionais).
+- `POST /proposals/draft` `{ leadId? | recipient{name, phone?, email?}, templateId, inputs{vehicleId?, rate?,
+  ratePeriod?, cautionTotal?, startDate?, notes?}, clauses[] }` → `{ html }` — o HTML mesclado para o editor; nada é
+  gravado. Sem lead, `recipient.name` é obrigatório (422 `fields["recipient.name"]`).
+- `POST /proposals/personalize` `{ html, instructions }` → `{ html }` (IA reescreve; nada é gravado — volta ao editor;
+  falha do assistente → 502).
+- `POST /proposals/preview` `{ html }` → `application/pdf` (prévia; nada é gravado).
+- `POST /proposals` **IK** `{ (mesmo alvo/termos do draft), html (o editado) }` → 201 item. Emite: snapshot + PDF (do
+  lead, ou da própria proposta quando avulsa) + status SENT; com lead, nota na trilha.
+- `POST /proposals/:id/accept` → item · `POST /proposals/:id/reject` `{ reason }` → item (sem motivo → 422
+  `fields.reason`) — com lead, nota na trilha · `DELETE /proposals/:id` → 204 (o PDF vai junto).
+- `POST /proposals/:id/convert-to-lead` `{ name, phone, email? }` → 201 `{ leadId }` (só avulsa; já ligada → 422).
+
+- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
+  name, status, source (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o
+  PDF sumiu), deadlineAt, sentAt, signedAt, createdAt, updatedAt }], total, page, pageSize }`, mais novo primeiro.
+  A gestão agrupa por status com os rascunhos primeiro (com paginação, filtre por `status` para montar os grupos).
+- `GET /signatures/:id` → item + `message, remindInterval, autoClose, provider, blockers[]` (só em DRAFT: o que
+  ainda impede o envio) e `signers[{ id, name, email, phone, documentation (CPF), order, role, notify, status
+  (PENDING|SIGNED|REFUSED), signedAt, customerId, userId }]`. Nenhum id nem config do provedor sai.
+  Toda escrita de assinatura abaixo responde este detalhe (salvo as 204).
+- `POST /signatures` `{ documentId (PDF já anexado), name }` → 201 detalhe (DRAFT). Documento com pedido vivo → 409.
+- `PUT /signatures/:id` `{ name, message?, deadlineAt? (YYYY-MM-DD → fim do dia), remindInterval, autoClose }` →
+  detalhe (só rascunho) · `DELETE /signatures/:id` → 204.
+- `PUT /signatures/:id/signers` `{ signers[{name, email, phone?, documentation? (CPF), order?, role, notify
+  (EMAIL|WHATSAPP|SMS|NONE), customerId?, userId?}] }` → detalhe. SUBSTITUI a lista; linha em branco é ignorada; erro
+  por linha em `signers.<i>.<campo>`.
+- `POST /signatures/:id/send` **IK** → detalhe. Único ponto que fala com o Clicksign (cria o envelope e notifica);
+  os `blockers` são revalidados no servidor (422).
+- `POST /signatures/:id/cancel` → detalhe · `POST /signatures/:id/confirm-signed` → detalhe (assinado no papel/WhatsApp:
+  mesmo efeito do webhook — locação SIGNED, cadastro vira cliente, lead ganho) · `POST /signatures/:id/unlink` → 204
+  (apaga AQUI, o envelope fica no provedor) · `POST /signatures/:id/signers/:signerId/notify` → 204 ("Reenviar"; só
+  enviado → 409).
+- Importar envelope assinado fora: `GET /signatures/envelopes?status=&page=&pageSize=` → `{ items[{externalId, name,
+  status, createdAt}], hasMore }` (os ainda não vinculados) · `GET /signatures/envelopes/:externalId/documents` →
+  `{ items[{id, filename, status}] }` · `POST /signatures/import` `{ externalId, documents[{externalDocumentId,
+  documentId}] }` → 201 `{ created: [detalhe] }` (documento a documento; mesmo PDF duas vezes → 422).
+- `GET /projections/seed?sim=` → `{ vehicles[{id, label, plate, rented, weeklyRent, supplierMonthly,
+  financings[{monthly, remaining}]}], defaults{rent, maint, company, months}, companySuppliersMonthly,
+  companyDebtsMonthly, worstVehicle{label, plate, totalCost, months}|null, state, sim, totals }`. `state` =
+  `ProjectionState` `{rent, maint, company, months, rows[{id, active, rent, maint, suppliers, finance,
+  financeMonths}], extras[{label, qty, active, rent, maint, suppliers, finance, financeMonths}]}` semeado da frota
+  real, ou o do `?sim=` (o mesmo link da tela Next; link quebrado cai na semente). `totals` = `projectOperation`
+  `{months, real[linha], extra[linha], revenue, maintenance, suppliers, financing, company, costs, profit, margin}`.
+  Aluguel é R$/semana; o resto é R$/mês.
+- `POST /projections/compute` `{ state }` → `{ state, sim, totals }`. Só conta, nada é salvo: o SPA manda o cenário
+  editado e recebe os números + o `sim` compartilhável. **A conta mora no servidor** (`core/projections`), o front
+  não a reimplementa. Linha de veículo que saiu da frota é descartada; valor inválido → 422 por campo.
+- `GET /projections/report?sim=` → `application/pdf` (inline): o relatório do contador, o mesmo de
+  `/api/projections/report`.
+
+## Portal (Bearer de cliente)
+
+Recurso de outro cliente responde **404**, igual a inexistente.
+
+- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution`
+- `GET /me/rentals/:id/sections` → a página da locação, com a divulgação progressiva aplicada
+  (`contracts`, `crlv` só ativa, `charges`, `invoices` a partir da caução, e — a partir de "Ativa" —
+  `documents`, `inspections`, `maintenances`, `reimbursements`; flags `closed`, `financialVisible`,
+  `operationalVisible`)
+- `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
+  invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, isPaid}` é **o mesmo número
+  da gestão** (`/rentals/:id/charges`): com cobrança nossa por trás, multa/juros pela config gravada nela (10%/1% por
+  padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
+  antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o
+  `amount` mostrado.
+- `GET /me/invoices` → só NFs AUTORIZADAS `{ id, number, value, serviceDescription, effectiveDate, pdfUrl, rentalCode }`
+- `GET /me/wallet` → chaves pix validadas
+- `GET /me/reimbursements` → pedidos, os que pedem ação primeiro (+ `paidAt, paidAmount, paidNote`)
+
+**Escritas do portal.** Locação de outro cliente → 404; locação **encerrada** → **409** ("Locação encerrada —
+bloqueado"). Arquivos vão em `multipart/form-data`: a **vistoria** e a **manutenção** mandam tudo num request só (é um
+evento; manutenção sem recibo não pode existir); anexos avulsos são **um arquivo por request**. Limites dos
+documentos: 15 MB; PDF, imagens, office.
+
+- `PUT /me/password` `{ currentPassword, newPassword (≥ 6) }` → 200 `{ token }` (a atual pode ser o CPF, a senha
+  inicial). Revoga os tokens anteriores — troque o guardado. Erradas → 422 `fields.currentPassword|newPassword`.
+- `POST /me/wallet/preview` `{ pixKeyType (CPF|CNPJ|EMAIL|PHONE|EVP), pixKey }` → `{ ownerName, bank, ownerDocument
+  (mascarado) }` ("vai para: Fulano — Banco X"). Não achou → 422 `fields.pixKey`. Limite: 15 consultas/min por
+  cliente, somando com o `POST /me/wallet`.
+- `POST /me/wallet` `{ pixKeyType, pixKey, label? }` → 201 `{ id }`. Valida no DICT antes de salvar (chave inexistente
+  → 422). A 1ª vira padrão. `PUT /me/wallet/:id/default` → 204 · `DELETE /me/wallet/:id` → 204 (outra vira padrão).
+- `POST /me/reimbursements` `{ rentalId, walletMethodId, reason, amount?, maintenanceId? }` → 201 `{ id, status,
+  amount }`. Destino re-derivado da carteira (chave validada, nunca digitada). Com `maintenanceId` o valor é
+  **travado no custo** dela (`amount` ignorado); um pedido vivo por manutenção (senão 422). Recusado → faça um novo.
+- `POST /me/reimbursements/:id/documents` (multipart `file`, `categoryId?` — padrão "Recibo") → 201 Documento. Só
+  pedido dele e **PENDING** (depois é registro do staff → 409).
+- `GET /me/document-categories?ownerType=MAINTENANCE|REIMBURSEMENT` → `{ items: [{ id, name, slug }] }`.
+- `GET /me/rentals/:id/inspections/requirements` → `{ photos[{key, label, required}], checks[...] }` do tipo do veículo.
+- `POST /me/rentals/:id/inspections` (multipart: `type` FULL|KM — padrão FULL, `mileage`, `notes?`, um arquivo por
+  foto em `photo_<key>`, cada check em `check_<key>` = "true"/"1"/"on" para ok, ausente = não ok) → 201 `{ id }`.
+  KM não leva foto/check. Foto obrigatória faltando → 422 (a mensagem lista quais). Leituras extras (`READING`) não
+  são coletadas — nem o portal Next coleta.
+- `DELETE /me/rentals/:id/inspections/:inspectionId` → 204. Só a que ele fez nessa locação (senão 404).
+- `POST /me/rentals/:id/maintenances` (multipart: `description`, `cost`, `performedAt?` YYYY-MM-DD — padrão hoje,
+  `files` repetível ≥ 1 = recibo(s), obrigatório) → 201 `{ id }`. Tipo CORRETIVA, recibos na categoria "Recibo".
+  Reembolso dela: `POST /me/reimbursements` com `maintenanceId`.
+- `POST /me/rentals/:id/maintenances/:maintenanceId/documents` (multipart `categoryId`, `file`) → 201 Documento. Só
+  manutenção que ele registrou nessa locação (senão 404).

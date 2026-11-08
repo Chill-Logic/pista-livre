@@ -1,0 +1,113 @@
+import { rateOn, firstUncoveredDay, isoDay, rateSegmentsOf } from "@/core/rentals/rate-segments";
+import { reconcileRent } from "@/core/rentals/rent-reconciliation";
+import { nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { buildRentStatement } from "@/core/rentals/rent-statement";
+import { todayCalendarInBrasilia, todayISOInBrasilia } from "@/core/shared/date";
+import { container } from "@/infra/container";
+
+export interface BillingPeriod {
+  from: string | null;
+  through: string | null;
+}
+
+/**
+ * Everything the rental's billing cards read (gestão: automação, "Valores da
+ * locação", dias sem cobrança, abonos, descontos, pix recebidos, conciliação),
+ * computed by the same core functions. It is also the body of every billing
+ * rule write, so the SPA refreshes all those cards from one response.
+ */
+export async function rentalBillingView(rentalId: string, period: BillingPeriod = { from: null, through: null }) {
+  const rental = await container.rentals.getById(rentalId); // 404
+  const [charges, lastRentCharge, receipts, debts] = await Promise.all([
+    container.billing.listChargesByRental(rentalId),
+    container.billing.latestRentCharge(rentalId),
+    container.rentReceipts.listForRental(rentalId),
+    container.customerDebts.overview(rental.customer.id),
+  ]);
+  const today = todayCalendarInBrasilia();
+  const todayISO = todayISOInBrasilia();
+
+  const segments = rateSegmentsOf(rental);
+  const current = [...segments].reverse().find((s) => s.from <= todayISO) ?? segments[0];
+  const nextDue = nextRentDueDate(rental, new Date());
+
+  const reconcileInput = {
+    rental,
+    charges,
+    receipts: receipts.receipts,
+    today,
+    period: {
+      from: period.from ? new Date(`${period.from}T00:00:00Z`) : null,
+      through: period.through ? new Date(`${period.through}T00:00:00Z`) : null,
+    },
+  };
+  const reconciliation = reconcileRent(reconcileInput);
+  const statement = buildRentStatement(reconcileInput);
+  const debtPart =
+    reconciliation
+      ? debts.applied
+          .filter(
+            (a) =>
+              a.rentalId === rentalId &&
+              a.date >= reconciliation.from &&
+              a.date <= reconciliation.through,
+          )
+          .reduce((sum, a) => sum + a.toDebt, 0)
+      : 0;
+
+  // Charges by due date (newest first) with the waived days in between — or
+  // the waived day reads as an unexplained hole in the daily sequence.
+  const dayOf = (d: Date | null, fallback: Date) => (d ?? fallback).toISOString().slice(0, 10);
+  const timeline = [
+    ...charges.map((c) => ({
+      kind: "charge" as const,
+      date: dayOf(c.dueDate, c.createdAt),
+      chargeId: c.id,
+    })),
+    ...rental.billingWaivedDays.map((w) => ({
+      kind: "waived" as const,
+      date: w.date,
+      reason: w.reason,
+      showInReport: w.showInReport,
+    })),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
+  return {
+    rentalId,
+    /** yyyy-mm-dd in Brasília — "today" for every rule here. */
+    today: todayISO,
+    ratePeriod: rental.ratePeriod,
+    autoBilling: {
+      enabled: rental.autoBillingEnabled,
+      channel: rental.billingChannel,
+      timing: rental.rentBillingTiming,
+      /** Only an ACTIVE rental can turn it on. */
+      canEnable: rental.status === "ACTIVE",
+      /** Suggested 1st charge when turning it on (editable). */
+      nextDueDate: nextDue ? isoDay(nextDue) : null,
+      nextAmount: nextDue ? rateOn(rental, nextDue) : null,
+    },
+    rateSegments: {
+      items: segments,
+      current,
+      /** A new segment must start AFTER this (only appends at the end). */
+      minFrom: segments[segments.length - 1].from,
+      /** First day the last rent charge doesn't cover — the dialog's suggestion. */
+      firstUncovered: isoDay(firstUncoveredDay(rental, lastRentCharge, today)),
+      /** Customer settled every debt but the rate still splits a share for it. */
+      debtsSettled: debts.standings.length > 0 && debts.totalBalance <= 0,
+    },
+    skipWeekdays: rental.billingSkipWeekdays,
+    waivedDays: rental.billingWaivedDays,
+    rentCredits: rental.rentCredits,
+    reconcileFrom: rental.rentReconcileFrom,
+    receipts: { items: receipts.receipts, credit: receipts.credit },
+    /** null outside the reconciled case (same as the gestão hides the card). */
+    reconciliation,
+    paidThrough: statement?.paidThrough ?? null,
+    debtPart: Math.round(debtPart * 100) / 100,
+    /** The "Cobranças" list order: `charge` → the item of GET .../charges by `chargeId`. */
+    timeline,
+    period,
+  };
+}

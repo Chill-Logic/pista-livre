@@ -44,7 +44,8 @@ export class PrismaContractTemplateRepository
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === "P2002"
       ) {
-        throw new ConflictError("Já existe um modelo com esse nome");
+        const message = "Já existe um modelo com esse nome";
+        throw new ConflictError(message, { name: message });
       }
       throw error;
     }

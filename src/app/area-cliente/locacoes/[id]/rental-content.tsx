@@ -15,16 +15,7 @@ import { ReimbursementCard } from "@/components/molecules/reimbursement-card";
 import { InvoicesLiveRefresh } from "@/components/molecules/invoices-live-refresh";
 import { ChargesLiveRefresh } from "@/components/molecules/charges-live-refresh";
 import { ChargeCard } from "@/components/molecules/charge-card";
-import type {
-  AsaasChargeRef,
-  AsaasInvoiceRef,
-} from "@/core/ports/payment-read.port";
-import {
-  asaasChargeRow,
-  manualChargeRow,
-  sortChargeRows,
-} from "@/lib/charge-view";
-import { isManualPayment } from "@/core/payments/payment.entity";
+import { loadCustomerFinance } from "@/lib/customer-finance";
 import { ChargeAttachments } from "@/components/molecules/charge-attachments";
 import { RequestReimbursementDialog } from "@/components/organisms/request-reimbursement-dialog";
 import { CustomerMaintenanceForm } from "@/components/organisms/customer-maintenance-form";
@@ -138,51 +129,14 @@ export async function CustomerRentalContent({
     }
   }
 
-  // Cobranças + NFs desta locação (read-through). Best-effort: se o Asaas cair,
-  // as seções somem.
-  // - Cobranças: SEMPRE visíveis (independe do status) — se existe cobrança na
-  //   locação, o cliente pode ver/pagar mesmo antes da caução.
-  // - NFs: só AUTORIZADAS e só a partir de "Aguardando caução" (financialVisible).
-  let charges: AsaasChargeRef[] = [];
-  let invoices: AsaasInvoiceRef[] = [];
-  try {
-    const [allCharges, allInvoices] = await Promise.all([
-      container.billing.listAsaasChargesForCustomer(customerId),
-      financialVisible
-        ? container.billing.listInvoicesForCustomer(customerId)
-        : Promise.resolve([] as AsaasInvoiceRef[]),
-    ]);
-    charges = allCharges.filter((c) => c.externalReference === id);
-    invoices = allInvoices.filter(
-      (i) => i.status === "AUTHORIZED" && i.externalReference === id,
-    );
-  } catch {
-    // segue sem as seções financeiras
-  }
-  // NOSSAS cobranças do cliente: as manuais (pix direto para a locadora) viram
-  // linha própria e aparecem mesmo com o Asaas fora do ar; as do gateway dão o
-  // id por trás do read-through, que é o que permite mostrar os anexos.
-  const localCharges = await container.billing.listChargesForCustomer(customerId);
-  const localByExternalId = new Map(
-    localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
-  );
-  const paymentDocs = await container.documents.listByOwnerIds(
-    "PAYMENT",
-    localCharges.map((c) => c.id),
-  );
-  const docsByPayment = new Map<string, typeof paymentDocs>();
-  for (const doc of paymentDocs) {
-    const list = docsByPayment.get(doc.ownerId) ?? [];
-    list.push(doc);
-    docsByPayment.set(doc.ownerId, list);
-  }
-
-  const chargeRows = sortChargeRows([
-    ...charges.map((c) => asaasChargeRow(c, null, localByExternalId.get(c.id))),
-    ...localCharges
-      .filter((c) => isManualPayment(c) && c.rentalId === id)
-      .map((c) => manualChargeRow(c)),
-  ]);
+  // Cobranças + NFs desta locação — mesma regra da home e da API
+  // (`loadCustomerFinance`): cobranças da locação SEMPRE visíveis; NFs só
+  // AUTORIZADAS e só a partir de "Aguardando caução". Asaas fora = seções somem.
+  const {
+    chargeRows,
+    authorizedInvoices: invoices,
+    docsByPayment,
+  } = await loadCustomerFinance(customerId, [rental], { rentalId: id });
   // CRLV do veículo — visível ao locatário só com a locação ATIVA (readonly).
   const crlvDocs = vehicleDocs.filter((d) => d.category?.slug === "crlv");
 

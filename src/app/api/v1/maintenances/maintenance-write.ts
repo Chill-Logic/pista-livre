@@ -1,0 +1,36 @@
+import { ValidationError } from "@/core/shared/errors";
+
+const optNumber = (v: unknown): number | null | unknown =>
+  v === "" || v == null ? null : typeof v === "string" ? Number(v) : v;
+
+/**
+ * JSON body → the core input (same fields the gestão form reads). The core
+ * schema validates; only the missing date is said here, as the gestão does
+ * (Zod would report an invalid date generically).
+ */
+export function readMaintenanceBody(body: Record<string, unknown>) {
+  const performedAt = typeof body.performedAt === "string" ? body.performedAt.trim() : "";
+  if (!performedAt) {
+    const message = "Informe a data da manutenção";
+    throw new ValidationError(message, { performedAt: message });
+  }
+  const services = Array.isArray(body.services) ? body.services.map(String) : [];
+  const details =
+    body.serviceDetails && typeof body.serviceDetails === "object"
+      ? Object.fromEntries(
+          Object.entries(body.serviceDetails as Record<string, unknown>)
+            .filter(([code, v]) => services.includes(code) && String(v ?? "").trim())
+            .map(([code, v]) => [code, String(v).trim()]),
+        )
+      : {};
+  return {
+    type: body.type,
+    performedAt: new Date(performedAt),
+    services,
+    serviceDetails: Object.keys(details).length ? details : null,
+    mileage: optNumber(body.mileage),
+    cost: optNumber(body.cost),
+    provider: body.provider == null ? "" : String(body.provider),
+    description: body.description == null ? "" : String(body.description),
+  };
+}

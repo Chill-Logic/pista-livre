@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
+import { ProviderError, UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type {
   AsaasCustomerData,
   CreateChargeInput,
@@ -746,6 +746,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
 
     const res = await fetch(url, {
       method: options.method ?? "POST",
+      signal: AbortSignal.timeout(30_000),
       headers: {
         "Content-Type": "application/json",
         access_token: config.apiKey,
@@ -754,6 +755,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // Read-through / on-demand: never serve a cached provider response from
       // Next's Data Cache (it would replay stale results, incl. old errors).
       cache: "no-store",
+    }).catch((error: unknown) => {
+      // Network down / timeout: nothing reached Asaas — safe to retry.
+      console.error("[asaas] request failed", path, error);
+      throw new ProviderError("Asaas indisponível no momento. Tente de novo.");
     });
 
     if (!res.ok) {
@@ -762,7 +767,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // description (e.g. "A chave informada não foi encontrada.") so staff sees
       // a clean message instead of raw JSON; fall back to the raw body.
       const description = parseAsaasErrors(detail);
-      throw new ValidationError(
+      throw new ProviderError(
         description ?? `Falha na comunicação com o Asaas (${res.status})`,
       );
     }

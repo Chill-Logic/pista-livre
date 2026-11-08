@@ -16,6 +16,7 @@ import { MoneyField } from "@/components/molecules/money-field";
 import { SelectField } from "@/components/molecules/select-field";
 import { addRateSegmentAction } from "@/app/gestao/locacoes/actions";
 import { formatCalendarDate, formatCurrency } from "@/lib/format";
+import { transitionPreview } from "@/core/rentals/rate-segment-preview";
 import { ratePeriodSuffix } from "@/lib/labels";
 import type { ActionState } from "@/lib/action-result";
 
@@ -28,51 +29,6 @@ const PERIOD_OPTIONS = PERIODS.map((p) => ({
 const DAY_MS = 86_400_000;
 const parse = (iso: string) => new Date(`${iso}T00:00:00Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-
-/** Fim do 1º ciclo começado em `start` (sem pular dias — é só a prévia). */
-function cycleEnd(start: Date, period: string): Date {
-  if (period === "WEEKLY") return new Date(start.getTime() + 6 * DAY_MS);
-  if (period === "MONTHLY") {
-    const next = new Date(
-      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate()),
-    );
-    return new Date(next.getTime() - DAY_MS);
-  }
-  return start;
-}
-
-/**
- * Prévia da troca de periodicidade, do jeito que a cobrança automática faz:
- * a série nova começa no primeiro dia ainda não cobrado (ou na data escolhida,
- * se depois — aí o pedaço do ciclo velho sai proporcional), e o que já venceu
- * desde então sai na hora (acerto).
- */
-function transitionPreview(input: {
-  from: string;
-  period: string;
-  firstUncovered: string;
-  timing: "CYCLE_START" | "CYCLE_END";
-  today: string;
-}) {
-  const start = input.from > input.firstUncovered ? input.from : input.firstUncovered;
-  let s = parse(start);
-  const today = parse(input.today);
-  const dueOf = (cs: Date) =>
-    input.timing === "CYCLE_START" ? cs : cycleEnd(cs, input.period);
-  const firstDue = dueOf(s);
-  let catchUp = 0;
-  for (let i = 0; i < 400; i += 1) {
-    if (dueOf(s) >= today) break;
-    catchUp += 1;
-    s = new Date(cycleEnd(s, input.period).getTime() + DAY_MS);
-  }
-  return {
-    start,
-    firstDue: iso(firstDue),
-    catchUp,
-    partialFrom: input.from > input.firstUncovered ? input.firstUncovered : null,
-  };
-}
 
 /**
  * Novo valor da locação a partir de uma data. O operador digita como fala
@@ -219,6 +175,14 @@ export function AddRateSegmentDialog({
                 de {formatCalendarDate(preview.start)}: a primeira vence em{" "}
                 <strong>{formatCalendarDate(preview.firstDue)}</strong>.
               </p>
+              {preview.shiftedFrom ? (
+                <p className="text-muted-foreground">
+                  {formatCalendarDate(preview.shiftedFrom)} cai em domingo ou
+                  feriado; o vencimento passa para o próximo dia útil, e o ciclo
+                  seguinte continua contando de{" "}
+                  {formatCalendarDate(preview.shiftedFrom)}.
+                </p>
+              ) : null}
               {preview.partialFrom ? (
                 <p className="text-muted-foreground">
                   De {formatCalendarDate(preview.partialFrom)} até a véspera,

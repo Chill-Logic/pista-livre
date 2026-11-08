@@ -15,9 +15,12 @@ export abstract class DomainError extends Error {
 export class NotFoundError extends DomainError {
   readonly code = "NOT_FOUND";
   readonly httpStatus = 404;
+  /** What wasn't found ("Vehicle", "Locação"…) — lets a transport reword it. */
+  readonly entity: string;
 
   constructor(entity: string, id?: string) {
     super(id ? `${entity} "${id}" was not found` : `${entity} was not found`);
+    this.entity = entity;
   }
 }
 
@@ -35,11 +38,42 @@ export class ValidationError extends DomainError {
 export class ConflictError extends DomainError {
   readonly code = "CONFLICT";
   readonly httpStatus = 409;
+  /** Optional `{ field: message }` — which input collided (e.g. `chassis`). */
+  readonly details?: Record<string, string>;
+
+  constructor(message: string, details?: Record<string, string>) {
+    super(message);
+    this.details = details;
+  }
 }
 
 export class UnauthorizedError extends DomainError {
   readonly code = "UNAUTHORIZED";
   readonly httpStatus = 401;
+}
+
+/** Logged in, but not allowed (e.g. an agent editing another user). 401 would log the SPA out. */
+export class ForbiddenError extends DomainError {
+  readonly code = "FORBIDDEN";
+  readonly httpStatus = 403;
+}
+
+/**
+ * The payment/signature provider refused or couldn't be reached. Nothing of
+ * ours was written when this is thrown by a gateway call, so retrying is safe.
+ */
+export class ProviderError extends DomainError {
+  readonly code = "PROVIDER_ERROR";
+  readonly httpStatus = 502;
+}
+
+/**
+ * The provider ACCEPTED (e.g. the charge exists in Asaas) but our own record
+ * failed. The "Sincronizar do Asaas" backfill brings it in by externalReference.
+ */
+export class NotRecordedError extends DomainError {
+  readonly code = "NOT_RECORDED";
+  readonly httpStatus = 500;
 }
 
 /**
