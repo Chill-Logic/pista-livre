@@ -172,6 +172,20 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- **Contratos + CNH** (o fluxo "Gerar contrato" da gestão).
+  - `PUT /customers/:id/cnh` `{ driverLicense, issuedAt, validUntil }` → `{ ok, number, issuedAt, validUntil }`
+    (`ok` = válida hoje). 422 `fields.driverLicense|issuedAt|validUntil`.
+  - `GET /contracts/options` → `{ aiEnabled }` — esconda "Personalizar com IA" (contratos E propostas) quando false.
+  - `GET /rentals/:id/contracts` → `{ items[{ id, rentalId, status (DRAFT|SENT|SIGNED|VOID), templateId,
+    templateVersion, signedAt, createdAt, document|null }] }`.
+  - `GET /rentals/:id/contracts/draft?templateId=` → `{ html, cnh{ok, number, issuedAt, validUntil}, aiEnabled }`: o
+    CORPO mesclado para o editor (cláusula de caução pelo tipo; o bloco de assinaturas fica fora — é refeito no
+    servidor na prévia/geração). Sem CNH válida → 422 `fields.cnh`; locação retroativa → 409. HTML cru: sanitize.
+  - `POST /contracts/personalize` `{ html, instructions }` → `{ html }` (IA; nada gravado; falha/IA desligada → 502).
+  - `POST /contracts/preview` `{ rentalId, templateId, html }` → `application/pdf` (corpo + assinaturas; nada gravado).
+  - `POST /rentals/:id/contracts` **IK** `{ templateId, html }` → 201 contrato. Congela o snapshot, gera o PDF e anexa
+    à locação em "Contrato". Mesmas travas do draft (409 retroativa, 422 `fields.cnh`).
+  - `DELETE /contracts/:id` → 204 (o PDF vai junto; PDF em pedido de assinatura → 409, exclua o pedido antes).
 - **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
   CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
   - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,
