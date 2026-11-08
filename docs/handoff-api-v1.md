@@ -96,6 +96,13 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
    pela sessão do webapp com o aval do dono), Railway publicou 13:28; `WEBAPP_ORIGIN` de produção = app.gestao.,
    app.cliente. e pistalivre-webapp.vercel.app. Migrations aditivas do bloco A aplicadas no boot.
 3. Remover as páginas Next antigas: só com NOVO aval do dono.
+4. **Pacote "100% do Next" (auditoria do webapp, 2026-11-08) — entregue na branch, NÃO publicado** (regra do dono:
+   nada vai para a `main` até backend E front estarem 100%): contratos + CNH (2439c5c), cliente — flags, cobranças,
+   carteira pela equipe, notificações do Asaas, assinaturas por dono, `signature`/`slug` nos documentos, semanas para
+   quitar (9914ddc), rótulos "Custos fixos" (7ab79c3), vistoria pela gestão (8ae2399), Asaas na lista de clientes
+   (4fe718b), ver como cliente + portal (7c9e5b7), veículo (533d541), modelos e CRM (9dd60e4), empresa e integrações
+   (2447911 — salvar integração é SÓ ADMIN, decisão conservadora pendente do dono), Financeiro (8a0568d), último
+   acesso no Bearer (f7383ad), CPF na locação + dia de cobrança semanal (47f3b21).
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 
