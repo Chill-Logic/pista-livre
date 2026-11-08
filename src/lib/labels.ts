@@ -280,15 +280,22 @@ export function billingDayLabel(input: {
   anchor: Date | null;
   /** Dias sem cobrança na diária (0=Dom..6=Sáb). */
   skipWeekdays?: readonly number[];
+  /** Início da locação: o semanal sem dia gravado ancora nele até a 1ª cobrança. */
+  start?: Date | null;
 }): string {
-  const { ratePeriod, paymentWeekday, anchor, skipWeekdays = [] } = input;
+  const { ratePeriod, paymentWeekday, anchor, skipWeekdays = [], start } = input;
   switch (ratePeriod) {
     case "DAILY":
       return skipWeekdays.length === 0
         ? "Todos os dias"
         : `Todos os dias, exceto ${weekdayListLabel(skipWeekdays)}`;
     case "WEEKLY":
-      return weekdayLabel(paymentWeekday);
+      // Sem dia gravado, a série anda de 7 em 7 a partir da última cobrança (ou
+      // do início, antes da 1ª) — é esse o dia em que ela cai.
+      return weekdayLabel(
+        paymentWeekday ??
+          (anchor ? new Date(anchor).getUTCDay() : start ? new Date(start).getUTCDay() : null),
+      );
     case "MONTHLY":
       return anchor
         ? `Todo dia ${new Date(anchor).getUTCDate()}`

@@ -370,6 +370,7 @@ export default async function RentalDetailPage({
         paymentWeekday: rental.paymentWeekday,
         anchor: latestRentDue,
         skipWeekdays: rental.billingSkipWeekdays,
+        start: rental.startDate,
       }),
     ],
     ["Caução", caution],

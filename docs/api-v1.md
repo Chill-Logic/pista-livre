@@ -180,7 +180,8 @@ recebe eventos; cai na expiração do token).
   veículo"; o valor POR VEÍCULO é o que conta na projeção). Vincular/editar/desvincular: rotas de `/suppliers` já
   existentes.
 - `GET /vehicles/:id/datasheet` → `application/pdf` (ficha técnica, com Bearer).
-- `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo").
+- `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo";
+  semanal sem dia gravado = o dia da semana da última cobrança, ou do início antes da 1ª) e `customer.document` (CPF).
 - `GET /rentals/:id/customer-view` → `{ rental, sections }`: "ver como cliente" — EXATAMENTE o que o locatário vê
   (`rental` = `GET /me/rentals/:id`, `sections` = `GET /me/rentals/:id/sections`), mesma divulgação progressiva.
 - **Asaas na lista de clientes**.

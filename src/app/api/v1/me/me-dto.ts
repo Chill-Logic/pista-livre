@@ -82,5 +82,6 @@ export async function rentalBillingDayLabel(r: Rental): Promise<string> {
     paymentWeekday: r.paymentWeekday,
     anchor: await container.billing.latestRentDueDate(r.id),
     skipWeekdays: r.billingSkipWeekdays,
+    start: r.startDate,
   });
 }

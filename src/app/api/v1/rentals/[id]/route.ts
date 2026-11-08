@@ -20,6 +20,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const documents = await container.documents.listByOwner("RENTAL", id);
     return NextResponse.json(await withSignatures({
       ...toRentalDetailDto(rental),
+      /** The lessee's CPF, for the rental summary (staff only). */
+      customer: { id: rental.customer.id, name: rental.customer.name, document: rental.customer.document },
       billingDayLabel: await rentalBillingDayLabel(rental),
       documents: documents.map(toDocumentDto),
     }));
