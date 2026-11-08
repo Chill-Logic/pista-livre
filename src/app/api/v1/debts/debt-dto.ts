@@ -66,5 +66,9 @@ export function toDebtListDto(debt: DebtWithBalance, today: Date) {
 
 /** Plan of installments (cascade of real payments over the derived plan). */
 export function debtPlanDto(debt: DebtWithBalance, today: Date) {
-  return debtInstallments(debt, debt.balance, today);
+  return debtInstallments(debt, debt.balance, today).map((i) => ({
+    ...i,
+    /** What's left on this installment (amount − paid, never negative) — the payment suggestion. */
+    due: Math.max(0, Math.round((i.amount - i.paid) * 100) / 100),
+  }));
 }

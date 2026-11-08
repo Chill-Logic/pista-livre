@@ -199,6 +199,11 @@ recebe eventos; cai na expiração do token).
   `amount`/`dueDate` = quanto/quando devia; `settled: true` + `paidValue`/`paidAt` nasce RECEIVED (o caso comum,
   retroativo), senão PENDING (dá baixa depois). Conta na inadimplência. 422 `fields.amount|dueDate|paidValue|paidAt|
   customerId|rentalId`.
+- `GET /customers/:id/asaas-charges` → `{ items[{ id (pay_…), description, value, dueDate, status, billingType,
+  invoiceUrl, paidDate, rentalId|null, paymentId|null, amounts }], error }` — TODAS as cobranças do cliente no Asaas
+  (read-through), inclusive as criadas fora do sistema, como a ficha do cliente da gestão. `rentalId: null` = sem
+  locação (vinculável abaixo); `paymentId` = a nossa linha por trás (null = só no Asaas). Cliente fora do Asaas →
+  `items: []`; Asaas fora → `items: []` + `error`.
 - `POST /charges/:chargeId/link` `{ rentalId }` → 204. Aqui o id é o **do Asaas** (`pay_…`, das cobranças criadas
   fora do sistema listadas em `/customers/:id`): grava a locação como externalReference lá, em qualquer status. A
   nossa cópia chega no próximo sync.
@@ -261,7 +266,7 @@ recebe eventos; cai na expiração do token).
   principal, interest*, borrowedAt, dueDate, installments, nextDueDate, overdue, status{label, variant},
   monthlyCost, remainingInstallments, balance{…}, createdAt }] }` — `status` é o selo da gestão
 - `GET /debts/:id` → item + `notes, createdByName, vehicle{id,plate,label}|null, plan[{number, dueDate, amount,
-  paid, status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
+  paid, due (o que falta na parcela), status: PAID|PARTIAL|OVERDUE|OPEN}], payments[{id, amount, surcharge, discount, barcode, paidAt, notes,
   createdAt, documents[]}], documents[]`
 - `POST /debts` `{ lenders[{type (CUSTOMER|SUPPLIER|USER|OTHER), customerId?|supplierId?|userId? (do cadastro) | name?
   (OTHER)}], kind (LOAN|FINANCING|OTHER), vehicleId?, countsAsCost, principal, interestPercent?, interestPeriod
