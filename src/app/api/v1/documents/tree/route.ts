@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { Document } from "@/core/documents/document.entity";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { documentTree, searchDocuments } from "@/lib/document-tree";
 
@@ -27,14 +27,14 @@ export const GET = apiRoute(async (req) => {
 
   if (q) {
     const hits = await searchDocuments(q);
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       query: q,
       results: hits.map((h) => ({
         document: withOwner(h.document),
         location: h.location,
         path: h.path,
       })),
-    });
+    }));
   }
 
   const tree = await documentTree(url.searchParams.get("path") ?? "");
@@ -44,7 +44,7 @@ export const GET = apiRoute(async (req) => {
     : [];
   const signatureByDoc = new Map(signatures.map((s) => [s.documentId, s]));
 
-  return NextResponse.json({
+  return NextResponse.json(await withSignatures({
     ...tree,
     files: tree.files.map((f) => {
       const s = signatureByDoc.get(f.id);
@@ -53,5 +53,5 @@ export const GET = apiRoute(async (req) => {
         signature: s ? { requestId: s.id, status: s.status } : null,
       };
     }),
-  });
+  }));
 });

@@ -1,3 +1,4 @@
+import { withSignatures } from "@/app/api/v1/document-dto";
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -15,7 +16,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  return NextResponse.json(await debtDetailDto(id)); // 404 if missing
+  return NextResponse.json(await withSignatures(await debtDetailDto(id))); // 404 if missing
 });
 
 /**
@@ -27,7 +28,7 @@ export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
   await container.debts.update(id, readDebtBody(await req.json().catch(() => ({}))));
-  return NextResponse.json(await debtDetailDto(id));
+  return NextResponse.json(await withSignatures(await debtDetailDto(id)));
 });
 
 /**

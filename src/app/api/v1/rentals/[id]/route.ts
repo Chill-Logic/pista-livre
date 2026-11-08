@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
+import { rentalBillingDayLabel } from "@/app/api/v1/me/me-dto";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
 
 export const OPTIONS = preflight;
@@ -17,10 +18,13 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const rental = await container.rentals.getById(id); // 404 if missing
     const documents = await container.documents.listByOwner("RENTAL", id);
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       ...toRentalDetailDto(rental),
+      /** The lessee's CPF, for the rental summary (staff only). */
+      customer: { id: rental.customer.id, name: rental.customer.name, document: rental.customer.document },
+      billingDayLabel: await rentalBillingDayLabel(rental),
       documents: documents.map(toDocumentDto),
-    });
+    }));
   },
 );
 

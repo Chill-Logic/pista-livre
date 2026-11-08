@@ -240,7 +240,7 @@ export function renderProjectionReportHtml(m: ProjectionReportModel): string {
   <ul class="premissas">
     <li><strong>Melhor caso de ocupação.</strong> O faturamento assume que as ${m.fleet.active} moto(s) marcadas como alugadas permanecem alugadas durante os ${months} ${months === 1 ? "mês" : "meses"}, sem vacância entre locatários.</li>
     <li><strong>Manutenção pessimista.</strong> Aplica-se ${brl(m.maintenanceBase.monthlyPerVehicle)}/mês a <em>cada</em> moto alugada${m.maintenanceBase.worst ? `, valor derivado da pior moto da frota (${esc(m.maintenanceBase.worst.label)} ${esc(m.maintenanceBase.worst.plate)}: ${brl(m.maintenanceBase.worst.totalCost)} em ${m.maintenanceBase.worst.months} ${m.maintenanceBase.worst.months === 1 ? "mês" : "meses"})` : ""}. É o teto, não a média${m.hasMaintenanceHistory ? `: a manutenção realizada da frota foi ${brl(m.realMaintenanceMonthlyAvg)}/mês nos últimos ${m.monthly.length} meses` : " (ainda não há manutenção lançada no sistema para comparar)"}.</li>
-    <li><strong>Moto parada não gera manutenção</strong>, mas continua custando fornecedor e financiamento — por isso a frota ociosa aparece como prejuízo, não como custo zero.</li>
+    <li><strong>Moto parada não gera manutenção</strong>, mas continua custando os custos fixos e o financiamento — por isso a frota ociosa aparece como prejuízo, não como custo zero.</li>
     <li><strong>Receita é contratada, não realizada.</strong> O faturamento é o valor devido pelos contratos; não desconta inadimplência. O efeito dela está na seção própria${d.rate > 0 ? " e no cenário ajustado" : ""}.</li>
     <li><strong>Mês comercial de 4 semanas</strong> para converter o aluguel semanal em mensal; custos fixos são mensais.</li>
   </ul>
@@ -262,7 +262,7 @@ export function renderProjectionReportHtml(m: ProjectionReportModel): string {
 
 <section>
   <h2>Sensibilidade</h2>
-  <p class="tiny muted">O cenário-base é o melhor caso. Abaixo, o que acontece ao resultado quando a ocupação cai ou a inadimplência observada se confirma. Custos fixos (fornecedores, financiamento e overhead) não variam com a ocupação — é isso que achata a margem rápido.</p>
+  <p class="tiny muted">O cenário-base é o melhor caso. Abaixo, o que acontece ao resultado quando a ocupação cai ou a inadimplência observada se confirma. Custos fixos (por veículo, financiamento e da empresa) não variam com a ocupação — é isso que achata a margem rápido.</p>
   <table>
     <thead><tr><th>Cenário</th><th class="num">Faturamento</th><th class="num">Despesas</th><th class="num">Resultado</th><th class="num">Margem</th></tr></thead>
     <tbody>${scenarioRows}</tbody>
@@ -319,7 +319,7 @@ ${
 
 <section>
   <h2>Projeção por veículo</h2>
-  <p class="tiny muted">Valores mensais. "Resultado" = aluguel − (manutenção + fornecedores + financiamento) do próprio veículo; o custo fixo da empresa não é rateado aqui.</p>
+  <p class="tiny muted">Valores mensais. "Resultado" = aluguel − (manutenção + custos fixos + financiamento) do próprio veículo; o custo fixo da empresa não é rateado aqui.</p>
   <table>
     <thead><tr>
       <th>Veículo</th><th>Alugado</th><th class="num">Aluguel</th><th class="num">Manut.</th>
@@ -360,7 +360,7 @@ ${
 
 <div class="note">
   <strong>Nota metodológica.</strong> Este relatório é gerado pelo sistema a partir dos dados cadastrais da operação
-  (tarifas, fornecedores, financiamentos e manutenções lançadas) e da simulação parametrizada pela gestão em
+  (tarifas, custos fixos, financiamentos e manutenções lançadas) e da simulação parametrizada pela gestão em
   ${esc(m.generatedAtLabel)}. O faturamento é <em>contratado</em>, não realizado; a manutenção usa premissa de pior caso.
   Não constitui demonstração contábil nem peça de auditoria — é um instrumento de planejamento, destinado à avaliação
   técnica de custos, margem e viabilidade.

@@ -280,15 +280,22 @@ export function billingDayLabel(input: {
   anchor: Date | null;
   /** Dias sem cobrança na diária (0=Dom..6=Sáb). */
   skipWeekdays?: readonly number[];
+  /** Início da locação: o semanal sem dia gravado ancora nele até a 1ª cobrança. */
+  start?: Date | null;
 }): string {
-  const { ratePeriod, paymentWeekday, anchor, skipWeekdays = [] } = input;
+  const { ratePeriod, paymentWeekday, anchor, skipWeekdays = [], start } = input;
   switch (ratePeriod) {
     case "DAILY":
       return skipWeekdays.length === 0
         ? "Todos os dias"
         : `Todos os dias, exceto ${weekdayListLabel(skipWeekdays)}`;
     case "WEEKLY":
-      return weekdayLabel(paymentWeekday);
+      // Sem dia gravado, a série anda de 7 em 7 a partir da última cobrança (ou
+      // do início, antes da 1ª) — é esse o dia em que ela cai.
+      return weekdayLabel(
+        paymentWeekday ??
+          (anchor ? new Date(anchor).getUTCDay() : start ? new Date(start).getUTCDay() : null),
+      );
     case "MONTHLY":
       return anchor
         ? `Todo dia ${new Date(anchor).getUTCDate()}`
@@ -345,9 +352,11 @@ export function maintenanceTypeLabel(type: string): string {
   return MAINTENANCE_TYPE_LABELS[type] ?? type;
 }
 
+// "Fornecedores" virou "Custos fixos" na interface (decisão do dono, 2026-11-08);
+// o código segue chamando de supplier.
 export const SUPPLIER_SCOPE_LABELS: Record<string, string> = {
-  COMPANY: "Empresa",
-  VEHICLE: "Veículo",
+  COMPANY: "Da empresa",
+  VEHICLE: "Por veículo",
 };
 
 export function supplierScopeLabel(scope: string): string {
@@ -438,7 +447,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   RENTAL: "Locações",
   INSPECTION: "Vistorias",
   MAINTENANCE: "Manutenções",
-  SUPPLIER: "Fornecedores",
+  SUPPLIER: "Custos fixos",
   COMPANY: "Empresa",
   LEAD: "Leads (CRM)",
   LEAD_ACTIVITY: "Atividades de lead",
@@ -530,7 +539,7 @@ export function debtKindLabel(kind: string): string {
 // De quem a empresa pegou emprestado (débitos no Financeiro).
 export const DEBT_LENDER_TYPE_LABELS: Record<string, string> = {
   CUSTOMER: "Cliente",
-  SUPPLIER: "Fornecedor",
+  SUPPLIER: "Custo fixo",
   USER: "Equipe",
   OTHER: "Outro",
 };

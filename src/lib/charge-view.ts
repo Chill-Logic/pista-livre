@@ -28,6 +28,8 @@ export interface ChargeRowView {
   status: PaymentStatus;
   amounts: ChargeAmounts;
   paidAtLabel: string | null;
+  /** Settlement date (calendar), from the provider or from our row. */
+  paidAt: Date | string | null;
   meta: string | null;
   invoiceUrl: string | null;
   pix: PixQrCode | null;
@@ -83,6 +85,7 @@ export function asaasChargeRow(
     status,
     amounts: rowAmounts(c, status, local),
     paidAtLabel: c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null,
+    paidAt: c.paidDate ?? local?.paidAt ?? null,
     meta: rentalCode ?? null,
     invoiceUrl: c.invoiceUrl,
     pix: c.pix ?? null,
@@ -107,6 +110,7 @@ export function manualChargeRow(
     status: p.status,
     amounts: paymentAmounts(p),
     paidAtLabel: p.paidAt ? formatCalendarDate(p.paidAt) : null,
+    paidAt: p.paidAt,
     // Deixa explícito que o dinheiro não passou pelo Asaas — não há fatura,
     // pix a pagar nem lançamento no extrato de lá.
     meta: ["Fora do Asaas", rentalCode].filter(Boolean).join(" · "),

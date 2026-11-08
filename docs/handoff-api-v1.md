@@ -92,7 +92,17 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
 0b. Front sem pedido de leitura em aberto (2026-11-07): tudo o que estava na fila dele já tem endpoint.
 1. ~~Escritas de dinheiro, portal, extrato, propostas/assinaturas, revogação, seed demo~~ — entregues
    2026-11-08 (blocos A–D, ver tabela). Fila do front vazia do lado do backend.
-2. **Para ir ao ar** (só com o "pode" do dono): merge na `main`, deploy do SPA + `WEBAPP_ORIGIN`.
+2. ~~Ir ao ar~~ — **no ar em 2026-11-08**: `feat/api-v1-spa` (até `10f4a34`) mergeada na `main` (`df0985f`,
+   pela sessão do webapp com o aval do dono), Railway publicou 13:28; `WEBAPP_ORIGIN` de produção = app.gestao.,
+   app.cliente. e pistalivre-webapp.vercel.app. Migrations aditivas do bloco A aplicadas no boot.
+3. Remover as páginas Next antigas: só com NOVO aval do dono.
+4. **Pacote "100% do Next" (auditoria do webapp, 2026-11-08) — entregue na branch, NÃO publicado** (regra do dono:
+   nada vai para a `main` até backend E front estarem 100%): contratos + CNH (2439c5c), cliente — flags, cobranças,
+   carteira pela equipe, notificações do Asaas, assinaturas por dono, `signature`/`slug` nos documentos, semanas para
+   quitar (9914ddc), rótulos "Custos fixos" (7ab79c3), vistoria pela gestão (8ae2399), Asaas na lista de clientes
+   (4fe718b), ver como cliente + portal (7c9e5b7), veículo (533d541), modelos e CRM (9dd60e4), empresa e integrações
+   (2447911 — salvar integração é SÓ ADMIN, confirmado pelo dono em 2026-11-08), Financeiro (8a0568d), último
+   acesso no Bearer (f7383ad), CPF na locação + dia de cobrança semanal (47f3b21).
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
 

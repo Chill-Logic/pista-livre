@@ -20,7 +20,7 @@ export async function customerDebtsView(customerId: string) {
     totalBalance: overview.totalBalance,
     /** Debt share per week today, summing the active rentals. */
     weeklyShare: overview.weeklyShare,
-    items: overview.standings.map((s) => ({
+    items: overview.standings.map((s, i, all) => ({
       id: s.debt.id,
       origin: s.debt.origin,
       description: s.debt.description,
@@ -33,6 +33,16 @@ export async function customerDebtsView(customerId: string) {
       paidDirect: s.paidDirect,
       balance: s.balance,
       settledAt: s.settledAt,
+      /**
+       * "~N semana(s) para quitar" — only the FIRST open debt of the queue is
+       * being paid down now, at the weekly debt share; null otherwise.
+       */
+      weeksToPayOff:
+        s.balance > 0 &&
+        i === all.findIndex((x) => x.balance > 0) &&
+        overview.weeklyShare > 0
+          ? Math.ceil(s.balance / overview.weeklyShare)
+          : null,
       payments: s.payments.map((p) => ({
         id: p.id,
         amount: p.amount,

@@ -8,6 +8,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Auth**: `Authorization: Bearer <token>`. O token é opaco (JWE do Auth.js, salt próprio), vale 30 dias;
   não dá para decodificar no cliente — use `GET /auth/me`. Sem cookie. Token de cliente em rota de staff (e
   vice-versa) → 401. Conta excluída perde o acesso na hora (a identidade é relida a cada request).
+  Toda chamada autenticada atualiza o "último acesso" (`lastLoginAt`) do usuário/cliente, no máximo 1×/5 min.
 - **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
@@ -29,7 +30,10 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 - **Dinheiro**: número em reais. Valores derivados (multa/juros até hoje, falta de pagamento parcial) vêm
   prontos em `amounts` — o cliente da API não recalcula.
 - **Rótulos**: códigos em inglês; rótulos PT em `GET /labels`.
-- **Documento** (formato único): `{ id, category: { id, name } | null, fileName, contentType, size, url, createdAt }`.
+- **Documento** (formato único): `{ id, category: { id, name, slug } | null, fileName, contentType, size, url, createdAt }`.
+  Nas leituras de STAFF (detalhe de cliente, locação, veículo, empresa, vistoria, manutenção, fornecedor, lead,
+  dívida e a árvore de documentos) cada documento traz também `signature: { requestId, status } | null` — o pedido
+  de assinatura mais recente daquele PDF. O portal não recebe.
   `url` é relativa à RAIZ do servidor (`/api/files/...`) e exige o Bearer → baixe com `fetch` + blob
   (`?dl=1&name=<arquivo>` força download).
 - **Tempo real**: Socket.io em `/socket.io`, `io(origem, { auth: { token } })`. Staff entra na sala `staff`;
@@ -172,6 +176,121 @@ recebe eventos; cai na expiração do token).
     `{ available: false, message }`.
   - `GET /rentals/:id/statement/pdf?…` → `application/pdf` (Bearer → blob; nome padrão no Content-Disposition).
   - Portal: `GET /me/rentals/:id/statement` e `GET /me/rentals/:id/statement/pdf` (só a própria locação, senão 404).
+- `GET /vehicles/:id` → ganhou `suppliers[{ linkId, supplier{id, name}, monthlyAmount, active }]` ("Custos fixos do
+  veículo"; o valor POR VEÍCULO é o que conta na projeção). Vincular/editar/desvincular: rotas de `/suppliers` já
+  existentes.
+- `GET /vehicles/:id/datasheet` → `application/pdf` (ficha técnica, com Bearer).
+- `GET /rentals/:id` → ganhou `billingDayLabel` ("Segunda-feira" / "Todo dia 5" / "Todos os dias, exceto domingo";
+  semanal sem dia gravado = o dia da semana da última cobrança, ou do início antes da 1ª) e `customer.document` (CPF).
+- `GET /rentals/:id/customer-view` → `{ rental, sections }`: "ver como cliente" — EXATAMENTE o que o locatário vê
+  (`rental` = `GET /me/rentals/:id`, `sections` = `GET /me/rentals/:id/sections`), mesma divulgação progressiva.
+- **Asaas na lista de clientes**.
+  - `GET /customers` → cada item ganhou `asaasLinked` (tem cliente vinculado no Asaas).
+  - `GET /customers/asaas-directory` → `{ asaasOnly[{id (cus_…), name, document, email, phone}], reconcilable[{customerId,
+    customerName, document, asaasCustomerId}], inBothDocuments[] (CPFs só-dígitos nos dois lados = "Em ambos"), error }`.
+    Read-through (os 100 primeiros do Asaas), casando por CPF. Asaas fora → listas vazias + `error`.
+  - `POST /customers/:id/asaas-link` `{ asaasCustomerId }` → detalhe do cliente. Vincula ao MESMO CPF no Asaas (outro
+    CPF/inexistente → 422 `fields.asaasCustomerId`).
+  - `POST /customers/import-from-asaas` `{ asaasCustomerId }` → 201 detalhe. Traz um "Só no Asaas" já vinculado; nome,
+    CPF, e-mail e telefone vêm do ASAAS (lidos no servidor, nunca do corpo). É um esboço: complete com
+    `PUT /customers/:id`. Fora do `asaasOnly` → 422; CPF já existe aqui → 409.
+- **Financeiro — complementos**.
+  - `GET /finance/delinquency` → ganhou `overdueRate` (% vencido ÷ (vencido + a vencer), por valor, 1 casa).
+  - `GET /finance/to-collect` → cada item ganhou `invoiceUrl` e `pix{encodedImage, payload, expirationDate}|null`
+    (só cobrança do Asaas em aberto).
+  - `GET /debts` → cada item ganhou `paymentCount` e `documentCount`. `GET /debts/:id` → `payments[].createdByName`.
+  - `POST /debts/preview` (mesmo corpo do `POST /debts`) → `{ elapsedPeriods, interest, total, perPeriod,
+    installmentAmount|null, firstDue|null, lastDue|null }` — a prévia do diálogo com as MESMAS funções do domínio, "de
+    hoje", sem pagamentos. Nada é gravado.
+  - `POST /debts/:id/payments/preview` `{ amount, surcharge?, discount? }` → `{ outstanding, amortized, remaining,
+    settles, exceeds }` ("Sobra R$ x depois deste pagamento"; `exceeds` = o POST recusaria).
+  - Exportações do extrato: `GET /finance/statement/exports` → `{ items[{id, source, startDate, endDate, exportedAt,
+    fileName, rowCount, size, createdByName}] }` · `POST /finance/statement/exports` **IK** `{ sources: ("ASAAS"|"INTER")[],
+    start, end }` → 201 `{ files[{id, fileName}], failures[{source, label, message}] }` (um .xlsx por origem, guardado;
+    origem fora do ar volta em `failures` sem anular a outra) · `GET /finance/statement/exports/:id` → o .xlsx (o MESMO
+    arquivo de quando foi exportado) · `DELETE /finance/statement/exports/:id` → 204.
+  - `GET /finance/statement/bank-pdf?start=&end=` → `application/pdf`, o extrato OFICIAL do Inter (padrão: 30 dias).
+  - `GET /finance/transfers` → `{ items[{id, sourceAccount, purpose, amount, pixKeyType, pixOwnerName, description,
+    customer{id,name}|null, reimbursementRequestId, endToEnd, status, createdAt}] }` — HISTÓRICO, só leitura, dos pix já
+    emitidos antes de a saída de dinheiro sair do sistema. Não existe rota para emitir pix. A chave pix não sai.
+- **Empresa e integrações**.
+  - `PUT /company` `{ document (CNPJ numérico ou alfanumérico), legalName, tradeName, representative?, email?, phone?,
+    whatsapp? (só dígitos com DDI — destino do briefing do questionário), address{line, number, complement,
+    neighborhood, city, state, zip} }` → o corpo do `GET /company`. Substitui; validação do domínio → 422.
+  - `GET /company/integrations` → `{ items[{ provider, label, hint, configured, active, fields[{ key, label, secret,
+    required, placeholder, multiline, options[{value, label}], file, accept, help, value, isSet }] }] }` — o catálogo +
+    o que está guardado, para montar o formulário. Campo SECRETO vem sempre com `value: ""`; só `isSet` diz se há
+    valor. Segredo nunca sai do servidor.
+  - `PUT /company/integrations/:provider` `{ values: { <key>: string | string[] }, active }` → `{ items }`. **Só ADMIN**
+    (403 para AGENT — mais estrito que a gestão: são as chaves do gateway). Segredo em BRANCO mantém o guardado;
+    grupo de checkbox = lista (ou texto separado por espaço); campo de arquivo = o CONTEÚDO em texto (ex.: PEM).
+    Obrigatório faltando → 422; provider desconhecido → 422. Vale sem deploy.
+  - `POST /company/integrations/:provider/test` → `{ ok: true, message }` — teste AO VIVO: `clicksign` (lê 1 envelope)
+    e `inter` (mTLS + OAuth: token, validade, scopes). Outros → 422; credencial errada → erro com a mensagem do
+    provedor.
+  - `GET /company/integrations/inter/webhook` → `{ url|null }` (o callback registrado no Inter) ·
+    `POST /company/integrations/inter/webhook` `{ url (https pública) }` → `{ transferUrl, pixInUrl|null }` (registra os
+    NOSSOS callbacks — só notificação de entrada, nada move dinheiro; o caminho da rota é acrescentado se vier só o
+    domínio; pix recebido é pulado sem chave pix de recebimento). Não-https → 422.
+- **Modelos e CRM**.
+  - `GET /proposal-templates?active=all` → todos (sem o parâmetro, só os ativos), itens com `active`.
+    `GET /proposal-templates/:id` → `{ id, name, slug, version, active, bodyHtml, clauses[{key, label, html}],
+    createdAt, updatedAt }` · `POST /proposal-templates` `{ name, bodyHtml, clauses[{label, html}], active? }` → 201
+    (a `key` da cláusula sai do rótulo; linha em branco é ignorada) · `PUT /proposal-templates/:id` (mesmo corpo) ·
+    `DELETE /proposal-templates/:id` → 204 · `GET /proposal-templates/variables` → o catálogo de variáveis (mesmo
+    formato de `/contract-templates/variables`).
+  - `POST /inspection-requirements` `{ vehicleTypeId, label, kind (PHOTO|READING|CHECK), required }` → 201 `{ id, key,
+    label, required, position, kind }` (vai para o FIM da lista do tipo) · `DELETE /inspection-requirements/:id` → 204
+    · `PUT /inspection-policy` `{ fullEveryDays, kmEveryDays, kmEveryKm, kmOnMaintenance }` → a política.
+  - `GET /crm/options` → ganhou `channels[{key, label, utmSource, utmMedium}]` (canais do link de campanha).
+  - `GET /crm/campaign-links` → `{ items[{ id, code, url (o short-link `/l/<code>` para publicar), label, channel,
+    channelLabel, utmSource, utmMedium, utmCampaign, utmTerm, utmContent, isTest, active, createdAt }] }` ·
+    `POST /crm/campaign-links` `{ label, channel, utmCampaign, utmSource?, utmMedium?, utmTerm?, utmContent?, isTest? }`
+    → 201 (o canal preenche source/medium; "outro" exige digitar) · `DELETE /crm/campaign-links/:id` → 204 ·
+    `POST /crm/campaign-links/:id/test-lead` → 201 `{ leadId }` ("Simular lead", lead de teste).
+  - `DELETE /crm/leads?test=true` → `{ deleted }` — apaga TODOS os leads de teste (e anexos). Sem `test=true` → 422.
+- **Vistoria pela gestão**.
+  - `GET /inspections` → cada item ganhou `performedByName` (o agente que fez, ou o locatário).
+  - `POST /inspections` (multipart: `vehicleId`, `rentalId?` (tem de ser locação DESSE veículo, senão 422
+    `fields.rentalId`), `performedBy` (LESSOR = o agente, gravado como autor | LESSEE = feita pelo locatário,
+    gravada no cliente da locação), `type` FULL|KM, `mileage`, `notes?`, `photo_<key>`, `check_<key>`) → 201 `{ id }`.
+    Tudo num request só; requisitos em `GET /inspection-requirements` pelo tipo do veículo. Foto obrigatória faltando
+    → 422 (a mensagem lista quais).
+  - `DELETE /inspections/:id` → 204 (as fotos vão junto).
+- **Cliente (ficha)**.
+  - `PATCH /customers/:id/flags` `{ isTest?, excludeFromMetrics? }` → `{ isTest, excludeFromMetrics }` ("Cliente de
+    teste" / "Fora das métricas"; mande ao menos um, senão 422).
+  - `GET /customers/:id/charges` → `{ items: [Cobrança] }` — as NOSSAS cobranças dele (os dois canais, com ou sem
+    locação — inclusive as manuais avulsas, que não aparecem em outro lugar). O lado do Asaas é
+    `/customers/:id/asaas-charges` (`paymentId` lá = `id` aqui).
+  - Carteira pela equipe (cadastrar chave NÃO é saída de dinheiro): `GET /customers/:id/wallet` → `{ items[{id, label,
+    isDefault, pixKey, pixKeyType, ownerName, ownerDocument, bank, validatedAt}] }` · `POST /customers/:id/wallet/preview`
+    `{ pixKeyType, pixKey }` → `{ ownerName, bank, ownerDocument }` (não achou → 422 `fields.pixKey`) ·
+    `POST /customers/:id/wallet` `{ pixKeyType, pixKey, label? }` → 201 chave (valida no DICT) ·
+    `PUT /customers/:id/wallet/:methodId/default` → 204 · `DELETE /customers/:id/wallet/:methodId` → 204. Limite: 20
+    consultas DICT/min por usuário.
+  - `GET /customers/:id/notifications` → `{ items[{id, event, enabled, emailEnabledForCustomer, smsEnabledForCustomer,
+    whatsappEnabledForCustomer, phoneCallEnabledForCustomer, scheduleOffset}], linked, error }` (read-through do
+    Asaas; fora do Asaas → `linked: false`) · `PUT /customers/:id/notifications` `{ items[mesmos campos] }` → o GET
+    (regrava no Asaas; sem vínculo → 422; Asaas recusando → 502).
+  - `GET /signatures?ownerType=&ownerId=` (+ `status`, `q`, paginação) → os pedidos sobre os PDFs daquele dono
+    (seções "Assinaturas" do cliente e da locação).
+  - `GET /customers/:id/debts` → cada item ganhou `weeksToPayOff` ("~N semanas para quitar": só o 1º débito em aberto
+    da fila, pela parte de débito semanal; senão null).
+- **Contratos + CNH** (o fluxo "Gerar contrato" da gestão).
+  - `PUT /customers/:id/cnh` `{ driverLicense, issuedAt, validUntil }` → `{ ok, number, issuedAt, validUntil }`
+    (`ok` = válida hoje). 422 `fields.driverLicense|issuedAt|validUntil`.
+  - `GET /contracts/options` → `{ aiEnabled }` — esconda "Personalizar com IA" (contratos E propostas) quando false.
+  - `GET /rentals/:id/contracts` → `{ items[{ id, rentalId, status (DRAFT|SENT|SIGNED|VOID), templateId,
+    templateVersion, signedAt, createdAt, document|null }] }`.
+  - `GET /rentals/:id/contracts/draft?templateId=` → `{ html, cnh{ok, number, issuedAt, validUntil}, aiEnabled }`: o
+    CORPO mesclado para o editor (cláusula de caução pelo tipo; o bloco de assinaturas fica fora — é refeito no
+    servidor na prévia/geração). Sem CNH válida → 422 `fields.cnh`; locação retroativa → 409. HTML cru: sanitize.
+  - `POST /contracts/personalize` `{ html, instructions }` → `{ html }` (IA; nada gravado; falha/IA desligada → 502).
+  - `POST /contracts/preview` `{ rentalId, templateId, html }` → `application/pdf` (corpo + assinaturas; nada gravado).
+  - `POST /rentals/:id/contracts` **IK** `{ templateId, html }` → 201 contrato. Congela o snapshot, gera o PDF e anexa
+    à locação em "Contrato". Mesmas travas do draft (409 retroativa, 422 `fields.cnh`).
+  - `DELETE /contracts/:id` → 204 (o PDF vai junto; PDF em pedido de assinatura → 409, exclua o pedido antes).
 - **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
   CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.
   - `GET /rentals/:id/invoices` → `{ items: [NF], suggestions{ rentMonths[{key YYYY-MM, label, sum,
@@ -474,10 +593,11 @@ recebe eventos; cai na expiração do token).
 
 Recurso de outro cliente responde **404**, igual a inexistente.
 
-- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution`
+- `GET /me/rentals` · `GET /me/rentals/:id` → item de locação + `paymentMethod, paymentWeekday, caution, billingDayLabel`
 - `GET /me/rentals/:id/sections` → a página da locação, com a divulgação progressiva aplicada
   (`contracts`, `crlv` só ativa, `charges`, `invoices` a partir da caução, e — a partir de "Ativa" —
-  `documents`, `inspections`, `maintenances`, `reimbursements`; flags `closed`, `financialVisible`,
+  `documents`, `inspections`, `maintenances`, `reimbursements`; sempre `personalDocuments` ("Meus documentos",
+  os do cliente); flags `closed`, `financialVisible`,
   `operationalVisible`)
 - `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
   invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, isPaid}` é **o mesmo número
@@ -485,6 +605,8 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
   antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o
   `amount` mostrado.
+- `GET /me/profile` → `{ name, email, document (CPF), phone }` (só leitura).
+- Cobranças do portal: `paidAt` agora vem também nas cobranças só do Asaas (antes saía null).
 - `GET /me/invoices` → só NFs AUTORIZADAS `{ id, number, value, serviceDescription, effectiveDate, pdfUrl, rentalCode }`
 - `GET /me/wallet` → chaves pix validadas
 - `GET /me/reimbursements` → pedidos, os que pedem ação primeiro (+ `paidAt, paidAmount, paidNote`)

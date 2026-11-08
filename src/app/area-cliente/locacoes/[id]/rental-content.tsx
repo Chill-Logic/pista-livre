@@ -180,6 +180,7 @@ export async function CustomerRentalContent({
         paymentWeekday: rental.paymentWeekday,
         anchor: latestRentDue,
         skipWeekdays: rental.billingSkipWeekdays,
+        start: rental.startDate,
       }),
     ],
     [

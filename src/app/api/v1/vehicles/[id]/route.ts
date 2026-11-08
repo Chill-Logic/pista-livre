@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
   activeRentalsByVehicle,
@@ -20,13 +20,14 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const vehicle = await container.vehicles.getById(id); // 404 if missing
 
-    const [currentMileage, rentals, documents] = await Promise.all([
+    const [currentMileage, rentals, documents, links] = await Promise.all([
       currentMileageOf(id),
       activeRentalsByVehicle([id]),
       container.documents.listByOwner("VEHICLE", id),
+      container.suppliers.linksByVehicle(id),
     ]);
 
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       ...toVehicleDto(vehicle),
       // Still required by PUT (the gestão form keeps "Valor/Período da tarifa"),
       // so the edit form needs the current values to avoid overwriting them.
@@ -35,7 +36,14 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       currentMileage,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),
-    });
+      /** "Custos fixos do veículo": the per-vehicle value is what counts in the projection. */
+      suppliers: links.map((l) => ({
+        linkId: l.id,
+        supplier: { id: l.supplierId, name: l.supplierName },
+        monthlyAmount: l.monthlyAmount,
+        active: l.active,
+      })),
+    }));
   },
 );
 

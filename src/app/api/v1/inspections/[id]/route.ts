@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { actorName } from "@/app/api/v1/actor";
-import { toDocumentDto } from "@/app/api/v1/document-dto";
+import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
@@ -27,7 +27,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const docById = new Map(docs.map((d) => [d.id, d]));
     const items = [...inspection.items].sort((a, b) => a.position - b.position);
 
-    return NextResponse.json({
+    return NextResponse.json(await withSignatures({
       id: inspection.id,
       type: inspection.type,
       performedBy: inspection.performedBy,
@@ -69,6 +69,16 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
           ok: i.boolValue,
           note: i.textValue,
         })),
-    });
+    }));
+  },
+);
+
+/** DELETE /api/v1/inspections/:id → 204 (its photos go with it). */
+export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    await container.inspections.delete(id); // 404
+    return new Response(null, { status: 204 });
   },
 );

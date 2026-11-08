@@ -1,3 +1,4 @@
+import { withSignatures } from "@/app/api/v1/document-dto";
 import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -17,7 +18,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  return NextResponse.json(await leadDetail(id));
+  return NextResponse.json(await withSignatures(await leadDetail(id)));
 });
 
 /** PATCH /api/v1/crm/leads/:id {notes} → detail. The lead's free observation (blank clears it). */
@@ -30,7 +31,7 @@ export const PATCH = apiRoute<Ctx>(async (req, { params }) => {
     throw new ValidationError("Dados inválidos", { notes: "Informe a observação" });
   }
   await container.crm.updateNotes(id, body.notes ?? "");
-  return NextResponse.json(await leadDetail(id));
+  return NextResponse.json(await withSignatures(await leadDetail(id)));
 });
 
 /** DELETE /api/v1/crm/leads/:id → 204 (with its activity trail and attachments). */
