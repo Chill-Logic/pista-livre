@@ -101,7 +101,7 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
    carteira pela equipe, notificações do Asaas, assinaturas por dono, `signature`/`slug` nos documentos, semanas para
    quitar (9914ddc), rótulos "Custos fixos" (7ab79c3), vistoria pela gestão (8ae2399), Asaas na lista de clientes
    (4fe718b), ver como cliente + portal (7c9e5b7), veículo (533d541), modelos e CRM (9dd60e4), empresa e integrações
-   (2447911 — salvar integração é SÓ ADMIN, decisão conservadora pendente do dono), Financeiro (8a0568d), último
+   (2447911 — salvar integração é SÓ ADMIN, confirmado pelo dono em 2026-11-08), Financeiro (8a0568d), último
    acesso no Bearer (f7383ad), CPF na locação + dia de cobrança semanal (47f3b21).
 
 Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
