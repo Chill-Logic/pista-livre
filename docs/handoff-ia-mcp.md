@@ -89,3 +89,39 @@ sempre em português do Brasil.
 3. Publicar só com aval do dono (ele roda o push com `!`; o classificador bloqueia o Claude). Backend antes: há a
    migration `20261109170000_ai_mcp_oauth` e as dependências `@modelcontextprotocol/sdk` e `@anthropic-ai/sdk`.
    Depois de publicar: testar o OAuth com um cliente real (ex.: Claude Code) contra a produção.
+
+## Estado em 2026-11-09 ~13:00 — TUDO PUBLICADO
+
+Backend `fe3fe17` (Railway, `main`) e webapp `c1eb42e` (Vercel) no ar. Conferido em produção: `/.well-known` com
+issuer `https://pistalivrelocacoes.com.br`, `/api/mcp` responde 401 com `WWW-Authenticate`, rotas `/ai/*` existem.
+O dono está validando em produção (chat no editor ainda não tinha rodado com IA de verdade).
+
+## Próxima etapa (pedido do dono, 2026-11-09): ampliar as ferramentas
+
+"Daria pra ter mais coisa": o dono escolheu **TODAS as áreas em leitura** + **escritas leves com confirmação**.
+
+**Leitura nova** (catálogo `lib/ai-tools/catalog.ts`, canais chat + mcp, recortes pequenos, nunca CPF, reaproveitar os
+serviços do container em vez de duplicar regra):
+- Financeiro: cobranças (por locação/cliente/situação/período), inadimplência (resumo + quem está em atraso), débitos
+  da empresa, contas do mês (`container.expenses.month`), extrato bancário e uso da IA.
+- Operação: manutenções, vistorias, custos fixos (lista e por veículo), documentos (só metadados, sem baixar), reembolsos.
+- Comercial: funil e busca de leads, propostas (lista e detalhe), assinaturas (situação de cada envelope).
+- Painel e projeções: números do painel (`container.analytics.getDashboard`) e a projeção calculada pelo servidor.
+
+**Escritas leves** (novo `kind: "write"`; nada de dinheiro, nunca): criar lead, registrar atividade no lead, anotar
+observação no lead (e o que mais for igualmente leve). **Sempre com confirmação**:
+- Chat: a ferramenta NÃO executa; devolve uma ação pendente (id curto, TTL ~10 min, guardada no servidor) com o resumo;
+  a tela mostra "Confirmar / Cancelar"; `POST /ai/actions/:id/confirm` executa. Tudo auditado (proposta, confirmação,
+  execução, recusa).
+- MCP: dois passos — a ferramenta devolve a prévia + um token de confirmação (uso único, curto); uma ferramenta
+  `confirmar_acao {token}` executa. A descrição manda o modelo pedir o "sim" da pessoa antes. Anotar
+  `readOnlyHint: false` / `destructiveHint` nas annotations.
+
+**Padrões seguros** (decidir e implementar): ferramentas sensíveis (extrato, uso da IA) e TODAS as de escrita nascem
+**desligadas** (flag no catálogo, ex. `defaultOff`) até o admin ligar. Atenção ao `roleDefault`: hoje papel nunca
+configurado = todas; papel configurado = só o que foi marcado — uma ferramenta nova não aparece para papel já
+configurado. Resolver (ex.: guardar no papel quais ferramentas existiam quando foi salvo, e ferramenta nova segue o
+padrão dela). A tela de Permissões (`ai-role-permissions`) precisa mostrar o tipo "Escrita" e o aviso.
+
+Depois: atualizar o system prompt do chat (`/api/v1/ai/chat`), a instrução do servidor MCP, `docs/api-v1.md`, os
+tutoriais se mudar algo, testar no dev com curl/Puppeteer (escritas simuladas) e pedir ao dono para publicar.
