@@ -32,6 +32,7 @@ const OWNER_EXISTS: Record<DocumentOwnerType, (id: string) => Promise<unknown>> 
   DEBT: (id) => prisma.debt.findUnique({ where: { id }, select: { id: true } }),
   DEBT_PAYMENT: (id) => prisma.debtPayment.findUnique({ where: { id }, select: { id: true } }),
   CUSTOMER_DEBT: (id) => prisma.customerDebt.findUnique({ where: { id }, select: { id: true } }),
+  EXPENSE: (id) => prisma.expense.findUnique({ where: { id }, select: { id: true } }),
 };
 
 /** The gestão doesn't check; an attachment to nothing would be an orphan file. */

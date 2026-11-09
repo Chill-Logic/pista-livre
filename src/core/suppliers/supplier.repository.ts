@@ -2,6 +2,7 @@ import type {
   LinkWithSupplier,
   LinkWithVehicle,
   Supplier,
+  SupplierBilling,
   SupplierScope,
 } from "./supplier.entity";
 
@@ -10,6 +11,10 @@ export interface SupplierData {
   scope: SupplierScope;
   monthlyAmount: number;
   active: boolean;
+  billing: SupplierBilling;
+  dueDay: number | null;
+  startsOn: Date | null;
+  endsOn: Date | null;
 }
 
 export interface SupplierRepository {
@@ -22,6 +27,8 @@ export interface SupplierRepository {
   // Vehicle links (for VEHICLE-scoped suppliers).
   listLinksBySupplier(supplierId: string): Promise<LinkWithVehicle[]>;
   listLinksByVehicle(vehicleId: string): Promise<LinkWithSupplier[]>;
+  /** Every link of every supplier, with the vehicle (the month's bills). */
+  listAllLinks(): Promise<LinkWithVehicle[]>;
   /** Create or update the per-vehicle amount for a link. */
   upsertLink(
     supplierId: string,

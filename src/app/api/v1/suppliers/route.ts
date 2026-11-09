@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
-import { supplierDetail } from "./supplier-detail";
+import { supplierBaseDto, supplierDetail } from "./supplier-detail";
 import { readSupplierBody } from "./supplier-write";
 import {
   apiRoute,
@@ -14,10 +14,11 @@ export const OPTIONS = preflight;
 
 /**
  * GET /api/v1/suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=
- * → {items:[{id, name, scope, monthlyAmount, active, vehicleCount, createdAt}],
- * total, page, pageSize}.
+ * → {items:[{id, name, scope, monthlyAmount, active, billing, dueDay, startsOn,
+ * endsOn, vehicleCount, currentMonthly, createdAt}], total, page, pageSize}.
  * COMPANY: `monthlyAmount` is the fixed monthly cost. VEHICLE: it's only the
- * base used when linking — what counts is the per-vehicle value (see detail).
+ * base used when linking — what counts is the per-vehicle value, summed in
+ * `currentMonthly` (the real monthly weight of the cost, both scopes).
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -43,20 +44,22 @@ export const GET = apiRoute(async (req) => {
   return NextResponse.json({
     ...page,
     items: page.items.map((s, i) => ({
-      id: s.id,
-      name: s.name,
-      scope: s.scope,
-      monthlyAmount: s.monthlyAmount,
-      active: s.active,
+      ...supplierBaseDto(s),
       vehicleCount: links[i].length,
-      createdAt: s.createdAt,
+      currentMonthly:
+        s.scope === "COMPANY"
+          ? s.monthlyAmount
+          : Math.round(
+              links[i].filter((l) => l.active).reduce((sum, l) => sum + l.monthlyAmount, 0) * 100,
+            ) / 100,
     })),
   });
 });
 
 /**
  * POST /api/v1/suppliers {name, scope (COMPANY|VEHICLE), monthlyAmount,
- * active?} → 201 + detail. COMPANY: the amount is the fixed monthly cost.
+ * active?, billing? (SINGLE|PER_VEHICLE), dueDay? (1–31), startsOn? (YYYY-MM),
+ * endsOn? (YYYY-MM)} → 201 + detail. COMPANY: the amount is the fixed monthly cost.
  * VEHICLE: it's the base suggested when linking a vehicle.
  */
 export const POST = apiRoute(async (req) => {

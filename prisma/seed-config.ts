@@ -202,6 +202,8 @@ export async function seedConfig(
     DEBT_PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],
     // O que formaliza o débito do CLIENTE com a gente (termo de acordo, B.O.).
     CUSTOMER_DEBT: ["Termo de acordo", "Orçamento", "Boletim de ocorrência", "Outro"],
+    // O que prova uma despesa da operação (conta do mês ou avulsa).
+    EXPENSE: ["Comprovante", "Boleto", "Nota Fiscal", "Recibo", "Outro"],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

@@ -363,6 +363,27 @@ export function supplierScopeLabel(scope: string): string {
   return SUPPLIER_SCOPE_LABELS[scope] ?? scope;
 }
 
+// Como a conta do custo fixo chega (só faz diferença no escopo Veículo).
+export const SUPPLIER_BILLING_LABELS: Record<string, string> = {
+  SINGLE: "Uma conta por mês",
+  PER_VEHICLE: "Uma conta por veículo",
+};
+
+// Situação de um item da conta do mês. Sem "vencido": a tela é de organização.
+export const EXPENSE_STATUS_LABELS: Record<string, string> = {
+  OPEN: "Em aberto",
+  PAID: "Pago",
+  PARTIAL: "Pago em parte",
+  WAIVED: "Sem cobrança",
+};
+
+// De onde vem o item da conta do mês.
+export const EXPENSE_KIND_LABELS: Record<string, string> = {
+  FIXED: "Custo fixo",
+  DEBT: "Parcela de dívida",
+  ONE_OFF: "Avulsa",
+};
+
 export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
   FLUIDS: "Troca de fluidos",
   PARTS: "Substituição de peças",
@@ -457,6 +478,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   DEBT: "Dívidas da empresa",
   DEBT_PAYMENT: "Pagamentos de dívida",
   CUSTOMER_DEBT: "Débitos de cliente",
+  EXPENSE: "Despesas",
 };
 
 export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {

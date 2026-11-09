@@ -49,6 +49,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   DEBT: { seg: "dividas" },
   DEBT_PAYMENT: { seg: "pagamentos-de-divida" },
   CUSTOMER_DEBT: { seg: "debitos-de-cliente" },
+  EXPENSE: { seg: "despesas" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
@@ -111,6 +112,7 @@ async function loadIndex() {
     debts,
     debtPayments,
     customerDebts,
+    expenses,
   ] = await Promise.all([
     container.customers.byIds(idsOf("CUSTOMER")),
     container.rentals.byIds(idsOf("RENTAL")),
@@ -125,6 +127,7 @@ async function loadIndex() {
     container.debts.byIds(idsOf("DEBT")),
     container.debts.paymentsByIds(idsOf("DEBT_PAYMENT")),
     container.customerDebts.byIds(idsOf("CUSTOMER_DEBT")),
+    container.expenses.byIds(idsOf("EXPENSE")),
   ]);
   const [vehicles, leads] = await Promise.all([
     container.vehicles.byIds([
@@ -178,6 +181,12 @@ async function loadIndex() {
       customerDebts.map((d) => [
         d.id,
         `${customerDebtOriginLabel(d.origin)} · ${formatCurrency(d.amount)} · ${formatCalendarDate(d.incurredAt)}`,
+      ]),
+    ),
+    EXPENSE: new Map(
+      expenses.map((e) => [
+        e.id,
+        `${e.supplierName ?? e.description ?? "Despesa"}${e.vehicle ? ` · ${e.vehicle.plate}` : ""} · ${String(e.competence.getUTCMonth() + 1).padStart(2, "0")}/${e.competence.getUTCFullYear()}`,
       ]),
     ),
     DEBT_PAYMENT: new Map(

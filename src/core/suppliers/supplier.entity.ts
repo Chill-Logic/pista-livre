@@ -1,6 +1,10 @@
 export const SUPPLIER_SCOPES = ["COMPANY", "VEHICLE"] as const;
 export type SupplierScope = (typeof SUPPLIER_SCOPES)[number];
 
+/** How the bill arrives each month (only VEHICLE can be PER_VEHICLE). */
+export const SUPPLIER_BILLINGS = ["SINGLE", "PER_VEHICLE"] as const;
+export type SupplierBilling = (typeof SUPPLIER_BILLINGS)[number];
+
 export interface Supplier {
   id: string;
   name: string;
@@ -8,6 +12,13 @@ export interface Supplier {
   /** COMPANY: the fixed monthly cost. VEHICLE: the base used when linking. */
   monthlyAmount: number;
   active: boolean;
+  billing: SupplierBilling;
+  /** Due day (1–31) when known; a short month falls on its last day. */
+  dueDay: number | null;
+  /** First month it exists (1st, UTC). null = the month it was created. */
+  startsOn: Date | null;
+  /** Last month it applies (1st, UTC). null = no end. */
+  endsOn: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

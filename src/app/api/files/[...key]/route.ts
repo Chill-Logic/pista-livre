@@ -81,6 +81,8 @@ async function customerCanRead(
       // credor é ele (o comprovante é nosso, não dele).
       case "DEBT":
       case "DEBT_PAYMENT":
+      // Despesa da operação: comprovante interno.
+      case "EXPENSE":
         return false;
     }
   } catch {

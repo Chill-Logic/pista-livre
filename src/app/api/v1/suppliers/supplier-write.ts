@@ -1,14 +1,31 @@
 import type { SupplierInput } from "@/core/suppliers/supplier.dto";
+import type { Supplier } from "@/core/suppliers/supplier.entity";
 import { ValidationError } from "@/core/shared/errors";
+import { monthKeyOf } from "@/core/shared/month";
 import { container } from "@/infra/container";
 
-/** JSON body → the core input; `active` defaults to true, like the schema. */
-export function readSupplierBody(body: Record<string, unknown>): SupplierInput {
+const monthOrNull = (date: Date | null) => (date ? monthKeyOf(date) : null);
+
+/**
+ * JSON body → the core input; `active` defaults to true, like the schema.
+ * On an update, a field the body leaves out keeps its current value: a client
+ * that predates billing/dueDay/startsOn/endsOn must not wipe them.
+ */
+export function readSupplierBody(
+  body: Record<string, unknown>,
+  current?: Supplier,
+): SupplierInput {
+  const pick = <T>(key: string, fallback: T): unknown =>
+    key in body ? body[key] : fallback;
   return {
     name: body.name == null ? "" : String(body.name),
     scope: body.scope as never,
     monthlyAmount: (body.monthlyAmount ?? 0) as number,
     active: typeof body.active === "boolean" ? body.active : true,
+    billing: (pick("billing", current?.billing ?? "SINGLE") ?? "SINGLE") as never,
+    dueDay: pick("dueDay", current?.dueDay ?? null) as never,
+    startsOn: pick("startsOn", monthOrNull(current?.startsOn ?? null)) as never,
+    endsOn: pick("endsOn", monthOrNull(current?.endsOn ?? null)) as never,
   };
 }
 

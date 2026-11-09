@@ -3,14 +3,23 @@ import type {
   LinkWithSupplier,
   LinkWithVehicle,
   Supplier,
+  SupplierBilling,
   SupplierScope,
 } from "@/core/suppliers/supplier.entity";
 import type {
   SupplierData,
   SupplierRepository,
 } from "@/core/suppliers/supplier.repository";
+import { currentMonthKey, monthStart } from "@/core/shared/month";
 
 type SupplierRow = Prisma.SupplierGetPayload<Record<string, never>>;
+
+// A cost whose "vale até" is behind us no longer weighs on the projection.
+function stillValid(): Prisma.SupplierWhereInput {
+  return {
+    OR: [{ endsOn: null }, { endsOn: { gte: monthStart(currentMonthKey()) } }],
+  };
+}
 
 function toSupplier(r: SupplierRow): Supplier {
   return {
@@ -19,6 +28,10 @@ function toSupplier(r: SupplierRow): Supplier {
     scope: r.scope as SupplierScope,
     monthlyAmount: r.monthlyAmount.toNumber(),
     active: r.active,
+    billing: r.billing as SupplierBilling,
+    dueDay: r.dueDay,
+    startsOn: r.startsOn,
+    endsOn: r.endsOn,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -51,9 +64,19 @@ export class PrismaSupplierRepository implements SupplierRepository {
     await this.db.supplier.delete({ where: { id } });
   }
 
-  async listLinksBySupplier(supplierId: string): Promise<LinkWithVehicle[]> {
+  listLinksBySupplier(supplierId: string): Promise<LinkWithVehicle[]> {
+    return this.linksWithVehicle({ supplierId });
+  }
+
+  listAllLinks(): Promise<LinkWithVehicle[]> {
+    return this.linksWithVehicle({});
+  }
+
+  private async linksWithVehicle(
+    where: Prisma.VehicleSupplierWhereInput,
+  ): Promise<LinkWithVehicle[]> {
     const rows = await this.db.vehicleSupplier.findMany({
-      where: { supplierId },
+      where,
       include: { vehicle: { include: { model: { include: { brand: true } } } } },
       orderBy: { vehicle: { plate: "asc" } },
     });
@@ -115,7 +138,7 @@ export class PrismaSupplierRepository implements SupplierRepository {
 
   async companyMonthlyTotal(): Promise<number> {
     const agg = await this.db.supplier.aggregate({
-      where: { scope: "COMPANY", active: true },
+      where: { scope: "COMPANY", active: true, ...stillValid() },
       _sum: { monthlyAmount: true },
     });
     return agg._sum.monthlyAmount?.toNumber() ?? 0;
@@ -123,7 +146,7 @@ export class PrismaSupplierRepository implements SupplierRepository {
 
   async vehicleMonthlyByVehicle(): Promise<Map<string, number>> {
     const rows = await this.db.vehicleSupplier.findMany({
-      where: { active: true, supplier: { active: true } },
+      where: { active: true, supplier: { active: true, ...stillValid() } },
       select: { vehicleId: true, monthlyAmount: true },
     });
     const map = new Map<string, number>();

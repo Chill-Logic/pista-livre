@@ -466,17 +466,56 @@ recebe eventos; cai na expiração do token).
   código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
   dinheiro não sai pelo sistema (decisão do dono); "marcar como pago" por fora aguarda o dono (ver handoff).
 - `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=` → lista paginada `{ items: [{ id, name,
-  scope, monthlyAmount, active, vehicleCount, createdAt }], total, page, pageSize }`
+  scope, monthlyAmount, active, billing, dueDay, startsOn, endsOn, vehicleCount, currentMonthly, createdAt }], total,
+  page, pageSize }`. `currentMonthly` = o peso real do custo por mês (COMPANY: o valor; VEHICLE: a soma dos vínculos
+  ativos — o `monthlyAmount` do VEHICLE é só o valor sugerido ao vincular).
 - `GET /suppliers/:id` → + `updatedAt, vehicles[{linkId, vehicle{id,plate,label}, monthlyAmount (o valor
   POR veículo, o que conta), active}], vehiclesMonthlyTotal, documents[]`
-- `POST /suppliers` `{ name, scope (COMPANY|VEHICLE), monthlyAmount, active? (true) }` → 201 + detalhe.
-  `PUT /suppliers/:id` (mesmo corpo) → detalhe. `DELETE /suppliers/:id` → 204 (vínculos e documentos vão junto;
-  dívida que tinha o fornecedor como credor guarda o nome).
+- `POST /suppliers` `{ name, scope (COMPANY|VEHICLE), monthlyAmount, active? (true), billing? (SINGLE|PER_VEHICLE,
+  padrão SINGLE; COMPANY é sempre SINGLE), dueDay? (1–31 ou null; mês curto vence no último dia), startsOn?
+  ("YYYY-MM": desde quando o custo existe — é dele que os meses começam; null = o mês do cadastro), endsOn?
+  ("YYYY-MM": vale até; depois disso some da conta do mês, do Painel e da projeção) }` → 201 + detalhe.
+  `PUT /suppliers/:id` (mesmo corpo; **campo ausente mantém o valor**) → detalhe; trocar o `scope` de um custo com
+  meses lançados → 422 `fields.scope`; `endsOn` antes de `startsOn` → 422 `fields.endsOn`. `DELETE /suppliers/:id` →
+  204 (vínculos e documentos vão junto; dívida que tinha o fornecedor como credor guarda o nome); com meses lançados
+  → 409 (inativar ou definir `endsOn`).
+- `GET /suppliers/:id/months` → `{ items: [{ month, items[MonthItem], totals }] }`, do mais novo ao mais antigo: todo
+  mês do custo, do `startsOn` (ou do lançamento mais antigo) até o mês atual (ou o `endsOn`). Para registrar um mês
+  antes do começo, `POST /expenses` com esse mês — ele passa a aparecer.
 - `PUT /suppliers/:id/vehicles/:vehicleId` `{ monthlyAmount }` → detalhe: vincula o veículo ou atualiza o valor
   dele (é esse valor por veículo que conta na projeção). `DELETE` na mesma rota → detalhe (desvincula; idempotente).
   Só fornecedor VEHICLE (COMPANY → 422).
 - `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
   informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
+
+### Conta do mês (despesas da operação)
+
+Organização, não movimento: o dinheiro sai **por fora**; aqui se registra o que foi pago e o que ainda falta. Qualquer
+staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando se sabe.
+
+- `GET /expenses/month?month=YYYY-MM` (padrão: o mês atual em Brasília) → `{ month, items[MonthItem], totals{expected,
+  paid, open}, pendingBefore[{month, count, amount}] }`. `items` vem montado pelo servidor: cada custo fixo ativo entre
+  o `startsOn` e o `endsOn` (um item, ou um por veículo vinculado quando `billing=PER_VEHICLE`), as parcelas das
+  dívidas com plano que vencem no mês e as avulsas. `totals.expected` = pago + em aberto (o valor lançado vale mais que
+  o previsto). `pendingBefore` = meses anteriores com algo em aberto (mais novo primeiro), para não sumirem na virada.
+- **MonthItem** `{ key, kind (FIXED|DEBT|ONE_OFF), month, supplier{id, name, scope, billing}?, vehicle{id, plate,
+  label}?, debt{id, label, kind, installment, installments}?, description, expected (null = nada previa),
+  dueDate?, status (OPEN|PAID|PARTIAL|WAIVED), amount?, paidAt?, expense{id, notes, createdByName, updatedAt,
+  documentCount}? }`. Sem lançamento = `OPEN` com `expense: null`. Lançamento que nenhum item previa (veículo
+  desvinculado, custo inativo, mês antes do começo) aparece com `expected: null`. `PARTIAL` só em parcela de dívida;
+  parcela se paga em `POST /debts/:id/payments` (o saldo da dívida continua certo).
+- `POST /expenses` `{ supplierId?, vehicleId?, month (YYYY-MM), description?, amount, status (OPEN|PAID|WAIVED),
+  paidAt? (YYYY-MM-DD; obrigatório com PAID, ignorado nos outros), notes? }` → 201 + lançamento. IK. Custo fixo:
+  qualquer mês, passado incluído; `vehicleId` obrigatório quando cobrado por veículo (senão ignorado); mês já lançado
+  → 409 `fields.month`. Avulsa (sem `supplierId`): `description` obrigatória, `vehicleId` opcional. Pagamento no
+  futuro → 422 `fields.paidAt`.
+- **Lançamento** `{ id, supplier{id, name}?, vehicle?, month, description, amount, status, paidAt, notes,
+  createdByName, createdAt, updatedAt, documents[] }`. `GET /expenses/:id`. `PUT /expenses/:id` (mesmo corpo) →
+  lançamento: no custo fixo, custo/veículo/mês não mudam (ignorados); na avulsa, mudam. `DELETE /expenses/:id` → 204
+  (comprovantes vão junto; o mês volta a "Em aberto").
+- Comprovantes: `POST /documents` `ownerType=EXPENSE`, `ownerId` = id do lançamento (categorias em
+  `/document-categories?ownerType=EXPENSE`). Rótulos: `SUPPLIER_BILLING_LABELS`, `EXPENSE_STATUS_LABELS`,
+  `EXPENSE_KIND_LABELS`.
 
 ### CRM, usuários, empresa e planos (só leitura)
 

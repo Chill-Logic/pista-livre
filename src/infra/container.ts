@@ -45,6 +45,7 @@ import { BillingService } from "@/core/payments/billing.service";
 import { ReimbursementService } from "@/core/reimbursements/reimbursement.service";
 import { TransferService } from "@/core/transfers/transfer.service";
 import { DebtService } from "@/core/debts/debt.service";
+import { ExpenseService } from "@/core/expenses/expense.service";
 import { StatementService } from "@/core/statements/statement.service";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
@@ -108,6 +109,7 @@ import {
 } from "./repositories/prisma-inspection.repository";
 import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.repository";
 import { PrismaSupplierRepository } from "./repositories/prisma-supplier.repository";
+import { PrismaExpenseRepository } from "./repositories/prisma-expense.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { GeminiContractAssistant } from "./ai/gemini-contract-assistant.adapter";
@@ -183,6 +185,7 @@ export interface Container {
   reimbursements: ReimbursementService;
   transfers: TransferService;
   debts: DebtService;
+  expenses: ExpenseService;
   statements: StatementService;
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
@@ -265,6 +268,15 @@ function build(): Container {
   const debtRepo = new PrismaDebtRepository(prisma);
   const walletMethodRepo = new PrismaWalletMethodRepository(prisma);
   const userRepo: UserRepository = new PrismaUserRepository(prisma);
+  // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
+  // partir do cadastro — por isso os três repos de credor).
+  const debts = new DebtService(
+    debtRepo,
+    customerRepo,
+    supplierRepo,
+    userRepo,
+    vehicleRepo,
+  );
   const hasher: PasswordHasher = new BcryptHasher();
 
   // Provider config resolves per-call from the DB Integration of the current
@@ -558,13 +570,13 @@ function build(): Container {
     customerDebts,
     reimbursements,
     transfers,
-    // Empréstimos TOMADOS pela empresa (o credor é resolvido no serviço, a
-    // partir do cadastro — por isso os três repos de credor).
-    debts: new DebtService(
-      debtRepo,
-      customerRepo,
+    debts,
+    // Conta do mês: custos fixos, parcelas das dívidas e avulsas (organização;
+    // o dinheiro sai por fora).
+    expenses: new ExpenseService(
+      new PrismaExpenseRepository(prisma),
       supplierRepo,
-      userRepo,
+      debts,
       vehicleRepo,
     ),
     // Extrato para conferir/exportar: read-through nas origens, nosso só o que

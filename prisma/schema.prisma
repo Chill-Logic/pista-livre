@@ -304,6 +304,7 @@ enum DocumentOwnerType {
   DEBT
   DEBT_PAYMENT
   CUSTOMER_DEBT
+  EXPENSE
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -393,6 +394,21 @@ enum MaintenanceType {
 enum SupplierScope {
   COMPANY // custo fixo da operação (ex.: contador)
   VEHICLE // vinculado a veículos (ex.: seguro, rastreador)
+}
+
+// Como a conta do custo fixo chega todo mês. Só faz diferença no escopo
+// VEHICLE: o da empresa é sempre uma conta só.
+enum SupplierBilling {
+  SINGLE // uma fatura por mês (o rastreador cobre todas as motos)
+  PER_VEHICLE // uma conta por veículo (o seguro de cada moto)
+}
+
+// Situação de um lançamento de despesa. Sem juízo de valor: não existe
+// "vencido" guardado — a tela mostra o vencimento, e só.
+enum ExpenseStatus {
+  OPEN // em aberto (a conta existe e ainda não foi paga)
+  PAID // pago (paidAt preenchido)
+  WAIVED // sem cobrança neste mês
 }
 
 enum InspectionActor {
@@ -740,6 +756,7 @@ model Vehicle {
   maintenances  Maintenance[]
   supplierLinks VehicleSupplier[]
   debts         Debt[]
+  expenses      Expense[]
 
   @@index([status])
   @@index([categoryId])
@@ -1269,13 +1286,59 @@ model Supplier {
   scope         SupplierScope @default(VEHICLE)
   monthlyAmount Decimal       @db.Decimal(10, 2)
   active        Boolean       @default(true)
+  // Uma conta por mês ou uma por veículo (só conta no escopo VEHICLE).
+  billing       SupplierBilling @default(SINGLE)
+  // Dia do vencimento, quando se sabe (1–31; mês curto vence no último dia).
+  dueDay        Int?
+  // Primeiro mês (dia 1, UTC) em que o custo existe — é dele que a conta do
+  // mês começa a mostrar o custo. null = o mês em que foi cadastrado.
+  startsOn      DateTime?
+  // Último mês em que o custo vale (contrato até…). null = sem fim.
+  endsOn        DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   vehicles VehicleSupplier[]
+  expenses Expense[]
 
   @@index([companyId])
   @@map("suppliers")
+}
+
+// Uma despesa lançada: o mês de um custo fixo (pago, em aberto ou sem
+// cobrança) ou um gasto avulso (IPVA, licenciamento, uma taxa). É ORGANIZAÇÃO,
+// não movimento: o dinheiro sai por fora, aqui só se registra que saiu (ou que
+// ainda falta). Os comprovantes são Document ownerType=EXPENSE.
+//
+// Custo fixo: um lançamento por (custo, veículo, mês) — o veículo só existe
+// quando o custo é cobrado por veículo. Avulsa: supplierId null e description.
+model Expense {
+  companyId       String?
+  id              String        @id @default(cuid())
+  supplierId      String?
+  vehicleId       String?
+  // Mês a que a despesa se refere (dia 1, UTC).
+  competence      DateTime
+  // Avulsa: o que foi (obrigatório). Custo fixo: null (o nome vem do custo).
+  description     String?
+  // Valor da conta (o que foi pago, ou o que falta pagar).
+  amount          Decimal       @db.Decimal(10, 2)
+  status          ExpenseStatus @default(OPEN)
+  // Dia do pagamento (data de calendário, UTC) — só com status PAID.
+  paidAt          DateTime?
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Custo com lançamento não se exclui (o histórico some junto): inativa.
+  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  vehicle  Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([supplierId])
+  @@index([competence])
+  @@map("expenses")
 }
 
 // Link vehicle ↔ VEHICLE-scoped supplier, carrying the value FOR THAT vehicle
