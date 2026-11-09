@@ -115,3 +115,30 @@ export async function verifyCustomerCredentials(
   clearRateLimit(rlKey);
   return { id: customer.id, name: customer.name, email: customer.email };
 }
+
+export interface VerifiedPartner {
+  id: string;
+  name: string;
+  email: string;
+}
+
+/**
+ * app.parceiro login (e-mail + password set by the staff), with the same
+ * lockout as the other doors: 5 wrong tries lock that e-mail for 15 min. An
+ * inactive partner or one without access fails like a wrong password.
+ */
+export async function verifyPartnerCredentials(raw: unknown): Promise<VerifiedPartner | null> {
+  const parsed = staffCredentialsSchema.safeParse(raw);
+  if (!parsed.success) return null;
+
+  const rlKey = `login:partner:${parsed.data.email.toLowerCase()}`;
+  if (peekRateLimit(rlKey)) return null; // locked out
+
+  const partner = await container.partners.login(parsed.data.email, parsed.data.password);
+  if (!partner) {
+    recordFailure(rlKey, LOGIN_LIMIT);
+    return null;
+  }
+  clearRateLimit(rlKey);
+  return { id: partner.id, name: partner.name, email: partner.email };
+}

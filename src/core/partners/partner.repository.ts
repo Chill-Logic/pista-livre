@@ -1,0 +1,38 @@
+import type { PartnerContractData, PartnerData } from "./partner.dto";
+import type { Partner, PartnerContract, PartnerContractVehicle } from "./partner.entity";
+
+export interface PartnerRepository {
+  list(): Promise<Partner[]>;
+  findById(id: string): Promise<Partner | null>;
+  /** By the document (blind index), to refuse a duplicate. */
+  findByDocument(document: string): Promise<Partner | null>;
+  findByEmail(email: string): Promise<(Partner & { passwordHash: string | null }) | null>;
+  create(data: PartnerData): Promise<Partner>;
+  update(id: string, data: PartnerData): Promise<Partner>;
+  updateProfile(id: string, data: { phone: string | null; pixKey: string | null }): Promise<Partner>;
+  delete(id: string): Promise<void>;
+  /** Sets the password and bumps `tokenVersion` (old tokens stop working). */
+  setPassword(id: string, passwordHash: string | null): Promise<void>;
+  passwordHashOf(id: string): Promise<string | null>;
+  touchLogin(id: string): Promise<void>;
+  touchLastSeen(id: string): Promise<void>;
+
+  listContracts(partnerId?: string): Promise<PartnerContract[]>;
+  findContract(id: string): Promise<PartnerContract | null>;
+  createContract(partnerId: string, code: string, data: PartnerContractData): Promise<PartnerContract>;
+  updateContract(id: string, data: PartnerContractData): Promise<PartnerContract>;
+  deleteContract(id: string): Promise<void>;
+
+  /** Links of a vehicle in contracts not ENDED, without a `leftAt` (at most one is allowed). */
+  openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]>;
+  findLink(id: string): Promise<PartnerContractVehicle | null>;
+  addVehicle(
+    contractId: string,
+    data: { vehicleId: string; acquisitionValue: number | null; joinedAt: string },
+  ): Promise<PartnerContractVehicle>;
+  updateVehicle(
+    id: string,
+    data: { acquisitionValue: number | null; joinedAt: string; leftAt: string | null },
+  ): Promise<PartnerContractVehicle>;
+  removeVehicle(id: string): Promise<void>;
+}

@@ -25,6 +25,8 @@ import {
 } from "@/core/inspections/inspection.service";
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
+import { PartnerService } from "@/core/partners/partner.service";
+import { PrismaPartnerRepository } from "./repositories/prisma-partner.repository";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
 import { RentStatementReportService } from "@/core/rentals/rent-statement-report.service";
@@ -178,6 +180,7 @@ export interface Container {
   inspectionPolicy: InspectionPolicyService;
   maintenances: MaintenanceService;
   suppliers: SupplierService;
+  partners: PartnerService;
   analytics: AnalyticsService;
   birthdays: BirthdayService;
   vehicleTypes: VehicleTypeService;
@@ -574,6 +577,7 @@ function build(): Container {
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo),
     suppliers: new SupplierService(supplierRepo),
+    partners: new PartnerService(new PrismaPartnerRepository(prisma), vehicleRepo, hasher),
     analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),

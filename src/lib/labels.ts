@@ -666,3 +666,30 @@ export function terminationReasonsLabel(reasons: readonly string[], otherReason:
     .map((r) => (r === "OTHER" && otherReason ? otherReason : (RENTAL_TERMINATION_REASON_LABELS[r] ?? r)))
     .join(", ");
 }
+
+// Área do parceiro.
+export const PARTNER_DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  CPF: "CPF (pessoa)",
+  CNPJ: "CNPJ (empresa)",
+};
+
+export const PARTNER_CONTRACT_TYPE_LABELS: Record<string, string> = {
+  INVESTMENT: "Investimento",
+  MANAGEMENT: "Administração",
+};
+
+export const PARTNER_CONTRACT_STATUS_LABELS: Record<string, string> = {
+  DRAFT: "Rascunho",
+  ACTIVE: "Ativo",
+  ENDED: "Encerrado",
+};
+
+export const PARTNER_CONTRIBUTION_TYPE_LABELS: Record<string, string> = {
+  ASSETS: "Em bens (as motos)",
+  CASH: "Em dinheiro",
+};
+
+export const PARTNER_SHARE_BASE_LABELS: Record<string, string> = {
+  REVENUE: "Faturamento",
+  PROFIT: "Lucro",
+};

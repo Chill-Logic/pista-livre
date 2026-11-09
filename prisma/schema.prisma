@@ -755,6 +755,7 @@ model Vehicle {
   inspections   Inspection[]
   maintenances  Maintenance[]
   supplierLinks VehicleSupplier[]
+  partnerLinks  PartnerContractVehicle[]
   debts         Debt[]
   expenses      Expense[]
 
@@ -1923,4 +1924,120 @@ model StatementExport {
   @@index([companyId])
   @@index([exportedAt])
   @@map("statement_exports")
+}
+
+// ---------------------------------------------------------------------------
+// Área do parceiro: quem tem motos geridas pela empresa. Investimento = motos
+// no nome da empresa, o parceiro trouxe o aporte (em bens ou dinheiro) e
+// recebe parte do faturamento ou do lucro; administração = moto no nome do
+// parceiro, a empresa fica com a taxa. Cadastro só pela gestão (sem
+// autocadastro); o parceiro entra em app.parceiro e só LÊ o que toca as motos
+// dele enquanto estavam no contrato com ele.
+// ---------------------------------------------------------------------------
+
+enum PartnerDocumentType {
+  CPF
+  CNPJ
+}
+
+enum PartnerContractType {
+  INVESTMENT
+  MANAGEMENT
+}
+
+enum PartnerContributionType {
+  ASSETS
+  CASH
+}
+
+enum PartnerShareBase {
+  REVENUE
+  PROFIT
+}
+
+enum PartnerContractStatus {
+  DRAFT
+  ACTIVE
+  ENDED
+}
+
+// Pessoa ou empresa (`documentType`). O documento é cifrado (`fieldCipher`),
+// com índice cego para a unicidade, como o CPF do cliente.
+model Partner {
+  companyId     String?
+  id            String              @id @default(cuid())
+  name          String // nome ou razão social
+  tradeName     String? // nome fantasia (empresa)
+  documentType  PartnerDocumentType
+  document      String // cifrado
+  documentHash  String              @unique
+  email         String              @unique // login da área do parceiro
+  phone         String?
+  pixKey        String? // para o repasse, que é feito por fora
+  notes         String?
+  active        Boolean             @default(true)
+  // null = sem acesso ainda (a gestão define a senha inicial).
+  passwordHash  String?
+  tokenVersion  Int                 @default(0)
+  lastLoginAt   DateTime?
+  lastSeenAt    DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  contracts     PartnerContract[]
+
+  @@index([companyId])
+  @@map("partners")
+}
+
+model PartnerContract {
+  companyId          String?
+  id                 String                   @id @default(cuid())
+  code               String                   @unique // PAR-XXXX
+  partnerId          String
+  type               PartnerContractType
+  status             PartnerContractStatus    @default(DRAFT)
+  /// Investimento: em bens (as motos) ou em dinheiro.
+  contributionType   PartnerContributionType?
+  /// Aporte em dinheiro: valor e data da entrada.
+  contributionAmount Decimal?                 @db.Decimal(12, 2)
+  contributionDate   DateTime?
+  /// Sobre o que o parceiro recebe e quanto (investimento).
+  shareBase          PartnerShareBase?
+  sharePercent       Decimal?                 @db.Decimal(5, 2)
+  /// Taxa da empresa (administração; pode existir no investimento sobre o lucro).
+  adminFeePercent    Decimal?                 @db.Decimal(5, 2)
+  adminFeeFixed      Decimal?                 @db.Decimal(10, 2)
+  /// Repasse (sempre por fora): dia do mês.
+  payoutDay          Int?
+  startDate          DateTime
+  endDate            DateTime?
+  notes              String?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+  partner            Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  vehicles           PartnerContractVehicle[]
+
+  @@index([partnerId])
+  @@index([companyId])
+  @@map("partner_contracts")
+}
+
+// Uma moto no contrato, com a janela em que é dele: o parceiro só vê o que
+// toca a moto entre `joinedAt` e `leftAt` (ou hoje). Uma moto fica em no
+// máximo um contrato não encerrado (conferido no serviço).
+model PartnerContractVehicle {
+  id               String          @id @default(cuid())
+  contractId       String
+  vehicleId        String
+  /// Aporte em bens: quanto o parceiro pagou pela moto.
+  acquisitionValue Decimal?        @db.Decimal(12, 2)
+  joinedAt         DateTime
+  leftAt           DateTime?
+  createdAt        DateTime        @default(now())
+  contract         PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  vehicle          Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+
+  @@index([contractId])
+  @@index([vehicleId])
+  @@map("partner_contract_vehicles")
 }

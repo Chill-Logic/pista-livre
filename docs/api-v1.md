@@ -759,3 +759,33 @@ documentos: 15 MB; PDF, imagens, office.
   Reembolso dela: `POST /me/reimbursements` com `maintenanceId`.
 - `POST /me/rentals/:id/maintenances/:maintenanceId/documents` (multipart `categoryId`, `file`) → 201 Documento. Só
   manutenção que ele registrou nessa locação (senão 404).
+
+### Área do parceiro (2026-11-09)
+
+Parceiro = quem tem motos geridas pela empresa: **investimento** (motos no nome da empresa; aporte em bens ou dinheiro;
+recebe % do faturamento ou do lucro) ou **administração** (moto no nome do parceiro; a empresa fica com a taxa). Pessoa
+ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela gestão. Nada aqui move dinheiro.
+
+- **Gestão, só ADMIN (403 para agente):** `GET /partners?q&active&page&pageSize` → itens com `contractCount`,
+  `vehicleCount`; `POST /partners {name, tradeName?, documentType, document, email, phone?, pixKey?, notes?, active?}`
+  (409 documento/e-mail repetido); `GET|PATCH|DELETE /partners/:id` (GET traz `contracts[…vehicles]`; DELETE só sem
+  contratos); `PUT /partners/:id/access {password ≥ 8}` / `DELETE /partners/:id/access` (dá/tira o acesso; encerra
+  as sessões dele). Contratos: `POST /partners/:id/contracts {type, contributionType?, contributionAmount?,
+  contributionDate?, shareBase?, sharePercent?, adminFeePercent?, adminFeeFixed?, payoutDay?, startDate, endDate?,
+  notes?}` (nasce DRAFT); `GET|PATCH|DELETE /partner-contracts/:id` (PATCH com `status` DRAFT|ACTIVE|ENDED: ACTIVE pede
+  moto, ENDED pede `endDate`; DELETE só rascunho); `POST /partner-contracts/:id/vehicles {vehicleId,
+  acquisitionValue?, joinedAt}` (409 moto em outro contrato aberto); `PATCH|DELETE
+  /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
+  ativo a moto sai com `leftAt`).
+- **Login:** `POST /auth/partner/login {email, password}` → `{token, user{…, role: "PARTNER", kind: "partner"}}`
+  (5 erros = 15 min). `GET /auth/me` devolve `kind: "partner"` e `pwa: null`.
+- **Área do parceiro (Bearer de parceiro; equipe e cliente → 401):** `GET /partner` (início: contratos não
+  rascunho, motos, locação atual), `GET /partner/vehicles/:vehicleId` (locações, manutenções e vistorias da janela),
+  `GET /partner/rentals/:rentalId` (extrato do aluguel recortado na janela + situação: ciclo de hoje, dias em atraso,
+  valor em atraso, último pagamento), `PATCH /partner/profile {phone?, pixKey?}`, `PUT /partner/password
+  {currentPassword, newPassword}`. **Regra de visibilidade (servidor):** só o que toca uma moto do parceiro entre a
+  entrada dela no contrato e a saída (ou o fim do contrato, ou hoje); outra moto ou locação fora da janela → 404. Do
+  locatário, só o nome (nada de CPF, contato, outras locações ou débitos). O portal do cliente não muda.
+- Rótulos: `PARTNER_DOCUMENT_TYPE_LABELS`, `PARTNER_CONTRACT_TYPE_LABELS`, `PARTNER_CONTRACT_STATUS_LABELS`,
+  `PARTNER_CONTRIBUTION_TYPE_LABELS`, `PARTNER_SHARE_BASE_LABELS`.
+- Produção: acrescentar `https://app.parceiro.pistalivrelocacoes.com.br` ao `WEBAPP_ORIGIN` (CORS).

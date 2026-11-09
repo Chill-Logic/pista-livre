@@ -1,0 +1,238 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
+import type { PartnerContractData, PartnerData } from "@/core/partners/partner.dto";
+import type {
+  Partner,
+  PartnerContract,
+  PartnerContractVehicle,
+} from "@/core/partners/partner.entity";
+import type { PartnerRepository } from "@/core/partners/partner.repository";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
+
+type PartnerRow = Prisma.PartnerGetPayload<Record<string, never>>;
+type LinkRow = Prisma.PartnerContractVehicleGetPayload<Record<string, never>>;
+type ContractRow = Prisma.PartnerContractGetPayload<{ include: { vehicles: true } }>;
+
+const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+const calendar = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+const num = (d: Prisma.Decimal | null) => (d == null ? null : d.toNumber());
+const indexOf = (document: string) => fieldCipher.blindIndex(document);
+
+function toPartner(row: PartnerRow): Partner {
+  return {
+    id: row.id,
+    name: row.name,
+    tradeName: row.tradeName,
+    documentType: row.documentType,
+    document: fieldCipher.decrypt(row.document) ?? "",
+    email: row.email,
+    phone: row.phone,
+    pixKey: row.pixKey,
+    notes: row.notes,
+    active: row.active,
+    hasAccess: row.passwordHash !== null,
+    lastLoginAt: row.lastLoginAt,
+    lastSeenAt: row.lastSeenAt,
+    createdAt: row.createdAt,
+  };
+}
+
+function toLink(row: LinkRow): PartnerContractVehicle {
+  return {
+    id: row.id,
+    contractId: row.contractId,
+    vehicleId: row.vehicleId,
+    acquisitionValue: num(row.acquisitionValue),
+    joinedAt: day(row.joinedAt) as string,
+    leftAt: day(row.leftAt),
+  };
+}
+
+function toContract(row: ContractRow): PartnerContract {
+  return {
+    id: row.id,
+    code: row.code,
+    partnerId: row.partnerId,
+    type: row.type,
+    status: row.status,
+    contributionType: row.contributionType,
+    contributionAmount: num(row.contributionAmount),
+    contributionDate: day(row.contributionDate),
+    shareBase: row.shareBase,
+    sharePercent: num(row.sharePercent),
+    adminFeePercent: num(row.adminFeePercent),
+    adminFeeFixed: num(row.adminFeeFixed),
+    payoutDay: row.payoutDay,
+    startDate: day(row.startDate) as string,
+    endDate: day(row.endDate),
+    notes: row.notes,
+    vehicles: row.vehicles.map(toLink).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)),
+    createdAt: row.createdAt,
+  };
+}
+
+function partnerData(data: PartnerData) {
+  return {
+    name: data.name,
+    tradeName: data.tradeName,
+    documentType: data.documentType,
+    document: fieldCipher.encrypt(data.document) as string,
+    documentHash: indexOf(data.document),
+    email: data.email,
+    phone: data.phone,
+    pixKey: data.pixKey,
+    notes: data.notes,
+    active: data.active,
+  };
+}
+
+function contractData(data: PartnerContractData) {
+  return {
+    type: data.type,
+    status: data.status,
+    contributionType: data.contributionType,
+    contributionAmount: data.contributionAmount,
+    contributionDate: data.contributionDate ? calendar(data.contributionDate) : null,
+    shareBase: data.shareBase,
+    sharePercent: data.sharePercent,
+    adminFeePercent: data.adminFeePercent,
+    adminFeeFixed: data.adminFeeFixed,
+    payoutDay: data.payoutDay,
+    startDate: calendar(data.startDate),
+    endDate: data.endDate ? calendar(data.endDate) : null,
+    notes: data.notes,
+  };
+}
+
+/** The document is ciphered (`fieldCipher`), unique through its blind index. */
+export class PrismaPartnerRepository implements PartnerRepository {
+  constructor(private readonly db: PrismaClient) {}
+
+  async list(): Promise<Partner[]> {
+    const rows = await this.db.partner.findMany({ orderBy: { name: "asc" } });
+    return rows.map(toPartner);
+  }
+
+  async findById(id: string): Promise<Partner | null> {
+    const row = await this.db.partner.findUnique({ where: { id } });
+    return row ? toPartner(row) : null;
+  }
+
+  async findByDocument(document: string): Promise<Partner | null> {
+    const row = await this.db.partner.findUnique({ where: { documentHash: indexOf(document) } });
+    return row ? toPartner(row) : null;
+  }
+
+  async findByEmail(email: string) {
+    const row = await this.db.partner.findUnique({ where: { email: email.toLowerCase() } });
+    return row ? { ...toPartner(row), passwordHash: row.passwordHash } : null;
+  }
+
+  async create(data: PartnerData): Promise<Partner> {
+    return toPartner(await this.db.partner.create({ data: partnerData(data) }));
+  }
+
+  async update(id: string, data: PartnerData): Promise<Partner> {
+    return toPartner(await this.db.partner.update({ where: { id }, data: partnerData(data) }));
+  }
+
+  async updateProfile(id: string, data: { phone: string | null; pixKey: string | null }): Promise<Partner> {
+    return toPartner(await this.db.partner.update({ where: { id }, data }));
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.db.partner.delete({ where: { id } });
+  }
+
+  async setPassword(id: string, passwordHash: string | null): Promise<void> {
+    await this.db.partner.update({ where: { id }, data: { passwordHash, tokenVersion: { increment: 1 } } });
+  }
+
+  async passwordHashOf(id: string): Promise<string | null> {
+    const row = await this.db.partner.findUnique({ where: { id }, select: { passwordHash: true } });
+    return row?.passwordHash ?? null;
+  }
+
+  async touchLogin(id: string): Promise<void> {
+    await this.db.partner.update({ where: { id }, data: { lastLoginAt: new Date(), lastSeenAt: new Date() } });
+  }
+
+  async touchLastSeen(id: string): Promise<void> {
+    await this.db.partner.update({ where: { id }, data: { lastSeenAt: new Date() } });
+  }
+
+  async listContracts(partnerId?: string): Promise<PartnerContract[]> {
+    const rows = await this.db.partnerContract.findMany({
+      where: partnerId ? { partnerId } : {},
+      include: { vehicles: true },
+      orderBy: { startDate: "desc" },
+    });
+    return rows.map(toContract);
+  }
+
+  async findContract(id: string): Promise<PartnerContract | null> {
+    const row = await this.db.partnerContract.findUnique({ where: { id }, include: { vehicles: true } });
+    return row ? toContract(row) : null;
+  }
+
+  async createContract(partnerId: string, code: string, data: PartnerContractData): Promise<PartnerContract> {
+    const row = await this.db.partnerContract.create({
+      data: { ...contractData(data), partnerId, code },
+      include: { vehicles: true },
+    });
+    return toContract(row);
+  }
+
+  async updateContract(id: string, data: PartnerContractData): Promise<PartnerContract> {
+    const row = await this.db.partnerContract.update({
+      where: { id },
+      data: contractData(data),
+      include: { vehicles: true },
+    });
+    return toContract(row);
+  }
+
+  async deleteContract(id: string): Promise<void> {
+    await this.db.partnerContract.delete({ where: { id } });
+  }
+
+  async openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]> {
+    const rows = await this.db.partnerContractVehicle.findMany({
+      where: { vehicleId, leftAt: null, contract: { status: { not: "ENDED" } } },
+    });
+    return rows.map(toLink);
+  }
+
+  async findLink(id: string): Promise<PartnerContractVehicle | null> {
+    const row = await this.db.partnerContractVehicle.findUnique({ where: { id } });
+    return row ? toLink(row) : null;
+  }
+
+  async addVehicle(
+    contractId: string,
+    data: { vehicleId: string; acquisitionValue: number | null; joinedAt: string },
+  ): Promise<PartnerContractVehicle> {
+    const row = await this.db.partnerContractVehicle.create({
+      data: { contractId, vehicleId: data.vehicleId, acquisitionValue: data.acquisitionValue, joinedAt: calendar(data.joinedAt) },
+    });
+    return toLink(row);
+  }
+
+  async updateVehicle(
+    id: string,
+    data: { acquisitionValue: number | null; joinedAt: string; leftAt: string | null },
+  ): Promise<PartnerContractVehicle> {
+    const row = await this.db.partnerContractVehicle.update({
+      where: { id },
+      data: {
+        acquisitionValue: data.acquisitionValue,
+        joinedAt: calendar(data.joinedAt),
+        leftAt: data.leftAt ? calendar(data.leftAt) : null,
+      },
+    });
+    return toLink(row);
+  }
+
+  async removeVehicle(id: string): Promise<void> {
+    await this.db.partnerContractVehicle.delete({ where: { id } });
+  }
+}

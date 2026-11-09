@@ -167,3 +167,10 @@ devolvam a resposta JÁ CALCULADA pelo servidor:
 - `resultado_por_cliente`: `resultado` = recebido − manutenções − reembolsos − aluguel em atraso (quem usa a moto e
   não paga é prejuízo, não zero); `resultado_em_caixa` = só o dinheiro que se moveu; débitos do cliente (sinistro,
   avaria, multa) à parte em `saldo_de_debitos`, fora do resultado (o conserto já entra como manutenção).
+
+## Regra permanente: ferramentas acompanham o backend
+
+Pedido do dono (2026-11-09): conforme o backend cresce, as ferramentas da IA/MCP (`lib/ai-tools/tools/`) precisam
+ser atualizadas — toda área nova ganha o trio buscar → ver → histórico (e respostas prontas de total, se houver
+dinheiro), com o padrão certo (`defaultOff` para sensível). **Pendente agora:** parceiros e contratos de parceiro
+(área do parceiro, 2026-11-09) ainda não têm ferramenta.

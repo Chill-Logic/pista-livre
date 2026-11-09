@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import { container } from "@/infra/container";
+import { apiRoute, preflight, requireBearerPartner } from "@/lib/api-v1";
+import { partnerScope, visibleRentals } from "./partner-portal";
+
+export const OPTIONS = preflight;
+
+/**
+ * GET /api/v1/partner → {partner{name, tradeName, documentType, email, phone,
+ * pixKey}, contracts[{id, code, type, status, contributionType,
+ * contributionAmount, contributionDate, shareBase, sharePercent,
+ * adminFeePercent, adminFeeFixed, payoutDay, startDate, endDate, vehicles[{
+ * vehicleId, plate, label, status, acquisitionValue, joinedAt, leftAt,
+ * currentRental{id, code, customerName, visibleFrom} | null}]}]}. The home of
+ * app.parceiro: drafts never show; only the partner's own motorcycles.
+ */
+export const GET = apiRoute(async (req) => {
+  const session = await requireBearerPartner(req);
+  const [partner, scope] = await Promise.all([
+    container.partners.getById(session.id),
+    partnerScope(session.id),
+  ]);
+  const rentals = await visibleRentals(scope.windows, [...scope.vehicles.keys()]);
+  return NextResponse.json({
+    partner: {
+      name: partner.name,
+      tradeName: partner.tradeName,
+      documentType: partner.documentType,
+      email: partner.email,
+      phone: partner.phone,
+      pixKey: partner.pixKey,
+    },
+    contracts: scope.contracts.map((c) => ({
+      id: c.id,
+      code: c.code,
+      type: c.type,
+      status: c.status,
+      contributionType: c.contributionType,
+      contributionAmount: c.contributionAmount,
+      contributionDate: c.contributionDate,
+      shareBase: c.shareBase,
+      sharePercent: c.sharePercent,
+      adminFeePercent: c.adminFeePercent,
+      adminFeeFixed: c.adminFeeFixed,
+      payoutDay: c.payoutDay,
+      startDate: c.startDate,
+      endDate: c.endDate,
+      vehicles: c.vehicles.map((v) => {
+        const brief = scope.vehicles.get(v.vehicleId);
+        const open = !v.leftAt && c.status === "ACTIVE";
+        const current = open
+          ? rentals.find((r) => r.vehicleId === v.vehicleId && r.status === "ACTIVE" && r.visibleTo === null)
+          : undefined;
+        return {
+          vehicleId: v.vehicleId,
+          plate: brief?.plate ?? null,
+          label: brief?.label ?? null,
+          status: open ? (brief?.status ?? null) : null,
+          acquisitionValue: v.acquisitionValue,
+          joinedAt: v.joinedAt,
+          leftAt: v.leftAt,
+          currentRental: current
+            ? { id: current.id, code: current.code, customerName: current.customerName, visibleFrom: current.visibleFrom }
+            : null,
+        };
+      }),
+    })),
+  });
+});

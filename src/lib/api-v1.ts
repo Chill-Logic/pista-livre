@@ -179,21 +179,31 @@ export function preflight(req: Request): Response {
 
 export type BearerIdentity =
   | ({ kind: "user" } & StaffSession)
-  | ({ kind: "customer"; role: "CUSTOMER" } & CustomerSession);
+  | ({ kind: "customer"; role: "CUSTOMER" } & CustomerSession)
+  | ({ kind: "partner"; role: "PARTNER" } & PartnerSession);
+
+/** Who is behind an app.parceiro Bearer. */
+export interface PartnerSession {
+  id: string;
+  name: string;
+  email: string;
+}
 
 /**
  * Signs a Bearer with the row's CURRENT `tokenVersion` — the only way v1 should
  * issue one, so a later password change revokes it.
  */
 export async function issueApiToken(
-  kind: "user" | "customer",
+  kind: "user" | "customer" | "partner",
   id: string,
   role: string,
 ): Promise<string> {
   const row =
     kind === "user"
       ? await prisma.user.findUnique({ where: { id }, select: { tokenVersion: true } })
-      : await prisma.customer.findUnique({ where: { id }, select: { tokenVersion: true } });
+      : kind === "customer"
+        ? await prisma.customer.findUnique({ where: { id }, select: { tokenVersion: true } })
+        : await prisma.partner.findUnique({ where: { id }, select: { tokenVersion: true } });
   return signApiToken({ id, role, kind, ver: row?.tokenVersion ?? 0 });
 }
 
@@ -206,7 +216,7 @@ export async function issueApiToken(
 export async function getBearer(req: Request): Promise<BearerIdentity | null> {
   const identity = await resolveBearer(req);
   // From the installed app: records the PWA use (fire-and-forget).
-  if (identity && isPwaRequest(req)) touchPwaUsage(identity.kind, identity.id);
+  if (identity && identity.kind !== "partner" && isPwaRequest(req)) touchPwaUsage(identity.kind, identity.id);
   return identity;
 }
 
@@ -237,6 +247,15 @@ async function resolveBearer(req: Request): Promise<BearerIdentity | null> {
       email: customer.email,
     };
   }
+  if (payload.kind === "partner") {
+    const partner = await prisma.partner.findUnique({
+      where: { id: payload.id },
+      select: { id: true, name: true, email: true, active: true, passwordHash: true, tokenVersion: true },
+    });
+    // Deactivated or access removed: out at once, whatever the token says.
+    if (!partner || !partner.active || !partner.passwordHash || partner.tokenVersion !== payload.ver) return null;
+    return { kind: "partner", role: "PARTNER", id: partner.id, name: partner.name, email: partner.email };
+  }
   return null;
 }
 
@@ -250,7 +269,7 @@ const SEEN_TTL_MS = 5 * 60 * 1000;
 const seenStore = ((globalThis as unknown as { __plLastSeen?: Map<string, number> }).__plLastSeen ??=
   new Map<string, number>());
 
-function touchLastSeen(kind: "user" | "customer", id: string): void {
+function touchLastSeen(kind: "user" | "customer" | "partner", id: string): void {
   const key = `${kind}:${id}`;
   const now = Date.now();
   if ((seenStore.get(key) ?? 0) > now - SEEN_TTL_MS) return;
@@ -258,7 +277,9 @@ function touchLastSeen(kind: "user" | "customer", id: string): void {
   const touch =
     kind === "user"
       ? container.users.touchLastSeen(id)
-      : container.customers.touchLastSeen(id);
+      : kind === "customer"
+        ? container.customers.touchLastSeen(id)
+        : container.partners.touchLastSeen(id);
   touch.catch((error: unknown) => console.warn("[api/v1] touchLastSeen failed", error));
 }
 
@@ -282,6 +303,16 @@ export async function requireBearerCustomer(
     throw new UnauthorizedError("Apenas clientes");
   }
   touchLastSeen("customer", identity.id);
+  return { id: identity.id, name: identity.name, email: identity.email };
+}
+
+/** app.parceiro counterpart: the partner behind the Bearer, or 401. */
+export async function requireBearerPartner(req: Request): Promise<PartnerSession> {
+  const identity = await getBearer(req);
+  if (identity?.kind !== "partner") {
+    throw new UnauthorizedError("Apenas parceiros");
+  }
+  touchLastSeen("partner", identity.id);
   return { id: identity.id, name: identity.name, email: identity.email };
 }
 

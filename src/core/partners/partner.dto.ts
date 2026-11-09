@@ -1,0 +1,129 @@
+import { z } from "zod";
+import { isValidCnpj, normalizeCnpj } from "../shared/cnpj";
+import { isValidCpf, onlyDigits } from "../shared/cpf";
+import {
+  PARTNER_CONTRACT_STATUSES,
+  PARTNER_CONTRACT_TYPES,
+  PARTNER_CONTRIBUTION_TYPES,
+  PARTNER_DOCUMENT_TYPES,
+  PARTNER_SHARE_BASES,
+} from "./partner.entity";
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullish()
+    .transform((v) => v || null);
+const percent = z.coerce.number().min(0, "Percentual inválido").max(100, "Percentual inválido").nullish();
+const money = z.coerce.number().min(0, "Valor inválido").nullish();
+
+/** A person (CPF) or a company (CNPJ): the document is checked by its type. */
+export const partnerSchema = z
+  .object({
+    name: z.string().trim().min(2, "Informe o nome").max(160),
+    tradeName: optionalText(160),
+    documentType: z.enum(PARTNER_DOCUMENT_TYPES, { errorMap: () => ({ message: "Escolha CPF ou CNPJ" }) }),
+    document: z.string().trim().min(1, "Informe o documento"),
+    email: z.string().trim().toLowerCase().email("E-mail inválido").max(160),
+    phone: optionalText(20),
+    pixKey: optionalText(140),
+    notes: optionalText(2000),
+    active: z.boolean().default(true),
+  })
+  .transform((p, ctx) => {
+    const document = p.documentType === "CPF" ? onlyDigits(p.document) : normalizeCnpj(p.document);
+    const valid = p.documentType === "CPF" ? isValidCpf(document) : isValidCnpj(document);
+    if (!valid) {
+      ctx.addIssue({ code: "custom", path: ["document"], message: `${p.documentType} inválido` });
+      return z.NEVER;
+    }
+    return {
+      ...p,
+      document,
+      phone: p.phone ? onlyDigits(p.phone) || null : null,
+      // A person has no trade name.
+      tradeName: p.documentType === "CNPJ" ? p.tradeName : null,
+    };
+  });
+export type PartnerInput = z.input<typeof partnerSchema>;
+export type PartnerData = z.output<typeof partnerSchema>;
+
+export const partnerPasswordSchema = z.object({
+  password: z.string().min(8, "A senha precisa de pelo menos 8 caracteres").max(200),
+});
+
+/**
+ * The contract's terms. Investment: contribution (assets or cash) and the
+ * partner's share (base + %). Management: the company's fee (% and/or fixed).
+ */
+export const partnerContractSchema = z
+  .object({
+    type: z.enum(PARTNER_CONTRACT_TYPES, { errorMap: () => ({ message: "Escolha o tipo do contrato" }) }),
+    status: z.enum(PARTNER_CONTRACT_STATUSES).default("DRAFT"),
+    contributionType: z.enum(PARTNER_CONTRIBUTION_TYPES).nullish(),
+    contributionAmount: money,
+    contributionDate: isoDay.nullish(),
+    shareBase: z.enum(PARTNER_SHARE_BASES).nullish(),
+    sharePercent: percent,
+    adminFeePercent: percent,
+    adminFeeFixed: money,
+    payoutDay: z.coerce.number().int().min(1, "Dia inválido").max(31, "Dia inválido").nullish(),
+    startDate: isoDay,
+    endDate: isoDay.nullish(),
+    notes: optionalText(4000),
+  })
+  .superRefine((c, ctx) => {
+    if (c.endDate && c.endDate < c.startDate) {
+      ctx.addIssue({ code: "custom", path: ["endDate"], message: "O fim vem antes do início" });
+    }
+    if (c.type === "INVESTMENT") {
+      if (!c.contributionType) ctx.addIssue({ code: "custom", path: ["contributionType"], message: "Escolha o tipo de aporte" });
+      if (c.contributionType === "CASH" && !c.contributionAmount) {
+        ctx.addIssue({ code: "custom", path: ["contributionAmount"], message: "Informe o valor do aporte" });
+      }
+      if (!c.shareBase) ctx.addIssue({ code: "custom", path: ["shareBase"], message: "Escolha a base" });
+      if (c.sharePercent == null) ctx.addIssue({ code: "custom", path: ["sharePercent"], message: "Informe o percentual" });
+    } else if (c.adminFeePercent == null && c.adminFeeFixed == null) {
+      ctx.addIssue({ code: "custom", path: ["adminFeePercent"], message: "Informe a taxa (percentual, fixa ou as duas)" });
+    }
+  })
+  .transform((c) => {
+    const investment = c.type === "INVESTMENT";
+    return {
+      ...c,
+      contributionType: investment ? (c.contributionType ?? null) : null,
+      contributionAmount: investment && c.contributionType === "CASH" ? (c.contributionAmount ?? null) : null,
+      contributionDate: investment && c.contributionType === "CASH" ? (c.contributionDate ?? null) : null,
+      shareBase: investment ? (c.shareBase ?? null) : null,
+      sharePercent: investment ? (c.sharePercent ?? null) : null,
+      adminFeePercent: c.adminFeePercent ?? null,
+      adminFeeFixed: c.adminFeeFixed ?? null,
+      payoutDay: c.payoutDay ?? null,
+      endDate: c.endDate ?? null,
+    };
+  });
+export type PartnerContractInput = z.input<typeof partnerContractSchema>;
+export type PartnerContractData = z.output<typeof partnerContractSchema>;
+
+export const partnerVehicleSchema = z.object({
+  vehicleId: z.string().trim().min(1, "Escolha a moto"),
+  acquisitionValue: money,
+  joinedAt: isoDay,
+});
+export type PartnerVehicleInput = z.input<typeof partnerVehicleSchema>;
+
+export const partnerVehicleUpdateSchema = z.object({
+  acquisitionValue: money,
+  joinedAt: isoDay,
+  leftAt: isoDay.nullish(),
+});
+export type PartnerVehicleUpdateInput = z.input<typeof partnerVehicleUpdateSchema>;
+
+/** What the partner may change about themselves in app.parceiro. */
+export const partnerProfileSchema = z.object({
+  phone: optionalText(20).transform((v) => (v ? onlyDigits(v) || null : null)),
+  pixKey: optionalText(140),
+});
