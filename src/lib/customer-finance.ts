@@ -1,5 +1,5 @@
 import type { Document } from "@/core/documents/document.entity";
-import { isManualPayment } from "@/core/payments/payment.entity";
+import { isManualPayment, type Payment } from "@/core/payments/payment.entity";
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
@@ -15,6 +15,7 @@ import {
   sortChargeRows,
   type ChargeRowView,
 } from "@/lib/charge-view";
+import { rentDiscountsFor } from "@/lib/rent-discounts";
 
 export interface CustomerFinance {
   chargeRows: ChargeRowView[];
@@ -78,10 +79,15 @@ export async function loadCustomerFinance(
   const localByExternalId = new Map(
     localCharges.flatMap((c) => (c.externalId ? [[c.externalId, c] as const] : [])),
   );
-  const paymentDocs = await container.documents.listByOwnerIds(
-    "PAYMENT",
-    localCharges.map((c) => c.id),
-  );
+  const [paymentDocs, discounts] = await Promise.all([
+    container.documents.listByOwnerIds(
+      "PAYMENT",
+      localCharges.map((c) => c.id),
+    ),
+    // Same "faltam" as the gestão: a house discount covers part of it.
+    rentDiscountsFor(localCharges),
+  ]);
+  const discountOf = (p: Payment | undefined) => (p ? discounts.get(p.id) : undefined);
   const docsByPayment = new Map<string, Document[]>();
   for (const doc of paymentDocs) {
     const list = docsByPayment.get(doc.ownerId) ?? [];
@@ -100,12 +106,13 @@ export async function loadCustomerFinance(
           c,
           codeOf(c.externalReference),
           localByExternalId.get(c.id),
+          discountOf(localByExternalId.get(c.id)),
         ),
       ),
     ...localCharges
       .filter((c) => isManualPayment(c) && chargeVisible(c.rentalId))
       .map((c) =>
-        manualChargeRow(c, codeOf(c.rentalId)),
+        manualChargeRow(c, codeOf(c.rentalId), discountOf(c)),
       ),
   ]);
 

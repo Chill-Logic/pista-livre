@@ -760,6 +760,11 @@ export class BillingService {
     return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
   }
 
+  /** The rental's charges as stored — no pix read from the provider. */
+  listStoredChargesByRental(rentalId: string): Promise<Payment[]> {
+    return this.payments.listByRental(rentalId);
+  }
+
   async listChargesByRental(rentalId: string): Promise<Payment[]> {
     const charges = await this.payments.listByRental(rentalId);
     const enriched = await Promise.all(

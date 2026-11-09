@@ -220,21 +220,34 @@ export interface ChargeAmounts {
    * isto a tela mostra só os 500 e o débito de 31,25 fica invisível.
    */
   shortfall: number;
+  /**
+   * Do que faltou, quanto um desconto da casa (`rentCredits`) cobriu — já
+   * descontado de `shortfall`. Ver `rentChargeDiscounts`.
+   */
+  discount: number;
   isPaid: boolean;
 }
 
 /** ChargeAmounts from one of our Payment rows (the DB / elo fino source). */
-export function paymentAmounts(p: Payment, now: Date = new Date()): ChargeAmounts {
+export function paymentAmounts(
+  p: Payment,
+  now: Date = new Date(),
+  /** Desconto da casa que cobre o que faltou (`rentChargeDiscounts`). */
+  discount = 0,
+): ChargeAmounts {
   if (isSettled(p.status)) {
     const paid = p.paidValue ?? p.amount;
     const surcharge = paid > p.amount ? round2(paid - p.amount) : 0;
-    // Pagou menos que o principal: a diferença é dívida em aberto.
-    const shortfall = paid < p.amount ? round2(p.amount - paid) : 0;
+    // Pagou menos que o principal: a diferença é dívida em aberto — salvo o
+    // que um desconto cobriu.
+    const missing = paid < p.amount ? round2(p.amount - paid) : 0;
+    const covered = round2(Math.min(missing, Math.max(0, discount)));
     return {
       amount: paid,
       principal: p.amount,
       surcharge,
-      shortfall,
+      shortfall: round2(missing - covered),
+      discount: covered,
       isPaid: true,
     };
   }
@@ -250,6 +263,7 @@ export function paymentAmounts(p: Payment, now: Date = new Date()): ChargeAmount
     principal: p.amount,
     surcharge,
     shortfall: 0,
+    discount: 0,
     isPaid: false,
   };
 }
@@ -280,6 +294,7 @@ export function asaasChargeAmounts(
       principal,
       surcharge: providerSurcharge,
       shortfall,
+      discount: 0,
       isPaid: true,
     };
   }
@@ -294,6 +309,7 @@ export function asaasChargeAmounts(
     principal: c.value,
     surcharge,
     shortfall: 0,
+    discount: 0,
     isPaid: false,
   };
 }

@@ -101,9 +101,13 @@ recebe eventos; cai na expiração do token).
   gestão) — encerre/cancele antes se ela estava ativa.
 - `GET /rentals/:id/charges` → `{ items: [Cobrança] }`, Cobrança = `{ id, rentalId, customerId, purpose, label,
   method, status, channel, amount, dueDate, referenceDate, finePercent, interestPercent, surchargeFree, paidValue,
-  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,isPaid}, invoiceUrl,
+  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,discount,isPaid}, invoiceUrl,
   pix{encodedImage,payload,expirationDate}|null, attachments[], createdAt }`. **Toda escrita de cobrança responde
-  neste formato.**
+  neste formato.** `amounts.discount` (number, 0 quando não há): do que faltou numa cobrança de aluguel paga a menos,
+  quanto um **desconto** da locação (`rentCredits`) cobriu — já descontado de `shortfall`. A regra é a do extrato
+  "dia a dia": o desconto vale para a vigência de vencimento mais próxima da data dele, e cobre a cobrança daquela
+  vigência. Ex.: R$ 400, pago R$ 350, desconto de R$ 50 na semana → `{amount:350, principal:400, shortfall:0,
+  discount:50, isPaid:true}` (situação "pago", não "parcial"); o front mostra "R$ 50 de desconto".
 - `POST /rentals/:id/charges` **IK** `{ purpose (CAUTION|RENT|FINE|DAMAGES|SETTLEMENT|CLAIM|OTHER), method (PIX|BOLETO),
   amount, dueDate, finePercent?, interestPercent?, referenceDate? (só RENT), description? (só OTHER), channel?
   (asaas padrão | manual = fora do Asaas, sem fatura/pix), confirmDuplicate? }` → 201 Cobrança. Descrição padrão
@@ -621,7 +625,7 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   os do cliente); flags `closed`, `financialVisible`,
   `operationalVisible`)
 - `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
-  invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, isPaid}` é **o mesmo número
+  invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, discount, isPaid}` é **o mesmo número
   da gestão** (`/rentals/:id/charges`): com cobrança nossa por trás, multa/juros pela config gravada nela (10%/1% por
   padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
   antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o

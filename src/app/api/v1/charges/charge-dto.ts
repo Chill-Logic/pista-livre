@@ -6,14 +6,16 @@ import {
   type Payment,
 } from "@/core/payments/payment.entity";
 import { container } from "@/infra/container";
+import { rentDiscountsFor } from "@/lib/rent-discounts";
 
 /**
  * A charge as the staff SPA sees it — the item of GET /rentals/:id/charges and
  * the body of every charge write, so the front updates its cache without a
  * refetch. `amounts` is computed here (multa/juros accrued until today,
- * shortfall of a partial payment): the SPA never re-implements money rules.
+ * shortfall of a partial payment, minus the house discount that covered it):
+ * the SPA never re-implements money rules.
  */
-export function toChargeDto(c: Payment, attachments: Document[]) {
+export function toChargeDto(c: Payment, attachments: Document[], discount = 0) {
   return {
     id: c.id,
     rentalId: c.rentalId,
@@ -33,7 +35,7 @@ export function toChargeDto(c: Payment, attachments: Document[]) {
     paidValue: c.paidValue,
     paidAt: c.paidAt,
     settledByReceipt: c.settledByReceipt,
-    amounts: paymentAmounts(c),
+    amounts: paymentAmounts(c, new Date(), discount),
     invoiceUrl: c.invoiceUrl,
     pix: c.pix ?? null,
     attachments: attachments
@@ -50,11 +52,14 @@ export function toChargeDto(c: Payment, attachments: Document[]) {
 
 /** Charges → DTOs, loading their attachments in one query. */
 export async function chargeDtos(charges: Payment[]) {
-  const attachments = await container.documents.listByOwnerIds(
-    "PAYMENT",
-    charges.map((c) => c.id),
-  );
-  return charges.map((c) => toChargeDto(c, attachments));
+  const [attachments, discounts] = await Promise.all([
+    container.documents.listByOwnerIds(
+      "PAYMENT",
+      charges.map((c) => c.id),
+    ),
+    rentDiscountsFor(charges),
+  ]);
+  return charges.map((c) => toChargeDto(c, attachments, discounts.get(c.id)));
 }
 
 /** One charge, re-read (fresh status/pix) → DTO. */

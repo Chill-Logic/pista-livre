@@ -3,6 +3,7 @@ import { mapAsaasStatus } from "@/core/payments/payment.entity";
 import { container } from "@/infra/container";
 import { asaasChargeRow } from "@/lib/charge-view";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { rentDiscountsFor } from "@/lib/rent-discounts";
 
 export const OPTIONS = preflight;
 
@@ -32,6 +33,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const localByExternalId = new Map(
       locals.filter((p) => p.externalId).map((p) => [p.externalId as string, p]),
     );
+    const discounts = await rentDiscountsFor(locals);
     return NextResponse.json({
       items: charges.map((c) => {
         const local = localByExternalId.get(c.id) ?? null;
@@ -46,7 +48,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
           paidDate: c.paidDate,
           rentalId: c.externalReference,
           paymentId: local?.id ?? null,
-          amounts: asaasChargeRow(c, null, local).amounts,
+          amounts: asaasChargeRow(c, null, local, local ? discounts.get(local.id) : 0).amounts,
         };
       }),
       error: null,

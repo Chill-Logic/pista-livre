@@ -61,9 +61,10 @@ function rowAmounts(
   c: AsaasChargeRef,
   status: PaymentStatus,
   local: Payment | null | undefined,
+  discount: number,
 ): ChargeAmounts {
   if (local && isOpenStatus(local.status) === isOpenStatus(status)) {
-    return paymentAmounts(local);
+    return paymentAmounts(local, new Date(), discount);
   }
   return asaasChargeAmounts(c);
 }
@@ -72,6 +73,8 @@ export function asaasChargeRow(
   c: AsaasChargeRef,
   rentalCode?: string | null,
   local?: Payment | null,
+  /** House discount covering a shortfall of `local` (`rentDiscountsFor`). */
+  discount = 0,
 ): ChargeRowView {
   const status = mapAsaasStatus(c.status);
   return {
@@ -83,7 +86,7 @@ export function asaasChargeRow(
         : "A definir",
     dueDate: c.dueDate,
     status,
-    amounts: rowAmounts(c, status, local),
+    amounts: rowAmounts(c, status, local, discount),
     paidAtLabel: c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null,
     paidAt: c.paidDate ?? local?.paidAt ?? null,
     meta: rentalCode ?? null,
@@ -99,6 +102,7 @@ export function asaasChargeRow(
 export function manualChargeRow(
   p: Payment,
   rentalCode?: string | null,
+  discount = 0,
 ): ChargeRowView {
   return {
     key: p.id,
@@ -108,7 +112,7 @@ export function manualChargeRow(
     methodLabel: paymentMethodLabel(p.method),
     dueDate: p.dueDate,
     status: p.status,
-    amounts: paymentAmounts(p),
+    amounts: paymentAmounts(p, new Date(), discount),
     paidAtLabel: p.paidAt ? formatCalendarDate(p.paidAt) : null,
     paidAt: p.paidAt,
     // Deixa explícito que o dinheiro não passou pelo Asaas — não há fatura,
