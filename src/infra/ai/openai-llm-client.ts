@@ -1,5 +1,5 @@
-import { ValidationError } from "@/core/shared/errors";
-import { postJson, type LlmClient } from "./llm-client";
+import { tokenCount } from "@/core/ai-usage/ai-usage.entity";
+import { postJson, type LlmClient, type LlmResult } from "./llm-client";
 
 const ENDPOINT = "https://api.openai.com/v1/chat/completions";
 
@@ -10,7 +10,7 @@ export class OpenAiLlmClient implements LlmClient {
     private readonly apiKey: string,
   ) {}
 
-  async complete(system: string, user: string): Promise<string> {
+  async complete(system: string, user: string): Promise<LlmResult> {
     // No temperature: newer models only take the default.
     const data = (await postJson(
       ENDPOINT,
@@ -23,16 +23,35 @@ export class OpenAiLlmClient implements LlmClient {
         ],
       },
     )) as {
+      id?: string;
+      model?: string;
       choices?: { message?: { content?: string | null; refusal?: string | null }; finish_reason?: string }[];
+      usage?: {
+        prompt_tokens?: number;
+        completion_tokens?: number;
+        prompt_tokens_details?: { cached_tokens?: number };
+      };
     } | null;
 
     const choice = data?.choices?.[0];
-    if (choice?.message?.refusal) {
-      throw new ValidationError(`A IA recusou o pedido: ${choice.message.refusal}`);
-    }
-    if (choice?.finish_reason === "length") {
-      throw new ValidationError("A resposta da IA ficou longa demais e veio cortada. Tente um texto menor.");
-    }
-    return (choice?.message?.content ?? "").trim();
+    // Cached tokens come INSIDE prompt_tokens: split them (they cost less).
+    const prompt = tokenCount(data?.usage?.prompt_tokens);
+    const cached = Math.min(tokenCount(data?.usage?.prompt_tokens_details?.cached_tokens), prompt);
+    return {
+      text: (choice?.message?.content ?? "").trim(),
+      usage: {
+        model: data?.model ?? this.model,
+        inputTokens: prompt - cached,
+        outputTokens: tokenCount(data?.usage?.completion_tokens),
+        cacheReadTokens: cached,
+        cacheCreationTokens: 0,
+        requestId: data?.id ?? null,
+      },
+      stopReason: choice?.message?.refusal
+        ? "refusal"
+        : choice?.finish_reason === "length"
+          ? "max_tokens"
+          : "ok",
+    };
   }
 }

@@ -1305,6 +1305,44 @@ model Supplier {
   @@map("suppliers")
 }
 
+// Uso e custo de cada chamada de IA (personalizar contrato/proposta, teste de
+// conexão): tokens por tipo e o custo em USD calculado na hora pela tabela de
+// preços (core/ai-usage/ai-pricing.ts). Registro best-effort — falhar aqui
+// nunca derruba a chamada. É o insumo para saber quanto a IA custa e para
+// decidir troca de modelo com número na mão.
+model AiUsage {
+  companyId           String?
+  id                  String   @id @default(cuid())
+  /// De onde o custo nasceu: RENTAL | LEAD | CONTRACT_DRAFT | PROPOSAL_DRAFT |
+  /// INTEGRATION_TEST. Texto (como `sessionType`), para uma origem nova não
+  /// exigir migration de enum.
+  originType          String
+  /// Id da origem no model de `originType`. Nulo quando ela não existe gravada
+  /// (rascunho de proposta avulsa, teste de conexão).
+  originId            String?
+  /// Quem disparou (usuário da equipe). Sem FK, como o `createdByUserId` das
+  /// dívidas: o custo sobrevive à exclusão do usuário.
+  userId              String
+  sessionType         String // contract_personalize | proposal_personalize | connection_test
+  provider            String // anthropic | openai | gemini
+  model               String?
+  inputTokens         Int      @default(0)
+  outputTokens        Int      @default(0)
+  cacheReadTokens     Int      @default(0)
+  cacheCreationTokens Int      @default(0)
+  costUsd             Decimal  @default(0) @db.Decimal(12, 6)
+  requestId           String?
+  createdAt           DateTime @default(now())
+
+  @@index([originType, originId])
+  @@index([userId])
+  @@index([sessionType])
+  @@index([model])
+  @@index([createdAt])
+  @@index([companyId])
+  @@map("ai_usages")
+}
+
 // Uma despesa lançada: o mês de um custo fixo (pago, em aberto ou sem
 // cobrança) ou um gasto avulso (IPVA, licenciamento, uma taxa). É ORGANIZAÇÃO,
 // não movimento: o dinheiro sai por fora, aqui só se registra que saiu (ou que

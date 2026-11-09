@@ -1,3 +1,5 @@
+import type { AiCallTrace } from "../ai-usage/ai-usage.entity";
+
 /**
  * Port: AI assistant that personalizes a contract/minuta. The default template
  * covers most cases; when a rental has bespoke agreements ("acordos com o
@@ -22,6 +24,8 @@ export interface ContractPersonalizeInput {
    * document is edited under the same minimal-diff discipline.
    */
   mode?: "contract" | "proposal";
+  /** Who asked and from where: the call's tokens/cost are recorded against it. */
+  trace: AiCallTrace;
 }
 
 export interface ContractAssistant {
@@ -31,7 +35,7 @@ export interface ContractAssistant {
    */
   isEnabled(): Promise<boolean>;
   /** One tiny live call with the saved settings → a message for the screen. */
-  testConnection(): Promise<string>;
+  testConnection(trace: AiCallTrace): Promise<string>;
   /**
    * Rewrites the given contract HTML applying the operator's instructions and
    * returns new HTML. Throws a domain error (surfaced to the UI) on failure or

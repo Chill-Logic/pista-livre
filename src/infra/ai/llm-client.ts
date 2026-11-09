@@ -1,3 +1,4 @@
+import type { AiTokenUsage } from "@/core/ai-usage/ai-usage.entity";
 import { ValidationError } from "@/core/shared/errors";
 
 /** Which LLM provider answers (chosen in Empresa › Integrações). */
@@ -11,9 +12,25 @@ export interface AiConfig {
   apiKey: string;
 }
 
-/** One instruction + one input → the model's text. Errors come out in Portuguese. */
+/** Why the text came (or didn't): the caller decides what to tell the user. */
+export type LlmStopReason = "ok" | "max_tokens" | "refusal";
+
+export interface LlmResult {
+  text: string;
+  /**
+   * Tokens of the call, normalized. ALWAYS filled when the call reached the
+   * provider — refused or cut short included, since it was billed anyway.
+   */
+  usage: AiTokenUsage;
+  stopReason: LlmStopReason;
+}
+
+/**
+ * One instruction + one input → the model's text and what it cost. Transport
+ * errors (key, model, overload) come out as Portuguese ValidationErrors.
+ */
 export interface LlmClient {
-  complete(system: string, user: string): Promise<string>;
+  complete(system: string, user: string): Promise<LlmResult>;
 }
 
 /** Transient upstream statuses worth retrying (rate limit / overload / blip). */

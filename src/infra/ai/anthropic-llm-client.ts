@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { tokenCount } from "@/core/ai-usage/ai-usage.entity";
 import { ValidationError } from "@/core/shared/errors";
-import type { LlmClient } from "./llm-client";
+import type { LlmClient, LlmResult } from "./llm-client";
 
 /**
  * Models that take the server-side refusal fallback (`fallbacks: "default"`):
@@ -29,7 +30,7 @@ export class AnthropicLlmClient implements LlmClient {
     this.client = new Anthropic({ apiKey, maxRetries: 2 });
   }
 
-  async complete(system: string, user: string): Promise<string> {
+  async complete(system: string, user: string): Promise<LlmResult> {
     let message: Anthropic.Beta.BetaMessage;
     try {
       message = await this.client.beta.messages
@@ -47,16 +48,27 @@ export class AnthropicLlmClient implements LlmClient {
       throw toDomainError(error, this.model);
     }
 
-    if (message.stop_reason === "refusal") {
-      throw new ValidationError("A IA recusou o pedido. Reescreva as instruções e tente de novo.");
-    }
-    if (message.stop_reason === "max_tokens") {
-      throw new ValidationError("A resposta da IA ficou longa demais e veio cortada. Tente um texto menor.");
-    }
-    return message.content
-      .map((block) => (block.type === "text" ? block.text : ""))
-      .join("")
-      .trim();
+    return {
+      text: message.content
+        .map((block) => (block.type === "text" ? block.text : ""))
+        .join("")
+        .trim(),
+      usage: {
+        // The model that answered: after a fallback it isn't the one asked.
+        model: message.model,
+        inputTokens: tokenCount(message.usage.input_tokens),
+        outputTokens: tokenCount(message.usage.output_tokens),
+        cacheReadTokens: tokenCount(message.usage.cache_read_input_tokens),
+        cacheCreationTokens: tokenCount(message.usage.cache_creation_input_tokens),
+        requestId: message.id,
+      },
+      stopReason:
+        message.stop_reason === "refusal"
+          ? "refusal"
+          : message.stop_reason === "max_tokens"
+            ? "max_tokens"
+            : "ok",
+    };
   }
 }
 

@@ -113,6 +113,8 @@ import { PrismaExpenseRepository } from "./repositories/prisma-expense.repositor
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
+import { AiUsageService } from "@/core/ai-usage/ai-usage.service";
+import { PrismaAiUsageRepository } from "./repositories/prisma-ai-usage.repository";
 import { AI_PROVIDERS, type AiConfig, type AiProvider } from "./ai/llm-client";
 import type { ContractAssistant } from "@/core/ports/contract-assistant.port";
 import { COMPANY } from "./config/company";
@@ -329,7 +331,12 @@ function build(): Container {
     if (!(AI_PROVIDERS as readonly string[]).includes(cfg.provider)) return null;
     return { provider: cfg.provider as AiProvider, model: cfg.model, apiKey: cfg.apiKey };
   };
-  const contractAssistant: ContractAssistant = new LlmContractAssistant(resolveAiConfig);
+  // Tokens/cost of every AI call, recorded best-effort.
+  const aiUsage = new AiUsageService(new PrismaAiUsageRepository(prisma));
+  const contractAssistant: ContractAssistant = new LlmContractAssistant(
+    resolveAiConfig,
+    (params) => aiUsage.record(params),
+  );
 
   const resolveInterConfig = async () => {
     const company = await companyRepo.getCurrent();

@@ -324,7 +324,8 @@ recebe eventos; cai na expiração do token).
   - `GET /rentals/:id/contracts/draft?templateId=` → `{ html, cnh{ok, number, issuedAt, validUntil}, aiEnabled }`: o
     CORPO mesclado para o editor (cláusula de caução pelo tipo; o bloco de assinaturas fica fora — é refeito no
     servidor na prévia/geração). Sem CNH válida → 422 `fields.cnh`; locação retroativa → 409. HTML cru: sanitize.
-  - `POST /contracts/personalize` `{ html, instructions }` → `{ html }` (IA; nada gravado; falha/IA desligada → 502).
+  - `POST /contracts/personalize` `{ html, instructions, rentalId? }` → `{ html }` (IA; nada gravado; falha/IA
+    desligada → 502). Tokens e custo da chamada vão para `AiUsage` (staff + locação).
   - `POST /contracts/preview` `{ rentalId, templateId, html }` → `application/pdf` (corpo + assinaturas; nada gravado).
   - `POST /rentals/:id/contracts` **IK** `{ templateId, html }` → 201 contrato. Congela o snapshot, gera o PDF e anexa
     à locação em "Contrato". Mesmas travas do draft (409 retroativa, 422 `fields.cnh`).
@@ -620,7 +621,7 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
 - `POST /proposals/draft` `{ leadId? | recipient{name, phone?, email?}, templateId, inputs{vehicleId?, rate?,
   ratePeriod?, cautionTotal?, startDate?, notes?}, clauses[] }` → `{ html }` — o HTML mesclado para o editor; nada é
   gravado. Sem lead, `recipient.name` é obrigatório (422 `fields["recipient.name"]`).
-- `POST /proposals/personalize` `{ html, instructions }` → `{ html }` (IA reescreve; nada é gravado — volta ao editor;
+- `POST /proposals/personalize` `{ html, instructions, leadId? }` → `{ html }` (tokens e custo em `AiUsage`, staff + lead) (IA reescreve; nada é gravado — volta ao editor;
   falha do assistente → 502).
 - `POST /proposals/preview` `{ html }` → `application/pdf` (prévia; nada é gravado).
 - `POST /proposals` **IK** `{ (mesmo alvo/termos do draft), html (o editado) }` → 201 item. Emite: snapshot + PDF (do

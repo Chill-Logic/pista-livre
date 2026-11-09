@@ -1,5 +1,5 @@
-import { ValidationError } from "@/core/shared/errors";
-import { postJson, type LlmClient } from "./llm-client";
+import { tokenCount } from "@/core/ai-usage/ai-usage.entity";
+import { postJson, type LlmClient, type LlmResult } from "./llm-client";
 
 const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -10,22 +10,48 @@ export class GeminiLlmClient implements LlmClient {
     private readonly apiKey: string,
   ) {}
 
-  async complete(system: string, user: string): Promise<string> {
+  async complete(system: string, user: string): Promise<LlmResult> {
     const url = `${ENDPOINT}/${encodeURIComponent(this.model)}:generateContent?key=${encodeURIComponent(this.apiKey)}`;
     const data = (await postJson(url, {}, {
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
       generationConfig: { temperature: 0.1, topP: 0.9 },
     })) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      responseId?: string;
+      modelVersion?: string;
+      candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
       promptFeedback?: { blockReason?: string };
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        cachedContentTokenCount?: number;
+        thoughtsTokenCount?: number;
+      };
     } | null;
 
-    const blocked = data?.promptFeedback?.blockReason;
-    if (blocked) throw new ValidationError(`A IA bloqueou o conteúdo (${blocked}).`);
-    return (data?.candidates?.[0]?.content?.parts ?? [])
-      .map((p) => p.text ?? "")
-      .join("")
-      .trim();
+    const meta = data?.usageMetadata;
+    // Cached tokens come INSIDE the prompt count; thinking is billed as output.
+    const prompt = tokenCount(meta?.promptTokenCount);
+    const cached = Math.min(tokenCount(meta?.cachedContentTokenCount), prompt);
+    const finish = data?.candidates?.[0]?.finishReason;
+    return {
+      text: (data?.candidates?.[0]?.content?.parts ?? [])
+        .map((p) => p.text ?? "")
+        .join("")
+        .trim(),
+      usage: {
+        model: data?.modelVersion ?? this.model,
+        inputTokens: prompt - cached,
+        outputTokens: tokenCount(meta?.candidatesTokenCount) + tokenCount(meta?.thoughtsTokenCount),
+        cacheReadTokens: cached,
+        cacheCreationTokens: 0,
+        requestId: data?.responseId ?? null,
+      },
+      stopReason: data?.promptFeedback?.blockReason || finish === "SAFETY"
+        ? "refusal"
+        : finish === "MAX_TOKENS"
+          ? "max_tokens"
+          : "ok",
+    };
   }
 }

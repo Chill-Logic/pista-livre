@@ -15,7 +15,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute<{ params: Promise<{ provider: string }> }>(
   async (req, { params }) => {
-    await requireBearerStaff(req);
+    const staff = await requireBearerStaff(req);
     const { provider } = await params;
     if (provider === "clicksign") {
       const { items } = await container.signatureReader.listEnvelopes({ pageSize: 1 });
@@ -36,7 +36,10 @@ export const POST = apiRoute<{ params: Promise<{ provider: string }> }>(
     }
     if (provider === "ai") {
       // One tiny call with the saved provider/model/key.
-      return NextResponse.json({ ok: true, message: await container.contractAssistant.testConnection() });
+      return NextResponse.json({ ok: true, message: await container.contractAssistant.testConnection({
+          userId: staff.id,
+          origin: { type: "INTEGRATION_TEST", id: null },
+        }) });
     }
     throw new ValidationError("Teste de conexão indisponível para esta integração.");
   },

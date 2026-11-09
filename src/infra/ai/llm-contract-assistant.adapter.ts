@@ -3,8 +3,10 @@ import type {
   ContractAssistant,
   ContractPersonalizeInput,
 } from "@/core/ports/contract-assistant.port";
+import type { AiCallTrace, AiSessionType } from "@/core/ai-usage/ai-usage.entity";
+import type { RecordAiUsageParams } from "@/core/ai-usage/ai-usage.service";
 import { createLlmClient } from "./llm-client-factory";
-import { stripCodeFence, type AiConfig, type LlmClient } from "./llm-client";
+import { stripCodeFence, type AiConfig } from "./llm-client";
 
 /** Guardrail: refuse inputs (html + instructions) larger than this. */
 const MAX_INPUT_CHARS = 24000;
@@ -107,20 +109,20 @@ function splitForAI(html: string): {
  * the feature is off and the app runs normally.
  */
 export class LlmContractAssistant implements ContractAssistant {
-  constructor(private readonly resolveConfig: () => Promise<AiConfig | null>) {}
+  constructor(
+    private readonly resolveConfig: () => Promise<AiConfig | null>,
+    /** Best-effort tokens/cost capture (never throws). */
+    private readonly recordUsage: (params: RecordAiUsageParams) => Promise<void>,
+  ) {}
 
   async isEnabled(): Promise<boolean> {
     return (await this.resolveConfig()) !== null;
   }
 
-  async testConnection(): Promise<string> {
+  async testConnection(trace: AiCallTrace): Promise<string> {
     const config = await this.resolveConfig();
     if (!config) throw new ValidationError("Configure a IA antes de testar.");
-    const text = await createLlmClient(config).complete(
-      "Responda somente com a palavra OK.",
-      "Teste de conexão.",
-    );
-    if (!text) throw new ValidationError("A IA respondeu vazio. Confira o modelo.");
+    await this.call(config, "connection_test", trace, "Responda somente com a palavra OK.", "Teste de conexão.");
     return `Conexão OK — ${config.model} respondeu.`;
   }
 
@@ -131,7 +133,8 @@ export class LlmContractAssistant implements ContractAssistant {
         "Assistente de IA não configurado. Configure em Empresa › Integrações › Inteligência artificial.",
       );
     }
-    const llm = createLlmClient(config);
+    const sessionType: AiSessionType =
+      input.mode === "proposal" ? "proposal_personalize" : "contract_personalize";
     const html = input.html.trim();
     const instructions = input.instructions.trim();
     const isProposal = input.mode === "proposal";
@@ -158,7 +161,7 @@ export class LlmContractAssistant implements ContractAssistant {
       ]
         .filter(Boolean)
         .join("\n");
-      const text = await this.call(llm, PROPOSAL_SYSTEM, userText);
+      const text = await this.call(config, sessionType, input.trace, PROPOSAL_SYSTEM, userText);
       return sanitizeContractHtml(text)
         .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
         .replace(/<\/(article|body|html)>\s*$/gi, "")
@@ -182,7 +185,7 @@ export class LlmContractAssistant implements ContractAssistant {
       .filter(Boolean)
       .join("\n");
 
-    const text = await this.call(llm, SYSTEM_INSTRUCTION, userText);
+    const text = await this.call(config, sessionType, input.trace, SYSTEM_INSTRUCTION, userText);
     const out = sanitizeContractHtml(text)
       .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
       .replace(/<\/(article|body|html)>\s*$/gi, "")
@@ -195,12 +198,29 @@ export class LlmContractAssistant implements ContractAssistant {
     return [aiTitle, preamble, aiClauses].filter(Boolean).join("\n");
   }
 
-  /** One model call; an empty answer is an error, fences are stripped. */
-  private async call(llm: LlmClient, system: string, user: string): Promise<string> {
-    const text = await llm.complete(system, user);
-    if (!text) {
+  /**
+   * One model call. Its tokens/cost are recorded BEFORE judging the answer: a
+   * refused or cut-short call was billed all the same. Then an empty, refused
+   * or truncated answer becomes an error; code fences are stripped.
+   */
+  private async call(
+    config: AiConfig,
+    sessionType: AiSessionType,
+    trace: AiCallTrace,
+    system: string,
+    user: string,
+  ): Promise<string> {
+    const result = await createLlmClient(config).complete(system, user);
+    await this.recordUsage({ trace, sessionType, provider: config.provider, usage: result.usage });
+    if (result.stopReason === "refusal") {
+      throw new ValidationError("A IA recusou o pedido. Reescreva as instruções e tente de novo.");
+    }
+    if (result.stopReason === "max_tokens") {
+      throw new ValidationError("A resposta da IA ficou longa demais e veio cortada. Tente um texto menor.");
+    }
+    if (!result.text) {
       throw new ValidationError("A IA não retornou uma resposta. Tente de novo.");
     }
-    return stripCodeFence(text);
+    return stripCodeFence(result.text);
   }
 }
