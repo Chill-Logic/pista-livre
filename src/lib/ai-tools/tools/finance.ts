@@ -769,7 +769,7 @@ export const FINANCE_TOOLS: AiTool[] = [
     name: "resultado_por_cliente",
     title: "Resultado por cliente",
     description:
-      "Use para \"qual cliente deu mais prejuízo\" ou \"quem dá mais resultado\". Por cliente, calculado pelo servidor: recebido no período, a vencer, em atraso (valor original), saldo dos débitos do cliente (sinistro, avaria… hoje), custo das manutenções pagas pela empresa nas locações dele e reembolsos pagos a ele. resultado = recebido − manutenções − reembolsos; ainda_deve = em atraso + saldo de débitos. Ordenado do PIOR ao melhor (menor resultado; empate: quem ainda deve mais). de/ate AAAA-MM-DD (padrão: todo o histórico); limite padrão 20 (máx. 50). Depois: ver_cliente, buscar_cobrancas {cliente} ou situacao_do_aluguel {cliente}.",
+      "Use para \"qual cliente deu mais prejuízo\" ou \"quem dá mais resultado\". Por cliente, calculado pelo servidor: recebido no período, a vencer, em atraso (valor original), saldo dos débitos do cliente (sinistro, avaria… hoje), custo das manutenções pagas pela empresa nas locações dele e reembolsos pagos a ele. resultado = recebido − manutenções − reembolsos − aluguel em atraso (quem usa a moto e não paga é prejuízo); resultado_em_caixa = só o dinheiro que entrou e saiu; os débitos do cliente (sinistro, avaria, multa) aparecem à parte em saldo_de_debitos, fora do resultado, porque o conserto já entra como manutenção. ainda_deve = em atraso + saldo de débitos. Ordenado do PIOR ao melhor (menor resultado; empate: quem ainda deve mais). de/ate AAAA-MM-DD (padrão: todo o histórico); limite padrão 20 (máx. 50). Depois: ver_cliente, buscar_cobrancas {cliente} ou situacao_do_aluguel {cliente}.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -839,6 +839,7 @@ export const FINANCE_TOOLS: AiTool[] = [
           custo_manutencoes: r.maintenanceCost,
           reembolsos: r.reimbursed,
           resultado: r.result,
+          resultado_em_caixa: r.cashResult,
           ainda_deve: r.stillOwed,
         })),
         total_de_clientes: rows.length,

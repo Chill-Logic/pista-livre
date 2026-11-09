@@ -164,5 +164,6 @@ devolvam a resposta JÁ CALCULADA pelo servidor:
 - Testado no dev: fluxo de escrita (prévia, token mascarado, outra autorização recusada, reuso recusado, cancelar),
   papel configurado + ferramenta nova, MCP completo por HTTP com OAuth/PKCE e perguntas reais, rotas novas, telas
   (Puppeteer, escritas simuladas). Chat real só na produção (o dev não tem chave de IA).
-- Decisão a confirmar com o dono: `resultado_por_cliente` = recebido − manutenções − reembolsos; o que o cliente
-  ainda deve vai em `ainda_deve` (só desempata), para não contar a avaria duas vezes.
+- `resultado_por_cliente`: `resultado` = recebido − manutenções − reembolsos − aluguel em atraso (quem usa a moto e
+  não paga é prejuízo, não zero); `resultado_em_caixa` = só o dinheiro que se moveu; débitos do cliente (sinistro,
+  avaria, multa) à parte em `saldo_de_debitos`, fora do resultado (o conserto já entra como manutenção).

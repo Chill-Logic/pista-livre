@@ -88,7 +88,7 @@ describe("customerResults", () => {
     today: TODAY,
   };
 
-  it("result = received − maintenance − reimbursed, worst first", () => {
+  it("result = received − maintenance − reimbursed − overdue rent, worst first", () => {
     const rows = customerResults({
       ...base,
       charges: [
@@ -107,11 +107,11 @@ describe("customerResults", () => {
       reimbursements: [{ customerId: "a", amount: 0.3 }],
     });
     assert.deepEqual(
-      rows.map((r) => [r.name, r.result, r.stillOwed]),
+      rows.map((r) => [r.name, r.result, r.cashResult, r.stillOwed]),
       [
-        ["Bruno", -100.3, 170],
-        ["Carla", 0, 0],
-        ["Ana", 500, 0],
+        ["Bruno", -220.45, -100.3, 170],
+        ["Carla", 0, 0, 0],
+        ["Ana", 500, 500, 0],
       ],
     );
     const bruno = rows[0];
@@ -120,6 +120,37 @@ describe("customerResults", () => {
     assert.equal(bruno.debtBalance, 49.85);
     assert.equal(bruno.maintenanceCost, 400.3);
     assert.equal(rows[1].toComeDue, 80);
+  });
+
+  it("a customer who never paid is a loss, not zero", () => {
+    const rows = customerResults({
+      ...base,
+      charges: [
+        charge({ customerId: "a", status: "RECEIVED", amount: 100, paidAt: d("2026-10-01") }),
+        charge({ customerId: "c", status: "OVERDUE", amount: 350, dueDate: d("2026-10-10") }),
+      ],
+      debtBalances: [],
+      maintenanceCosts: [],
+      reimbursements: [],
+    });
+    assert.deepEqual(
+      rows.map((r) => [r.name, r.result, r.cashResult]),
+      [
+        ["Carla", -350, 0],
+        ["Ana", 100, 100],
+      ],
+    );
+  });
+
+  it("the customer's debts stay out of the result (the damage is already a maintenance cost)", () => {
+    const rows = customerResults({
+      ...base,
+      charges: [],
+      debtBalances: [{ customerId: "a", amount: 500 }],
+      maintenanceCosts: [{ customerId: "a", amount: 500 }],
+      reimbursements: [],
+    });
+    assert.deepEqual(rows.map((r) => [r.result, r.stillOwed]), [[-500, 500]]);
   });
 
   it("same result: whoever still owes more comes first", () => {

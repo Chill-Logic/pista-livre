@@ -151,15 +151,23 @@ export interface CustomerResultRow {
   debtBalance: number;
   maintenanceCost: number;
   reimbursed: number;
-  /** received − maintenanceCost − reimbursed: what came in minus what went out. */
+  /**
+   * received − maintenanceCost − reimbursed − overdue: what came in, minus
+   * what went out, minus the rent that came due and wasn't paid (a customer
+   * who uses the bike and never pays is a loss, not zero). The customer's own
+   * debts (sinistro, avaria, multa) stay OUT: the repair of a damage is
+   * already in maintenanceCost, so counting its debt too would count it twice.
+   */
   result: number;
+  /** received − maintenanceCost − reimbursed: only the money that moved. */
+  cashResult: number;
   /** overdue + debtBalance: what is owed to us and hasn't come in. */
   stillOwed: number;
 }
 
 /**
- * Result per customer, WORST first: lowest `result`, then most `stillOwed`,
- * then name. Customers with nothing in any column are left out.
+ * Result per customer, WORST first ("quem deu mais prejuízo"): lowest
+ * `result`, then most `stillOwed`, then name. Customers with nothing in any column are left out.
  */
 export function customerResults(input: CustomerResultInput): CustomerResultRow[] {
   type Acc = {
@@ -196,7 +204,8 @@ export function customerResults(input: CustomerResultInput): CustomerResultRow[]
   for (const [customerId, a] of acc) {
     if (!names.has(customerId)) continue; // outside the scope (test, excluded…)
     if (Object.values(a).every((v) => v === 0)) continue;
-    const result = a.received - a.maintenanceCost - a.reimbursed;
+    const cashResult = a.received - a.maintenanceCost - a.reimbursed;
+    const result = cashResult - a.overdue;
     const stillOwed = a.overdue + a.debtBalance;
     rows.push({
       customerId,
@@ -208,6 +217,7 @@ export function customerResults(input: CustomerResultInput): CustomerResultRow[]
       maintenanceCost: fromCents(a.maintenanceCost),
       reimbursed: fromCents(a.reimbursed),
       result: fromCents(result),
+      cashResult: fromCents(cashResult),
       stillOwed: fromCents(stillOwed),
     });
   }
