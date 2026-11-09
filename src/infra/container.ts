@@ -114,6 +114,11 @@ import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
 import { AiUsageService } from "@/core/ai-usage/ai-usage.service";
+import { AiPermissionService } from "@/core/ai-tools/ai-permission.service";
+import { PrismaAiPermissionRepository } from "./repositories/prisma-ai-permission.repository";
+import { OAuthService } from "@/core/oauth/oauth.service";
+import { PrismaOAuthRepository } from "./repositories/prisma-oauth.repository";
+import { aiToolInfos } from "@/lib/ai-tools/catalog";
 import { PrismaAiUsageRepository } from "./repositories/prisma-ai-usage.repository";
 import { AI_PROVIDERS, type AiConfig, type AiProvider } from "./ai/llm-client";
 import type { ContractAssistant } from "@/core/ports/contract-assistant.port";
@@ -190,6 +195,12 @@ export interface Container {
   debts: DebtService;
   expenses: ExpenseService;
   aiUsage: AiUsageService;
+  /** Who may call which AI tool (chat + MCP) and the full AI audit log. */
+  aiPermissions: AiPermissionService;
+  /** OAuth 2.1 authorization server of the MCP (apps, consents, tokens). */
+  oauth: OAuthService;
+  /** Provider/model/key of the AI integration (null = off). */
+  resolveAiConfig: () => Promise<AiConfig | null>;
   statements: StatementService;
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
@@ -589,6 +600,9 @@ function build(): Container {
     transfers,
     debts,
     aiUsage,
+    aiPermissions: new AiPermissionService(new PrismaAiPermissionRepository(prisma), aiToolInfos),
+    oauth: new OAuthService(new PrismaOAuthRepository(prisma)),
+    resolveAiConfig,
     // Conta do mês: custos fixos, parcelas das dívidas e avulsas (organização;
     // o dinheiro sai por fora).
     expenses: new ExpenseService(

@@ -1305,6 +1305,145 @@ model Supplier {
   @@map("suppliers")
 }
 
+// Ferramentas de IA que cada PAPEL usa por padrão (ADMIN | AGENT). Sem linha
+// = negado. O admin muda na tela Permissões da IA.
+model AiRoleGrant {
+  id        String   @id @default(cuid())
+  role      String
+  tool      String
+  createdAt DateTime @default(now())
+
+  @@unique([role, tool])
+  @@map("ai_role_grants")
+}
+
+// Ajuste por pessoa sobre o padrão do papel: libera (`allowed`) ou tira uma
+// ferramenta de um usuário específico. Sem FK no usuário, como a auditoria.
+model AiUserGrant {
+  id              String   @id @default(cuid())
+  userId          String
+  tool            String
+  allowed         Boolean
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([userId, tool])
+  @@index([userId])
+  @@map("ai_user_grants")
+}
+
+// Aplicativo que acessa o servidor MCP (Claude, ChatGPT, Gemini…), registrado
+// sozinho pelo OAuth (registro dinâmico, RFC 7591). Cliente público: sem
+// segredo, com PKCE obrigatório. O admin pode bloquear o aplicativo inteiro.
+model OAuthClient {
+  companyId    String?
+  id           String    @id @default(cuid()) // o client_id
+  name         String
+  redirectUris String[]
+  blocked      Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  lastUsedAt   DateTime?
+
+  grants OAuthGrant[]
+
+  @@index([companyId])
+  @@map("oauth_clients")
+}
+
+// A autorização de UMA pessoa a UM aplicativo (o consentimento). Tudo que o
+// aplicativo faz é em nome dela e com as permissões dela. Revogar corta os
+// tokens na hora.
+model OAuthGrant {
+  id              String    @id @default(cuid())
+  clientId        String
+  userId          String
+  scope           String
+  createdAt       DateTime  @default(now())
+  lastUsedAt      DateTime?
+  revokedAt       DateTime?
+  revokedByUserId String?
+
+  client OAuthClient  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  codes  OAuthCode[]
+  tokens OAuthToken[]
+
+  @@index([clientId])
+  @@index([userId])
+  @@map("oauth_grants")
+}
+
+// Código de autorização: uso único, 5 minutos, amarrado ao redirect_uri e ao
+// desafio PKCE (S256). Guardado só o hash.
+model OAuthCode {
+  id            String    @id @default(cuid())
+  codeHash      String    @unique
+  grantId       String
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  grant OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_codes")
+}
+
+// Par de tokens de uma autorização. Acesso curto (1 h), renovação de 30 dias
+// e ROTATIVA (cada renovação revoga o par anterior). Só os hashes.
+model OAuthToken {
+  id               String    @id @default(cuid())
+  grantId          String
+  accessTokenHash  String    @unique
+  refreshTokenHash String    @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  grant OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+
+  @@index([grantId])
+  @@map("oauth_tokens")
+}
+
+// Auditoria COMPLETA da IA no sistema (decisão do dono: não há dado
+// sigiloso para o admin). Uma linha por evento: cada requisição MCP
+// (initialize, tools/list, tools/call…), cada ferramenta que o chat interno
+// chamou e cada evento do OAuth (registro, consentimento, emissão/renovação/
+// revogação de token, token recusado). Entrada e saída inteiras. Sem FK: a
+// auditoria sobrevive à exclusão de quem/que aplicativo.
+model AiAuditLog {
+  companyId  String?
+  id         String   @id @default(cuid())
+  channel    String // chat | mcp | oauth
+  /// MCP: o método JSON-RPC (tools/call…). OAuth: register | consent.approve |
+  /// consent.deny | token.issue | token.refresh | token.revoke | auth.rejected.
+  /// Chat: tools/call.
+  method     String
+  tool       String?
+  userId     String?
+  /// `null` = o chat do próprio sistema (ou evento sem aplicativo).
+  clientId   String?
+  grantId    String?
+  ip         String?
+  userAgent  String?
+  input      Json?
+  output     Json?
+  ok         Boolean
+  error      String?
+  durationMs Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([channel])
+  @@index([createdAt])
+  @@index([companyId])
+  @@map("ai_audit_logs")
+}
+
 // Uso e custo de cada chamada de IA (personalizar contrato/proposta, teste de
 // conexão): tokens por tipo e o custo em USD calculado na hora pela tabela de
 // preços (core/ai-usage/ai-pricing.ts). Registro best-effort — falhar aqui

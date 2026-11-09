@@ -45,6 +45,9 @@ const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().int().default(3000),
   APP_URL: z.string().url().default("http://localhost:3000"),
+  // The gestão SPA (the OAuth consent screen of the MCP lives there). Same
+  // default as next.config's redirects.
+  SPA_GESTAO_URL: z.string().url().default("https://app.gestao.pistalivrelocacoes.com.br"),
   // Origens do SPA (pistalivre-webapp) liberadas no CORS de /api/v1/* e do
   // Socket.io — lista separada por vírgula. Default = o Vite em dev.
   WEBAPP_ORIGIN: z

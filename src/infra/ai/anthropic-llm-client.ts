@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { tokenCount } from "@/core/ai-usage/ai-usage.entity";
+import { tokenCount, type AiTokenUsage } from "@/core/ai-usage/ai-usage.entity";
 import { ValidationError } from "@/core/shared/errors";
 import type { LlmClient, LlmResult } from "./llm-client";
 
@@ -39,9 +39,7 @@ export class AnthropicLlmClient implements LlmClient {
           max_tokens: MAX_TOKENS,
           system,
           messages: [{ role: "user", content: user }],
-          ...(FALLBACK_MODELS.has(this.model)
-            ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
-            : {}),
+          ...anthropicFallback(this.model),
         })
         .finalMessage();
     } catch (error) {
@@ -53,15 +51,7 @@ export class AnthropicLlmClient implements LlmClient {
         .map((block) => (block.type === "text" ? block.text : ""))
         .join("")
         .trim(),
-      usage: {
-        // The model that answered: after a fallback it isn't the one asked.
-        model: message.model,
-        inputTokens: tokenCount(message.usage.input_tokens),
-        outputTokens: tokenCount(message.usage.output_tokens),
-        cacheReadTokens: tokenCount(message.usage.cache_read_input_tokens),
-        cacheCreationTokens: tokenCount(message.usage.cache_creation_input_tokens),
-        requestId: message.id,
-      },
+      usage: anthropicUsage(message),
       stopReason:
         message.stop_reason === "refusal"
           ? "refusal"
@@ -72,8 +62,28 @@ export class AnthropicLlmClient implements LlmClient {
   }
 }
 
+/** Tokens of one Messages API response, normalized. */
+export function anthropicUsage(message: Anthropic.Beta.BetaMessage): AiTokenUsage {
+  return {
+    // The model that answered: after a fallback it isn't the one asked.
+    model: message.model,
+    inputTokens: tokenCount(message.usage.input_tokens),
+    outputTokens: tokenCount(message.usage.output_tokens),
+    cacheReadTokens: tokenCount(message.usage.cache_read_input_tokens),
+    cacheCreationTokens: tokenCount(message.usage.cache_creation_input_tokens),
+    requestId: message.id,
+  };
+}
+
+/** Refusal fallback options, shared by the plain call and the agent loop. */
+export function anthropicFallback(model: string) {
+  return FALLBACK_MODELS.has(model)
+    ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+    : {};
+}
+
 /** Most specific first: the SDK's typed errors → Portuguese for the screen. */
-function toDomainError(error: unknown, model: string): Error {
+export function toDomainError(error: unknown, model: string): Error {
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
     return new ValidationError("A chave da IA foi recusada. Confira em Empresa › Integrações.");
   }
