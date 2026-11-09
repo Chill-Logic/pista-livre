@@ -54,6 +54,9 @@ function toEntity(row: CustomerRow): Customer {
     zip: fieldCipher.decrypt(row.zip),
     asaasCustomerId: row.asaasCustomerId,
     lastLoginAt: row.lastLoginAt,
+    pwaFirstUsedAt: row.pwaFirstUsedAt,
+    pwaLastUsedAt: row.pwaLastUsedAt,
+    pwaInstalledAt: row.pwaInstalledAt,
     excludeFromMetrics: row.excludeFromMetrics,
     isTest: row.isTest,
     status: row.status,
@@ -254,10 +257,27 @@ export class PrismaCustomerRepository implements CustomerRepository {
         : filter.statusFilter === "prospect"
           ? { status: "PROSPECT" }
           : {};
+    // App: inside AND, so its OR doesn't clash with the search's OR.
+    const appWhere: Prisma.CustomerWhereInput =
+      filter.appFilter === "pwa"
+        ? {
+            AND: [
+              {
+                OR: [
+                  { pwaFirstUsedAt: { not: null } },
+                  { pwaInstalledAt: { not: null } },
+                ],
+              },
+            ],
+          }
+        : filter.appFilter === "browser"
+          ? { AND: [{ pwaFirstUsedAt: null, pwaInstalledAt: null }] }
+          : {};
     const where: Prisma.CustomerWhereInput = {
       ...searchWhere,
       ...testWhere,
       ...statusWhere,
+      ...appWhere,
     };
 
     const [rows, total] = await Promise.all([

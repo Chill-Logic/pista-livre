@@ -8,6 +8,10 @@ export function toUserListDto(u: User) {
     email: u.email,
     role: u.role,
     lastLoginAt: u.lastLoginAt,
+    /** PWA: used the installed app (first/last) and clicked "Instalar". */
+    pwaFirstUsedAt: u.pwaFirstUsedAt,
+    pwaLastUsedAt: u.pwaLastUsedAt,
+    pwaInstalledAt: u.pwaInstalledAt,
     createdAt: u.createdAt,
   };
 }

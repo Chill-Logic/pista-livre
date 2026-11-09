@@ -9,7 +9,11 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
   não dá para decodificar no cliente — use `GET /auth/me`. Sem cookie. Token de cliente em rota de staff (e
   vice-versa) → 401. Conta excluída perde o acesso na hora (a identidade é relida a cada request).
   Toda chamada autenticada atualiza o "último acesso" (`lastLoginAt`) do usuário/cliente, no máximo 1×/5 min.
+- **App instalado (PWA)**: o SPA manda `X-Client-Mode: pwa` quando roda como app instalado e `browser` no
+  navegador (case-insensitive; ausente = browser). Com `pwa`, a chamada autenticada grava `pwaFirstUsedAt` (na 1ª
+  vez, sem throttle) e `pwaLastUsedAt` (no máximo 1×/5 min), em usuário e cliente. Ver "Convite do app".
 - **CORS**: só as origens de `WEBAPP_ORIGIN` (lista separada por vírgula). Preflight `OPTIONS` → 204.
+  Cabeçalhos aceitos: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Client-Mode`.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
   Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
@@ -45,7 +49,13 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 |---|---|
 | `POST /auth/login` `{ email, password }` | `{ token, user: { kind: "user", id, name, email, role } }` |
 | `POST /auth/customer/login` `{ identifier (e-mail ou CPF), password }` | `{ token, user: { kind: "customer", id, name, email, role: "CUSTOMER" } }` |
-| `GET /auth/me` | `{ user: { kind, id, name, email, role } }` |
+| `GET /auth/me` | `{ user: { kind, id, name, email, role, pwa } }` |
+| `POST /auth/me/pwa-invite/dismiss` (sem corpo) | `pwa` — "Agora não": grava `inviteDismissedAt = agora` |
+| `POST /auth/me/pwa-invite/install` (sem corpo) | `pwa` — clicou em "Instalar": grava `installedAt` (o 1º clique vale) |
+
+**Convite do app**: `pwa = { firstUsedAt, lastUsedAt, installedAt, inviteDismissedAt }` (ISO | null), staff e
+cliente. `firstUsedAt`/`lastUsedAt` vêm do header `X-Client-Mode: pwa` (acima). Quem tem `firstUsedAt` ou
+`installedAt` já tem o app: não convidar. Quando reconvidar quem dispensou é decisão do SPA.
 
 Lockout compartilhado com os logins das páginas Next: 5 erros por identificador → 15 min (a resposta segue
 401 genérico).
@@ -353,8 +363,9 @@ recebe eventos; cai na expiração do token).
   nossa cópia chega no próximo sync.
 - `POST /finance/sync` → `{ imported, updated, skipped }`. "Sincronizar do Asaas" (resolve webhook perdido e
   `NOT_RECORDED` de cobrança com locação). Pode demorar.
-- `GET /customers?q=&status=all|active|prospect&test=real|test|all` → item `{ id, name, email, phone,
-  document, status, isTest, lastLoginAt, createdAt }`
+- `GET /customers?q=&status=all|active|prospect&test=real|test|all&app=pwa|browser` → item `{ id, name, email, phone,
+  document, status, isTest, lastLoginAt, pwaFirstUsedAt, pwaLastUsedAt, pwaInstalledAt, createdAt }`. `app=pwa` =
+  já usou o app instalado ou clicou em "Instalar"; `app=browser` = nenhum dos dois; ausente = todos.
 - `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
   `excludeFromMetrics`, `rentals[]`, `documents[]`
 - `POST /customers` `{ name, email, phone, document (CPF), maritalStatus?, profession?, birthDate? (yyyy-mm-dd), rg?,
@@ -498,7 +509,7 @@ recebe eventos; cai na expiração do token).
   - `POST /crm/leads/:id/questionnaire` → detalhe com `questionnaire.link`. Cria o link do questionário público ou
     REUSA o aberto (clicar de novo não invalida o link já enviado).
 - `GET /users?q=&role=ADMIN|AGENT&page=&pageSize=` → lista paginada `{ items: [{ id, name, email, role, lastLoginAt,
-  createdAt }], total, page, pageSize }`
+  pwaFirstUsedAt, pwaLastUsedAt, pwaInstalledAt, createdAt }], total, page, pageSize }`
 - `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
 - `POST /users` `{ name, email, cpf, birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
   E-mail repetido → 409 `fields.email`.

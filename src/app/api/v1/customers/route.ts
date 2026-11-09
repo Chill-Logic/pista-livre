@@ -14,7 +14,7 @@ import { readCustomerBody, syncCustomerToAsaas } from "./customer-write";
 export const OPTIONS = preflight;
 
 /**
- * GET /api/v1/customers?page=&pageSize=&q=&status=<all|active|prospect>&test=<real|test|all>
+ * GET /api/v1/customers?page=&pageSize=&q=&status=<all|active|prospect>&test=<real|test|all>&app=<pwa|browser>
  * Same defaults as the gestão list: test customers hidden unless asked.
  */
 export const GET = apiRoute(async (req) => {
@@ -27,8 +27,9 @@ export const GET = apiRoute(async (req) => {
         ...pageParams(url),
         statusFilter: url.searchParams.get("status") || undefined,
         testFilter: url.searchParams.get("test") || undefined,
+        appFilter: url.searchParams.get("app") || undefined,
       },
-      { statusFilter: "status", testFilter: "test" },
+      { statusFilter: "status", testFilter: "test", appFilter: "app" },
     ),
   );
 

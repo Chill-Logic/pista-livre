@@ -12,6 +12,7 @@ import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { bearerFrom, signApiToken, verifyApiToken } from "@/lib/api-token";
 import type { CustomerSession } from "@/lib/customer-auth";
+import { isPwaRequest, touchPwaUsage } from "@/lib/pwa-usage";
 import type { StaffSession } from "@/lib/staff-auth";
 
 /**
@@ -142,7 +143,7 @@ function corsHeaders(req: Request): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization,Content-Type,Idempotency-Key",
+    "Access-Control-Allow-Headers": "Authorization,Content-Type,Idempotency-Key,X-Client-Mode",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
   };
@@ -203,6 +204,13 @@ export async function issueApiToken(
  * change (`tokenVersion`) is refused.
  */
 export async function getBearer(req: Request): Promise<BearerIdentity | null> {
+  const identity = await resolveBearer(req);
+  // From the installed app: records the PWA use (fire-and-forget).
+  if (identity && isPwaRequest(req)) touchPwaUsage(identity.kind, identity.id);
+  return identity;
+}
+
+async function resolveBearer(req: Request): Promise<BearerIdentity | null> {
   const token = bearerFrom(req.headers.get("authorization"));
   const payload = token ? await verifyApiToken(token) : null;
   if (!payload) return null;

@@ -13,6 +13,10 @@ export function toCustomerListDto(c: Customer) {
     /** Has a linked Asaas customer (billing/NF ready). */
     asaasLinked: Boolean(c.asaasCustomerId),
     lastLoginAt: c.lastLoginAt,
+    /** PWA: used the installed app (first/last) and clicked "Instalar". */
+    pwaFirstUsedAt: c.pwaFirstUsedAt,
+    pwaLastUsedAt: c.pwaLastUsedAt,
+    pwaInstalledAt: c.pwaInstalledAt,
     createdAt: c.createdAt,
   };
 }

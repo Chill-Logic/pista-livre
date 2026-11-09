@@ -32,6 +32,8 @@ export interface ListCustomersFilter extends PageQuery {
   testFilter?: "all" | "real" | "test";
   /** "all" (padrão) | "active" (clientes) | "prospect" (só cadastros). */
   statusFilter?: "all" | "active" | "prospect";
+  /** "pwa" = used the installed app or clicked "Instalar"; "browser" = neither. */
+  appFilter?: "pwa" | "browser";
 }
 
 /** Auth material for the customer portal (never leaves the auth layer). */

@@ -95,6 +95,9 @@ export const listCustomersSchema = z.object({
   // Cadastro x cliente efetivado. Padrão "all": o cadastro recém-criado precisa
   // aparecer pra quem vai tocar o negócio (o badge diz o que ele é).
   statusFilter: z.enum(["all", "active", "prospect"]).optional(),
+  // App: "pwa" = já usou o app instalado ou clicou em "Instalar"; "browser" =
+  // nenhum dos dois. Ausente = todos.
+  appFilter: z.enum(["pwa", "browser"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

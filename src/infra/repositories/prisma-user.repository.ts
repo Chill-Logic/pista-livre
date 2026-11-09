@@ -18,6 +18,9 @@ function toEntity(row: UserRow): User {
     cpf: fieldCipher.decrypt(row.cpf),
     birthDate: row.birthDate,
     lastLoginAt: row.lastLoginAt,
+    pwaFirstUsedAt: row.pwaFirstUsedAt,
+    pwaLastUsedAt: row.pwaLastUsedAt,
+    pwaInstalledAt: row.pwaInstalledAt,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

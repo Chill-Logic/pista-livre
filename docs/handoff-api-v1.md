@@ -183,6 +183,14 @@ Contrato completo: `docs/api-v1.md` (manter atualizado a cada endpoint).
   upload de documento (S3 quebrado) e envio do questionário (a sessão ficaria órfã). Testar quando houver
   sandbox do Asaas/S3 de dev ou registro descartável próprio.
 
+## Uso do app (PWA) e convite — na branch (2026-11-09), não publicado
+
+Migration aditiva `20261109090000_pwa_usage` (users e customers: `pwaFirstUsedAt`, `pwaLastUsedAt`,
+`pwaInstalledAt`, `pwaInviteDismissedAt`). Header `X-Client-Mode: pwa` lido em `getBearer` (`src/lib/pwa-usage.ts`,
+fire-and-forget, 1º uso sem throttle e último com 5 min); CORS aceita o header (sem isso o preflight do SPA quebra).
+`GET /auth/me` traz `user.pwa`; `POST /auth/me/pwa-invite/dismiss|install`; listas/detalhes de clientes e usuários
+expõem `pwa*At`; `GET /customers?app=pwa|browser`. Contrato em `docs/api-v1.md` ("Convite do app").
+
 ## Rescisão da locação — NO AR (2026-11-08 16:59)
 
 `5c5c299` publicado na `main` (fast-forward, com o "pode publicar" do dono nesta sessão). Migration aditiva

@@ -89,6 +89,10 @@ export interface Customer {
   asaasCustomerId: string | null;
   /** Last customer-portal login (null = never accessed). */
   lastLoginAt: Date | null;
+  /** PWA: first/last use of the installed app; "Instalar" clicked in the invite. */
+  pwaFirstUsedAt: Date | null;
+  pwaLastUsedAt: Date | null;
+  pwaInstalledAt: Date | null;
   /** When true, this customer's charges are ignored in delinquency metrics. */
   excludeFromMetrics: boolean;
   /** Test customer (hidden by default in the list; visibility, not metrics). */

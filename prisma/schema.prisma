@@ -477,6 +477,12 @@ model User {
   // usuários antigos não têm. Alimenta o banner de aniversariantes do painel.
   birthDate    DateTime?
   lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
+  // PWA: 1º e último uso pelo app instalado (header X-Client-Mode: pwa), clique em
+  // "Instalar" no convite e quando o convite foi dispensado. null = nunca.
+  pwaFirstUsedAt       DateTime?
+  pwaLastUsedAt        DateTime?
+  pwaInstalledAt       DateTime?
+  pwaInviteDismissedAt DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
   tokenVersion Int       @default(0)
   createdAt    DateTime @default(now())
@@ -560,6 +566,12 @@ model Customer {
   // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
   passwordHash  String?
   lastLoginAt   DateTime? // último login no portal (null = nunca acessou)
+  // PWA: 1º e último uso pelo app instalado (header X-Client-Mode: pwa), clique em
+  // "Instalar" no convite e quando o convite foi dispensado. null = nunca.
+  pwaFirstUsedAt       DateTime?
+  pwaLastUsedAt        DateTime?
+  pwaInstalledAt       DateTime?
+  pwaInviteDismissedAt DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
   tokenVersion  Int       @default(0)
   // Quando true, as cobranças deste cliente NÃO entram nas métricas de

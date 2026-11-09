@@ -12,6 +12,10 @@ export interface User {
   /** Birth date (calendar date — format in UTC). null = not collected. */
   birthDate: Date | null;
   lastLoginAt: Date | null;
+  /** PWA: first/last use of the installed app; "Instalar" clicked in the invite. */
+  pwaFirstUsedAt: Date | null;
+  pwaLastUsedAt: Date | null;
+  pwaInstalledAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
