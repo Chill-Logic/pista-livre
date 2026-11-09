@@ -22,7 +22,12 @@ O dono saiu e deu **autonomia** ao par backend/frontend, com regras combinadas e
    front em `pistalivre-webapp/docs/handoff.md`). A `-5d` ajuda no back: leituras de propostas/assinaturas/projeções. Back hoje: `pista-livre-34` (assumiu da `-bf` em 2026-11-07; `-d3`/`-a3` já não existiam).
 5. Decisão ambígua → o padrão mais conservador, anotado aqui. **Exceção: qualquer coisa que mexa em
    dinheiro (cobrança, baixa, pix) ou em dado de cliente fica de fora e vai para "Decisões pendentes".**
-6. Não remover as páginas Next antigas até o dono validar.
+6. ~~Não remover as páginas Next antigas até o dono validar.~~ **Removidas em 2026-11-09 com o aval do dono**
+   (branch `feat/api-v1-spa`, ainda não publicada): `src/app/gestao`, `src/app/area-cliente`, o `middleware.ts` e
+   os componentes/libs que só elas usavam. `/`, `/gestao/*` e `/area-cliente/*` redirecionam (307) para o mesmo
+   caminho no SPA (`SPA_GESTAO_URL`/`SPA_CLIENTE_URL` no `next.config.ts`, padrão app.gestao/app.cliente). Ficaram:
+   `/api/v1`, webhooks, `/api/files`, `/api/auth`, as rotas `/api/*` antigas por cookie (PDFs, exportação),
+   `/l/[code]`, `/quero-alugar` e `/questionario`.
 
 ## Padrões (não quebrar)
 
