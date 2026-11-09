@@ -219,6 +219,19 @@ removidas nem refeitas.
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
 - Categorizar NF por caução/aluguel exigiria tabela local (deferido — hoje o read-through mostra tudo do cliente).
 
+**Área do parceiro — follow-ups (fase 2 em diante; anotado em 2026-11-09):**
+- **Conta corrente do contrato:** apurar no servidor quanto o parceiro tem a receber por período (faturamento ou lucro,
+  taxa, despesas a cargo dele) e **registrar o repasse feito por fora** (dia, valor, comprovante — o sistema nunca paga).
+  Hoje ele vê o que os veículos renderam, não "quanto você recebe este mês". Extrato do contrato na área do parceiro.
+- **Despesas lançadas contra o contrato:** manutenção, seguro, rastreador, IPVA e multas entrando no demonstrativo,
+  conforme "quem paga" do contrato (no lucro, antes da divisão; a cargo do parceiro, saem inteiras da parte dele).
+- **Rescisão como fluxo do sistema:** encerrar/transferir locações, acerto final, transferência do veículo (paga pela
+  empresa no investimento), titularidade nova na ficha, termo de rescisão para assinatura.
+- **NF da administração** (a taxa); investimento não gera NF.
+- **Fora do código:** contador (como registrar veículos pagos pelo investidor no nome da empresa; natureza do repasse),
+  advogado (revisar o texto-base do contrato), e as perguntas em aberto do doc "Proposta: área do parceiro" (rescisão com
+  locação ativa, perda total, valor da garantia, despesas no lucro e rateio do custo fixo).
+
 **Multi-tenant (Company) — em andamento, "single-tenant hoje, multi-tenant-ready":**
 - **Fatia 1 (FEITO)**: model **`Company`** (CNPJ/razão social/nome fantasia/endereço/representante + `slug`), seedado em prod (idempotente, 1 empresa "pista-livre"). Tela **`/gestao/empresa`** (dados cadastrais + **documentos da empresa** via `Document.ownerType=COMPANY` — contrato social, cartão CNPJ…). Espelha por ora o hardcode de `src/infra/config/company.ts` (contratos) — migrar o contrato pra ler do DB é follow-up. **CNPJ**: validador em `src/core/shared/cnpj.ts` aceita legado (numérico) E o **alfanumérico novo** (IN RFB 2.229/2024, 07/2026 — posições 1–12 A–Z/0–9, DV numérico por Módulo 11 `ASCII−48`); guardado normalizado (14 chars). Obs.: **CPF NÃO muda** (segue 11 dígitos) — só o CNPJ virou alfanumérico.
 - **Fatia 2 (FEITO)**: tabela **`Integration`** por company (N providers; `@@unique([companyId,provider])`), `config` = **JSON cifrado com `fieldCipher`** (blob). **Catálogo** em `src/core/integrations/integration.entity.ts` (`INTEGRATION_CATALOG`) declara os campos de cada provider (secret?/required?) → **form dinâmico** por provider na tela `/gestao/empresa` ("Integrações"). Hoje: **Asaas** + **Clicksign** (Inter/C6 entram no catálogo quando os adapters existirem). Secrets **nunca** vão pro cliente; em branco = "manter o guardado". **Bootstrap do env** no seed-config (idempotente): copia Asaas/Clicksign do env pro DB cifrado se ainda não existe e a chave está no env → cutover sem re-digitar. **Config resolvida por-call** do DB (fallback env) via closures no `container` (`resolveAsaasConfig`/`resolveClicksignConfig` passados como `getConfig` aos adapters) — por isso `parseWebhook` dos ports virou **async**. Edição na UI vale **sem deploy**. Só bootstrap continua no env (DATABASE_URL, AUTH_SECRET, FIELD_ENCRYPTION_KEY, STORAGE_*). **Ainda global** (single company); virar `getContainer(companyId)` fica pra Fatia 4.
