@@ -5,9 +5,9 @@
  * the generated contract HTML to reflect them. HUMAN-IN-THE-LOOP: the output is
  * always reviewed/edited in the WYSIWYG editor before it is frozen into a PDF.
  *
- * Domain-agnostic: it knows nothing about Gemini/OpenAI. The concrete adapter
- * (see infra/ai) is wired in the container, so the provider can be swapped in
- * one line. Reusable for the minuta/proposal flow too.
+ * Domain-agnostic: it knows nothing about Anthropic/OpenAI/Gemini. Which one
+ * answers is configured in Empresa › Integrações (see infra/ai). Reusable for
+ * the minuta/proposal flow too.
  */
 export interface ContractPersonalizeInput {
   /** Current contract/minuta HTML (merged draft, possibly already hand-edited). */
@@ -26,10 +26,12 @@ export interface ContractPersonalizeInput {
 
 export interface ContractAssistant {
   /**
-   * Whether the assistant is configured (e.g. API key present). The UI and the
-   * server action gate on this so nothing breaks when it's off.
+   * Whether the assistant is configured (provider, model and key saved). The
+   * UI gates on this so nothing breaks when it's off.
    */
-  readonly enabled: boolean;
+  isEnabled(): Promise<boolean>;
+  /** One tiny live call with the saved settings → a message for the screen. */
+  testConnection(): Promise<string>;
   /**
    * Rewrites the given contract HTML applying the operator's instructions and
    * returns new HTML. Throws a domain error (surfaced to the UI) on failure or

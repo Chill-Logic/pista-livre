@@ -50,6 +50,7 @@ export class IntegrationService {
           placeholder: f.placeholder,
           multiline: f.multiline,
           options: f.options,
+          choices: f.choices,
           file: f.file,
           accept: f.accept,
           help: f.help,
@@ -91,6 +92,10 @@ export class IntegrationService {
     for (const field of def.fields) {
       if (field.required && !merged[field.key]) {
         throw new ValidationError(`Preencha o campo "${field.label}"`);
+      }
+      const value = merged[field.key];
+      if (field.choices && value && !field.choices.some((c) => c.value === value)) {
+        throw new ValidationError(`Escolha uma opção válida em "${field.label}"`);
       }
     }
 

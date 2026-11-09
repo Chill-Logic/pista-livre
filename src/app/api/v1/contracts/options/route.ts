@@ -10,5 +10,5 @@ export const OPTIONS = preflight;
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  return NextResponse.json({ aiEnabled: container.contractAssistant.enabled });
+  return NextResponse.json({ aiEnabled: await container.contractAssistant.isEnabled() });
 });

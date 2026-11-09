@@ -112,7 +112,8 @@ import { PrismaSupplierRepository } from "./repositories/prisma-supplier.reposit
 import { PrismaExpenseRepository } from "./repositories/prisma-expense.repository";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
-import { GeminiContractAssistant } from "./ai/gemini-contract-assistant.adapter";
+import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
+import { AI_PROVIDERS, type AiConfig, type AiProvider } from "./ai/llm-client";
 import type { ContractAssistant } from "@/core/ports/contract-assistant.port";
 import { COMPANY } from "./config/company";
 import { toCompanyVars } from "@/core/contracts/company-vars";
@@ -225,11 +226,7 @@ function build(): Container {
     prisma,
   );
   const htmlPdf: HtmlPdfRenderer = new PuppeteerHtmlPdf();
-  const contractAssistant: ContractAssistant = new GeminiContractAssistant({
-    apiKey: env.GEMINI_API_KEY,
-    model: env.GEMINI_MODEL,
-    maxInputChars: env.GEMINI_MAX_INPUT_CHARS,
-  });
+
 
   const vehicleRepo: VehicleRepository = new PrismaVehicleRepository(prisma);
   const companyRepo = new PrismaCompanyRepository(prisma);
@@ -321,6 +318,18 @@ function build(): Container {
   const clicksign = new ClicksignProvider(resolveClicksignConfig);
   const signatureProvider: SignatureProvider = clicksign;
   const signatureReader: SignatureReadPort = clicksign;
+
+  // The AI (contract/proposal personalization): provider, model and key come
+  // only from the DB (Empresa › Integrações) — no env fallback, by the owner's
+  // decision. Missing any of the three = the feature is off.
+  const resolveAiConfig = async (): Promise<AiConfig | null> => {
+    const company = await companyRepo.getCurrent();
+    const cfg = company ? await integrationRepo.findConfig(company.id, "ai") : null;
+    if (!cfg?.apiKey || !cfg.model) return null;
+    if (!(AI_PROVIDERS as readonly string[]).includes(cfg.provider)) return null;
+    return { provider: cfg.provider as AiProvider, model: cfg.model, apiKey: cfg.apiKey };
+  };
+  const contractAssistant: ContractAssistant = new LlmContractAssistant(resolveAiConfig);
 
   const resolveInterConfig = async () => {
     const company = await companyRepo.getCurrent();

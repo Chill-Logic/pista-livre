@@ -5,7 +5,7 @@
  * dynamic form. Adding a new provider (Inter/C6) = a new catalog entry + its
  * adapter reading the config.
  */
-export type IntegrationProvider = "asaas" | "clicksign" | "inter";
+export type IntegrationProvider = "asaas" | "clicksign" | "inter" | "ai";
 
 export interface IntegrationFieldDef {
   key: string;
@@ -18,6 +18,8 @@ export interface IntegrationFieldDef {
   multiline?: boolean;
   /** Render as a checkbox group. Stored value = checked options, space-joined. */
   options?: { value: string; label: string }[];
+  /** Render as a single-choice select. Stored value = the chosen one. */
+  choices?: { value: string; label: string }[];
   /** Render as a file upload; the file content is read as text and stored. */
   file?: boolean;
   /** `accept` attribute for a file field (e.g. ".crt,.pem"). */
@@ -197,6 +199,41 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
       },
     ],
   },
+  // The AI that personalizes contracts and proposals. Replaced the GEMINI_* env
+  // (owner's decision, 2026-11-09): the provider is picked here, no deploy.
+  {
+    provider: "ai",
+    label: "Inteligência artificial — personalizar contratos e propostas",
+    hint: "Escolha o provedor, o modelo e a chave da API. Vale na hora, sem publicar de novo.",
+    fields: [
+      {
+        key: "provider",
+        label: "Provedor",
+        secret: false,
+        required: true,
+        choices: [
+          { value: "anthropic", label: "Anthropic (Claude)" },
+          { value: "openai", label: "OpenAI" },
+          { value: "gemini", label: "Google Gemini" },
+        ],
+      },
+      {
+        key: "model",
+        label: "Modelo",
+        secret: false,
+        required: true,
+        placeholder: "claude-opus-5-5",
+        help: "O nome exato do modelo no provedor. Anthropic: claude-opus-5-5 (o mais capaz), claude-sonnet-5-5 (mais rápido e barato) ou claude-haiku-5-5. OpenAI e Gemini: o nome que o painel deles mostra.",
+      },
+      {
+        key: "apiKey",
+        label: "Chave da API",
+        secret: true,
+        required: true,
+        help: "Gerada no painel do provedor. Fica cifrada no banco e nunca é reexibida.",
+      },
+    ],
+  },
 ];
 
 export function catalogFor(
@@ -229,6 +266,7 @@ export interface IntegrationView {
     placeholder?: string;
     multiline?: boolean;
     options?: { value: string; label: string }[];
+    choices?: { value: string; label: string }[];
     file?: boolean;
     accept?: string;
     help?: string;

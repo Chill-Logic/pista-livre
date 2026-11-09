@@ -26,7 +26,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     return NextResponse.json({
       html,
       cnh: cnhDto(customer),
-      aiEnabled: container.contractAssistant.enabled,
+      aiEnabled: await container.contractAssistant.isEnabled(),
     });
   },
 );

@@ -3,21 +3,11 @@ import type {
   ContractAssistant,
   ContractPersonalizeInput,
 } from "@/core/ports/contract-assistant.port";
+import { createLlmClient } from "./llm-client-factory";
+import { stripCodeFence, type AiConfig, type LlmClient } from "./llm-client";
 
-export interface GeminiConfig {
-  apiKey: string;
-  model: string;
-  /** Guardrail: refuse inputs (html + instructions) larger than this. */
-  maxInputChars: number;
-}
-
-const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
-
-/** Transient upstream statuses worth retrying (rate limit / overload / blip). */
-const RETRYABLE = new Set([429, 500, 503]);
-const MAX_ATTEMPTS = 3;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Guardrail: refuse inputs (html + instructions) larger than this. */
+const MAX_INPUT_CHARS = 24000;
 
 const SYSTEM_INSTRUCTION = [
   "Você é um EDITOR CIRÚRGICO de contratos de locação de veículos no Brasil — NÃO um redator.",
@@ -59,13 +49,6 @@ const PROPOSAL_SYSTEM = [
   "e não abra nem feche <article>, <body> ou <html>.",
   "Responda SOMENTE com o HTML final da proposta — sem comentários, sem markdown, sem cercas de código (```).",
 ].join(" ");
-
-/** Removes ```html … ``` fences a model sometimes wraps the output in. */
-function stripCodeFence(text: string): string {
-  const trimmed = text.trim();
-  const fence = /^```(?:html)?\s*\n?([\s\S]*?)\n?```$/i.exec(trimmed);
-  return (fence ? fence[1] : trimmed).trim();
-}
 
 /**
  * Normalizes model HTML to our contract vocabulary: no script/style, no inline
@@ -118,23 +101,37 @@ function splitForAI(html: string): {
 }
 
 /**
- * Gemini (Google Generative Language REST API) adapter for `ContractAssistant`.
- * No SDK — a single `fetch` keeps deps flat and the key server-side. Disabled
- * (enabled=false) when GEMINI_API_KEY is empty, so the app runs without it.
+ * `ContractAssistant` over the LLM chosen in Empresa › Integrações (Anthropic,
+ * OpenAI or Gemini). The provider, model and key are read from the DB on every
+ * call, so a change there applies at once, without a deploy. No integration =
+ * the feature is off and the app runs normally.
  */
-export class GeminiContractAssistant implements ContractAssistant {
-  readonly enabled: boolean;
+export class LlmContractAssistant implements ContractAssistant {
+  constructor(private readonly resolveConfig: () => Promise<AiConfig | null>) {}
 
-  constructor(private readonly config: GeminiConfig) {
-    this.enabled = Boolean(config.apiKey);
+  async isEnabled(): Promise<boolean> {
+    return (await this.resolveConfig()) !== null;
+  }
+
+  async testConnection(): Promise<string> {
+    const config = await this.resolveConfig();
+    if (!config) throw new ValidationError("Configure a IA antes de testar.");
+    const text = await createLlmClient(config).complete(
+      "Responda somente com a palavra OK.",
+      "Teste de conexão.",
+    );
+    if (!text) throw new ValidationError("A IA respondeu vazio. Confira o modelo.");
+    return `Conexão OK — ${config.model} respondeu.`;
   }
 
   async personalize(input: ContractPersonalizeInput): Promise<string> {
-    if (!this.enabled) {
+    const config = await this.resolveConfig();
+    if (!config) {
       throw new ValidationError(
-        "Assistente de IA não configurado. Defina GEMINI_API_KEY para usar a personalização.",
+        "Assistente de IA não configurado. Configure em Empresa › Integrações › Inteligência artificial.",
       );
     }
+    const llm = createLlmClient(config);
     const html = input.html.trim();
     const instructions = input.instructions.trim();
     const isProposal = input.mode === "proposal";
@@ -143,9 +140,9 @@ export class GeminiContractAssistant implements ContractAssistant {
     if (!instructions) {
       throw new ValidationError(`Descreva o que deve ser ajustado em ${noun}.`);
     }
-    if (html.length + instructions.length > this.config.maxInputChars) {
+    if (html.length + instructions.length > MAX_INPUT_CHARS) {
       throw new ValidationError(
-        `${isProposal ? "A proposta" : "O contrato"} é grande demais para a IA (limite de ${this.config.maxInputChars} caracteres). Ajuste manualmente ou reduza o texto.`,
+        `${isProposal ? "A proposta" : "O contrato"} é grande demais para a IA (limite de ${MAX_INPUT_CHARS} caracteres). Ajuste manualmente ou reduza o texto.`,
       );
     }
 
@@ -161,7 +158,7 @@ export class GeminiContractAssistant implements ContractAssistant {
       ]
         .filter(Boolean)
         .join("\n");
-      const text = await this.callGemini(PROPOSAL_SYSTEM, userText);
+      const text = await this.call(llm, PROPOSAL_SYSTEM, userText);
       return sanitizeContractHtml(text)
         .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
         .replace(/<\/(article|body|html)>\s*$/gi, "")
@@ -185,7 +182,7 @@ export class GeminiContractAssistant implements ContractAssistant {
       .filter(Boolean)
       .join("\n");
 
-    const text = await this.callGemini(SYSTEM_INSTRUCTION, userText);
+    const text = await this.call(llm, SYSTEM_INSTRUCTION, userText);
     const out = sanitizeContractHtml(text)
       .replace(/^\s*<(article|body|html)\b[^>]*>/gi, "")
       .replace(/<\/(article|body|html)>\s*$/gi, "")
@@ -198,68 +195,9 @@ export class GeminiContractAssistant implements ContractAssistant {
     return [aiTitle, preamble, aiClauses].filter(Boolean).join("\n");
   }
 
-  /** One Gemini call with retry/backoff; returns the model text (fences stripped). */
-  private async callGemini(
-    systemInstruction: string,
-    userText: string,
-  ): Promise<string> {
-    const url = `${ENDPOINT}/${encodeURIComponent(this.config.model)}:generateContent?key=${encodeURIComponent(this.config.apiKey)}`;
-    const requestBody = JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: "user", parts: [{ text: userText }] }],
-      generationConfig: { temperature: 0.1, topP: 0.9 },
-    });
-
-    // Retry transient upstream failures (overload/rate limit) with backoff.
-    let res: Response | null = null;
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      try {
-        res = await fetch(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: requestBody,
-        });
-      } catch {
-        res = null; // network blip — treat as retryable
-      }
-      if (res?.ok) break;
-      const retryable = !res || RETRYABLE.has(res.status);
-      if (!retryable || attempt === MAX_ATTEMPTS) break;
-      await sleep(700 * attempt); // 700ms, 1400ms
-    }
-
-    if (!res) {
-      throw new ValidationError(
-        "Não foi possível falar com a IA. Verifique a conexão e tente novamente.",
-      );
-    }
-    if (!res.ok) {
-      if (res.status === 503 || res.status === 429) {
-        throw new ValidationError(
-          "A IA está sobrecarregada no momento. Tente novamente em alguns instantes.",
-        );
-      }
-      const detail = await res.text().catch(() => "");
-      throw new ValidationError(
-        `A IA recusou a solicitação (HTTP ${res.status}).${detail ? ` ${detail.slice(0, 200)}` : ""}`,
-      );
-    }
-
-    const data = (await res.json().catch(() => null)) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
-      promptFeedback?: { blockReason?: string };
-    } | null;
-
-    const blocked = data?.promptFeedback?.blockReason;
-    if (blocked) {
-      throw new ValidationError(`A IA bloqueou o conteúdo (${blocked}).`);
-    }
-
-    const text = (data?.candidates?.[0]?.content?.parts ?? [])
-      .map((p) => p.text ?? "")
-      .join("")
-      .trim();
-
+  /** One model call; an empty answer is an error, fences are stripped. */
+  private async call(llm: LlmClient, system: string, user: string): Promise<string> {
+    const text = await llm.complete(system, user);
     if (!text) {
       throw new ValidationError("A IA não retornou uma resposta. Tente de novo.");
     }

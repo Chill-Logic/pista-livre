@@ -9,7 +9,8 @@ export const OPTIONS = preflight;
  * POST /api/v1/company/integrations/:provider/test → {ok: true, message}.
  * Hits the provider LIVE with the stored credentials — Clicksign (reads 1
  * envelope: separates wrong token / API user not set / missing credential) and
- * Inter (mTLS + OAuth round-trip: token type, expiry, granted scopes). Other
+ * Inter (mTLS + OAuth round-trip: token type, expiry, granted scopes) and the
+ * AI (one tiny completion with the saved provider/model/key). Other
  * providers → 422. Provider refusing → 502 (or 422) with its message.
  */
 export const POST = apiRoute<{ params: Promise<{ provider: string }> }>(
@@ -32,6 +33,10 @@ export const POST = apiRoute<{ params: Promise<{ provider: string }> }>(
         ok: true,
         message: `Conexão OK — token ${info.tokenType}, expira em ~${Math.round(info.expiresIn / 60)} min. Scopes concedidos: ${scopes}.`,
       });
+    }
+    if (provider === "ai") {
+      // One tiny call with the saved provider/model/key.
+      return NextResponse.json({ ok: true, message: await container.contractAssistant.testConnection() });
     }
     throw new ValidationError("Teste de conexão indisponível para esta integração.");
   },

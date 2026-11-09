@@ -253,16 +253,19 @@ recebe eventos; cai na expiração do token).
     whatsapp? (só dígitos com DDI — destino do briefing do questionário), address{line, number, complement,
     neighborhood, city, state, zip} }` → o corpo do `GET /company`. Substitui; validação do domínio → 422.
   - `GET /company/integrations` → `{ items[{ provider, label, hint, configured, active, fields[{ key, label, secret,
-    required, placeholder, multiline, options[{value, label}], file, accept, help, value, isSet }] }] }` — o catálogo +
+    required, placeholder, multiline, options[{value, label}], choices[{value, label}], file, accept, help, value,
+    isSet }] }] }` — o catálogo +
     o que está guardado, para montar o formulário. Campo SECRETO vem sempre com `value: ""`; só `isSet` diz se há
-    valor. Segredo nunca sai do servidor.
+    valor. Segredo nunca sai do servidor. `choices` = escolha única (select). Provider `ai` (desde 2026-11-09, no
+    lugar do `GEMINI_*` do env): `provider` (anthropic|openai|gemini), `model` (nome exato no provedor) e `apiKey`
+    (secreta). Sem os três, a IA fica desligada (`GET /contracts/options` → `aiEnabled: false`).
   - `PUT /company/integrations/:provider` `{ values: { <key>: string | string[] }, active }` → `{ items }`. **Só ADMIN**
     (403 para AGENT — mais estrito que a gestão: são as chaves do gateway). Segredo em BRANCO mantém o guardado;
     grupo de checkbox = lista (ou texto separado por espaço); campo de arquivo = o CONTEÚDO em texto (ex.: PEM).
-    Obrigatório faltando → 422; provider desconhecido → 422. Vale sem deploy.
+    Obrigatório faltando → 422; provider desconhecido ou valor fora das `choices` → 422. Vale sem deploy.
   - `POST /company/integrations/:provider/test` → `{ ok: true, message }` — teste AO VIVO: `clicksign` (lê 1 envelope)
-    e `inter` (mTLS + OAuth: token, validade, scopes). Outros → 422; credencial errada → erro com a mensagem do
-    provedor.
+    e `inter` (mTLS + OAuth: token, validade, scopes) e `ai` (uma pergunta curta ao modelo salvo). Outros → 422;
+    credencial errada → erro com a mensagem do provedor.
   - `GET /company/integrations/inter/webhook` → `{ url|null }` (o callback registrado no Inter) ·
     `POST /company/integrations/inter/webhook` `{ url (https pública) }` → `{ transferUrl, pixInUrl|null }` (registra os
     NOSSOS callbacks — só notificação de entrada, nada move dinheiro; o caminho da rota é acrescentado se vier só o
