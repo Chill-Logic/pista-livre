@@ -95,6 +95,29 @@ export interface PartnerContract {
   /** The contract's PDF (the last one generated), if any. */
   documentId: string | null;
   documentGeneratedAt: Date | null;
+  /** The proposal version the partner accepted (signature and activation go from it). */
+  acceptedVersionId: string | null;
   vehicles: PartnerContractVehicle[];
+  createdAt: Date;
+}
+
+export const PARTNER_PROPOSAL_STATUSES = ["PROPOSED", "ACCEPTED", "REJECTED", "WITHDRAWN", "SUPERSEDED"] as const;
+export type PartnerProposalStatus = (typeof PARTNER_PROPOSAL_STATUSES)[number];
+
+/** One version of the contract proposal sent to the partner (terms + PDF frozen). */
+export interface PartnerContractVersion {
+  id: string;
+  contractId: string;
+  number: number;
+  status: PartnerProposalStatus;
+  terms: unknown;
+  bodyHtml: string;
+  documentId: string;
+  proposedByUserId: string | null;
+  decidedAt: Date | null;
+  decisionNote: string | null;
+  decidedIp: string | null;
+  decidedUserAgent: string | null;
+  signatureRequestId: string | null;
   createdAt: Date;
 }

@@ -16,6 +16,7 @@ import {
 import type { Partner, PartnerContract, PartnerContractVehicle } from "./partner.entity";
 import type { PartnerRepository } from "./partner.repository";
 import type { PartnerWindow } from "./partner-visibility";
+import { sameTerms, termsSnapshot } from "./partner-terms";
 
 /** Human-friendly contract code, e.g. PAR-K3F8QX2A. */
 function genContractCode(): string {
@@ -142,6 +143,26 @@ export class PartnerService {
     // No `status` sent = keep the current one (a terms edit never reverts an active contract).
     const sent = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
     const data = partnerContractSchema.parse({ ...sent, status: sent.status ?? current.status });
+    const next: PartnerContract = { ...current, ...data };
+    const termsChanged = !sameTerms(termsSnapshot(current), termsSnapshot(next));
+    if (current.status === "ACTIVE") {
+      // Ending fills in the end date; nothing else of the deal changes on an active contract.
+      const sameDeal = sameTerms(termsSnapshot({ ...next, endDate: current.endDate }), termsSnapshot(current));
+      if (!sameDeal || data.status === "DRAFT") {
+        throw new ValidationError(
+          "Contrato ativo não muda os termos: para outro acordo, encerre este e crie um novo contrato.",
+        );
+      }
+    }
+    if (current.status === "DRAFT" && data.status === "ACTIVE") {
+      const accepted = current.acceptedVersionId ? await this.repo.findVersion(current.acceptedVersionId) : null;
+      if (!accepted || accepted.status !== "ACCEPTED" || !sameTerms(termsSnapshot(next), accepted.terms)) {
+        throw new ValidationError(
+          "Para ativar, o parceiro precisa aceitar a proposta com estes termos (envie a proposta pela área do parceiro).",
+          { status: "Falta o aceite do parceiro" },
+        );
+      }
+    }
     if (data.status !== "DRAFT" && current.vehicles.length === 0) {
       throw new ValidationError("Inclua ao menos um veículo antes de ativar o contrato.", { status: "Inclua ao menos um veículo" });
     }
@@ -152,7 +173,10 @@ export class PartnerService {
     if (early) {
       throw new ValidationError("Há veículo que entrou antes do início do contrato.", { startDate: "Há veículo que entrou antes" });
     }
-    return this.repo.updateContract(id, data);
+    const updated = await this.repo.updateContract(id, data);
+    // A pending proposal no longer says what the contract says.
+    if (current.status === "DRAFT" && termsChanged) await this.repo.withdrawPending(id);
+    return updated;
   }
 
   /** Only a draft: once active, the contract is the partner's history. */
@@ -166,7 +190,9 @@ export class PartnerService {
 
   async addVehicle(contractId: string, input: PartnerVehicleInput): Promise<PartnerContractVehicle> {
     const contract = await this.getContract(contractId);
-    if (contract.status === "ENDED") throw new ValidationError("Contrato encerrado não recebe veículos.");
+    if (contract.status !== "DRAFT") {
+      throw new ValidationError("Só o rascunho recebe veículos: um veículo novo entra por um contrato novo.");
+    }
     const data = partnerVehicleSchema.parse(input);
     if (!(await this.vehicles.findById(data.vehicleId))) {
       throw new ValidationError("Veículo não encontrado.", { vehicleId: "Veículo não encontrado" });
@@ -181,13 +207,15 @@ export class PartnerService {
         vehicleId: "Já está em outro contrato",
       });
     }
-    return this.repo.addVehicle(contractId, {
+    const link = await this.repo.addVehicle(contractId, {
       vehicleId: data.vehicleId,
       acquisitionValue: data.acquisitionValue ?? null,
       offerRate: data.offerRate,
       offerRatePeriod: data.offerRatePeriod,
       joinedAt: data.joinedAt,
     });
+    await this.repo.withdrawPending(contractId);
+    return link;
   }
 
   /** Corrects the dates or the value; `leftAt` takes the motorcycle out (history stays). */
@@ -203,12 +231,23 @@ export class PartnerService {
     if (data.leftAt && data.leftAt < data.joinedAt) {
       throw new ValidationError("A saída vem antes da entrada.", { leftAt: "Antes da entrada" });
     }
+    if (contract.status !== "DRAFT") {
+      const same =
+        data.joinedAt === link.joinedAt &&
+        (data.acquisitionValue ?? null) === link.acquisitionValue &&
+        data.offerRate === link.offerRate &&
+        data.offerRatePeriod === link.offerRatePeriod;
+      if (!same) {
+        throw new ValidationError("Contrato ativo: do veículo, só se registra a saída.");
+      }
+    }
     if (link.leftAt && !data.leftAt) {
       const open = await this.repo.openLinksOfVehicle(link.vehicleId);
       if (open.some((o) => o.id !== link.id)) {
         throw new ConflictError("O veículo já está em outro contrato.", { leftAt: "Já está em outro contrato" });
       }
     }
+    if (contract.status === "DRAFT") await this.repo.withdrawPending(contractId);
     return this.repo.updateVehicle(linkId, {
       acquisitionValue: data.acquisitionValue ?? null,
       offerRate: data.offerRate,
@@ -226,6 +265,7 @@ export class PartnerService {
       throw new ValidationError("Em contrato ativo, registre a saída do veículo em vez de removê-lo.");
     }
     await this.repo.removeVehicle(linkId);
+    await this.repo.withdrawPending(contractId);
   }
 
   /**

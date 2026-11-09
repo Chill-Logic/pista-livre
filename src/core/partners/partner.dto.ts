@@ -93,6 +93,14 @@ export const partnerContractSchema = z
     notes: optionalText(4000),
   })
   .superRefine((c, ctx) => {
+    // On PROFIT the costs come out before the split: none is the partner's alone.
+    if (c.type === "INVESTMENT" && c.shareBase === "PROFIT") {
+      for (const [cost, who] of Object.entries(c.costs)) {
+        if (who === "PARTNER") {
+          ctx.addIssue({ code: "custom", path: ["costs", cost], message: "No lucro, as despesas saem antes da divisão" });
+        }
+      }
+    }
     for (const [cost, who] of Object.entries(c.costs)) {
       if (who === "RENTER" && !RENTER_PAYABLE_COSTS.includes(cost as (typeof PARTNER_COSTS)[number])) {
         ctx.addIssue({ code: "custom", path: ["costs", cost], message: "O locatário não arca com esta despesa" });

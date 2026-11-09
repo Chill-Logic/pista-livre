@@ -4,6 +4,8 @@ import type {
   Partner,
   PartnerContract,
   PartnerContractVehicle,
+  PartnerContractVersion,
+  PartnerProposalStatus,
 } from "@/core/partners/partner.entity";
 import type { PartnerRepository, VehicleLinkData } from "@/core/partners/partner.repository";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
@@ -78,7 +80,29 @@ function toContract(row: ContractRow): PartnerContract {
     notes: row.notes,
     documentId: row.documentId,
     documentGeneratedAt: row.documentGeneratedAt,
+    acceptedVersionId: row.acceptedVersionId,
     vehicles: row.vehicles.map(toLink).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)),
+    createdAt: row.createdAt,
+  };
+}
+
+type VersionRow = Prisma.PartnerContractVersionGetPayload<Record<string, never>>;
+
+function toVersion(row: VersionRow): PartnerContractVersion {
+  return {
+    id: row.id,
+    contractId: row.contractId,
+    number: row.number,
+    status: row.status,
+    terms: row.terms,
+    bodyHtml: row.bodyHtml,
+    documentId: row.documentId,
+    proposedByUserId: row.proposedByUserId,
+    decidedAt: row.decidedAt,
+    decisionNote: row.decisionNote,
+    decidedIp: row.decidedIp,
+    decidedUserAgent: row.decidedUserAgent,
+    signatureRequestId: row.signatureRequestId,
     createdAt: row.createdAt,
   };
 }
@@ -213,6 +237,72 @@ export class PrismaPartnerRepository implements PartnerRepository {
 
   async deleteContract(id: string): Promise<void> {
     await this.db.partnerContract.delete({ where: { id } });
+  }
+
+  async setAcceptedVersion(contractId: string, versionId: string | null): Promise<void> {
+    await this.db.partnerContract.update({ where: { id: contractId }, data: { acceptedVersionId: versionId } });
+  }
+
+  async listVersions(contractId: string): Promise<PartnerContractVersion[]> {
+    const rows = await this.db.partnerContractVersion.findMany({ where: { contractId }, orderBy: { number: "desc" } });
+    return rows.map(toVersion);
+  }
+
+  async findVersion(id: string): Promise<PartnerContractVersion | null> {
+    const row = await this.db.partnerContractVersion.findUnique({ where: { id } });
+    return row ? toVersion(row) : null;
+  }
+
+  async createVersion(data: {
+    contractId: string;
+    terms: unknown;
+    bodyHtml: string;
+    documentId: string;
+    proposedByUserId: string | null;
+  }): Promise<PartnerContractVersion> {
+    // Numbered per contract inside one transaction (no gap, no duplicate).
+    const row = await this.db.$transaction(async (tx) => {
+      const last = await tx.partnerContractVersion.findFirst({
+        where: { contractId: data.contractId },
+        orderBy: { number: "desc" },
+        select: { number: true },
+      });
+      return tx.partnerContractVersion.create({
+        data: { ...data, terms: data.terms as Prisma.InputJsonValue, number: (last?.number ?? 0) + 1 },
+      });
+    });
+    return toVersion(row);
+  }
+
+  async decideVersion(
+    id: string,
+    from: PartnerProposalStatus,
+    data: { status: PartnerProposalStatus; decisionNote?: string | null; decidedIp?: string | null; decidedUserAgent?: string | null },
+  ): Promise<boolean> {
+    const done = await this.db.partnerContractVersion.updateMany({
+      where: { id, status: from },
+      data: { ...data, decidedAt: new Date() },
+    });
+    return done.count === 1;
+  }
+
+  async withdrawPending(contractId: string): Promise<number> {
+    const done = await this.db.partnerContractVersion.updateMany({
+      where: { contractId, status: "PROPOSED" },
+      data: { status: "WITHDRAWN", decidedAt: new Date() },
+    });
+    return done.count;
+  }
+
+  async supersedeAccepted(contractId: string, exceptId: string): Promise<void> {
+    await this.db.partnerContractVersion.updateMany({
+      where: { contractId, status: "ACCEPTED", id: { not: exceptId } },
+      data: { status: "SUPERSEDED" },
+    });
+  }
+
+  async setVersionSignature(id: string, signatureRequestId: string): Promise<void> {
+    await this.db.partnerContractVersion.update({ where: { id }, data: { signatureRequestId } });
   }
 
   async setContractDocument(id: string, documentId: string): Promise<void> {

@@ -71,3 +71,57 @@ export async function visibleRentals(windows: readonly PartnerWindow[], vehicleI
     ];
   });
 }
+
+/**
+ * Draft contracts with a version sent to the partner (the latest one that is
+ * not withdrawn): what app.parceiro shows to accept or refuse. Withdrawn-only
+ * drafts don't show; active and ended contracts are on the home already.
+ */
+export async function partnerProposals(partnerId: string) {
+  const drafts = (await container.partners.listContracts(partnerId)).filter((c) => c.status === "DRAFT");
+  const withVersions = await Promise.all(
+    drafts.map(async (c) => ({
+      contract: c,
+      version: (await container.partnerProposals.list(c.id)).find((v) => v.status !== "WITHDRAWN") ?? null,
+    })),
+  );
+  const shown = withVersions.filter((x) => x.version);
+  const vehicles = await vehicleBriefs(shown.flatMap((x) => x.contract.vehicles.map((v) => v.vehicleId)));
+  return shown.map(({ contract: c, version }) => ({
+    contractId: c.id,
+    code: c.code,
+    type: c.type,
+    contributionType: c.contributionType,
+    contributionAmount: c.contributionAmount,
+    contributionDate: c.contributionDate,
+    shareBase: c.shareBase,
+    sharePercent: c.sharePercent,
+    adminFeePercent: c.adminFeePercent,
+    adminFeeFixed: c.adminFeeFixed,
+    payoutFrequency: c.payoutFrequency,
+    payoutDay: c.payoutDay,
+    payoutWeekday: c.payoutWeekday,
+    costs: c.costs,
+    startDate: c.startDate,
+    endDate: c.endDate,
+    vehicles: c.vehicles
+      .filter((v) => !v.leftAt)
+      .map((v) => ({
+        vehicleId: v.vehicleId,
+        plate: vehicles.get(v.vehicleId)?.plate ?? null,
+        label: vehicles.get(v.vehicleId)?.label ?? null,
+        acquisitionValue: v.acquisitionValue,
+        offerRate: v.offerRate,
+        offerRatePeriod: v.offerRatePeriod,
+        joinedAt: v.joinedAt,
+      })),
+    version: version && {
+      id: version.id,
+      number: version.number,
+      status: version.status,
+      createdAt: version.createdAt,
+      decidedAt: version.decidedAt,
+      decisionNote: version.decisionNote,
+    },
+  }));
+}

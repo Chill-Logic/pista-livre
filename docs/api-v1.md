@@ -780,6 +780,16 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   oferecida: obrigatórios) (409 veículo em outro contrato aberto); `PATCH|DELETE
   /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, offerRate, offerRatePeriod, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
   ativo o veículo sai com `leftAt`).
+- **Proposta versionada (o contrato só vale com o aceite do parceiro):** `GET /partner-contracts/:id/proposals` →
+  `{items[{id, number, status (PROPOSED|ACCEPTED|REJECTED|WITHDRAWN|SUPERSEDED), createdAt, decidedAt, decisionNote,
+  decidedIp, signatureRequestId, document}], acceptedVersionId, acceptedMatchesTerms}`; `POST
+  /partner-contracts/:id/proposals {html}` → 201 versão (congela termos, veículos e o PDF do texto; só rascunho; cada
+  veículo precisa da locação oferecida; uma pendente vira WITHDRAWN); `POST …/proposals/:versionId/withdraw` → 204;
+  `POST …/proposals/:versionId/signature` → 201 `{signatureRequestId}` (só a ACEITA; cria o pedido em rascunho com o
+  PDF e o parceiro como signatário — a tela de Assinaturas completa e envia ao Clicksign; 409 se já existe). Mudar um
+  termo do rascunho retira a pendente. **Ativar exige a versão aceita idêntica aos termos atuais** (422). Contrato
+  ativo: termos travados (só a saída de veículo e o encerramento); veículo novo só em rascunho. Na base lucro
+  (investimento), nenhuma despesa é do parceiro (saem antes da divisão; 422 `costs.*`).
 - **Documento do contrato (PDF com o assistente de IA):** `GET /partner-contracts/:id/document/draft` → `{html,
   aiEnabled}` (texto-base de investimento ou administração montado com os dados; sem o bloco de assinaturas, que o
   servidor refaz); `POST /partner-contracts/:id/document/preview {html}` → PDF (nada salvo); `POST
@@ -794,7 +804,10 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   rascunho, veículos, locação atual), `GET /partner/vehicles/:vehicleId` (locações, manutenções e vistorias da janela),
   `GET /partner/rentals/:rentalId` (extrato do aluguel recortado na janela + situação: ciclo de hoje, dias em atraso,
   valor em atraso, último pagamento), `PATCH /partner/profile {phone?, pixKey?}`, `PUT /partner/password
-  {currentPassword, newPassword}`. `GET /partner/contracts/:id/document` → o PDF do contrato dele (404 sem PDF ou contrato de outro); `GET /partner` traz `hasDocument` em cada contrato. **Regra de visibilidade (servidor):** só o que toca um veículo do parceiro entre a
+  {currentPassword, newPassword}`. `GET /partner` traz `proposals[{contractId, code, …termos, vehicles, version{id, number, status, createdAt, decidedAt,
+  decisionNote}}]` (rascunhos com versão enviada); `POST /partner/contracts/:id/proposals/:versionId/accept` (grava
+  data, IP e navegador; 422 se já decidida ou se mudou) e `…/reject {note}` (motivo obrigatório); `GET
+  …/proposals/:versionId/document` → o PDF da versão. `GET /partner/contracts/:id/document` → o PDF do contrato dele (404 sem PDF ou contrato de outro); `GET /partner` traz `hasDocument` em cada contrato. **Regra de visibilidade (servidor):** só o que toca um veículo do parceiro entre a
   entrada dela no contrato e a saída (ou o fim do contrato, ou hoje); outro veículo ou locação fora da janela → 404. Do
   locatário, só o nome (nada de CPF, contato, outras locações ou débitos). O portal do cliente não muda.
 - Rótulos: `PARTNER_DOCUMENT_TYPE_LABELS`, `PARTNER_CONTRACT_TYPE_LABELS`, `PARTNER_CONTRACT_STATUS_LABELS`,

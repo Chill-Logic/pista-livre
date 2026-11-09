@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerPartner } from "@/lib/api-v1";
-import { partnerScope, visibleRentals } from "./partner-portal";
+import { partnerProposals, partnerScope, visibleRentals } from "./partner-portal";
 
 export const OPTIONS = preflight;
 
 /**
- * GET /api/v1/partner → {partner{name, tradeName, documentType, email, phone,
+ * GET /api/v1/partner → {proposals[{contractId, code, type, …terms, costs,
+ * vehicles[{vehicleId, plate, label, acquisitionValue, offerRate,
+ * offerRatePeriod, joinedAt}], version{id, number, status, createdAt,
+ * decidedAt, decisionNote}}] (draft contracts the company sent to the partner:
+ * the latest version, to accept or refuse), partner{name, tradeName, documentType, email, phone,
  * pixKey}, contracts[{id, code, type, status, contributionType,
  * contributionAmount, contributionDate, shareBase, sharePercent,
  * adminFeePercent, adminFeeFixed, payoutFrequency, payoutDay, payoutWeekday,
@@ -23,7 +27,9 @@ export const GET = apiRoute(async (req) => {
     partnerScope(session.id),
   ]);
   const rentals = await visibleRentals(scope.windows, [...scope.vehicles.keys()]);
+  const proposals = await partnerProposals(session.id);
   return NextResponse.json({
+    proposals,
     partner: {
       name: partner.name,
       tradeName: partner.tradeName,

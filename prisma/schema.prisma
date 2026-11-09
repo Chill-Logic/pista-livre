@@ -1956,6 +1956,15 @@ enum PartnerShareBase {
   PROFIT
 }
 
+/// Uma versão da proposta de contrato enviada ao parceiro.
+enum PartnerProposalStatus {
+  PROPOSED
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  SUPERSEDED
+}
+
 /// Recorrência do repasse ao parceiro (sempre feito por fora).
 enum PartnerPayoutFrequency {
   WEEKLY
@@ -2038,6 +2047,9 @@ model PartnerContract {
   /// O PDF do contrato (Document PARTNER_CONTRACT), o último gerado.
   documentId          String?
   documentGeneratedAt DateTime?
+  /// A versão que o parceiro aceitou (a que vai para assinatura e permite ativar).
+  acceptedVersionId   String?
+  versions            PartnerContractVersion[]
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   partner            Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
@@ -2069,4 +2081,31 @@ model PartnerContractVehicle {
   @@index([contractId])
   @@index([vehicleId])
   @@map("partner_contract_vehicles")
+}
+
+// A proposta de contrato é versionada: cada envio ao parceiro congela os termos,
+// os veículos e o PDF (versão N). O parceiro aceita ou recusa na área dele; a
+// versão aceita é a que vai para assinatura (Clicksign) e permite ativar.
+model PartnerContractVersion {
+  id                 String                @id @default(cuid())
+  contractId         String
+  number             Int
+  status             PartnerProposalStatus @default(PROPOSED)
+  /// Os termos e os veículos como foram propostos (comparados na ativação).
+  terms              Json
+  bodyHtml           String
+  documentId         String
+  proposedByUserId   String?
+  /// Decisão do parceiro: quando, nota (motivo da recusa), de onde.
+  decidedAt          DateTime?
+  decisionNote       String?
+  decidedIp          String?
+  decidedUserAgent   String?
+  signatureRequestId String?
+  createdAt          DateTime              @default(now())
+  contract           PartnerContract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, number])
+  @@index([contractId])
+  @@map("partner_contract_versions")
 }

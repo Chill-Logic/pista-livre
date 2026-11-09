@@ -27,6 +27,7 @@ import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { PartnerService } from "@/core/partners/partner.service";
 import { PartnerContractDocumentService } from "@/core/partners/partner-contract-document.service";
+import { PartnerProposalService } from "@/core/partners/partner-proposal.service";
 import { PrismaPartnerRepository } from "./repositories/prisma-partner.repository";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
@@ -183,6 +184,7 @@ export interface Container {
   suppliers: SupplierService;
   partners: PartnerService;
   partnerDocuments: PartnerContractDocumentService;
+  partnerProposals: PartnerProposalService;
   analytics: AnalyticsService;
   birthdays: BirthdayService;
   vehicleTypes: VehicleTypeService;
@@ -517,6 +519,21 @@ function build(): Container {
     rentReceiptRepo,
   );
 
+  const signatureRequests = new SignatureRequestService(
+    new PrismaSignatureRequestRepository(prisma),
+    documentService,
+    signatureProvider,
+    signatureReader,
+    eventBus,
+    contractSigning,
+  );
+  const partnerDocuments = new PartnerContractDocumentService(
+    partnerRepo,
+    vehicleRepo,
+    documentService,
+    htmlPdf,
+    resolveCompanyVars,
+  );
   return {
     vehicles: new VehicleService(
       vehicleRepo,
@@ -581,7 +598,8 @@ function build(): Container {
     maintenances: new MaintenanceService(maintenanceRepo),
     suppliers: new SupplierService(supplierRepo),
     partners: new PartnerService(partnerRepo, vehicleRepo, hasher),
-    partnerDocuments: new PartnerContractDocumentService(partnerRepo, vehicleRepo, documentService, htmlPdf, resolveCompanyVars),
+    partnerDocuments,
+    partnerProposals: new PartnerProposalService(partnerRepo, partnerDocuments, signatureRequests),
     analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
@@ -651,14 +669,7 @@ function build(): Container {
     paymentGateway,
     signatureProvider,
     signatureReader,
-    signatureRequests: new SignatureRequestService(
-      new PrismaSignatureRequestRepository(prisma),
-      documentService,
-      signatureProvider,
-      signatureReader,
-      eventBus,
-      contractSigning,
-    ),
+    signatureRequests,
     bankProvider,
     bankReader: inter,
     eventBus,

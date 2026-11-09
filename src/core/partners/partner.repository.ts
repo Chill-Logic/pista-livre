@@ -1,5 +1,11 @@
 import type { PartnerContractData, PartnerData } from "./partner.dto";
-import type { Partner, PartnerContract, PartnerContractVehicle } from "./partner.entity";
+import type {
+  Partner,
+  PartnerContract,
+  PartnerContractVehicle,
+  PartnerContractVersion,
+  PartnerProposalStatus,
+} from "./partner.entity";
 
 export interface VehicleLinkData {
   acquisitionValue: number | null;
@@ -30,6 +36,34 @@ export interface PartnerRepository {
   updateContract(id: string, data: PartnerContractData): Promise<PartnerContract>;
   deleteContract(id: string): Promise<void>;
   setContractDocument(id: string, documentId: string): Promise<void>;
+  setAcceptedVersion(contractId: string, versionId: string | null): Promise<void>;
+
+  // Proposal versions.
+  listVersions(contractId: string): Promise<PartnerContractVersion[]>;
+  findVersion(id: string): Promise<PartnerContractVersion | null>;
+  createVersion(data: {
+    contractId: string;
+    terms: unknown;
+    bodyHtml: string;
+    documentId: string;
+    proposedByUserId: string | null;
+  }): Promise<PartnerContractVersion>;
+  /** Moves a version, only if it is still in `from` (atomic: a double click decides once). */
+  decideVersion(
+    id: string,
+    from: PartnerProposalStatus,
+    data: {
+      status: PartnerProposalStatus;
+      decisionNote?: string | null;
+      decidedIp?: string | null;
+      decidedUserAgent?: string | null;
+    },
+  ): Promise<boolean>;
+  /** Pending proposals of the contract → WITHDRAWN (the terms changed under them). */
+  withdrawPending(contractId: string): Promise<number>;
+  /** The previous accepted version → SUPERSEDED. */
+  supersedeAccepted(contractId: string, exceptId: string): Promise<void>;
+  setVersionSignature(id: string, signatureRequestId: string): Promise<void>;
 
   /** Links of a vehicle in contracts not ENDED, without a `leftAt` (at most one is allowed). */
   openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]>;
