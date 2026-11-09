@@ -6,6 +6,8 @@ import {
   type AiAuditEntry,
   type AiAuditFilter,
   type AiAuditRecord,
+  type AiGapQuery,
+  type AiGapsReport,
   type AiStaffMember,
   type AiToolInfo,
   type AiUserOverrides,
@@ -19,8 +21,9 @@ export interface AiPermissionsOverview {
 }
 
 /**
- * Who may call which AI tool (`getPermissions`). Per ROLE (the default — every
- * tool until the admin changes it) and per PERSON (allow/deny over the role).
+ * Who may call which AI tool (`getPermissions`). Per ROLE (the default — each
+ * tool's own default until the admin changes it: on, except sensitive reads
+ * and writes) and per PERSON (allow/deny over the role).
  * The ONLY gate: the chat and the MCP server both ask `effectiveTools` before
  * offering a tool, and the runner checks again before running it.
  */
@@ -35,7 +38,7 @@ export class AiPermissionService {
   async effectiveTools(userId: string, role: string, channel: AiChannel): Promise<AiToolInfo[]> {
     const [roles, overrides] = await Promise.all([this.repo.roleGrants(), this.repo.userOverrides(userId)]);
     const names = this.resolve(this.roleDefault(roles, role), overrides);
-    return this.catalog().filter((t) => t.channels.includes(channel) && names.has(t.name));
+    return this.catalog().filter((t) => t.channels.includes(channel) && (t.alwaysOn || names.has(t.name)));
   }
 
   /** Admin screen: the catalog, each role's default and every person's tools. */
@@ -46,7 +49,8 @@ export class AiPermissionService {
       this.repo.staff(),
     ]);
     return {
-      tools: this.catalog(),
+      // Always-on tools aren't a choice: off the screen.
+      tools: this.catalog().filter((t) => !t.alwaysOn),
       roles: Object.fromEntries(AI_STAFF_ROLES.map((role) => [role, this.roleDefault(roles, role)])),
       users: staff.map((member) => {
         const own = overrides.get(member.id) ?? { allow: [], deny: [] };
@@ -63,7 +67,10 @@ export class AiPermissionService {
     if (!(AI_STAFF_ROLES as readonly string[]).includes(role)) {
       throw new ValidationError("Dados inválidos", { role: "Papel inválido" });
     }
-    await this.repo.setRoleGrants(role, this.checkTools(tools));
+    const on = new Set(this.checkTools(tools));
+    // Every tool explicit: what the admin saw is what stays, and a tool added
+    // later follows its own default instead of this list.
+    await this.repo.setRoleGrants(role, Object.fromEntries(this.catalog().filter((t) => !t.alwaysOn).map((t) => [t.name, on.has(t.name)])));
   }
 
   /** A person's adjustments: `allow` adds to the role's default, `deny` takes away. */
@@ -87,16 +94,67 @@ export class AiPermissionService {
     return this.repo.listAudit(filter, page, pageSize);
   }
 
+  /** Lacunas: the reported questions by reason, and the refused tools by count. */
+  async gaps(query: AiGapQuery): Promise<AiGapsReport> {
+    const [reports, denied] = await Promise.all([
+      this.repo.gapReports(query, 1000),
+      this.repo.deniedCalls(query, 5000),
+    ]);
+    const field = (input: unknown, key: string) => {
+      const value = typeof input === "object" && input !== null ? (input as Record<string, unknown>)[key] : null;
+      return typeof value === "string" ? value : null;
+    };
+    const reasons = new Map<string, number>();
+    for (const r of reports) {
+      const reason = field(r.input, "motivo") ?? "sem_motivo";
+      reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+    }
+    const tools = new Map<string, { count: number; people: Set<string>; lastAt: Date }>();
+    for (const d of denied) {
+      const tool = d.tool ?? "?";
+      const entry = tools.get(tool) ?? { count: 0, people: new Set<string>(), lastAt: d.createdAt };
+      entry.count += 1;
+      if (d.userName) entry.people.add(d.userName);
+      if (d.createdAt > entry.lastAt) entry.lastAt = d.createdAt;
+      tools.set(tool, entry);
+    }
+    return {
+      questions: {
+        total: reports.length,
+        byReason: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
+        items: reports.slice(0, 100).map((r) => ({
+          id: r.id,
+          createdAt: r.createdAt,
+          channel: r.channel,
+          userName: r.userName,
+          clientName: r.clientName,
+          question: field(r.input, "pergunta") ?? "",
+          reason: field(r.input, "motivo") ?? "sem_motivo",
+          detail: field(r.input, "detalhe"),
+        })),
+      },
+      denied: [...tools]
+        .map(([tool, e]) => ({ tool, count: e.count, people: [...e.people].sort(), lastAt: e.lastAt }))
+        .sort((a, b) => b.count - a.count),
+    };
+  }
+
   async auditEntry(id: string): Promise<AiAuditEntry> {
     const entry = await this.repo.findAudit(id);
     if (!entry) throw new NotFoundError("AiAuditLog", id);
     return entry;
   }
 
-  /** Not configured yet = every tool (what each role had before the screen existed). */
-  private roleDefault(roles: Map<string, string[]>, role: string): string[] {
-    const known = new Set(this.catalog().map((t) => t.name));
-    return (roles.get(role) ?? [...known]).filter((t) => known.has(t));
+  /**
+   * What the admin saved for the role; a tool never saved for it (a role never
+   * configured, or a tool added since) follows the tool's default: on, except
+   * sensitive reads and writes (`defaultOff`), which wait for the admin.
+   */
+  private roleDefault(roles: Map<string, Map<string, boolean>>, role: string): string[] {
+    const saved = roles.get(role);
+    return this.catalog()
+      .filter((t) => !t.alwaysOn && (saved?.get(t.name) ?? !t.defaultOff))
+      .map((t) => t.name);
   }
 
   private resolve(base: string[], overrides: AiUserOverrides): Set<string> {

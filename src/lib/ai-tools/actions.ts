@@ -1,0 +1,151 @@
+import { createHash, randomBytes } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import type { AiChannel, AiToolContext } from "@/core/ai-tools/ai-tool.entity";
+import { ValidationError, isDomainError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
+import type { AiToolRequestMeta } from "./runner";
+import type { AiWriteProposal, AiWriteTool } from "./shared";
+
+/** Long enough to read and say "sim"; short enough not to linger. */
+const ACTION_TTL_MS = 10 * 60 * 1000;
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+const json = (value: unknown) => JSON.parse(JSON.stringify(value ?? null)) as Prisma.InputJsonValue;
+
+/** A proposed write, as the chat shows it (and the MCP preview). */
+export interface AiPendingActionView {
+  id: string;
+  tool: string;
+  summary: string;
+  details: Record<string, unknown>;
+  expiresAt: Date;
+}
+
+/**
+ * Stores what a write tool WOULD do; nothing runs. Chat: the screen confirms
+ * by id (bound to the person). MCP: a one-time token, of which only the hash
+ * is kept, bound to the person AND the authorization that asked.
+ */
+export async function proposeAction(
+  tool: AiWriteTool,
+  input: unknown,
+  proposal: AiWriteProposal,
+  ctx: AiToolContext,
+  meta: AiToolRequestMeta,
+): Promise<{ action: AiPendingActionView; token: string | null }> {
+  const token = ctx.channel === "mcp" ? randomBytes(32).toString("base64url") : null;
+  const row = await prisma.aiPendingAction.create({
+    data: {
+      channel: ctx.channel,
+      tool: tool.name,
+      userId: ctx.userId,
+      clientId: ctx.clientId,
+      grantId: meta.grantId ?? null,
+      tokenHash: token ? hashToken(token) : null,
+      input: json(input),
+      payload: json(proposal.payload),
+      summary: proposal.summary,
+      details: json(proposal.details),
+      expiresAt: new Date(Date.now() + ACTION_TTL_MS),
+    },
+  });
+  return {
+    action: { id: row.id, tool: row.tool, summary: row.summary, details: proposal.details, expiresAt: row.expiresAt },
+    token,
+  };
+}
+
+export interface AiActionCaller {
+  channel: AiChannel;
+  userId: string;
+  clientId: string | null;
+  /** The person's tools right now: a tool taken away in between is refused. */
+  allowed: ReadonlySet<string>;
+}
+
+/**
+ * Runs a pending action once the person confirmed. Only the person who asked
+ * (and, on MCP, the same authorization), only while PENDING and not expired,
+ * only with the tool still granted. Taken atomically (PENDING → RUNNING), so a
+ * double click or a replayed token runs it at most once. Audited either way.
+ */
+export async function confirmAction(
+  ref: { id: string } | { token: string },
+  caller: AiActionCaller,
+  meta: AiToolRequestMeta,
+): Promise<{ id: string; tool: string; summary: string; result: unknown }> {
+  const started = Date.now();
+  const where = "id" in ref ? { id: ref.id } : { tokenHash: hashToken(ref.token) };
+  const row = await prisma.aiPendingAction.findUnique({ where });
+  const fail = async (message: string, actionId: string | null = row?.id ?? null): Promise<never> => {
+    await container.aiPermissions.audit({
+      channel: caller.channel, method: "action.confirm", tool: row?.tool ?? null, userId: caller.userId,
+      clientId: caller.clientId, grantId: meta.grantId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
+      input: { actionId }, ok: false, error: message, durationMs: Date.now() - started,
+    });
+    throw new ValidationError(message);
+  };
+
+  if (
+    !row ||
+    row.userId !== caller.userId ||
+    row.channel !== caller.channel ||
+    (caller.channel === "mcp" && row.grantId !== (meta.grantId ?? null))
+  ) {
+    return fail("Ação não encontrada.", null);
+  }
+  if (row.status !== "PENDING") return fail("Esta ação já foi decidida.");
+  if (row.expiresAt <= new Date()) {
+    await prisma.aiPendingAction.updateMany({ where: { id: row.id, status: "PENDING" }, data: { status: "CANCELLED", error: "expirada" } });
+    return fail("A ação expirou. Peça de novo.");
+  }
+  const tool = (await import("./catalog")).aiToolByName(row.tool);
+  if (!tool || tool.kind !== "write" || !caller.allowed.has(row.tool) || !tool.channels.includes(caller.channel)) {
+    return fail(`Sem permissão para a ferramenta "${row.tool}".`);
+  }
+  const taken = await prisma.aiPendingAction.updateMany({
+    where: { id: row.id, status: "PENDING" },
+    data: { status: "RUNNING", decidedAt: new Date() },
+  });
+  if (taken.count !== 1) return fail("Esta ação já foi decidida.");
+
+  const ctx: AiToolContext = { channel: caller.channel, userId: caller.userId, clientId: caller.clientId };
+  let result: unknown = null;
+  let error: string | null = null;
+  try {
+    result = await tool.execute(row.payload, ctx);
+  } catch (e) {
+    error = isDomainError(e) ? e.message : "Falha ao executar a ação.";
+    if (!isDomainError(e)) console.error(`[ai-actions] ${row.tool}`, e);
+  }
+  await prisma.aiPendingAction.update({
+    where: { id: row.id },
+    data: error ? { status: "FAILED", error } : { status: "DONE", result: json(result) },
+  });
+  await container.aiPermissions.audit({
+    channel: caller.channel, method: "action.confirm", tool: row.tool, userId: caller.userId,
+    clientId: caller.clientId, grantId: meta.grantId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
+    input: { actionId: row.id, summary: row.summary, payload: row.payload }, output: error ? null : result,
+    ok: !error, error, durationMs: Date.now() - started,
+  });
+  if (error) throw new ValidationError(error);
+  return { id: row.id, tool: row.tool, summary: row.summary, result };
+}
+
+/** "Cancelar" on the chat: the action is dropped (only by who asked). Audited. */
+export async function cancelAction(id: string, userId: string, meta: AiToolRequestMeta): Promise<void> {
+  const row = await prisma.aiPendingAction.findUnique({ where: { id } });
+  if (!row || row.userId !== userId) throw new ValidationError("Ação não encontrada.");
+  const done = await prisma.aiPendingAction.updateMany({
+    where: { id, status: "PENDING" },
+    data: { status: "CANCELLED", decidedAt: new Date() },
+  });
+  await container.aiPermissions.audit({
+    channel: row.channel as AiChannel, method: "action.cancel", tool: row.tool, userId,
+    clientId: row.clientId, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
+    input: { actionId: id, summary: row.summary }, ok: done.count === 1,
+    error: done.count === 1 ? null : "Esta ação já foi decidida.",
+  });
+  if (done.count !== 1) throw new ValidationError("Esta ação já foi decidida.");
+}

@@ -6,6 +6,7 @@ import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
 import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter";
 import { container } from "@/infra/container";
+import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
@@ -19,7 +20,10 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
   const doc = mode === "contract" ? "o CONTRATO de locação" : "a PROPOSTA de locação";
   return [
     `Você é o assistente de IA de uma locadora de veículos (motos, para motofrete), ajudando a equipe a ajustar ${doc} aberto no editor, em português do Brasil.`,
-    "Você tem ferramentas para LER dados do sistema (locações, clientes, veículos, planos, modelos, leads) e para EDITAR o rascunho aberto. Nada é salvo por você: a pessoa revisa e salva.",
+    "Você tem ferramentas para LER dados do sistema (cadastros, financeiro, operação, comercial, painel) e para EDITAR o rascunho aberto. O rascunho não é salvo por você: a pessoa revisa e salva.",
+    "Para achar um dado, encadeie: buscar (nome, placa, código, período, situação) → ver (detalhe pelo id) → histórico. Valores e totais em dinheiro vêm prontos das ferramentas: repasse, nunca some nem calcule.",
+    "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
+    "Ferramentas de escrita (se você as tiver) NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "Antes de editar, leia o documento (ler_documento). Edite com trechos pequenos e exatos (substituir_trecho, inserir_trecho, remover_trecho); reescreva o documento inteiro só se o pedido mudar o texto todo.",
     "Mude SOMENTE o que foi pedido: copie o resto idêntico. Não invente valores, datas ou cláusulas — se faltar um dado, busque com as ferramentas ou pergunte.",
     mode === "contract"
@@ -45,8 +49,10 @@ function readHistory(value: unknown): AgentHistoryItem[] {
 /**
  * POST /api/v1/ai/chat {mode (contract|proposal), html, history[{role,
  * content}], message, rentalId?, leadId?} → {reply, html, changed, steps[{tool,
- * title, ok}], stopReason}. The agent reads data and edits the open draft with
- * the person's tools (Permissões da IA); nothing is saved. Every model round
+ * title, ok}], actions[{id, tool, title, summary, details, expiresAt}],
+ * stopReason}. The agent reads data and edits the open draft with the person's
+ * tools (Permissões da IA); the draft is never saved. Write tools only propose:
+ * each becomes an `action` the screen confirms (POST /ai/actions/:id/confirm). Every model round
  * goes to Uso da IA; every tool call and the message itself to the audit.
  */
 export const POST = apiRoute(async (req) => {
@@ -78,6 +84,7 @@ export const POST = apiRoute(async (req) => {
         ? { type: "CONTRACT_DRAFT", id: null }
         : { type: "PROPOSAL_DRAFT", id: null };
   const document: AiToolDocument = { mode, html };
+  const actions: AiPendingActionView[] = [];
   const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
   const meta = requestMeta(req);
   const context = [rentalId && `Locação aberta: id ${rentalId}.`, leadId && `Lead de origem: id ${leadId}.`]
@@ -89,7 +96,11 @@ export const POST = apiRoute(async (req) => {
     history: readHistory(body.history),
     message,
     tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
-    execute: (name, input) => runAiTool(name, input, ctx, allowed, meta),
+    execute: async (name, input) => {
+      const outcome = await runAiTool(name, input, ctx, allowed, meta);
+      if (outcome.pendingAction) actions.push(outcome.pendingAction);
+      return outcome;
+    },
     onUsage: (usage) =>
       container.aiUsage.record({
         trace: { userId: staff.id, origin },
@@ -115,6 +126,7 @@ export const POST = apiRoute(async (req) => {
     html: finalHtml,
     changed: finalHtml !== html,
     steps: result.steps.map((s) => ({ tool: s.tool, title: titles.get(s.tool) ?? s.tool, ok: s.ok })),
+    actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool })),
     stopReason: result.stopReason,
   };
   await container.aiPermissions.audit({
@@ -123,7 +135,13 @@ export const POST = apiRoute(async (req) => {
     userId: staff.id,
     ...meta,
     input: { mode, message, rentalId, leadId },
-    output: { reply: response.reply, changed: response.changed, steps: response.steps, stopReason: response.stopReason },
+    output: {
+      reply: response.reply,
+      changed: response.changed,
+      steps: response.steps,
+      actions: response.actions.map((a) => ({ id: a.id, tool: a.tool, summary: a.summary })),
+      stopReason: response.stopReason,
+    },
     ok: true,
     durationMs: Date.now() - started,
   });

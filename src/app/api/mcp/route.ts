@@ -3,11 +3,16 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { isDomainError } from "@/core/shared/errors";
+import { confirmAction } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
 import { OPEN_CORS, RESOURCE_METADATA_URL, openPreflight, requestMeta } from "@/lib/oauth/http";
 import { hitRateLimit } from "@/lib/rate-limit";
 
 export const OPTIONS = openPreflight;
+
+/** The second step of every write tool (MCP): runs a previewed action by its token. */
+const CONFIRM_TOOL = "confirmar_acao";
 
 /** Per authorization: plenty for an agent, a wall for a runaway loop. */
 const RATE = { limit: 120, windowMs: 60_000 };
@@ -68,6 +73,8 @@ export async function POST(req: Request) {
   if (!user) return unauthorized("Usuário removido.");
   const tools = await container.aiPermissions.effectiveTools(user.id, user.role, "mcp");
   const allowed = new Set(tools.map((t) => t.name));
+  // The second step of every write: offered only to who has a write tool.
+  const canWrite = tools.some((t) => t.kind === "write");
 
   // Audit every message except tools/call (the runner audits those, in full).
   const body = (await req.clone().json().catch(() => null)) as unknown;
@@ -79,7 +86,8 @@ export async function POST(req: Request) {
     await container.aiPermissions.audit({
       channel: "mcp", method: message.method ?? "response", userId: user.id, clientId: principal.clientId,
       grantId: principal.grantId, ...meta, input: message,
-      output: message.method === "tools/list" ? { tools: [...allowed] } : undefined, ok: true,
+      output: message.method === "tools/list" ? { tools: [...allowed, ...(canWrite ? [CONFIRM_TOOL] : [])] } : undefined,
+      ok: true,
     });
   }
 
@@ -87,20 +95,74 @@ export async function POST(req: Request) {
     { name: "pista-livre", title: "Pista Livre", version: "1.0.0" },
     {
       capabilities: { tools: {} },
-      instructions:
-        "Ferramentas do sistema de gestão da locadora Pista Livre, em nome do usuário que autorizou este acesso. Só leitura: consultam locações, clientes, veículos, planos, modelos de contrato e leads.",
+      instructions: [
+        "Ferramentas do sistema de gestão da locadora Pista Livre (motos para motofrete), em nome do usuário que autorizou este acesso, com as permissões dele.",
+        "Para responder, encadeie: buscar (por nome, placa, código, período ou situação) → ver (o detalhe pelo id) → histórico (pagamentos, meses, parcelas, atividades). Totais em dinheiro vêm prontos das ferramentas (resumo_financeiro, contas_do_mes, dívidas, resultado_por_cliente…): repasse, nunca some nem calcule valores você mesmo.",
+        "Escritas (se liberadas) acontecem em dois passos: a ferramenta devolve uma prévia e um token; mostre a prévia, peça um \"sim\" explícito e só então chame confirmar_acao com o token.",
+        "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
+        "O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
+      ].join("\n"),
     },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((t) => ({
-      name: t.name,
-      title: t.title,
-      description: t.description,
-      inputSchema: t.inputSchema,
-      annotations: { title: t.title, readOnlyHint: t.kind === "read", openWorldHint: false },
-    })),
+    tools: [
+      ...tools.map((t) => ({
+        name: t.name,
+        title: t.title,
+        description: t.description,
+        inputSchema: t.inputSchema,
+        annotations: {
+          title: t.title,
+          readOnlyHint: t.kind === "read",
+          destructiveHint: false,
+          idempotentHint: t.kind === "read",
+          openWorldHint: false,
+        },
+      })),
+      ...(canWrite
+        ? [
+            {
+              name: CONFIRM_TOOL,
+              title: "Confirmar ação",
+              description:
+                "Executa uma escrita que outra ferramenta preparou, com o token_de_confirmacao que ela devolveu. Só chame depois de mostrar a prévia e a pessoa dizer \"sim\" explicitamente. O token vale uma vez, por 10 minutos.",
+              inputSchema: {
+                type: "object" as const,
+                properties: { token: { type: "string", description: "O token_de_confirmacao da prévia" } },
+                required: ["token"],
+              },
+              annotations: { title: "Confirmar ação", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+            },
+          ]
+        : []),
+    ],
   }));
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    if (request.params.name === CONFIRM_TOOL) {
+      const token = (request.params.arguments as { token?: unknown } | undefined)?.token;
+      if (!canWrite || typeof token !== "string" || !token) {
+        const text = canWrite ? "Informe o token_de_confirmacao." : `Sem permissão para a ferramenta "${CONFIRM_TOOL}".`;
+        await container.aiPermissions.audit({
+          channel: "mcp", method: "action.confirm", userId: user.id, clientId: principal.clientId,
+          grantId: principal.grantId, ...meta, input: { token: token ? "***" : null }, ok: false, error: text,
+        });
+        return { content: [{ type: "text" as const, text }], isError: true };
+      }
+      try {
+        const done = await confirmAction(
+          { token },
+          { channel: "mcp", userId: user.id, clientId: principal.clientId, allowed },
+          { grantId: principal.grantId, ...meta },
+        );
+        const text = JSON.stringify({ feito: true, acao: done.summary, resultado: done.result });
+        return { content: [{ type: "text" as const, text }], isError: false };
+      } catch (error) {
+        // confirmAction already audited the refusal.
+        const text = isDomainError(error) ? error.message : "Falha ao confirmar.";
+        if (!isDomainError(error)) console.error("[mcp] confirmar_acao", error);
+        return { content: [{ type: "text" as const, text }], isError: true };
+      }
+    }
     const outcome = await runAiTool(
       request.params.name,
       request.params.arguments ?? {},

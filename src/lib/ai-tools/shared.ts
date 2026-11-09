@@ -1,0 +1,76 @@
+import type { Prisma } from "@prisma/client";
+import { z } from "zod";
+import type { AiToolContext, AiToolInfo } from "@/core/ai-tools/ai-tool.entity";
+import { ValidationError } from "@/core/shared/errors";
+
+type AiToolBase = Omit<AiToolInfo, "defaultOff" | "kind" | "area" | "alwaysOn"> & {
+  /** Off until the admin turns it on (sensitive reads). Writes are always off by default. */
+  defaultOff?: boolean;
+  /** Everyone has it and it can't be taken away (never a write). */
+  alwaysOn?: boolean;
+  /** The audit's `method` for this tool (default "tools/call"). */
+  auditMethod?: string;
+};
+
+/** Looks at data (read) or edits the open document (draft): runs right away. */
+export interface AiRunTool extends AiToolBase {
+  kind: "read" | "draft";
+  run(input: unknown, ctx: AiToolContext): Promise<unknown>;
+}
+
+/** What a write tool would do, for the person to confirm (nothing saved yet). */
+export interface AiWriteProposal {
+  /** One sentence, in Portuguese: "Criar o lead João (11) 9…, origem Indicação". */
+  summary: string;
+  /** The fields as the person will see them: label → value ("Veículo desejado": "CG 160"). */
+  details: Record<string, unknown>;
+  /** What `execute` receives — already validated and resolved. */
+  payload: unknown;
+}
+
+/**
+ * Changes data, in TWO steps: `prepare` validates and describes (nothing is
+ * saved); `execute` runs only after the person confirms the pending action
+ * (chat: the Confirmar button; MCP: confirmar_acao with the token). Never
+ * money.
+ */
+export interface AiWriteTool extends AiToolBase {
+  kind: "write";
+  prepare(input: unknown, ctx: AiToolContext): Promise<AiWriteProposal>;
+  execute(payload: unknown, ctx: AiToolContext): Promise<unknown>;
+}
+
+export type AiTool = AiRunTool | AiWriteTool;
+
+export const LIST_LIMIT = 20;
+export const money = (d: Prisma.Decimal | number | null | undefined) =>
+  d == null ? null : typeof d === "number" ? d : d.toNumber();
+export const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
+export const label = (map: Record<string, string>, code: string | null | undefined) =>
+  code ? (map[code] ?? code) : null;
+
+export function parse<S extends z.ZodTypeAny>(schema: S, input: unknown): z.infer<S> {
+  const result = schema.safeParse(input ?? {});
+  if (!result.success) {
+    throw new ValidationError(
+      `Entrada inválida: ${result.error.issues.map((i) => `${i.path.join(".") || "entrada"} ${i.message}`).join("; ")}`,
+    );
+  }
+  return result.data;
+}
+
+export const vehicleLabel = (v: {
+  plate: string;
+  year: number;
+  color: string | null;
+  model: { name: string; brand: { name: string } };
+}) => `${v.model.brand.name} ${v.model.name} ${v.year}${v.color ? ` ${v.color}` : ""} · ${v.plate}`;
+
+export const VEHICLE_INCLUDE = { model: { include: { brand: true } } } as const;
+
+export const byIdOrCode = z.object({ id: z.string().trim().min(1).max(60) });
+export const searchText = z.object({ busca: z.string().trim().max(80).optional() });
+/** `YYYY-MM-DD`, as the tools take dates. */
+export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use AAAA-MM-DD");
+/** `YYYY-MM`, as the tools take months. */
+export const isoMonth = z.string().regex(/^\d{4}-\d{2}$/, "use AAAA-MM");

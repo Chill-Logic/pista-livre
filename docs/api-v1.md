@@ -496,11 +496,25 @@ recebe eventos; cai na expiração do token).
 
 Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
 - `POST /ai/chat` `{mode (contract|proposal), html, history[{role, content}], message, rentalId?, leadId?}` →
-  `{reply, html, changed, steps[{tool, title, ok}], stopReason}`. Ferramentas = as da pessoa (canal chat).
+  `{reply, html, changed, steps[{tool, title, ok}], actions[{id, tool, title, summary, details, expiresAt}],
+  stopReason}`. Ferramentas = as da pessoa (canal chat). `actions` = escritas que a IA PROPÔS (nada gravado):
+  `POST /ai/actions/:id/confirm` → `{id, tool, summary, result}` executa (só quem pediu, uma vez, em 10 min, com a
+  ferramenta ainda liberada; senão 422); `POST /ai/actions/:id/cancel` → 204. `details` = rótulo → valor, pronto.
+- Catálogo (`GET /ai/permissions` → `tools[{name, title, description, kind (read|draft|write), channels, defaultOff,
+  area, alwaysOn}]`): leitura de todas as áreas (cadastros, financeiro, operação, comercial e painel), rascunho (só
+  chat) e escrita leve do CRM (criar lead, atividade, observação, estágio aberto). `defaultOff` = sensível ou escrita:
+  desligada até o admin marcar. Papel salvo guarda cada ferramenta ligada/desligada; ferramenta sem linha (nova)
+  segue o próprio padrão. `registrar_pergunta_sem_resposta` é `alwaysOn` (todos têm, fora da tela de permissões).
+- MCP: escrita em dois passos — a ferramenta devolve `previa` + `token_de_confirmacao` (uso único, 10 min, preso à
+  autorização); `confirmar_acao {token}` executa (listada só para quem tem ferramenta de escrita). O token aparece
+  como `***` na auditoria.
 - `GET /ai/me` → `{mcpUrl, aiEnabled, chatTools, mcpTools, grants}`; `DELETE /ai/grants/:id` (a sua; admin qualquer).
 - Só ADMIN: `GET /ai/permissions`, `PUT /ai/permissions/roles/:role {tools}`, `PUT /ai/permissions/users/:userId
   {allow, deny}`, `GET /ai/clients`, `PATCH /ai/clients/:id {blocked}`, `GET /ai/audit?channel&userId&clientId&tool&
-  ok&de&ate&page&pageSize`, `GET /ai/audit/:id`.
+  ok&de&ate&page&pageSize`, `GET /ai/audit/:id`, `GET /ai/audit/gaps?de&ate` → `{questions{total, byReason[{reason,
+  count}], items[…até 100]}, denied[{tool, count, people[], lastAt}]}` (Lacunas: perguntas que a IA registrou sem
+  resposta e ferramentas recusadas por falta de permissão). Métodos novos na auditoria: `gap.report`,
+  `action.confirm`, `action.cancel`.
 - Consentimento (SPA): `GET /oauth/consent?<query do authorize>` → `{client, tools}`; `POST /oauth/consent {…query,
   decision}` → `{redirectTo}`.
 - Fora do `/api/v1` (abertos, CORS `*`): `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-

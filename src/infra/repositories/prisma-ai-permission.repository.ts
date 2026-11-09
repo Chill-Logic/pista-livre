@@ -5,16 +5,10 @@ import type {
   AiAuditEntry,
   AiAuditFilter,
   AiAuditRecord,
+  AiGapQuery,
   AiStaffMember,
   AiUserOverrides,
 } from "@/core/ai-tools/ai-tool.entity";
-
-/**
- * A role's grants carry one sentinel row (tool ""): it marks the role as
- * CONFIGURED, so "the admin took every tool away" stays empty instead of
- * falling back to the default (every tool).
- */
-const CONFIGURED = "";
 
 /**
  * Stored IN FULL (the owner wants everything). The only cap is a guard
@@ -29,27 +23,34 @@ function auditJson(value: unknown): Prisma.InputJsonValue | undefined {
   return { truncated: true, bytes: json.length, preview: json.slice(0, AUDIT_MAX) };
 }
 
+/** How the runner words a refused tool (see runAiTool) and marks a gap report. */
+const DENIED_PREFIX = "Sem permissão para a ferramenta";
+const AI_GAP_METHOD = "gap.report";
+
+const period = (q: AiGapQuery): Prisma.AiAuditLogWhereInput =>
+  q.from || q.to ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lt: q.to } : {}) } } : {};
+
 type AuditRow = Prisma.AiAuditLogGetPayload<Record<string, never>>;
 
 export class PrismaAiPermissionRepository implements AiPermissionRepository {
   constructor(private readonly db: PrismaClient) {}
 
-  async roleGrants(): Promise<Map<string, string[]>> {
+  async roleGrants(): Promise<Map<string, Map<string, boolean>>> {
     const rows = await this.db.aiRoleGrant.findMany({ orderBy: { tool: "asc" } });
-    const map = new Map<string, string[]>();
+    const map = new Map<string, Map<string, boolean>>();
     for (const r of rows) {
-      const tools = map.get(r.role) ?? [];
-      if (r.tool !== CONFIGURED) tools.push(r.tool);
+      const tools = map.get(r.role) ?? new Map<string, boolean>();
+      tools.set(r.tool, r.granted);
       map.set(r.role, tools);
     }
     return map;
   }
 
-  async setRoleGrants(role: string, tools: string[]): Promise<void> {
+  async setRoleGrants(role: string, grants: Record<string, boolean>): Promise<void> {
     await this.db.$transaction([
       this.db.aiRoleGrant.deleteMany({ where: { role } }),
       this.db.aiRoleGrant.createMany({
-        data: [CONFIGURED, ...tools].map((tool) => ({ role, tool })),
+        data: Object.entries(grants).map(([tool, granted]) => ({ role, tool, granted })),
       }),
     ]);
   }
@@ -134,6 +135,24 @@ export class PrismaAiPermissionRepository implements AiPermissionRepository {
       this.db.aiAuditLog.count({ where }),
     ]);
     return { items: await this.entries(rows), total };
+  }
+
+  async gapReports(query: AiGapQuery, take: number): Promise<AiAuditEntry[]> {
+    const rows = await this.db.aiAuditLog.findMany({
+      where: { method: AI_GAP_METHOD, ...period(query) },
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+    return this.entries(rows);
+  }
+
+  async deniedCalls(query: AiGapQuery, take: number): Promise<AiAuditEntry[]> {
+    const rows = await this.db.aiAuditLog.findMany({
+      where: { ok: false, error: { startsWith: DENIED_PREFIX }, ...period(query) },
+      orderBy: { createdAt: "desc" },
+      take,
+    });
+    return this.entries(rows);
   }
 
   async findAudit(id: string): Promise<AiAuditEntry | null> {

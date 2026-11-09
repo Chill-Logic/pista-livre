@@ -138,3 +138,31 @@ devolvam a resposta JÁ CALCULADA pelo servidor:
   custo de manutenções/reembolsos ligados às locações dele → resultado, ordenado do pior ao melhor ("quem deu mais
   prejuízo"). Conta inteira no servidor (core), com testes.
 - Débitos da empresa já previstos ("Dívidas"): devolver os totais prontos (`summarizeDebts`), não só a lista.
+
+## Feito na etapa das ferramentas (2026-11-09, tarde) — commits locais, NÃO publicados
+
+- Catálogo dividido em `lib/ai-tools/tools/{registers,finance,operations,commercial,crm-write,draft,gaps}.ts`
+  (`shared.ts` = tipos e helpers). 50 ferramentas: 41 de leitura, 5 de rascunho, 4 de escrita. Trio buscar → ver →
+  histórico em cada entidade; descrições dizem quando usar e o que chamar depois.
+- Financeiro: `resumo_financeiro`, `saldo_em_caixa`*, `buscar_cobrancas`/`ver_cobranca`, `situacao_do_aluguel` (razão
+  de dias do extrato → `core/rentals/rent-situation.ts`), `inadimplencia`, `buscar_dividas`/`ver_divida`,
+  `contas_do_mes`, `extrato_bancario`*, `uso_da_ia`*, `resultado_por_cliente` (`core/analytics/customer-result.ts`).
+  (* = nasce desligada.) Testes: `npx tsx --test src/core/rentals/rent-situation.test.ts
+  src/core/analytics/customer-result.test.ts` (12/12).
+- Operação: manutenções, vistorias, custos fixos (`ver_custo_fixo` com o histórico de meses), documentos (só
+  metadados), reembolsos. Comercial: `funil_crm`, leads + atividades, propostas + histórico, assinaturas + histórico,
+  `painel`, `projecao`.
+- Escritas (CRM, todas desligadas por padrão): `criar_lead`, `registrar_atividade_lead`, `anotar_no_lead`,
+  `mover_estagio_lead` (só estágios abertos). Sempre propõem (`lib/ai-tools/actions.ts`, tabela `ai_pending_actions`);
+  chat: botão Confirmar (`/ai/actions/:id/confirm|cancel`); MCP: token + `confirmar_acao`. Uso único atômico
+  (PENDING → RUNNING), 10 min, recheca a permissão, tudo auditado.
+- Padrões: `defaultOff` (sensíveis e escritas); papel salvo grava todas as ferramentas explicitamente (`granted`), e
+  ferramenta nova segue o próprio padrão. A migration `20261109190000_ai_tools_defaults_actions` preserva papéis já
+  configurados (as 13 antigas não marcadas viram desligadas explícitas).
+- Lacunas: `registrar_pergunta_sem_resposta` (sempre ligada, `gap.report`), instrução no MCP e no chat; `GET
+  /ai/audit/gaps`; aba Auditoria › Lacunas no webapp.
+- Testado no dev: fluxo de escrita (prévia, token mascarado, outra autorização recusada, reuso recusado, cancelar),
+  papel configurado + ferramenta nova, MCP completo por HTTP com OAuth/PKCE e perguntas reais, rotas novas, telas
+  (Puppeteer, escritas simuladas). Chat real só na produção (o dev não tem chave de IA).
+- Decisão a confirmar com o dono: `resultado_por_cliente` = recebido − manutenções − reembolsos; o que o cliente
+  ainda deve vai em `ainda_deve` (só desempata), para não contar a avaria duas vezes.

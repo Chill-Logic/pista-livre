@@ -1311,6 +1311,10 @@ model AiRoleGrant {
   id        String   @id @default(cuid())
   role      String
   tool      String
+  /// Ligada ou desligada para o papel. Ferramenta sem linha segue o padrão
+  /// dela (desligada se for sensível ou de escrita), então uma ferramenta nova
+  /// não some nem aparece sozinha para um papel já configurado.
+  granted   Boolean  @default(true)
   createdAt DateTime @default(now())
 
   @@unique([role, tool])
@@ -1414,6 +1418,34 @@ model OAuthToken {
 // chamou e cada evento do OAuth (registro, consentimento, emissão/renovação/
 // revogação de token, token recusado). Entrada e saída inteiras. Sem FK: a
 // auditoria sobrevive à exclusão de quem/que aplicativo.
+// Ação de escrita proposta pela IA, à espera da confirmação da pessoa (o chat
+// mostra "Confirmar"; o MCP devolve um token para `confirmar_acao`). Uso único,
+// expira em 10 min; só executa com a ferramenta ainda liberada para a pessoa.
+model AiPendingAction {
+  id         String    @id @default(cuid())
+  channel    String // chat | mcp
+  tool       String
+  userId     String
+  clientId   String?
+  grantId    String?
+  /// MCP: hash do token de confirmação (o token em si nunca é guardado).
+  tokenHash  String?   @unique
+  input      Json
+  payload    Json
+  summary    String
+  details    Json
+  /// PENDING | RUNNING | DONE | FAILED | CANCELLED
+  status     String    @default("PENDING")
+  result     Json?
+  error      String?
+  expiresAt  DateTime
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, status])
+  @@map("ai_pending_actions")
+}
+
 model AiAuditLog {
   companyId  String?
   id         String   @id @default(cuid())

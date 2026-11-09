@@ -334,14 +334,5 @@ export function pageOf<T>(all: T[], url: URL) {
   };
 }
 
-/** Case/accent-insensitive "contains" for in-memory search. */
-export function matchesSearch(
-  q: string | undefined,
-  ...values: (string | null | undefined)[]
-): boolean {
-  if (!q) return true;
-  const fold = (v: string) =>
-    v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const needle = fold(q);
-  return values.some((v) => v != null && fold(v).includes(needle));
-}
+/** Pure (the AI tools use it outside the Next runtime); kept here for the routes. */
+export { matchesSearch } from "@/core/shared/search";

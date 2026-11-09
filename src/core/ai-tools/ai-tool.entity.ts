@@ -1,8 +1,12 @@
 /** Where a tool runs: the in-app chat (with the open document) or MCP clients. */
 export type AiChannel = "chat" | "mcp";
 
-/** read = looks at data; draft = edits the document open in the editor (never saved). */
-export type AiToolKind = "read" | "draft";
+/**
+ * read = looks at data; draft = edits the document open in the editor (never
+ * saved); write = changes data, ALWAYS in two steps: the tool only proposes
+ * (a pending action) and runs after the person confirms.
+ */
+export type AiToolKind = "read" | "draft" | "write";
 
 /** Staff roles the assistant's grants are given to. */
 export const AI_STAFF_ROLES = ["ADMIN", "AGENT"] as const;
@@ -26,6 +30,15 @@ export interface AiToolInfo {
   kind: AiToolKind;
   channels: AiChannel[];
   inputSchema: AiToolInputSchema;
+  /**
+   * Off until the admin turns it on (sensitive reads and every write): a role
+   * gets it only once checked, even a role never configured.
+   */
+  defaultOff: boolean;
+  /** Where it belongs, for the admin screen ("Financeiro", "Comercial"…). */
+  area: string;
+  /** Everyone has it, always (not on the permissions screen): e.g. reporting a gap. */
+  alwaysOn: boolean;
 }
 
 /** The document a chat is editing (draft tools change `html` in place). */
@@ -107,4 +120,39 @@ export interface AiStaffMember {
 export interface AiUserOverrides {
   allow: string[];
   deny: string[];
+}
+
+/** Why a question went unanswered (registrar_pergunta_sem_resposta). */
+export const AI_GAP_REASONS = ["sem_ferramenta", "sem_permissao", "dado_insuficiente"] as const;
+export type AiGapReason = (typeof AI_GAP_REASONS)[number];
+
+/** Audit rows the gaps screen reads (a period and a kind). */
+export interface AiGapQuery {
+  from?: Date;
+  to?: Date;
+}
+
+/**
+ * Lacunas (admin): what people asked and the server couldn't answer — the
+ * questions the AI reported, and tool calls refused for lack of permission —
+ * to know which tools to build or grant.
+ */
+export interface AiGapsReport {
+  questions: {
+    total: number;
+    byReason: { reason: string; count: number }[];
+    /** Newest first, up to 100. */
+    items: {
+      id: string;
+      createdAt: Date;
+      channel: AiAuditChannel;
+      userName: string | null;
+      clientName: string | null;
+      question: string;
+      reason: string;
+      detail: string | null;
+    }[];
+  };
+  /** Refused tools, most refused first. */
+  denied: { tool: string; count: number; people: string[]; lastAt: Date }[];
 }

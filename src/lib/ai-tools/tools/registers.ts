@@ -1,0 +1,301 @@
+import { z } from "zod";
+import { ValidationError } from "@/core/shared/errors";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
+import { prisma } from "@/infra/db/prisma";
+import {
+  CAUTION_TYPE_LABELS,
+  CUSTOMER_STATUS_LABELS,
+  LEAD_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+  RATE_PERIOD_LABELS,
+  RENTAL_STATUS_LABELS,
+  VEHICLE_STATUS_LABELS,
+  WEEKDAY_LABELS,
+} from "@/lib/labels";
+import {
+  type AiTool,
+  LIST_LIMIT,
+  VEHICLE_INCLUDE,
+  byIdOrCode,
+  day,
+  label,
+  money,
+  parse,
+  searchText,
+  vehicleLabel,
+} from "../shared";
+
+const searchRentals = z.object({
+  busca: z.string().trim().max(80).optional(),
+  situacao: z.string().optional(),
+});
+const searchVehicles = z.object({ busca: z.string().trim().max(80).optional(), situacao: z.string().optional() });
+
+/** Registers (chat + MCP): rentals, customers, vehicles, plans, contract templates, a lead. Never a CPF. */
+export const REGISTER_TOOLS: AiTool[] = [
+  {
+    name: "buscar_locacoes",
+    title: "Buscar locações",
+    description:
+      "Lista locações (até 20, mais recentes primeiro). Busca pelo código (LOC-…), nome do cliente ou placa. Filtro opcional de situação (ACTIVE, RESERVED, CONTRACT_PENDING, RETURNED…).",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Código, nome do cliente ou placa" },
+        situacao: { type: "string", description: "Código da situação (ex.: ACTIVE)" },
+      },
+    },
+    async run(input) {
+      const { busca, situacao } = parse(searchRentals, input);
+      const rows = await prisma.rental.findMany({
+        where: {
+          ...(situacao ? { status: situacao as never } : {}),
+          ...(busca
+            ? {
+                OR: [
+                  { code: { contains: busca, mode: "insensitive" } },
+                  { customer: { name: { contains: busca, mode: "insensitive" } } },
+                  { vehicle: { plate: { contains: busca.replace(/[^A-Za-z0-9]/g, ""), mode: "insensitive" } } },
+                ],
+              }
+            : {}),
+        },
+        include: { customer: { select: { name: true } }, vehicle: { include: VEHICLE_INCLUDE } },
+        orderBy: { createdAt: "desc" },
+        take: LIST_LIMIT,
+      });
+      return rows.map((r) => ({
+        id: r.id,
+        codigo: r.code,
+        situacao: label(RENTAL_STATUS_LABELS, r.status),
+        cliente: r.customer.name,
+        veiculo: vehicleLabel(r.vehicle),
+        valor: money(r.rate),
+        periodicidade: label(RATE_PERIOD_LABELS, r.ratePeriod),
+        inicio: day(r.startDate),
+        fim: day(r.endDate),
+      }));
+    },
+  },
+  {
+    name: "ver_locacao",
+    title: "Ver locação",
+    description:
+      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, cliente e veículo.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id ou código (LOC-…)" } },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id } = parse(byIdOrCode, input);
+      const r = await prisma.rental.findFirst({
+        where: { OR: [{ id }, { code: id.toUpperCase() }] },
+        include: {
+          customer: { select: { id: true, name: true, phone: true, email: true } },
+          vehicle: { include: VEHICLE_INCLUDE },
+        },
+      });
+      if (!r) throw new ValidationError("Locação não encontrada.");
+      return {
+        id: r.id,
+        codigo: r.code,
+        situacao: label(RENTAL_STATUS_LABELS, r.status),
+        inicio: day(r.startDate),
+        fim: day(r.endDate),
+        valor: money(r.rate),
+        periodicidade: label(RATE_PERIOD_LABELS, r.ratePeriod),
+        forma_de_pagamento: label(PAYMENT_METHOD_LABELS, r.paymentMethod),
+        dia_de_cobranca: r.paymentWeekday != null ? (WEEKDAY_LABELS[r.paymentWeekday] ?? null) : null,
+        caucao: r.cautionType
+          ? {
+              tipo: label(CAUTION_TYPE_LABELS, r.cautionType),
+              total: money(r.cautionTotal),
+              parcela: money(r.cautionInstallmentValue),
+            }
+          : null,
+        observacoes: r.notes,
+        cliente: { id: r.customer.id, nome: r.customer.name, telefone: r.customer.phone, email: r.customer.email },
+        veiculo: { id: r.vehicle.id, descricao: vehicleLabel(r.vehicle) },
+      };
+    },
+  },
+  {
+    name: "buscar_clientes",
+    title: "Buscar clientes",
+    description: "Lista clientes (até 20) pelo nome, e-mail ou telefone. Não traz CPF.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: { busca: { type: "string", description: "Nome, e-mail ou telefone" } },
+    },
+    async run(input) {
+      const { busca } = parse(searchText, input);
+      const rows = await prisma.customer.findMany({
+        where: {
+          isTest: false,
+          ...(busca
+            ? {
+                OR: [
+                  { name: { contains: busca, mode: "insensitive" } },
+                  { email: { contains: busca, mode: "insensitive" } },
+                  { phone: { contains: busca.replace(/\D/g, "") || busca } },
+                ],
+              }
+            : {}),
+        },
+        select: { id: true, name: true, email: true, phone: true, status: true },
+        orderBy: { name: "asc" },
+        take: LIST_LIMIT,
+      });
+      return rows.map((c) => ({
+        id: c.id,
+        nome: c.name,
+        email: c.email,
+        telefone: c.phone,
+        situacao: label(CUSTOMER_STATUS_LABELS, c.status),
+      }));
+    },
+  },
+  {
+    name: "ver_cliente",
+    title: "Ver cliente",
+    description: "Detalhe de um cliente pelo id: contato, cidade, profissão, estado civil e as locações dele. Não traz CPF.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id do cliente" } },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id } = parse(byIdOrCode, input);
+      const c = await prisma.customer.findUnique({
+        where: { id },
+        include: { rentals: { select: { code: true, status: true, startDate: true }, orderBy: { startDate: "desc" } } },
+      });
+      if (!c) throw new ValidationError("Cliente não encontrado.");
+      return {
+        id: c.id,
+        nome: c.name,
+        email: c.email,
+        telefone: c.phone,
+        situacao: label(CUSTOMER_STATUS_LABELS, c.status),
+        cidade: fieldCipher.decrypt(c.city),
+        estado: fieldCipher.decrypt(c.state),
+        profissao: c.profession,
+        estado_civil: c.maritalStatus,
+        locacoes: c.rentals.map((r) => ({ codigo: r.code, situacao: label(RENTAL_STATUS_LABELS, r.status), inicio: day(r.startDate) })),
+      };
+    },
+  },
+  {
+    name: "buscar_veiculos",
+    title: "Buscar veículos",
+    description: "Lista veículos (até 20) pela placa, marca ou modelo. Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "Placa, marca ou modelo" },
+        situacao: { type: "string", description: "Código da situação (ex.: AVAILABLE)" },
+      },
+    },
+    async run(input) {
+      const { busca, situacao } = parse(searchVehicles, input);
+      const rows = await prisma.vehicle.findMany({
+        where: {
+          ...(situacao ? { status: situacao as never } : {}),
+          ...(busca
+            ? {
+                OR: [
+                  { plate: { contains: busca.replace(/[^A-Za-z0-9]/g, ""), mode: "insensitive" } },
+                  { model: { name: { contains: busca, mode: "insensitive" } } },
+                  { model: { brand: { name: { contains: busca, mode: "insensitive" } } } },
+                ],
+              }
+            : {}),
+        },
+        include: VEHICLE_INCLUDE,
+        orderBy: { plate: "asc" },
+        take: LIST_LIMIT,
+      });
+      return rows.map((v) => ({ id: v.id, descricao: vehicleLabel(v), situacao: label(VEHICLE_STATUS_LABELS, v.status) }));
+    },
+  },
+  {
+    name: "listar_planos",
+    title: "Listar planos",
+    description: "Os planos comerciais ativos: nome, valor, periodicidade, prazo, se renova, fidelidade, se o veículo fica com o cliente e o que inclui.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: { type: "object", properties: {} },
+    async run() {
+      const rows = await prisma.plan.findMany({ where: { active: true }, orderBy: { sortOrder: "asc" } });
+      return rows.map((p) => ({
+        nome: p.name,
+        descricao: p.description,
+        valor: money(p.rate),
+        periodicidade: label(RATE_PERIOD_LABELS, p.ratePeriod),
+        prazo_meses: p.durationMonths,
+        renovavel: p.renewable,
+        sem_fidelidade: p.noFidelity,
+        veiculo_fica_com_o_cliente: p.ownershipAtEnd,
+        inclui: p.highlights,
+      }));
+    },
+  },
+  {
+    name: "listar_modelos_de_contrato",
+    title: "Listar modelos de contrato",
+    description: "Os modelos de contrato cadastrados: nome, versão e se está ativo.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: { type: "object", properties: {} },
+    async run() {
+      const rows = await prisma.contractTemplate.findMany({
+        select: { id: true, name: true, version: true, active: true },
+        orderBy: { name: "asc" },
+      });
+      return rows.map((t) => ({ id: t.id, nome: t.name, versao: t.version, ativo: t.active }));
+    },
+  },
+  {
+    name: "ver_lead",
+    title: "Ver lead do CRM",
+    description: "Detalhe de um lead do CRM pelo id: contato, estágio, veículo desejado, plano de interesse, apps em que trabalha e observações.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id do lead" } },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id } = parse(byIdOrCode, input);
+      const l = await prisma.lead.findUnique({ where: { id } });
+      if (!l) throw new ValidationError("Lead não encontrado.");
+      const plan = l.interestedPlanId
+        ? await prisma.plan.findUnique({ where: { id: l.interestedPlanId }, select: { name: true } })
+        : null;
+      return {
+        id: l.id,
+        nome: l.name,
+        telefone: l.phone,
+        email: l.email,
+        estagio: label(LEAD_STATUS_LABELS, l.status),
+        veiculo_desejado: l.desiredVehicle,
+        plano_de_interesse: plan?.name ?? null,
+        apps: l.workApps,
+        renda: l.incomeType,
+        observacoes: l.notes,
+      };
+    },
+  },
+];
