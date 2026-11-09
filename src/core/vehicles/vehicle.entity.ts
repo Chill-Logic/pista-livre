@@ -40,8 +40,20 @@ export interface Vehicle {
   ratePeriod: RatePeriod;
   mileage: number;
   status: VehicleStatus;
+  /** Titular: in whose name the document is (null = the company). */
+  titleHolder: VehiclePartnerRef | null;
+  /**
+   * Owner: whose the vehicle is (null = the company). Investment: the company
+   * holds the title, the investor owns it; management: the partner is both.
+   */
+  owner: VehiclePartnerRef | null;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface VehiclePartnerRef {
+  partnerId: string;
+  name: string;
 }
 
 /**

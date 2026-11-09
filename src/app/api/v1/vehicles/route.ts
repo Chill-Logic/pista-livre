@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listVehiclesSchema } from "@/core/vehicles/vehicle.dto";
 import { container } from "@/infra/container";
+import { withOwnership } from "./vehicle-ownership";
 import {
   apiRoute,
   pageParams,
@@ -26,7 +27,10 @@ function statusFilter(status: string | null) {
   return { status: status || undefined };
 }
 
-/** GET /api/v1/vehicles?page=&pageSize=&q=&type=<slug>&status=<STATUS> */
+/**
+ * GET /api/v1/vehicles?page=&pageSize=&q=&type=<slug>&status=<STATUS>&owner=company|<partnerId>
+ * Each item carries `titleHolder` and `owner` ({partnerId, name} | null = the company).
+ */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const url = new URL(req.url);
@@ -36,6 +40,7 @@ export const GET = apiRoute(async (req) => {
       {
         ...pageParams(url),
         typeSlug: url.searchParams.get("type") || undefined,
+        owner: url.searchParams.get("owner") || undefined,
         ...statusFilter(url.searchParams.get("status")),
       },
       { typeSlug: "type" },
@@ -69,6 +74,6 @@ export const GET = apiRoute(async (req) => {
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
   const body = await req.json().catch(() => ({}));
-  const vehicle = await container.vehicles.create(body);
+  const vehicle = await container.vehicles.create(await withOwnership(body));
   return NextResponse.json(toVehicleDto(vehicle), { status: 201 });
 });

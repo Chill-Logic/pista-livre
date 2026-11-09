@@ -39,6 +39,9 @@ export const createVehicleSchema = z.object({
   ratePeriod: z.enum(RATE_PERIODS, {
     errorMap: () => ({ message: "Período inválido" }),
   }),
+  /** Titular (nome no documento) e proprietário: vazio = a empresa. */
+  titleHolderPartnerId: z.string().trim().nullish().transform((v) => v || null),
+  ownerPartnerId: z.string().trim().nullish().transform((v) => v || null),
   mileage: z.coerce
     .number({ invalid_type_error: "Quilometragem inválida" })
     .int("Quilometragem inválida")
@@ -54,6 +57,8 @@ export const listVehiclesSchema = z.object({
   status: z.enum(VEHICLE_STATUSES).optional(),
   rented: z.boolean().optional(),
   typeSlug: z.string().trim().max(40).optional(),
+  /** "company" = the company's own; a partner id = owned by that partner. */
+  owner: z.string().trim().max(60).optional(),
   search: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

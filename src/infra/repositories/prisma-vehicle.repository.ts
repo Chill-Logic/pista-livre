@@ -24,6 +24,8 @@ const UNIQUE_FIELD_LABELS: Record<string, string> = {
 const vehicleInclude = {
   model: { include: { brand: true } },
   category: { include: { vehicleType: true } },
+  titleHolderPartner: { select: { id: true, name: true } },
+  ownerPartner: { select: { id: true, name: true } },
 } satisfies Prisma.VehicleInclude;
 
 type VehicleRow = Prisma.VehicleGetPayload<{ include: typeof vehicleInclude }>;
@@ -48,6 +50,8 @@ function toEntity(row: VehicleRow): Vehicle {
     ratePeriod: row.ratePeriod as RatePeriod,
     mileage: row.mileage,
     status: row.status as VehicleStatus,
+    titleHolder: row.titleHolderPartner ? { partnerId: row.titleHolderPartner.id, name: row.titleHolderPartner.name } : null,
+    owner: row.ownerPartner ? { partnerId: row.ownerPartner.id, name: row.ownerPartner.name } : null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -117,6 +121,7 @@ export class PrismaVehicleRepository implements VehicleRepository {
   async list(filter: ListVehiclesFilter): Promise<Page<Vehicle>> {
     const where: Prisma.VehicleWhereInput = {
       status: filter.status,
+      ...(filter.owner ? { ownerPartnerId: filter.owner === "company" ? null : filter.owner } : {}),
       ...(filter.rented === undefined
         ? {}
         : filter.rented

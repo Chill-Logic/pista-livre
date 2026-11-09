@@ -747,8 +747,17 @@ model Vehicle {
   ratePeriod RatePeriod    @default(DAILY)
   mileage    Int           @default(0)
   status     VehicleStatus @default(AVAILABLE)
+  /// Titular: em nome de quem está o documento (null = a empresa).
+  titleHolderPartnerId String?
+  /// Proprietário: de quem é o veículo (null = a empresa). No investimento o
+  /// titular é a empresa e o proprietário é o investidor; na administração os dois
+  /// são o parceiro.
+  ownerPartnerId       String?
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
+
+  titleHolderPartner Partner? @relation("VehicleTitleHolder", fields: [titleHolderPartnerId], references: [id], onDelete: Restrict)
+  ownerPartner       Partner? @relation("VehicleOwner", fields: [ownerPartnerId], references: [id], onDelete: Restrict)
 
   model        Model         @relation(fields: [modelId], references: [id])
   category     Category      @relation(fields: [categoryId], references: [id])
@@ -2008,6 +2017,8 @@ model Partner {
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
   contracts     PartnerContract[]
+  titledVehicles Vehicle[]          @relation("VehicleTitleHolder")
+  ownedVehicles  Vehicle[]          @relation("VehicleOwner")
 
   @@index([companyId])
   @@map("partners")

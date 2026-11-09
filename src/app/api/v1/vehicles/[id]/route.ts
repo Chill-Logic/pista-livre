@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { withOwnership } from "../vehicle-ownership";
 import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
@@ -53,7 +54,8 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
     await requireBearerStaff(req);
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const vehicle = await container.vehicles.update(id, body);
+    const current = await container.vehicles.getById(id); // 404
+    const vehicle = await container.vehicles.update(id, await withOwnership(body, current));
     return NextResponse.json(toVehicleDto(vehicle));
   },
 );

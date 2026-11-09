@@ -12,6 +12,9 @@ export interface CreateVehicleData {
   rate: number;
   ratePeriod: RatePeriod;
   mileage: number;
+  /** null = the company. */
+  titleHolderPartnerId: string | null;
+  ownerPartnerId: string | null;
 }
 
 export interface ListVehiclesFilter extends PageQuery {
@@ -20,6 +23,8 @@ export interface ListVehiclesFilter extends PageQuery {
   rented?: boolean;
   typeSlug?: string;
   search?: string;
+  /** "company" = the company's own; a partner id = owned by that partner. */
+  owner?: string;
 }
 
 /**

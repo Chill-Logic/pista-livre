@@ -18,6 +18,28 @@ import type { PartnerRepository } from "./partner.repository";
 import type { PartnerWindow } from "./partner-visibility";
 import { sameTerms, termsSnapshot } from "./partner-terms";
 
+/**
+ * A vehicle fits a partner's contract only if it is THAT partner's: owned by
+ * them, with the title in the company's name (investment) or in theirs
+ * (management). Null when it fits; otherwise what to fix on the vehicle.
+ */
+export function ownershipMismatch(
+  contract: { type: PartnerContract["type"]; partnerId: string },
+  ownerPartnerId: string | null,
+  titleHolderPartnerId: string | null,
+): string | null {
+  if (ownerPartnerId !== contract.partnerId) {
+    return "Na ficha do veículo, o proprietário precisa ser este parceiro.";
+  }
+  if (contract.type === "INVESTMENT" && titleHolderPartnerId !== null) {
+    return "No investimento, o documento fica no nome da empresa: ajuste o titular na ficha do veículo.";
+  }
+  if (contract.type === "MANAGEMENT" && titleHolderPartnerId !== contract.partnerId) {
+    return "Na administração, o documento fica no nome do parceiro: ajuste o titular na ficha do veículo.";
+  }
+  return null;
+}
+
 /** Human-friendly contract code, e.g. PAR-K3F8QX2A. */
 function genContractCode(): string {
   const stamp = Date.now().toString(36).toUpperCase().slice(-4);
@@ -194,9 +216,12 @@ export class PartnerService {
       throw new ValidationError("Só o rascunho recebe veículos: um veículo novo entra por um contrato novo.");
     }
     const data = partnerVehicleSchema.parse(input);
-    if (!(await this.vehicles.findById(data.vehicleId))) {
+    const vehicle = await this.vehicles.findById(data.vehicleId);
+    if (!vehicle) {
       throw new ValidationError("Veículo não encontrado.", { vehicleId: "Veículo não encontrado" });
     }
+    const mismatch = ownershipMismatch(contract, vehicle.owner?.partnerId ?? null, vehicle.titleHolder?.partnerId ?? null);
+    if (mismatch) throw new ValidationError(mismatch, { vehicleId: mismatch });
     if (data.joinedAt < contract.startDate) {
       throw new ValidationError("O veículo não pode entrar antes do início do contrato.", {
         joinedAt: "Antes do início do contrato",
@@ -266,6 +291,12 @@ export class PartnerService {
     }
     await this.repo.removeVehicle(linkId);
     await this.repo.withdrawPending(contractId);
+  }
+
+  /** The non-ended contract a vehicle is in right now (no exit day), if any. */
+  async openContractOfVehicle(vehicleId: string): Promise<PartnerContract | null> {
+    const [link] = await this.repo.openLinksOfVehicle(vehicleId);
+    return link ? this.repo.findContract(link.contractId) : null;
   }
 
   /**

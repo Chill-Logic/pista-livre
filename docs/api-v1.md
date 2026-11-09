@@ -780,6 +780,12 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   oferecida: obrigatórios) (409 veículo em outro contrato aberto); `PATCH|DELETE
   /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, offerRate, offerRatePeriod, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
   ativo o veículo sai com `leftAt`).
+- **Titular e proprietário do veículo:** `POST|PUT /vehicles` aceitam `titleHolderPartnerId` (em nome de quem está o
+  documento) e `ownerPartnerId` (de quem é o veículo); vazio/null = a empresa; campo ausente no PUT mantém o atual.
+  Cada veículo vem com `titleHolder` e `owner` (`{partnerId, name}` | null). `GET /vehicles?owner=company|<partnerId>`
+  filtra pelo proprietário. Regra: só entra num contrato de parceiro o veículo que é DELE — proprietário = o parceiro;
+  titular = a empresa (investimento) ou o parceiro (administração); senão 422 explicando o que ajustar na ficha. Um
+  veículo em contrato aberto não pode ter a titularidade editada contra o contrato (422).
 - **Proposta versionada (o contrato só vale com o aceite do parceiro):** `GET /partner-contracts/:id/proposals` →
   `{items[{id, number, status (PROPOSED|ACCEPTED|REJECTED|WITHDRAWN|SUPERSEDED), createdAt, decidedAt, decisionNote,
   decidedIp, signatureRequestId, document}], acceptedVersionId, acceptedMatchesTerms}`; `POST

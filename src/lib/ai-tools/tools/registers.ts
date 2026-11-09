@@ -197,7 +197,7 @@ export const REGISTER_TOOLS: AiTool[] = [
   {
     name: "buscar_veiculos",
     title: "Buscar veículos",
-    description: "Lista veículos (até 20) pela placa, marca ou modelo. Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
+    description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento) e o proprietário (a empresa ou um parceiro). Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -222,11 +222,17 @@ export const REGISTER_TOOLS: AiTool[] = [
               }
             : {}),
         },
-        include: VEHICLE_INCLUDE,
+        include: { ...VEHICLE_INCLUDE, titleHolderPartner: { select: { name: true } }, ownerPartner: { select: { name: true } } },
         orderBy: { plate: "asc" },
         take: LIST_LIMIT,
       });
-      return rows.map((v) => ({ id: v.id, descricao: vehicleLabel(v), situacao: label(VEHICLE_STATUS_LABELS, v.status) }));
+      return rows.map((v) => ({
+        id: v.id,
+        descricao: vehicleLabel(v),
+        situacao: label(VEHICLE_STATUS_LABELS, v.status),
+        titular: v.titleHolderPartner?.name ?? "Empresa",
+        proprietario: v.ownerPartner?.name ?? "Empresa",
+      }));
     },
   },
   {
