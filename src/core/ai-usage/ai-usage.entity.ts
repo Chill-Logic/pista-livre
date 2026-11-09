@@ -3,6 +3,7 @@ export type AiSessionType =
   | "contract_personalize"
   | "proposal_personalize"
   | "contract_chat"
+  | "partner_contract_chat"
   | "proposal_chat"
   | "connection_test";
 
@@ -16,6 +17,7 @@ export type AiUsageOrigin =
   | { type: "LEAD"; id: string }
   | { type: "CONTRACT_DRAFT"; id: null }
   | { type: "PROPOSAL_DRAFT"; id: null }
+  | { type: "PARTNER_CONTRACT"; id: string }
   | { type: "INTEGRATION_TEST"; id: null };
 
 /** Who triggered the call and from where — what the record is attributed to. */

@@ -172,5 +172,5 @@ devolvam a resposta JÁ CALCULADA pelo servidor:
 
 Pedido do dono (2026-11-09): conforme o backend cresce, as ferramentas da IA/MCP (`lib/ai-tools/tools/`) precisam
 ser atualizadas — toda área nova ganha o trio buscar → ver → histórico (e respostas prontas de total, se houver
-dinheiro), com o padrão certo (`defaultOff` para sensível). **Pendente agora:** parceiros e contratos de parceiro
-(área do parceiro, 2026-11-09) ainda não têm ferramenta.
+dinheiro), com o padrão certo (`defaultOff` para sensível). **Feito:** parceiros ganharam `buscar_parceiros`, `ver_parceiro` e `ver_contrato_de_parceiro` (`tools/partners.ts`,
+nascem desligadas) e o chat tem o modo `partner_contract`. **Pendente:** a conta corrente e os repasses (fase 2).

@@ -65,6 +65,8 @@ function toContract(row: ContractRow): PartnerContract {
     startDate: day(row.startDate) as string,
     endDate: day(row.endDate),
     notes: row.notes,
+    documentId: row.documentId,
+    documentGeneratedAt: row.documentGeneratedAt,
     vehicles: row.vehicles.map(toLink).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)),
     createdAt: row.createdAt,
   };
@@ -193,6 +195,10 @@ export class PrismaPartnerRepository implements PartnerRepository {
 
   async deleteContract(id: string): Promise<void> {
     await this.db.partnerContract.delete({ where: { id } });
+  }
+
+  async setContractDocument(id: string, documentId: string): Promise<void> {
+    await this.db.partnerContract.update({ where: { id }, data: { documentId, documentGeneratedAt: new Date() } });
   }
 
   async openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]> {

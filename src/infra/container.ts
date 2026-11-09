@@ -26,6 +26,7 @@ import {
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { PartnerService } from "@/core/partners/partner.service";
+import { PartnerContractDocumentService } from "@/core/partners/partner-contract-document.service";
 import { PrismaPartnerRepository } from "./repositories/prisma-partner.repository";
 import { AnalyticsService } from "@/core/analytics/analytics.service";
 import { ProjectionReportService } from "@/core/projections/projection-report.service";
@@ -181,6 +182,7 @@ export interface Container {
   maintenances: MaintenanceService;
   suppliers: SupplierService;
   partners: PartnerService;
+  partnerDocuments: PartnerContractDocumentService;
   analytics: AnalyticsService;
   birthdays: BirthdayService;
   vehicleTypes: VehicleTypeService;
@@ -266,6 +268,7 @@ function build(): Container {
   const maintenanceRepo: MaintenanceRepository =
     new PrismaMaintenanceRepository(prisma);
   const supplierRepo: SupplierRepository = new PrismaSupplierRepository(prisma);
+  const partnerRepo = new PrismaPartnerRepository(prisma);
   const vehicleTypeRepo: VehicleTypeRepository =
     new PrismaVehicleTypeRepository(prisma);
   const categoryRepo: CategoryRepository = new PrismaCategoryRepository(prisma);
@@ -577,7 +580,8 @@ function build(): Container {
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo),
     suppliers: new SupplierService(supplierRepo),
-    partners: new PartnerService(new PrismaPartnerRepository(prisma), vehicleRepo, hasher),
+    partners: new PartnerService(partnerRepo, vehicleRepo, hasher),
+    partnerDocuments: new PartnerContractDocumentService(partnerRepo, vehicleRepo, documentService, htmlPdf, resolveCompanyVars),
     analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),

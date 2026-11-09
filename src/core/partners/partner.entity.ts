@@ -67,6 +67,9 @@ export interface PartnerContract {
   startDate: string;
   endDate: string | null;
   notes: string | null;
+  /** The contract's PDF (the last one generated), if any. */
+  documentId: string | null;
+  documentGeneratedAt: Date | null;
   vehicles: PartnerContractVehicle[];
   createdAt: Date;
 }

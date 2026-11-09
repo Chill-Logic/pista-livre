@@ -1,16 +1,13 @@
 import type { Partner, PartnerContract } from "@/core/partners/partner.entity";
-import { ForbiddenError } from "@/core/shared/errors";
 import { prisma } from "@/infra/db/prisma";
 import { requireBearerStaff } from "@/lib/api-v1";
 
-/** Partners are ADMIN only (403 for agents): contracts, shares and documents. */
-export async function requirePartnerAdmin(req: Request) {
-  const staff = await requireBearerStaff(req);
-  if (staff.role !== "ADMIN") throw new ForbiddenError("Só administradores gerenciam parceiros");
-  return staff;
+/** Partners are managed by the staff (admin and agent). */
+export function requirePartnerStaff(req: Request) {
+  return requireBearerStaff(req);
 }
 
-/** The partner as the gestão shows it (the document in full: admin only). */
+/** The partner as the gestão shows it (the document in full: staff only). */
 export function partnerDto(p: Partner) {
   return {
     id: p.id,

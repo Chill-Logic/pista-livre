@@ -383,6 +383,7 @@ export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
   proposal_personalize: "Personalizar proposta",
   contract_chat: "Chat do contrato",
   proposal_chat: "Chat da proposta",
+  partner_contract_chat: "Chat do contrato de parceiro",
   connection_test: "Teste de conexão",
 };
 
@@ -391,6 +392,7 @@ export const AI_USAGE_ORIGIN_LABELS: Record<string, string> = {
   LEAD: "Lead",
   CONTRACT_DRAFT: "Contrato (rascunho)",
   PROPOSAL_DRAFT: "Proposta avulsa",
+  PARTNER_CONTRACT: "Contrato de parceiro",
   INTEGRATION_TEST: "Integrações",
 };
 
@@ -502,6 +504,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   DEBT_PAYMENT: "Pagamentos de dívida",
   CUSTOMER_DEBT: "Débitos de cliente",
   EXPENSE: "Despesas",
+  PARTNER_CONTRACT: "Contratos de parceiro",
 };
 
 export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {

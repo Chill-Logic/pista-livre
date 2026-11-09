@@ -766,7 +766,7 @@ Parceiro = quem tem motos geridas pela empresa: **investimento** (motos no nome 
 recebe % do faturamento ou do lucro) ou **administração** (moto no nome do parceiro; a empresa fica com a taxa). Pessoa
 ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela gestão. Nada aqui move dinheiro.
 
-- **Gestão, só ADMIN (403 para agente):** `GET /partners?q&active&page&pageSize` → itens com `contractCount`,
+- **Gestão (equipe: admin e agente):** `GET /partners?q&active&page&pageSize` → itens com `contractCount`,
   `vehicleCount`; `POST /partners {name, tradeName?, documentType, document, email, phone?, pixKey?, notes?, active?}`
   (409 documento/e-mail repetido); `GET|PATCH|DELETE /partners/:id` (GET traz `contracts[…vehicles]`; DELETE só sem
   contratos); `PUT /partners/:id/access {password ≥ 8}` / `DELETE /partners/:id/access` (dá/tira o acesso; encerra
@@ -777,13 +777,21 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   acquisitionValue?, joinedAt}` (409 moto em outro contrato aberto); `PATCH|DELETE
   /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
   ativo a moto sai com `leftAt`).
+- **Documento do contrato (PDF com o assistente de IA):** `GET /partner-contracts/:id/document/draft` → `{html,
+  aiEnabled}` (texto-base de investimento ou administração montado com os dados; sem o bloco de assinaturas, que o
+  servidor refaz); `POST /partner-contracts/:id/document/preview {html}` → PDF (nada salvo); `POST
+  /partner-contracts/:id/document {html}` → 201 `{document, generatedAt}` (PDF anexado ao contrato como Document
+  `PARTNER_CONTRACT`; gerar de novo aponta para o novo, o antigo fica; pede moto no contrato); `GET
+  /partner-contracts/:id/document` → `{document | null, generatedAt}`. Chat: `POST /ai/chat {mode:
+  "partner_contract", partnerContractId, html, …}` (Uso da IA: `partner_contract_chat`, origem `PARTNER_CONTRACT`).
+  Upload manual de documento para `PARTNER_CONTRACT` é recusado (só o gerado).
 - **Login:** `POST /auth/partner/login {email, password}` → `{token, user{…, role: "PARTNER", kind: "partner"}}`
   (5 erros = 15 min). `GET /auth/me` devolve `kind: "partner"` e `pwa: null`.
 - **Área do parceiro (Bearer de parceiro; equipe e cliente → 401):** `GET /partner` (início: contratos não
   rascunho, motos, locação atual), `GET /partner/vehicles/:vehicleId` (locações, manutenções e vistorias da janela),
   `GET /partner/rentals/:rentalId` (extrato do aluguel recortado na janela + situação: ciclo de hoje, dias em atraso,
   valor em atraso, último pagamento), `PATCH /partner/profile {phone?, pixKey?}`, `PUT /partner/password
-  {currentPassword, newPassword}`. **Regra de visibilidade (servidor):** só o que toca uma moto do parceiro entre a
+  {currentPassword, newPassword}`. `GET /partner/contracts/:id/document` → o PDF do contrato dele (404 sem PDF ou contrato de outro); `GET /partner` traz `hasDocument` em cada contrato. **Regra de visibilidade (servidor):** só o que toca uma moto do parceiro entre a
   entrada dela no contrato e a saída (ou o fim do contrato, ou hoje); outra moto ou locação fora da janela → 404. Do
   locatário, só o nome (nada de CPF, contato, outras locações ou débitos). O portal do cliente não muda.
 - Rótulos: `PARTNER_DOCUMENT_TYPE_LABELS`, `PARTNER_CONTRACT_TYPE_LABELS`, `PARTNER_CONTRACT_STATUS_LABELS`,

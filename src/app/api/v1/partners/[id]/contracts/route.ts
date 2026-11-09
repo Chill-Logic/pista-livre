@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
-import { contractsDto, requirePartnerAdmin } from "../../partner-admin";
+import { contractsDto, requirePartnerStaff } from "../../partner-admin";
 
 export const OPTIONS = preflight;
 type Ctx = { params: Promise<{ id: string }> };
@@ -11,10 +11,10 @@ type Ctx = { params: Promise<{ id: string }> };
  * contributionType? (ASSETS|CASH), contributionAmount?, contributionDate?,
  * shareBase? (REVENUE|PROFIT), sharePercent?, adminFeePercent?, adminFeeFixed?,
  * payoutDay?, startDate, endDate?, notes?} → 201 + contract (a DRAFT: add the
- * motorcycles, then activate with PATCH status=ACTIVE). ADMIN only.
+ * motorcycles, then activate with PATCH status=ACTIVE).
  */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
-  await requirePartnerAdmin(req);
+  await requirePartnerStaff(req);
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const contract = await container.partners.createContract(id, { ...body, status: "DRAFT" });

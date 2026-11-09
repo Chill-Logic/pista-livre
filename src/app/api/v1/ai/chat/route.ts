@@ -17,7 +17,12 @@ const MAX_HISTORY = 20;
 const MAX_HTML = 60_000;
 
 function systemPrompt(mode: AiToolDocument["mode"]): string {
-  const doc = mode === "contract" ? "o CONTRATO de locação" : "a PROPOSTA de locação";
+  const doc =
+    mode === "contract"
+      ? "o CONTRATO de locação"
+      : mode === "partner_contract"
+        ? "o CONTRATO DE PARCEIRO (investimento em frota ou administração de veículos)"
+        : "a PROPOSTA de locação";
   return [
     `Você é o assistente de IA de uma locadora de veículos (motos, para motofrete), ajudando a equipe a ajustar ${doc} aberto no editor, em português do Brasil.`,
     "Você tem ferramentas para LER dados do sistema (cadastros, financeiro, operação, comercial, painel) e para EDITAR o rascunho aberto. O rascunho não é salvo por você: a pessoa revisa e salva.",
@@ -26,9 +31,15 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
     "Ferramentas de escrita (se você as tiver) NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "Antes de editar, leia o documento (ler_documento). Edite com trechos pequenos e exatos (substituir_trecho, inserir_trecho, remover_trecho); reescreva o documento inteiro só se o pedido mudar o texto todo.",
     "Mude SOMENTE o que foi pedido: copie o resto idêntico. Não invente valores, datas ou cláusulas — se faltar um dado, busque com as ferramentas ou pergunte.",
-    mode === "contract"
-      ? "Não altere a qualificação das partes nem o bloco de assinaturas, a menos que a pessoa peça explicitamente."
-      : "Mantenha o tom de apresentação comercial ao cliente.",
+    mode === "proposal"
+      ? "Mantenha o tom de apresentação comercial ao cliente."
+      : "Não altere a qualificação das partes nem o bloco de assinaturas, a menos que a pessoa peça explicitamente. Mantenha a linguagem jurídica, clara e formal.",
+    ...(mode === "partner_contract"
+      ? [
+          "Os termos (tipo, aporte, base e percentual, taxa, dia do repasse, vigência, motos) vêm do cadastro do contrato: se a pessoa pedir para mudar um termo, ajuste o texto e lembre que o cadastro do contrato também precisa ser atualizado na tela do contrato.",
+          "O repasse ao parceiro é sempre feito por fora: o sistema nunca paga ninguém.",
+        ]
+      : []),
     "Use só as tags já presentes (h1, h2, p, strong, ul, li); nada de estilos, sublinhado ou <hr>.",
     "Responda curto: diga o que mudou (ou o que encontrou) em uma ou duas frases. Nunca cole o HTML na resposta.",
     "O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
@@ -59,7 +70,8 @@ export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const mode: AiToolDocument["mode"] = body.mode === "proposal" ? "proposal" : "contract";
+  const mode: AiToolDocument["mode"] =
+    body.mode === "proposal" ? "proposal" : body.mode === "partner_contract" ? "partner_contract" : "contract";
   const message = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
   const html = typeof body.html === "string" ? body.html : "";
   if (!message) throw new ValidationError("Escreva uma mensagem", { message: "Escreva uma mensagem" });
@@ -74,9 +86,19 @@ export const POST = apiRoute(async (req) => {
   if (tools.length === 0) throw new ValidationError("Você não tem ferramentas de IA liberadas. Fale com o administrador.");
   const allowed = new Set(tools.map((t) => t.name));
 
+  const partnerContractId =
+    mode === "partner_contract" && typeof body.partnerContractId === "string" && body.partnerContractId
+      ? body.partnerContractId
+      : null;
+  if (mode === "partner_contract") {
+    if (!partnerContractId) throw new ValidationError("Informe o contrato de parceiro.");
+    await container.partners.getContract(partnerContractId); // 404
+  }
   const rentalId = typeof body.rentalId === "string" && body.rentalId ? body.rentalId : null;
   const leadId = typeof body.leadId === "string" && body.leadId ? body.leadId : null;
-  const origin: AiUsageOrigin = rentalId
+  const origin: AiUsageOrigin = partnerContractId
+    ? { type: "PARTNER_CONTRACT", id: partnerContractId }
+    : rentalId
     ? { type: "RENTAL", id: rentalId }
     : leadId
       ? { type: "LEAD", id: leadId }
@@ -87,7 +109,11 @@ export const POST = apiRoute(async (req) => {
   const actions: AiPendingActionView[] = [];
   const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
   const meta = requestMeta(req);
-  const context = [rentalId && `Locação aberta: id ${rentalId}.`, leadId && `Lead de origem: id ${leadId}.`]
+  const context = [
+    partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
+    rentalId && `Locação aberta: id ${rentalId}.`,
+    leadId && `Lead de origem: id ${leadId}.`,
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -104,7 +130,8 @@ export const POST = apiRoute(async (req) => {
     onUsage: (usage) =>
       container.aiUsage.record({
         trace: { userId: staff.id, origin },
-        sessionType: mode === "contract" ? "contract_chat" : "proposal_chat",
+        sessionType:
+          mode === "contract" ? "contract_chat" : mode === "partner_contract" ? "partner_contract_chat" : "proposal_chat",
         provider: config.provider,
         usage,
       }),
@@ -134,7 +161,7 @@ export const POST = apiRoute(async (req) => {
     method: "message",
     userId: staff.id,
     ...meta,
-    input: { mode, message, rentalId, leadId },
+    input: { mode, message, rentalId, leadId, partnerContractId },
     output: {
       reply: response.reply,
       changed: response.changed,

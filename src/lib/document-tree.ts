@@ -50,6 +50,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   DEBT_PAYMENT: { seg: "pagamentos-de-divida" },
   CUSTOMER_DEBT: { seg: "debitos-de-cliente" },
   EXPENSE: { seg: "despesas" },
+  PARTNER_CONTRACT: { seg: "contratos-de-parceiro" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
@@ -129,6 +130,9 @@ async function loadIndex() {
     container.customerDebts.byIds(idsOf("CUSTOMER_DEBT")),
     container.expenses.byIds(idsOf("EXPENSE")),
   ]);
+  const partnerContracts = idsOf("PARTNER_CONTRACT").length
+    ? await Promise.all([container.partners.listContracts(), container.partners.list()])
+    : null;
   const [vehicles, leads] = await Promise.all([
     container.vehicles.byIds([
       ...new Set([
@@ -188,6 +192,14 @@ async function loadIndex() {
         e.id,
         `${e.supplierName ?? e.description ?? "Despesa"}${e.vehicle ? ` · ${e.vehicle.plate}` : ""} · ${String(e.competence.getUTCMonth() + 1).padStart(2, "0")}/${e.competence.getUTCFullYear()}`,
       ]),
+    ),
+    PARTNER_CONTRACT: new Map(
+      partnerContracts
+        ? partnerContracts[0].map((c) => [
+            c.id,
+            `${c.code} · ${partnerContracts[1].find((p) => p.id === c.partnerId)?.name ?? "Parceiro"}`,
+          ])
+        : [],
     ),
     DEBT_PAYMENT: new Map(
       debtPayments.map((p) => [

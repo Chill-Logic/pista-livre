@@ -22,6 +22,7 @@ export interface PartnerRepository {
   createContract(partnerId: string, code: string, data: PartnerContractData): Promise<PartnerContract>;
   updateContract(id: string, data: PartnerContractData): Promise<PartnerContract>;
   deleteContract(id: string): Promise<void>;
+  setContractDocument(id: string, documentId: string): Promise<void>;
 
   /** Links of a vehicle in contracts not ENDED, without a `leftAt` (at most one is allowed). */
   openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]>;

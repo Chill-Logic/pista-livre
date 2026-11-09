@@ -305,6 +305,7 @@ enum DocumentOwnerType {
   DEBT_PAYMENT
   CUSTOMER_DEBT
   EXPENSE
+  PARTNER_CONTRACT
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -2012,6 +2013,9 @@ model PartnerContract {
   startDate          DateTime
   endDate            DateTime?
   notes              String?
+  /// O PDF do contrato (Document PARTNER_CONTRACT), o último gerado.
+  documentId          String?
+  documentGeneratedAt DateTime?
   createdAt          DateTime                 @default(now())
   updatedAt          DateTime                 @updatedAt
   partner            Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)

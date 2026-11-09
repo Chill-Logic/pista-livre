@@ -45,6 +45,8 @@ export const GET = apiRoute(async (req) => {
       payoutDay: c.payoutDay,
       startDate: c.startDate,
       endDate: c.endDate,
+      /** GET /partner/contracts/:id/document downloads it. */
+      hasDocument: c.documentId !== null,
       vehicles: c.vehicles.map((v) => {
         const brief = scope.vehicles.get(v.vehicleId);
         const open = !v.leftAt && c.status === "ACTIVE";

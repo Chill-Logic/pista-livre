@@ -43,7 +43,7 @@ export interface AiToolInfo {
 
 /** The document a chat is editing (draft tools change `html` in place). */
 export interface AiToolDocument {
-  mode: "contract" | "proposal";
+  mode: "contract" | "proposal" | "partner_contract";
   html: string;
 }
 
