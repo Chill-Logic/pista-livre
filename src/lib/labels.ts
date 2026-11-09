@@ -688,7 +688,7 @@ export const PARTNER_CONTRACT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const PARTNER_CONTRIBUTION_TYPE_LABELS: Record<string, string> = {
-  ASSETS: "Em bens (as motos)",
+  ASSETS: "Em bens (os veículos)",
   CASH: "Em dinheiro",
 };
 

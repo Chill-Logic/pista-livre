@@ -31,7 +31,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "buscar_parceiros",
     title: "Buscar parceiros",
     description:
-      "Lista parceiros (investidores e proprietários de motos geridas pela empresa) pelo nome, nome fantasia ou e-mail: tipo de pessoa, ativo, quantos contratos e motos. Depois use ver_parceiro.",
+      "Lista parceiros (investidores e proprietários de veículos geridos pela empresa) pelo nome, nome fantasia ou e-mail: tipo de pessoa, ativo, quantos contratos e veículos. Depois use ver_parceiro.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -52,7 +52,7 @@ export const PARTNER_TOOLS: AiTool[] = [
             email: p.email,
             ativo: p.active,
             contratos: own.length,
-            motos_em_contrato_ativo: own
+            veiculos_em_contrato_ativo: own
               .filter((c) => c.status === "ACTIVE")
               .reduce((n, c) => n + c.vehicles.filter((v) => !v.leftAt).length, 0),
           };
@@ -63,7 +63,7 @@ export const PARTNER_TOOLS: AiTool[] = [
   {
     name: "ver_parceiro",
     title: "Ver parceiro",
-    description: "Detalhe de um parceiro pelo id: contato, acesso à área do parceiro e os contratos (código, tipo, situação, motos). Para os termos de um contrato, use ver_contrato_de_parceiro.",
+    description: "Detalhe de um parceiro pelo id: contato, acesso à área do parceiro e os contratos (código, tipo, situação, veículos). Para os termos de um contrato, use ver_contrato_de_parceiro.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -88,7 +88,7 @@ export const PARTNER_TOOLS: AiTool[] = [
           codigo: c.code,
           tipo: label(PARTNER_CONTRACT_TYPE_LABELS, c.type),
           situacao: label(PARTNER_CONTRACT_STATUS_LABELS, c.status),
-          motos: c.vehicles.filter((v) => !v.leftAt).length,
+          veiculos: c.vehicles.filter((v) => !v.leftAt).length,
           inicio: c.startDate,
           fim: c.endDate,
         })),
@@ -99,7 +99,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "ver_contrato_de_parceiro",
     title: "Ver contrato de parceiro",
     description:
-      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, dia do repasse (sempre feito por fora), vigência, situação, as motos (com valor de aquisição e período no contrato) e se já tem PDF gerado.",
+      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, dia do repasse (sempre feito por fora), vigência, situação, os veículos (com valor de aquisição e período no contrato) e se já tem PDF gerado.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -128,8 +128,8 @@ export const PARTNER_TOOLS: AiTool[] = [
         inicio: c.startDate,
         fim: c.endDate,
         observacoes: c.notes,
-        motos: c.vehicles.map((v) => ({
-          moto: names.get(v.vehicleId) ?? v.vehicleId,
+        veiculos: c.vehicles.map((v) => ({
+          veiculo: names.get(v.vehicleId) ?? v.vehicleId,
           valor_de_aquisicao: v.acquisitionValue,
           entrou_em: v.joinedAt,
           saiu_em: v.leftAt,

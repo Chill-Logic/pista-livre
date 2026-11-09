@@ -40,7 +40,7 @@ export class PartnerContractDocumentService {
   async generate(contractId: string, bodyHtml: string): Promise<PartnerContract> {
     const vars = await this.vars(contractId);
     if (vars.vehicles.length === 0) {
-      throw new ValidationError("Inclua as motos do contrato antes de gerar o documento.");
+      throw new ValidationError("Inclua os veículos do contrato antes de gerar o documento.");
     }
     const pdf = await this.htmlPdf.fromHtml(this.full(bodyHtml, vars), { title: `Contrato ${vars.contract.code}` });
     const document = await this.documents.attach({

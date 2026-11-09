@@ -36,7 +36,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
       : "Não altere a qualificação das partes nem o bloco de assinaturas, a menos que a pessoa peça explicitamente. Mantenha a linguagem jurídica, clara e formal.",
     ...(mode === "partner_contract"
       ? [
-          "Os termos (tipo, aporte, base e percentual, taxa, dia do repasse, vigência, motos) vêm do cadastro do contrato: se a pessoa pedir para mudar um termo, ajuste o texto e lembre que o cadastro do contrato também precisa ser atualizado na tela do contrato.",
+          "Os termos (tipo, aporte, base e percentual, taxa, dia do repasse, vigência, veículos) vêm do cadastro do contrato: se a pessoa pedir para mudar um termo, ajuste o texto e lembre que o cadastro do contrato também precisa ser atualizado na tela do contrato.",
           "O repasse ao parceiro é sempre feito por fora: o sistema nunca paga ninguém.",
         ]
       : []),

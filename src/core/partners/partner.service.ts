@@ -132,7 +132,7 @@ export class PartnerService {
     await this.getById(partnerId);
     const data = partnerContractSchema.parse(input);
     if (data.status !== "DRAFT") {
-      throw new ValidationError("O contrato nasce como rascunho: inclua as motos e depois ative.");
+      throw new ValidationError("O contrato nasce como rascunho: inclua os veículos e depois ative.");
     }
     return this.repo.createContract(partnerId, genContractCode(), data);
   }
@@ -143,14 +143,14 @@ export class PartnerService {
     const sent = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
     const data = partnerContractSchema.parse({ ...sent, status: sent.status ?? current.status });
     if (data.status !== "DRAFT" && current.vehicles.length === 0) {
-      throw new ValidationError("Inclua ao menos uma moto antes de ativar o contrato.", { status: "Inclua ao menos uma moto" });
+      throw new ValidationError("Inclua ao menos um veículo antes de ativar o contrato.", { status: "Inclua ao menos um veículo" });
     }
     if (data.status === "ENDED" && !data.endDate) {
       throw new ValidationError("Informe o fim do contrato.", { endDate: "Informe o fim" });
     }
     const early = current.vehicles.find((v) => v.joinedAt < data.startDate);
     if (early) {
-      throw new ValidationError("Há moto que entrou antes do início do contrato.", { startDate: "Há moto que entrou antes" });
+      throw new ValidationError("Há veículo que entrou antes do início do contrato.", { startDate: "Há veículo que entrou antes" });
     }
     return this.repo.updateContract(id, data);
   }
@@ -166,18 +166,18 @@ export class PartnerService {
 
   async addVehicle(contractId: string, input: PartnerVehicleInput): Promise<PartnerContractVehicle> {
     const contract = await this.getContract(contractId);
-    if (contract.status === "ENDED") throw new ValidationError("Contrato encerrado não recebe motos.");
+    if (contract.status === "ENDED") throw new ValidationError("Contrato encerrado não recebe veículos.");
     const data = partnerVehicleSchema.parse(input);
     if (!(await this.vehicles.findById(data.vehicleId))) {
-      throw new ValidationError("Moto não encontrada.", { vehicleId: "Moto não encontrada" });
+      throw new ValidationError("Veículo não encontrado.", { vehicleId: "Veículo não encontrado" });
     }
     if (data.joinedAt < contract.startDate) {
-      throw new ValidationError("A moto não pode entrar antes do início do contrato.", {
+      throw new ValidationError("O veículo não pode entrar antes do início do contrato.", {
         joinedAt: "Antes do início do contrato",
       });
     }
     if ((await this.repo.openLinksOfVehicle(data.vehicleId)).length > 0) {
-      throw new ConflictError("Esta moto já está em outro contrato de parceiro.", {
+      throw new ConflictError("Este veículo já está em outro contrato de parceiro.", {
         vehicleId: "Já está em outro contrato",
       });
     }
@@ -194,7 +194,7 @@ export class PartnerService {
     const link = await this.linkOf(contractId, linkId);
     const data = partnerVehicleUpdateSchema.parse(input);
     if (data.joinedAt < contract.startDate) {
-      throw new ValidationError("A moto não pode entrar antes do início do contrato.", {
+      throw new ValidationError("O veículo não pode entrar antes do início do contrato.", {
         joinedAt: "Antes do início do contrato",
       });
     }
@@ -204,7 +204,7 @@ export class PartnerService {
     if (link.leftAt && !data.leftAt) {
       const open = await this.repo.openLinksOfVehicle(link.vehicleId);
       if (open.some((o) => o.id !== link.id)) {
-        throw new ConflictError("A moto já está em outro contrato.", { leftAt: "Já está em outro contrato" });
+        throw new ConflictError("O veículo já está em outro contrato.", { leftAt: "Já está em outro contrato" });
       }
     }
     return this.repo.updateVehicle(linkId, {
@@ -219,7 +219,7 @@ export class PartnerService {
     const contract = await this.getContract(contractId);
     await this.linkOf(contractId, linkId);
     if (contract.status !== "DRAFT") {
-      throw new ValidationError("Em contrato ativo, registre a saída da moto em vez de removê-la.");
+      throw new ValidationError("Em contrato ativo, registre a saída do veículo em vez de removê-lo.");
     }
     await this.repo.removeVehicle(linkId);
   }

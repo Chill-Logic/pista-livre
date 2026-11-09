@@ -109,7 +109,7 @@ export type PartnerContractInput = z.input<typeof partnerContractSchema>;
 export type PartnerContractData = z.output<typeof partnerContractSchema>;
 
 export const partnerVehicleSchema = z.object({
-  vehicleId: z.string().trim().min(1, "Escolha a moto"),
+  vehicleId: z.string().trim().min(1, "Escolha o veículo"),
   acquisitionValue: money,
   joinedAt: isoDay,
 });

@@ -41,7 +41,7 @@ function partnerQualification(p: Partner): string {
 }
 
 function vehicleList(vehicles: PartnerContractVehicleDoc[], withValue: boolean): string {
-  if (vehicles.length === 0) return "<p>[Inclua as motos do contrato antes de gerar o documento.]</p>";
+  if (vehicles.length === 0) return "<p>[Inclua os veículos do contrato antes de gerar o documento.]</p>";
   return `<ul>${vehicles
     .map(
       (v) =>
