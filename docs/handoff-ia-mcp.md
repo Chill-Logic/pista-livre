@@ -139,7 +139,7 @@ devolvam a resposta JÁ CALCULADA pelo servidor:
   prejuízo"). Conta inteira no servidor (core), com testes.
 - Débitos da empresa já previstos ("Dívidas"): devolver os totais prontos (`summarizeDebts`), não só a lista.
 
-## Feito na etapa das ferramentas (2026-11-09, tarde) — commits locais, NÃO publicados
+## Feito na etapa das ferramentas (2026-11-09, tarde) — no ar (backend `0774cd5` ~13:39, webapp `1948229` 13:43; correção do resultado por cliente em `99f6c27`)
 
 - Catálogo dividido em `lib/ai-tools/tools/{registers,finance,operations,commercial,crm-write,draft,gaps}.ts`
   (`shared.ts` = tipos e helpers). 50 ferramentas: 41 de leitura, 5 de rascunho, 4 de escrita. Trio buscar → ver →
