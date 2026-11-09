@@ -71,7 +71,7 @@ sempre em português do Brasil.
      troca o HTML do editor (setHtml + version++) com **Desfazer**. Mostrar o chat só se `/ai/me` →
      `aiEnabled && chatTools.length`.
    - **`/gestao/autorizar-ia`** (consentimento): exige login (RequireAuth já volta para o destino); GET
-     `/ai/oauth/consent?<query>` mostra app, host do redirect e as ferramentas; Aprovar/Recusar → POST → `window.
+     `/api/v1/oauth/consent?<query>` mostra app, host do redirect e as ferramentas; Aprovar/Recusar → POST → `window.
      location = redirectTo`. Conferir se o `RealmPrefixRedirect` preserva a query em app.gestao.
    - **Integrações** (item novo no menu lateral, todos): escolher provedor (Claude, ChatGPT, Gemini, outro MCP) e
      tutorial por forma de uso — CLI (Claude Code `claude mcp add --transport http pista-livre <url>`, Gemini CLI,
