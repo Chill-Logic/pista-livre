@@ -4,6 +4,11 @@ import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import {
+  PARTNER_COST_LABELS,
+  PARTNER_COST_PAYER_LABELS,
+  PARTNER_PAYOUT_FREQUENCY_LABELS,
+  RATE_PERIOD_LABELS,
+  WEEKDAY_LABELS,
   PARTNER_CONTRACT_STATUS_LABELS,
   PARTNER_CONTRACT_TYPE_LABELS,
   PARTNER_CONTRIBUTION_TYPE_LABELS,
@@ -99,7 +104,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "ver_contrato_de_parceiro",
     title: "Ver contrato de parceiro",
     description:
-      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, dia do repasse (sempre feito por fora), vigência, situação, os veículos (com valor de aquisição e período no contrato) e se já tem PDF gerado.",
+      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, repasse (recorrência e dia; sempre feito por fora), quem paga cada despesa (manutenção, seguro, rastreador, IPVA, multas), vigência, situação, os veículos (com valor de aquisição, valor e recorrência da locação oferecida e período no contrato) e se já tem PDF gerado.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -124,13 +129,21 @@ export const PARTNER_TOOLS: AiTool[] = [
           : null,
         parte_do_parceiro: c.shareBase ? { base: label(PARTNER_SHARE_BASE_LABELS, c.shareBase), percentual: c.sharePercent } : null,
         taxa_da_empresa: c.adminFeePercent != null || c.adminFeeFixed != null ? { percentual: c.adminFeePercent, fixa_por_moto: c.adminFeeFixed } : null,
-        dia_do_repasse: c.payoutDay,
+        repasse: {
+          recorrencia: label(PARTNER_PAYOUT_FREQUENCY_LABELS, c.payoutFrequency),
+          dia_do_mes: c.payoutDay,
+          dia_da_semana: c.payoutWeekday != null ? (WEEKDAY_LABELS[c.payoutWeekday] ?? null) : null,
+        },
+        quem_paga: Object.fromEntries(
+          Object.entries(c.costs).map(([cost, who]) => [label(PARTNER_COST_LABELS, cost), label(PARTNER_COST_PAYER_LABELS, who)]),
+        ),
         inicio: c.startDate,
         fim: c.endDate,
         observacoes: c.notes,
         veiculos: c.vehicles.map((v) => ({
           veiculo: names.get(v.vehicleId) ?? v.vehicleId,
           valor_de_aquisicao: v.acquisitionValue,
+          locacao_oferecida: v.offerRate != null ? { valor: v.offerRate, recorrencia: label(RATE_PERIOD_LABELS, v.offerRatePeriod) } : null,
           entrou_em: v.joinedAt,
           saiu_em: v.leftAt,
         })),

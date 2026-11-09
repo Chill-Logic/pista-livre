@@ -5,7 +5,7 @@ import type {
   PartnerContract,
   PartnerContractVehicle,
 } from "@/core/partners/partner.entity";
-import type { PartnerRepository } from "@/core/partners/partner.repository";
+import type { PartnerRepository, VehicleLinkData } from "@/core/partners/partner.repository";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 
 type PartnerRow = Prisma.PartnerGetPayload<Record<string, never>>;
@@ -42,6 +42,8 @@ function toLink(row: LinkRow): PartnerContractVehicle {
     contractId: row.contractId,
     vehicleId: row.vehicleId,
     acquisitionValue: num(row.acquisitionValue),
+    offerRate: num(row.offerRate),
+    offerRatePeriod: row.offerRatePeriod,
     joinedAt: day(row.joinedAt) as string,
     leftAt: day(row.leftAt),
   };
@@ -61,7 +63,16 @@ function toContract(row: ContractRow): PartnerContract {
     sharePercent: num(row.sharePercent),
     adminFeePercent: num(row.adminFeePercent),
     adminFeeFixed: num(row.adminFeeFixed),
+    payoutFrequency: row.payoutFrequency,
     payoutDay: row.payoutDay,
+    payoutWeekday: row.payoutWeekday,
+    costs: {
+      maintenance: row.maintenancePaidBy,
+      insurance: row.insurancePaidBy,
+      tracker: row.trackerPaidBy,
+      taxes: row.taxesPaidBy,
+      fines: row.finesPaidBy,
+    },
     startDate: day(row.startDate) as string,
     endDate: day(row.endDate),
     notes: row.notes,
@@ -98,7 +109,14 @@ function contractData(data: PartnerContractData) {
     sharePercent: data.sharePercent,
     adminFeePercent: data.adminFeePercent,
     adminFeeFixed: data.adminFeeFixed,
+    payoutFrequency: data.payoutFrequency,
     payoutDay: data.payoutDay,
+    payoutWeekday: data.payoutWeekday,
+    maintenancePaidBy: data.costs.maintenance,
+    insurancePaidBy: data.costs.insurance,
+    trackerPaidBy: data.costs.tracker,
+    taxesPaidBy: data.costs.taxes,
+    finesPaidBy: data.costs.fines,
     startDate: calendar(data.startDate),
     endDate: data.endDate ? calendar(data.endDate) : null,
     notes: data.notes,
@@ -215,22 +233,31 @@ export class PrismaPartnerRepository implements PartnerRepository {
 
   async addVehicle(
     contractId: string,
-    data: { vehicleId: string; acquisitionValue: number | null; joinedAt: string },
+    data: VehicleLinkData & { vehicleId: string },
   ): Promise<PartnerContractVehicle> {
     const row = await this.db.partnerContractVehicle.create({
-      data: { contractId, vehicleId: data.vehicleId, acquisitionValue: data.acquisitionValue, joinedAt: calendar(data.joinedAt) },
+      data: {
+        contractId,
+        vehicleId: data.vehicleId,
+        acquisitionValue: data.acquisitionValue,
+        offerRate: data.offerRate,
+        offerRatePeriod: data.offerRatePeriod,
+        joinedAt: calendar(data.joinedAt),
+      },
     });
     return toLink(row);
   }
 
   async updateVehicle(
     id: string,
-    data: { acquisitionValue: number | null; joinedAt: string; leftAt: string | null },
+    data: VehicleLinkData & { leftAt: string | null },
   ): Promise<PartnerContractVehicle> {
     const row = await this.db.partnerContractVehicle.update({
       where: { id },
       data: {
         acquisitionValue: data.acquisitionValue,
+        offerRate: data.offerRate,
+        offerRatePeriod: data.offerRatePeriod,
         joinedAt: calendar(data.joinedAt),
         leftAt: data.leftAt ? calendar(data.leftAt) : null,
       },

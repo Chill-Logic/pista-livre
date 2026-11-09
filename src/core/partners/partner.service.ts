@@ -184,6 +184,8 @@ export class PartnerService {
     return this.repo.addVehicle(contractId, {
       vehicleId: data.vehicleId,
       acquisitionValue: data.acquisitionValue ?? null,
+      offerRate: data.offerRate,
+      offerRatePeriod: data.offerRatePeriod,
       joinedAt: data.joinedAt,
     });
   }
@@ -209,6 +211,8 @@ export class PartnerService {
     }
     return this.repo.updateVehicle(linkId, {
       acquisitionValue: data.acquisitionValue ?? null,
+      offerRate: data.offerRate,
+      offerRatePeriod: data.offerRatePeriod,
       joinedAt: data.joinedAt,
       leftAt: data.leftAt ?? null,
     });

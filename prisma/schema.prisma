@@ -1956,6 +1956,20 @@ enum PartnerShareBase {
   PROFIT
 }
 
+/// Recorrência do repasse ao parceiro (sempre feito por fora).
+enum PartnerPayoutFrequency {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+/// Quem arca com uma despesa do veículo de contrato.
+enum PartnerCostPayer {
+  COMPANY
+  PARTNER
+  RENTER
+}
+
 enum PartnerContractStatus {
   DRAFT
   ACTIVE
@@ -2008,8 +2022,16 @@ model PartnerContract {
   /// Taxa da empresa (administração; pode existir no investimento sobre o lucro).
   adminFeePercent    Decimal?                 @db.Decimal(5, 2)
   adminFeeFixed      Decimal?                 @db.Decimal(10, 2)
-  /// Repasse (sempre por fora): dia do mês.
+  /// Repasse (sempre por fora): recorrência, dia do mês (mensal) ou da semana (semanal/quinzenal, 0 = domingo).
+  payoutFrequency    PartnerPayoutFrequency   @default(MONTHLY)
   payoutDay          Int?
+  payoutWeekday      Int?
+  /// Quem paga cada despesa dos veículos do contrato.
+  maintenancePaidBy  PartnerCostPayer         @default(COMPANY)
+  insurancePaidBy    PartnerCostPayer         @default(COMPANY)
+  trackerPaidBy      PartnerCostPayer         @default(COMPANY)
+  taxesPaidBy        PartnerCostPayer         @default(COMPANY)
+  finesPaidBy        PartnerCostPayer         @default(RENTER)
   startDate          DateTime
   endDate            DateTime?
   notes              String?
@@ -2033,8 +2055,11 @@ model PartnerContractVehicle {
   id               String          @id @default(cuid())
   contractId       String
   vehicleId        String
-  /// Aporte em bens: quanto o parceiro pagou pela moto.
+  /// Aporte em bens: quanto o parceiro pagou pelo veículo.
   acquisitionValue Decimal?        @db.Decimal(12, 2)
+  /// Por quanto a empresa oferece a locação deste veículo, e a recorrência.
+  offerRate        Decimal?        @db.Decimal(10, 2)
+  offerRatePeriod  RatePeriod?
   joinedAt         DateTime
   leftAt           DateTime?
   createdAt        DateTime        @default(now())

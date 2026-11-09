@@ -771,11 +771,14 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   (409 documento/e-mail repetido); `GET|PATCH|DELETE /partners/:id` (GET traz `contracts[…vehicles]`; DELETE só sem
   contratos); `PUT /partners/:id/access {password ≥ 8}` / `DELETE /partners/:id/access` (dá/tira o acesso; encerra
   as sessões dele). Contratos: `POST /partners/:id/contracts {type, contributionType?, contributionAmount?,
-  contributionDate?, shareBase?, sharePercent?, adminFeePercent?, adminFeeFixed?, payoutDay?, startDate, endDate?,
-  notes?}` (nasce DRAFT); `GET|PATCH|DELETE /partner-contracts/:id` (PATCH com `status` DRAFT|ACTIVE|ENDED: ACTIVE pede
+  contributionDate?, shareBase?, sharePercent?, adminFeePercent?, adminFeeFixed?, payoutFrequency? (WEEKLY|BIWEEKLY|
+  MONTHLY, padrão MONTHLY), payoutDay? (mensal: 1–31), payoutWeekday? (semanal/quinzenal: 0 = domingo), costs?{maintenance,
+  insurance, tracker, taxes, fines: COMPANY|PARTNER|RENTER (RENTER só manutenção e multas); padrão empresa e multas
+  do locatário}, startDate, endDate?, notes?}` (nasce DRAFT); `GET|PATCH|DELETE /partner-contracts/:id` (PATCH com `status` DRAFT|ACTIVE|ENDED: ACTIVE pede
   veículo, ENDED pede `endDate`; DELETE só rascunho); `POST /partner-contracts/:id/vehicles {vehicleId,
-  acquisitionValue?, joinedAt}` (409 veículo em outro contrato aberto); `PATCH|DELETE
-  /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
+  acquisitionValue?, offerRate, offerRatePeriod (DAILY|WEEKLY|MONTHLY), joinedAt}` (valor e recorrência da locação
+  oferecida: obrigatórios) (409 veículo em outro contrato aberto); `PATCH|DELETE
+  /partner-contracts/:id/vehicles/:linkId {acquisitionValue?, offerRate, offerRatePeriod, joinedAt, leftAt?}` (DELETE só em rascunho; em contrato
   ativo o veículo sai com `leftAt`).
 - **Documento do contrato (PDF com o assistente de IA):** `GET /partner-contracts/:id/document/draft` → `{html,
   aiEnabled}` (texto-base de investimento ou administração montado com os dados; sem o bloco de assinaturas, que o
@@ -795,5 +798,6 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   entrada dela no contrato e a saída (ou o fim do contrato, ou hoje); outro veículo ou locação fora da janela → 404. Do
   locatário, só o nome (nada de CPF, contato, outras locações ou débitos). O portal do cliente não muda.
 - Rótulos: `PARTNER_DOCUMENT_TYPE_LABELS`, `PARTNER_CONTRACT_TYPE_LABELS`, `PARTNER_CONTRACT_STATUS_LABELS`,
-  `PARTNER_CONTRIBUTION_TYPE_LABELS`, `PARTNER_SHARE_BASE_LABELS`.
+  `PARTNER_CONTRIBUTION_TYPE_LABELS`, `PARTNER_SHARE_BASE_LABELS`, `PARTNER_PAYOUT_FREQUENCY_LABELS`,
+  `PARTNER_COST_PAYER_LABELS`, `PARTNER_COST_LABELS`.
 - Produção: acrescentar `https://app.parceiro.pistalivrelocacoes.com.br` ao `WEBAPP_ORIGIN` (CORS).

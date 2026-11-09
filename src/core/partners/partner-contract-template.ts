@@ -12,6 +12,8 @@ export interface PartnerContractVehicleDoc {
   chassis: string;
   renavam: string;
   acquisitionValue: number | null;
+  offerRate: number | null;
+  offerRatePeriod: string | null;
   joinedAt: string;
 }
 
@@ -31,6 +33,18 @@ const esc = (v: string | number | null | undefined) =>
 
 const cpfMask = (d: string) => d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
 const plateMask = (p: string) => (p.length === 7 ? `${p.slice(0, 3)}-${p.slice(3)}` : p);
+const PERIOD: Record<string, string> = { DAILY: "por dia", WEEKLY: "por semana", MONTHLY: "por mês" };
+const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+const PAYER: Record<string, string> = { COMPANY: "a EMPRESA", PARTNER: "o PARCEIRO", RENTER: "o LOCATÁRIO" };
+const COST: Record<string, string> = {
+  maintenance: "Manutenção preventiva e corretiva",
+  insurance: "Seguro",
+  tracker: "Rastreador",
+  taxes: "IPVA, licenciamento e taxas do veículo",
+  fines: "Multas de trânsito",
+};
+const offer = (v: PartnerContractVehicleDoc) =>
+  v.offerRate != null && v.offerRatePeriod ? `, locação oferecida a ${money(v.offerRate)} ${PERIOD[v.offerRatePeriod] ?? ""}` : "";
 const percent = (v: number | null) => (v == null ? "" : `${String(v).replace(".", ",")}%`);
 
 function partnerQualification(p: Partner): string {
@@ -45,7 +59,7 @@ function vehicleList(vehicles: PartnerContractVehicleDoc[], withValue: boolean):
   return `<ul>${vehicles
     .map(
       (v) =>
-        `<li>${esc(v.brandModel)} ${v.year}${v.color ? `, cor ${esc(v.color)}` : ""}, placa ${esc(plateMask(v.plate))}, chassi ${esc(v.chassis)}, RENAVAM ${esc(v.renavam)}${withValue && v.acquisitionValue != null ? `, valor de aquisição ${money(v.acquisitionValue)}` : ""}, no contrato desde ${short(v.joinedAt)}</li>`,
+        `<li>${esc(v.brandModel)} ${v.year}${v.color ? `, cor ${esc(v.color)}` : ""}, placa ${esc(plateMask(v.plate))}, chassi ${esc(v.chassis)}, RENAVAM ${esc(v.renavam)}${withValue && v.acquisitionValue != null ? `, valor de aquisição ${money(v.acquisitionValue)}` : ""}${offer(v)}, no contrato desde ${short(v.joinedAt)}</li>`,
     )
     .join("")}</ul>`;
 }
@@ -57,9 +71,25 @@ function term(c: PartnerContract): string {
 }
 
 function payout(c: PartnerContract): string {
-  return c.payoutDay
-    ? `até o dia ${c.payoutDay} de cada mês, referente ao mês anterior`
-    : "mensalmente, em data combinada entre as partes, referente ao mês anterior";
+  if (c.payoutFrequency === "MONTHLY") {
+    return c.payoutDay
+      ? `mensalmente, até o dia ${c.payoutDay} de cada mês, referente ao mês anterior`
+      : "mensalmente, em data combinada entre as partes, referente ao mês anterior";
+  }
+  const every = c.payoutFrequency === "WEEKLY" ? "semanalmente" : "quinzenalmente";
+  const when = c.payoutWeekday != null ? `, às ${WEEKDAYS[c.payoutWeekday]}s` : "";
+  const span = c.payoutFrequency === "WEEKLY" ? "à semana anterior" : "aos quinze dias anteriores";
+  return `${every}${when}, referente ${span}`;
+}
+
+/** Who bears each vehicle cost, as agreed in the contract. */
+function costsClause(c: PartnerContract, partnerRole: string): string {
+  const who = (k: keyof PartnerContract["costs"]) => (PAYER[c.costs[k]] ?? "").replace("o PARCEIRO", `o ${partnerRole}`);
+  const items = (Object.keys(COST) as (keyof PartnerContract["costs"])[])
+    .map((k) => `<li>${COST[k]}: ${who(k)}</li>`)
+    .join("");
+  return `<p>As despesas dos veículos ficam a cargo de:</p><ul>${items}</ul>
+<p>Despesa a cargo do ${partnerRole} paga pela ${c.type === "INVESTMENT" ? "EMPRESA" : "ADMINISTRADORA"} é descontada do repasse seguinte, com o comprovante no demonstrativo. Despesa a cargo do LOCATÁRIO é cobrada dele; enquanto não for recebida, não é descontada do ${partnerRole}.</p>`;
 }
 
 function investment({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
@@ -77,6 +107,7 @@ function investment({ company, partner, contract, vehicles }: PartnerContractDoc
   }:</p>
 ${vehicleList(vehicles, assets)}
 <p>1.2. Os veículos integram a frota da EMPRESA, que os opera em nome próprio (locação, cobrança, manutenção e relação com os locatários). Os locatários são clientes da EMPRESA.</p>
+<p>1.3. A EMPRESA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao INVESTIDOR.</p>
 <h2>CLÁUSULA SEGUNDA – DA GARANTIA</h2>
 <p>2.1. Os veículos descritos na Cláusula Primeira constituem a garantia do INVESTIDOR enquanto vigorar este contrato. A EMPRESA não os alienará nem os onerará sem a concordância expressa do INVESTIDOR.</p>
 <h2>CLÁUSULA TERCEIRA – DA PARTICIPAÇÃO NOS RESULTADOS</h2>
@@ -87,16 +118,18 @@ ${
     : "<p>3.2. Considera-se apenas o valor efetivamente pago pelos locatários; valores em atraso entram na apuração do mês em que forem recebidos. A caução dos locatários não integra a receita.</p>"
 }
 <p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do INVESTIDOR, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>
-<h2>CLÁUSULA QUARTA – DAS OBRIGAÇÕES DA EMPRESA</h2>
-<p>4.1. Manter os veículos em condições de uso, com manutenção preventiva e corretiva, seguro e documentação regular, e prestar contas ao INVESTIDOR de forma transparente.</p>
-<p>4.2. Responder por multas, tributos e encargos lançados em seu nome, sem prejuízo de reavê-los dos locatários.</p>
-<h2>CLÁUSULA QUINTA – DA VIGÊNCIA E DA RESCISÃO</h2>
-<p>5.1. Este contrato vigora ${term(contract)}.</p>
-<p>5.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao INVESTIDOR, arcando com os custos da transferência.</p>
-<h2>CLÁUSULA SEXTA – DO SINISTRO</h2>
-<p>6.1. Em caso de sinistro com perda total ou roubo de veículo do contrato, a indenização do seguro será destinada ao INVESTIDOR na proporção do valor do veículo, e o veículo deixará de integrar este contrato.</p>
-<h2>CLÁUSULA SÉTIMA – DO FORO</h2>
-<p>7.1. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste contrato.</p>
+<h2>CLÁUSULA QUARTA – DAS DESPESAS DOS VEÍCULOS</h2>
+${costsClause(contract, "INVESTIDOR")}
+<h2>CLÁUSULA QUINTA – DAS OBRIGAÇÕES DA EMPRESA</h2>
+<p>5.1. Manter os veículos em condições de uso e com a documentação regular, cuidar das despesas a seu cargo e prestar contas ao INVESTIDOR de forma transparente.</p>
+<p>5.2. Comunicar ao INVESTIDOR multas e encargos lançados em seu nome sobre os veículos do contrato, cobrando-os de quem os deve conforme a Cláusula Quarta.</p>
+<h2>CLÁUSULA SEXTA – DA VIGÊNCIA E DA RESCISÃO</h2>
+<p>6.1. Este contrato vigora ${term(contract)}.</p>
+<p>6.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao INVESTIDOR, arcando com os custos da transferência.</p>
+<h2>CLÁUSULA SÉTIMA – DO SINISTRO</h2>
+<p>7.1. Em caso de sinistro com perda total ou roubo de veículo do contrato, a indenização do seguro será destinada ao INVESTIDOR na proporção do valor do veículo, e o veículo deixará de integrar este contrato.</p>
+<h2>CLÁUSULA OITAVA – DO FORO</h2>
+<p>8.1. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste contrato.</p>
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;
 }
 
@@ -115,12 +148,14 @@ function management({ company, partner, contract, vehicles }: PartnerContractDoc
 <p>1.1. O PROPRIETÁRIO entrega à ADMINISTRADORA, para administração e locação a terceiros, os veículos abaixo, de sua propriedade e registrados em seu nome:</p>
 ${vehicleList(vehicles, false)}
 <p>1.2. A ADMINISTRADORA fará a locação, a cobrança, a manutenção e a relação com os locatários, que são clientes da ADMINISTRADORA.</p>
+<p>1.3. A ADMINISTRADORA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao PROPRIETÁRIO.</p>
 <h2>CLÁUSULA SEGUNDA – DA REMUNERAÇÃO</h2>
 <p>2.1. Pela administração, a ADMINISTRADORA fará jus a ${fee || "[taxa a definir]"}.</p>
 <p>2.2. O valor recebido dos locatários, deduzidos a taxa de administração e as despesas dos veículos combinadas entre as partes, será repassado ao PROPRIETÁRIO ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>
-<h2>CLÁUSULA TERCEIRA – DAS OBRIGAÇÕES</h2>
-<p>3.1. O PROPRIETÁRIO mantém a documentação dos veículos regular e arca com os tributos e encargos de propriedade, salvo acordo em contrário.</p>
-<p>3.2. A ADMINISTRADORA zela pelos veículos, mantém a manutenção em dia e presta contas de forma transparente.</p>
+<h2>CLÁUSULA TERCEIRA – DAS DESPESAS E DAS OBRIGAÇÕES</h2>
+${costsClause(contract, "PROPRIETÁRIO")}
+<p>3.1. O PROPRIETÁRIO mantém a documentação dos veículos regular.</p>
+<p>3.2. A ADMINISTRADORA zela pelos veículos, cuida das despesas a seu cargo e presta contas de forma transparente.</p>
 <h2>CLÁUSULA QUARTA – DA VIGÊNCIA E DA RESCISÃO</h2>
 <p>4.1. Este contrato vigora ${term(contract)}.</p>
 <p>4.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas as locações em curso e feito o acerto final, a ADMINISTRADORA devolverá os veículos ao PROPRIETÁRIO.</p>

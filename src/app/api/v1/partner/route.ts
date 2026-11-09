@@ -9,8 +9,10 @@ export const OPTIONS = preflight;
  * GET /api/v1/partner → {partner{name, tradeName, documentType, email, phone,
  * pixKey}, contracts[{id, code, type, status, contributionType,
  * contributionAmount, contributionDate, shareBase, sharePercent,
- * adminFeePercent, adminFeeFixed, payoutDay, startDate, endDate, vehicles[{
- * vehicleId, plate, label, status, acquisitionValue, joinedAt, leftAt,
+ * adminFeePercent, adminFeeFixed, payoutFrequency, payoutDay, payoutWeekday,
+ * costs{maintenance, insurance, tracker, taxes, fines: COMPANY|PARTNER|RENTER},
+ * startDate, endDate, hasDocument, vehicles[{vehicleId, plate, label, status,
+ * acquisitionValue, offerRate, offerRatePeriod, joinedAt, leftAt,
  * currentRental{id, code, customerName, visibleFrom} | null}]}]}. The home of
  * app.parceiro: drafts never show; only the partner's own motorcycles.
  */
@@ -42,7 +44,10 @@ export const GET = apiRoute(async (req) => {
       sharePercent: c.sharePercent,
       adminFeePercent: c.adminFeePercent,
       adminFeeFixed: c.adminFeeFixed,
+      payoutFrequency: c.payoutFrequency,
       payoutDay: c.payoutDay,
+      payoutWeekday: c.payoutWeekday,
+      costs: c.costs,
       startDate: c.startDate,
       endDate: c.endDate,
       /** GET /partner/contracts/:id/document downloads it. */
@@ -59,6 +64,8 @@ export const GET = apiRoute(async (req) => {
           label: brief?.label ?? null,
           status: open ? (brief?.status ?? null) : null,
           acquisitionValue: v.acquisitionValue,
+          offerRate: v.offerRate,
+          offerRatePeriod: v.offerRatePeriod,
           joinedAt: v.joinedAt,
           leftAt: v.leftAt,
           currentRental: current

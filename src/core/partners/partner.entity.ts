@@ -1,3 +1,5 @@
+import type { RatePeriod } from "../vehicles/vehicle.entity";
+
 export const PARTNER_DOCUMENT_TYPES = ["CPF", "CNPJ"] as const;
 export type PartnerDocumentType = (typeof PARTNER_DOCUMENT_TYPES)[number];
 
@@ -12,6 +14,20 @@ export type PartnerContributionType = (typeof PARTNER_CONTRIBUTION_TYPES)[number
 /** What the partner's share is taken from. */
 export const PARTNER_SHARE_BASES = ["REVENUE", "PROFIT"] as const;
 export type PartnerShareBase = (typeof PARTNER_SHARE_BASES)[number];
+
+/** How often the partner's payout happens (always made outside the system). */
+export const PARTNER_PAYOUT_FREQUENCIES = ["WEEKLY", "BIWEEKLY", "MONTHLY"] as const;
+export type PartnerPayoutFrequency = (typeof PARTNER_PAYOUT_FREQUENCIES)[number];
+
+/** Who bears a vehicle cost. The renter only for maintenance caused by misuse and fines. */
+export const PARTNER_COST_PAYERS = ["COMPANY", "PARTNER", "RENTER"] as const;
+export type PartnerCostPayer = (typeof PARTNER_COST_PAYERS)[number];
+
+/** The vehicle costs a contract assigns. */
+export const PARTNER_COSTS = ["maintenance", "insurance", "tracker", "taxes", "fines"] as const;
+export type PartnerCost = (typeof PARTNER_COSTS)[number];
+/** Costs the renter can bear (the others are the company's or the partner's). */
+export const RENTER_PAYABLE_COSTS: readonly PartnerCost[] = ["maintenance", "fines"];
 
 export const PARTNER_CONTRACT_STATUSES = ["DRAFT", "ACTIVE", "ENDED"] as const;
 export type PartnerContractStatus = (typeof PARTNER_CONTRACT_STATUSES)[number];
@@ -45,6 +61,9 @@ export interface PartnerContractVehicle {
   vehicleId: string;
   /** Contribution in assets: what the partner paid for it. */
   acquisitionValue: number | null;
+  /** What the company offers the vehicle's rental for, and how often it's charged. */
+  offerRate: number | null;
+  offerRatePeriod: RatePeriod | null;
   /** Calendar days (YYYY-MM-DD). */
   joinedAt: string;
   leftAt: string | null;
@@ -63,7 +82,13 @@ export interface PartnerContract {
   sharePercent: number | null;
   adminFeePercent: number | null;
   adminFeeFixed: number | null;
+  payoutFrequency: PartnerPayoutFrequency;
+  /** Monthly: day of the month. */
   payoutDay: number | null;
+  /** Weekly/biweekly: 0 = Sunday … 6 = Saturday. */
+  payoutWeekday: number | null;
+  /** Who pays each vehicle cost. */
+  costs: Record<PartnerCost, PartnerCostPayer>;
   startDate: string;
   endDate: string | null;
   notes: string | null;

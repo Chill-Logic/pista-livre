@@ -3,6 +3,10 @@ import { isValidCnpj, normalizeCnpj } from "../shared/cnpj";
 import { isValidCpf, onlyDigits } from "../shared/cpf";
 import {
   PARTNER_CONTRACT_STATUSES,
+  PARTNER_COST_PAYERS,
+  PARTNER_COSTS,
+  PARTNER_PAYOUT_FREQUENCIES,
+  RENTER_PAYABLE_COSTS,
   PARTNER_CONTRACT_TYPES,
   PARTNER_CONTRIBUTION_TYPES,
   PARTNER_DOCUMENT_TYPES,
@@ -19,6 +23,7 @@ const optionalText = (max: number) =>
     .transform((v) => v || null);
 const percent = z.coerce.number().min(0, "Percentual inválido").max(100, "Percentual inválido").nullish();
 const money = z.coerce.number().min(0, "Valor inválido").nullish();
+const payer = z.enum(PARTNER_COST_PAYERS, { errorMap: () => ({ message: "Escolha quem paga" }) });
 
 /** A person (CPF) or a company (CNPJ): the document is checked by its type. */
 export const partnerSchema = z
@@ -70,12 +75,29 @@ export const partnerContractSchema = z
     sharePercent: percent,
     adminFeePercent: percent,
     adminFeeFixed: money,
+    payoutFrequency: z.enum(PARTNER_PAYOUT_FREQUENCIES).default("MONTHLY"),
     payoutDay: z.coerce.number().int().min(1, "Dia inválido").max(31, "Dia inválido").nullish(),
+    payoutWeekday: z.coerce.number().int().min(0, "Dia inválido").max(6, "Dia inválido").nullish(),
+    costs: z
+      .object({
+        maintenance: payer,
+        insurance: payer,
+        tracker: payer,
+        taxes: payer,
+        fines: payer,
+      })
+      .partial()
+      .default({}),
     startDate: isoDay,
     endDate: isoDay.nullish(),
     notes: optionalText(4000),
   })
   .superRefine((c, ctx) => {
+    for (const [cost, who] of Object.entries(c.costs)) {
+      if (who === "RENTER" && !RENTER_PAYABLE_COSTS.includes(cost as (typeof PARTNER_COSTS)[number])) {
+        ctx.addIssue({ code: "custom", path: ["costs", cost], message: "O locatário não arca com esta despesa" });
+      }
+    }
     if (c.endDate && c.endDate < c.startDate) {
       ctx.addIssue({ code: "custom", path: ["endDate"], message: "O fim vem antes do início" });
     }
@@ -101,22 +123,39 @@ export const partnerContractSchema = z
       sharePercent: investment ? (c.sharePercent ?? null) : null,
       adminFeePercent: c.adminFeePercent ?? null,
       adminFeeFixed: c.adminFeeFixed ?? null,
-      payoutDay: c.payoutDay ?? null,
+      // Monthly takes a day of the month; weekly/biweekly a weekday.
+      payoutDay: c.payoutFrequency === "MONTHLY" ? (c.payoutDay ?? null) : null,
+      payoutWeekday: c.payoutFrequency === "MONTHLY" ? null : (c.payoutWeekday ?? null),
+      costs: {
+        maintenance: c.costs.maintenance ?? "COMPANY",
+        insurance: c.costs.insurance ?? "COMPANY",
+        tracker: c.costs.tracker ?? "COMPANY",
+        taxes: c.costs.taxes ?? "COMPANY",
+        fines: c.costs.fines ?? "RENTER",
+      },
       endDate: c.endDate ?? null,
     };
   });
 export type PartnerContractInput = z.input<typeof partnerContractSchema>;
 export type PartnerContractData = z.output<typeof partnerContractSchema>;
 
+/** What the company offers the vehicle's rental for: required, it's part of the deal. */
+const offer = {
+  offerRate: z.coerce.number({ invalid_type_error: "Informe o valor da locação" }).positive("Informe o valor da locação"),
+  offerRatePeriod: z.enum(["DAILY", "WEEKLY", "MONTHLY"], { errorMap: () => ({ message: "Escolha a recorrência" }) }),
+};
+
 export const partnerVehicleSchema = z.object({
   vehicleId: z.string().trim().min(1, "Escolha o veículo"),
   acquisitionValue: money,
   joinedAt: isoDay,
+  ...offer,
 });
 export type PartnerVehicleInput = z.input<typeof partnerVehicleSchema>;
 
 export const partnerVehicleUpdateSchema = z.object({
   acquisitionValue: money,
+  ...offer,
   joinedAt: isoDay,
   leftAt: isoDay.nullish(),
 });

@@ -83,6 +83,8 @@ export class PartnerContractDocumentService {
               chassis: v.chassis,
               renavam: v.renavam,
               acquisitionValue: link.acquisitionValue,
+              offerRate: link.offerRate,
+              offerRatePeriod: link.offerRatePeriod,
               joinedAt: link.joinedAt,
             }]
           : [];

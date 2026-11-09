@@ -696,3 +696,24 @@ export const PARTNER_SHARE_BASE_LABELS: Record<string, string> = {
   REVENUE: "Faturamento",
   PROFIT: "Lucro",
 };
+
+export const PARTNER_PAYOUT_FREQUENCY_LABELS: Record<string, string> = {
+  WEEKLY: "Semanal",
+  BIWEEKLY: "Quinzenal",
+  MONTHLY: "Mensal",
+};
+
+export const PARTNER_COST_PAYER_LABELS: Record<string, string> = {
+  COMPANY: "Empresa",
+  PARTNER: "Parceiro",
+  RENTER: "Locatário",
+};
+
+/** The vehicle costs a partner contract assigns (keys of `costs`). */
+export const PARTNER_COST_LABELS: Record<string, string> = {
+  maintenance: "Manutenção",
+  insurance: "Seguro",
+  tracker: "Rastreador",
+  taxes: "IPVA e licenciamento",
+  fines: "Multas",
+};

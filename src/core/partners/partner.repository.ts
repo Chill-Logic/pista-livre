@@ -1,6 +1,13 @@
 import type { PartnerContractData, PartnerData } from "./partner.dto";
 import type { Partner, PartnerContract, PartnerContractVehicle } from "./partner.entity";
 
+export interface VehicleLinkData {
+  acquisitionValue: number | null;
+  offerRate: number;
+  offerRatePeriod: "DAILY" | "WEEKLY" | "MONTHLY";
+  joinedAt: string;
+}
+
 export interface PartnerRepository {
   list(): Promise<Partner[]>;
   findById(id: string): Promise<Partner | null>;
@@ -29,11 +36,11 @@ export interface PartnerRepository {
   findLink(id: string): Promise<PartnerContractVehicle | null>;
   addVehicle(
     contractId: string,
-    data: { vehicleId: string; acquisitionValue: number | null; joinedAt: string },
+    data: VehicleLinkData & { vehicleId: string },
   ): Promise<PartnerContractVehicle>;
   updateVehicle(
     id: string,
-    data: { acquisitionValue: number | null; joinedAt: string; leftAt: string | null },
+    data: VehicleLinkData & { leftAt: string | null },
   ): Promise<PartnerContractVehicle>;
   removeVehicle(id: string): Promise<void>;
 }
