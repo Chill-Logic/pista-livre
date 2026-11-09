@@ -70,6 +70,13 @@ function term(c: PartnerContract): string {
     : `por prazo indeterminado a partir de ${short(c.startDate)}`;
 }
 
+/** How often the share is measured: the same rhythm as the payout. */
+function settlement(c: PartnerContract): { every: string; period: string } {
+  if (c.payoutFrequency === "WEEKLY") return { every: "semanalmente", period: "da semana" };
+  if (c.payoutFrequency === "BIWEEKLY") return { every: "quinzenalmente", period: "da quinzena" };
+  return { every: "mensalmente", period: "do mês" };
+}
+
 function payout(c: PartnerContract): string {
   if (c.payoutFrequency === "MONTHLY") {
     return c.payoutDay
@@ -111,11 +118,11 @@ ${vehicleList(vehicles, assets)}
 <h2>CLÁUSULA SEGUNDA – DA GARANTIA</h2>
 <p>2.1. Os veículos descritos na Cláusula Primeira constituem a garantia do INVESTIDOR enquanto vigorar este contrato. A EMPRESA não os alienará nem os onerará sem a concordância expressa do INVESTIDOR.</p>
 <h2>CLÁUSULA TERCEIRA – DA PARTICIPAÇÃO NOS RESULTADOS</h2>
-<p>3.1. O INVESTIDOR terá direito a ${percent(contract.sharePercent)} ${base} com a locação dos veículos deste contrato, apurada mensalmente pela EMPRESA.</p>
+<p>3.1. O INVESTIDOR terá direito a ${percent(contract.sharePercent)} ${base} com a locação dos veículos deste contrato, apurada ${settlement(contract).every} pela EMPRESA.</p>
 ${
   contract.shareBase === "PROFIT"
     ? "<p>3.2. Entende-se por resultado líquido a receita efetivamente recebida dos locatários, deduzidas as despesas dos veículos do contrato (manutenção, seguro, rastreamento, impostos e taxas do veículo, multas não ressarcidas e a parte que lhes couber nos custos fixos da operação).</p>"
-    : "<p>3.2. Considera-se apenas o valor efetivamente pago pelos locatários; valores em atraso entram na apuração do mês em que forem recebidos. A caução dos locatários não integra a receita.</p>"
+    : `<p>3.2. Considera-se apenas o valor efetivamente pago pelos locatários; valores em atraso entram na apuração ${settlement(contract).period} em que forem recebidos. A caução dos locatários não integra a receita.</p>`
 }
 <p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do INVESTIDOR, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>
 <h2>CLÁUSULA QUARTA – DAS DESPESAS DOS VEÍCULOS</h2>
