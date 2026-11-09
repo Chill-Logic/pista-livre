@@ -14,11 +14,24 @@ import { container } from "@/infra/container";
 import { customerDebtOriginLabel, terminationReasonsLabel } from "@/lib/labels";
 import { optIsoDate } from "@/app/api/v1/charges/charge-write";
 
+/** The partner's view: the period clamped to their window, no customer debts. */
+export interface PartnerStatementScope {
+  from: string;
+  to: string | null;
+}
+
+const clampDay = (day: string | null, scope: PartnerStatementScope | undefined, edge: "from" | "to") => {
+  if (!scope) return day;
+  if (edge === "from") return !day || day < scope.from ? scope.from : day;
+  if (scope.to === null) return day;
+  return !day || day > scope.to ? scope.to : day;
+};
+
 /** `?from=&through=&mode=OLDEST|BY_DAY` (`saldo`/`dia` accepted too) → options. */
-export function statementOptions(url: URL, staff = false) {
+export function statementOptions(url: URL, staff = false, partner?: PartnerStatementScope) {
   const q = url.searchParams;
-  const from = optIsoDate(q.get("from"), "from");
-  const through = optIsoDate(q.get("through"), "through");
+  const from = clampDay(optIsoDate(q.get("from"), "from") ?? null, partner, "from");
+  const through = clampDay(optIsoDate(q.get("through"), "through") ?? null, partner, "to");
   const raw = (q.get("mode") ?? "").toUpperCase();
   const mode: StatementMode = raw === "BY_DAY" || raw === "DIA" ? "BY_DAY" : "OLDEST";
   return {
@@ -27,6 +40,7 @@ export function statementOptions(url: URL, staff = false) {
     mode,
     // Why it was terminated (e.g. inadimplência) is for the staff only.
     terminationReasonsLabel: staff ? terminationReasonsLabel : undefined,
+    omitDebts: Boolean(partner),
   };
 }
 
@@ -37,12 +51,12 @@ export function statementOptions(url: URL, staff = false) {
  * "sobra de", totals, legend) — computed by the same functions, so the SPA
  * never re-words money. A rental without rent ledger yet → `{available: false}`.
  */
-export async function statementView(rentalId: string, url: URL, staff = false) {
+export async function statementView(rentalId: string, url: URL, staff = false, partner?: PartnerStatementScope) {
   let model: RentStatementReportModel;
   try {
     model = await container.rentStatements.buildModel(
       rentalId,
-      statementOptions(url, staff),
+      statementOptions(url, staff, partner),
       customerDebtOriginLabel,
     );
   } catch (error) {
@@ -76,10 +90,15 @@ export async function statementView(rentalId: string, url: URL, staff = false) {
 }
 
 /** The PDF (same as the gestão's "Exportar"), inline with its standard file name. */
-export async function statementPdfResponse(rentalId: string, url: URL, staff = false): Promise<Response> {
+export async function statementPdfResponse(
+  rentalId: string,
+  url: URL,
+  staff = false,
+  partner?: PartnerStatementScope,
+): Promise<Response> {
   const { fileName, pdf } = await container.rentStatements.generatePdf(
     rentalId,
-    statementOptions(url, staff),
+    statementOptions(url, staff, partner),
     customerDebtOriginLabel,
   );
   return new Response(new Uint8Array(pdf), {

@@ -45,6 +45,8 @@ export interface StatementPeriod {
 /** Período + como os pagamentos aparecem no calendário. */
 export interface StatementOptions extends StatementPeriod {
   mode?: StatementMode;
+  /** The partner's view: the customer's own debts (sinistro, avaria…) stay out. */
+  omitDebts?: boolean;
   /**
    * Staff only: how to word the termination reasons. Absent (the customer's
    * statement) → only "Rescindida em dd/mm/aaaa", never why (e.g. inadimplência).
@@ -89,7 +91,7 @@ export class RentStatementReportService {
       throw new ValidationError("Esta locação ainda não tem extrato de aluguel");
     }
     // Os débitos do cliente com a origem (ele precisa saber o que está pagando).
-    const { standings } = await this.customerDebts.overview(rental.customer.id);
+    const { standings } = options?.omitDebts ? { standings: [] } : await this.customerDebts.overview(rental.customer.id);
     const ddmm = (d: Date) =>
       d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
     const debts = standings.map((s) => ({

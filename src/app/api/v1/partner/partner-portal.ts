@@ -125,3 +125,11 @@ export async function partnerProposals(partnerId: string) {
     },
   }));
 }
+
+/** The rental's visible window, if it touched the partner's vehicle in their contract (else 404). */
+export async function partnerRentalWindow(partnerId: string, rentalId: string) {
+  const scope = await partnerScope(partnerId);
+  const rental = (await visibleRentals(scope.windows, [...scope.vehicles.keys()])).find((r) => r.id === rentalId);
+  if (!rental) throw new NotFoundError("Rental", rentalId);
+  return { from: rental.visibleFrom, to: rental.visibleTo };
+}

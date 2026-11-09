@@ -813,7 +813,7 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   {currentPassword, newPassword}`. `GET /partner` traz `proposals[{contractId, code, …termos, vehicles, version{id, number, status, createdAt, decidedAt,
   decisionNote}}]` (rascunhos com versão enviada); `POST /partner/contracts/:id/proposals/:versionId/accept` (grava
   data, IP e navegador; 422 se já decidida ou se mudou) e `…/reject {note}` (motivo obrigatório); `GET
-  …/proposals/:versionId/document` → o PDF da versão. `GET /partner/contracts/:id/document` → o PDF do contrato dele (404 sem PDF ou contrato de outro); `GET /partner` traz `hasDocument` em cada contrato. **Regra de visibilidade (servidor):** só o que toca um veículo do parceiro entre a
+  …/proposals/:versionId/document` → o PDF da versão. `GET /partner/rentals/:id/statement?from=&through=&mode=` e `…/statement/pdf` → o extrato do aluguel como o cliente vê (mesmo formato do `/me/rentals/:id/statement`), com o período PRESO à janela do parceiro e SEM os débitos do cliente; `GET /partner/contracts/:id/document` → o PDF do contrato dele (404 sem PDF ou contrato de outro); `GET /partner` traz `hasDocument` em cada contrato. **Regra de visibilidade (servidor):** só o que toca um veículo do parceiro entre a
   entrada dela no contrato e a saída (ou o fim do contrato, ou hoje); outro veículo ou locação fora da janela → 404. Do
   locatário, só o nome (nada de CPF, contato, outras locações ou débitos). O portal do cliente não muda.
 - Rótulos: `PARTNER_DOCUMENT_TYPE_LABELS`, `PARTNER_CONTRACT_TYPE_LABELS`, `PARTNER_CONTRACT_STATUS_LABELS`,
