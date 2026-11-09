@@ -125,3 +125,16 @@ padrão dela). A tela de Permissões (`ai-role-permissions`) precisa mostrar o t
 
 Depois: atualizar o system prompt do chat (`/api/v1/ai/chat`), a instrução do servidor MCP, `docs/api-v1.md`, os
 tutoriais se mudar algo, testar no dev com curl/Puppeteer (escritas simuladas) e pedir ao dono para publicar.
+
+### Acréscimo do dono (perguntas reais do comercial)
+
+Perguntas que a equipe já faz: "Qual cliente deu mais prejuízo", "Qual o faturamento", "Quanto temos em caixa",
+"Dívidas". Regra: **a IA não soma dinheiro** (erra conta, e dinheiro só no servidor) — então criar ferramentas que
+devolvam a resposta JÁ CALCULADA pelo servidor:
+- `resumo_financeiro {de, ate}`: faturado, recebido, em aberto, em atraso (no período), reaproveitando o que o
+  Financeiro/painel já calculam.
+- `saldo_em_caixa`: saldo por conta (Asaas, Inter) — sensível, nasce desligada.
+- `resultado_por_cliente {de?, ate?, limite?}`: por cliente, recebido × devido/inadimplente, débitos do cliente,
+  custo de manutenções/reembolsos ligados às locações dele → resultado, ordenado do pior ao melhor ("quem deu mais
+  prejuízo"). Conta inteira no servidor (core), com testes.
+- Débitos da empresa já previstos ("Dívidas"): devolver os totais prontos (`summarizeDebts`), não só a lista.
