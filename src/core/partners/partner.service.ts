@@ -139,7 +139,9 @@ export class PartnerService {
 
   async updateContract(id: string, input: PartnerContractInput): Promise<PartnerContract> {
     const current = await this.getContract(id);
-    const data = partnerContractSchema.parse(input);
+    // No `status` sent = keep the current one (a terms edit never reverts an active contract).
+    const sent = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
+    const data = partnerContractSchema.parse({ ...sent, status: sent.status ?? current.status });
     if (data.status !== "DRAFT" && current.vehicles.length === 0) {
       throw new ValidationError("Inclua ao menos uma moto antes de ativar o contrato.", { status: "Inclua ao menos uma moto" });
     }
