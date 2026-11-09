@@ -60,3 +60,35 @@ export function hasTokens(u: AiTokenUsage): boolean {
 export function tokenCount(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 }
+
+/** A recorded call, as the usage screen lists it. */
+export interface AiUsageEntry extends AiUsageRecord {
+  id: string;
+  createdAt: Date;
+  /** Name of the staff member (null when the user no longer exists). */
+  userName: string | null;
+}
+
+export interface AiUsageTotals {
+  calls: number;
+  costUsd: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}
+
+/** One slice of a period (by task, by model, by person). */
+export interface AiUsageSlice {
+  key: string;
+  /** Model slices: the provider. Person slices: the name. */
+  label: string | null;
+  calls: number;
+  costUsd: number;
+}
+
+/** [start, end) of a period, as instants. */
+export interface AiUsageRange {
+  start: Date;
+  end: Date;
+}

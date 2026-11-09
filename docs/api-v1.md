@@ -492,6 +492,17 @@ recebe eventos; cai na expiração do token).
 - `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
   informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
 
+### Uso da IA (só ADMIN)
+
+- `GET /ai-usage/summary?month=YYYY-MM` (padrão: mês atual em Brasília) → `{ month, totals{calls, costUsd,
+  inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens}, bySession[{key, label, calls, costUsd}],
+  byModel[… label = provider], byUser[… key = userId, label = nome], months[{month, calls, costUsd}] }` (os 6 últimos,
+  do mais antigo). Custos em USD, calculados quando cada chamada foi gravada. AGENT → 403.
+- `GET /ai-usage?month=&page=&pageSize=` → `{ items[{id, createdAt, sessionType, originType, originId, userId,
+  userName, provider, model, inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, costUsd, requestId}],
+  total, page, pageSize }`, do mais novo. AGENT → 403. Rótulos: `AI_SESSION_TYPE_LABELS`, `AI_USAGE_ORIGIN_LABELS`,
+  `AI_PROVIDER_LABELS`.
+
 ### Conta do mês (despesas da operação)
 
 Organização, não movimento: o dinheiro sai **por fora**; aqui se registra o que foi pago e o que ainda falta. Qualquer

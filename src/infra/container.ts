@@ -189,6 +189,7 @@ export interface Container {
   transfers: TransferService;
   debts: DebtService;
   expenses: ExpenseService;
+  aiUsage: AiUsageService;
   statements: StatementService;
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
@@ -587,6 +588,7 @@ function build(): Container {
     reimbursements,
     transfers,
     debts,
+    aiUsage,
     // Conta do mês: custos fixos, parcelas das dívidas e avulsas (organização;
     // o dinheiro sai por fora).
     expenses: new ExpenseService(

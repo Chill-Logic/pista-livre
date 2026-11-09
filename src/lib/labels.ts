@@ -377,6 +377,27 @@ export const EXPENSE_STATUS_LABELS: Record<string, string> = {
   WAIVED: "Sem cobrança",
 };
 
+// Uso da IA (tela só de admin): a tarefa, a origem e o provedor de cada chamada.
+export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
+  contract_personalize: "Personalizar contrato",
+  proposal_personalize: "Personalizar proposta",
+  connection_test: "Teste de conexão",
+};
+
+export const AI_USAGE_ORIGIN_LABELS: Record<string, string> = {
+  RENTAL: "Locação",
+  LEAD: "Lead",
+  CONTRACT_DRAFT: "Contrato (rascunho)",
+  PROPOSAL_DRAFT: "Proposta avulsa",
+  INTEGRATION_TEST: "Integrações",
+};
+
+export const AI_PROVIDER_LABELS: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  gemini: "Google Gemini",
+};
+
 // De onde vem o item da conta do mês.
 export const EXPENSE_KIND_LABELS: Record<string, string> = {
   FIXED: "Custo fixo",
