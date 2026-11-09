@@ -223,7 +223,7 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
         secret: false,
         required: true,
         placeholder: "claude-opus-5-5",
-        help: "O nome exato do modelo no provedor. Anthropic: claude-opus-5-5 (o mais capaz), claude-sonnet-5-5 (mais rápido e barato) ou claude-haiku-5-5. OpenAI e Gemini: o nome que o painel deles mostra.",
+        help: "O nome exato do modelo no provedor. Anthropic: claude-opus-5-5 (o mais capaz), claude-sonnet-5-5 (equilíbrio entre qualidade e custo) ou claude-haiku-5-5 (o mais rápido e o mais barato). OpenAI e Gemini: o nome que o painel deles mostra.",
       },
       {
         key: "apiKey",
