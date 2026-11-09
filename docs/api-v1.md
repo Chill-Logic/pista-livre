@@ -492,6 +492,21 @@ recebe eventos; cai na expiração do token).
 - `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
   informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
 
+### IA agêntica, MCP e auditoria (2026-11-09)
+
+Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
+- `POST /ai/chat` `{mode (contract|proposal), html, history[{role, content}], message, rentalId?, leadId?}` →
+  `{reply, html, changed, steps[{tool, title, ok}], stopReason}`. Ferramentas = as da pessoa (canal chat).
+- `GET /ai/me` → `{mcpUrl, aiEnabled, chatTools, mcpTools, grants}`; `DELETE /ai/grants/:id` (a sua; admin qualquer).
+- Só ADMIN: `GET /ai/permissions`, `PUT /ai/permissions/roles/:role {tools}`, `PUT /ai/permissions/users/:userId
+  {allow, deny}`, `GET /ai/clients`, `PATCH /ai/clients/:id {blocked}`, `GET /ai/audit?channel&userId&clientId&tool&
+  ok&de&ate&page&pageSize`, `GET /ai/audit/:id`.
+- Consentimento (SPA): `GET /oauth/consent?<query do authorize>` → `{client, tools}`; `POST /oauth/consent {…query,
+  decision}` → `{redirectTo}`.
+- Fora do `/api/v1` (abertos, CORS `*`): `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-
+  resource`, `/api/oauth/{register,authorize,token,revoke}` (OAuth 2.1, PKCE S256, refresh rotativo) e `/api/mcp`
+  (Streamable HTTP, Bearer, 120 chamadas/min por autorização).
+
 ### Uso da IA (só ADMIN)
 
 - `GET /ai-usage/summary?month=YYYY-MM` (padrão: mês atual em Brasília) → `{ month, totals{calls, costUsd,
