@@ -1,0 +1,61 @@
+import { postJson } from "../llm-client";
+import { OPENAI_CHAT_ENDPOINT, openAiUsage, type OpenAiChatUsage } from "../openai-llm-client";
+import { DEFAULT_MAX_STEPS, type AgentRunInput, type AgentRunResult, type AgentStep } from "./agent";
+
+type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+type ChatMessage =
+  | { role: "system" | "user"; content: string }
+  | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
+/** Agentic loop on OpenAI Chat Completions (function tools). */
+export async function runOpenAiAgent(model: string, apiKey: string, input: AgentRunInput): Promise<AgentRunResult> {
+  const tools = input.tools.map((t) => ({
+    type: "function" as const,
+    function: { name: t.name, description: t.description, parameters: t.inputSchema },
+  }));
+  const messages: ChatMessage[] = [
+    { role: "system", content: input.system },
+    ...input.history.map((h) => ({ role: h.role, content: h.text }) as ChatMessage),
+    { role: "user", content: input.message },
+  ];
+  const steps: AgentStep[] = [];
+  const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;
+
+  for (let round = 0; round <= maxSteps; round++) {
+    const data = (await postJson(OPENAI_CHAT_ENDPOINT, { Authorization: `Bearer ${apiKey}` }, { model, messages, tools })) as
+      | (OpenAiChatUsage & {
+          choices?: {
+            message?: { content?: string | null; refusal?: string | null; tool_calls?: ToolCall[] };
+            finish_reason?: string;
+          }[];
+        })
+      | null;
+    await input.onUsage(openAiUsage(data, model));
+    const choice = data?.choices?.[0];
+    const text = (choice?.message?.content ?? "").trim();
+    if (choice?.message?.refusal) return { reply: choice.message.refusal, steps, stopReason: "refusal" };
+    const calls = choice?.message?.tool_calls ?? [];
+    if (calls.length === 0) {
+      return { reply: text, steps, stopReason: choice?.finish_reason === "length" ? "max_tokens" : "ok" };
+    }
+    if (round === maxSteps) return { reply: text, steps, stopReason: "max_steps" };
+
+    messages.push({ role: "assistant", content: choice?.message?.content ?? null, tool_calls: calls });
+    for (const call of calls) {
+      let args: unknown = {};
+      try {
+        args = JSON.parse(call.function.arguments || "{}");
+      } catch {
+        args = null;
+      }
+      const outcome =
+        args === null
+          ? { ok: false, content: "Argumentos inválidos (JSON malformado)." }
+          : await input.execute(call.function.name, args);
+      steps.push({ tool: call.function.name, ok: outcome.ok });
+      messages.push({ role: "tool", tool_call_id: call.id, content: outcome.content });
+    }
+  }
+  return { reply: "", steps, stopReason: "max_steps" };
+}

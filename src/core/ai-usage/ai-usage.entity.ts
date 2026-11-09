@@ -2,6 +2,8 @@
 export type AiSessionType =
   | "contract_personalize"
   | "proposal_personalize"
+  | "contract_chat"
+  | "proposal_chat"
   | "connection_test";
 
 /**

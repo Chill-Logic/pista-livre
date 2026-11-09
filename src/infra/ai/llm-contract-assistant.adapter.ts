@@ -59,7 +59,7 @@ const PROPOSAL_SYSTEM = [
  * stylesheet control spacing. Keeps semantic tags AND class attributes (the
  * `signatures`/`place-date` layout depends on them).
  */
-function sanitizeContractHtml(raw: string): string {
+export function sanitizeContractHtml(raw: string): string {
   return raw
     .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")

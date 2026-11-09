@@ -44,24 +44,48 @@ sempre em português do Brasil.
 - Testado ponta a ponta no dev com curl (descoberta, registro, PKCE, consentimento, MCP initialize/list/call,
   renovação, detecção de roubo, auditoria).
 
+- **Loop agêntico** (`infra/ai/agent/`): Anthropic (SDK, loop manual com stream+finalMessage, `content` inteiro de
+  volta, fallback de recusa), OpenAI (tool_calls) e Gemini (functionCall, `content` intacto). Máx. 10 passos. Cada
+  volta grava no `AiUsage` (`contract_chat`/`proposal_chat`).
+- **`POST /api/v1/ai/chat`** `{mode, html, history[{role, content}], message, rentalId?, leadId?}` → `{reply, html,
+  changed, steps[{tool, title, ok}], stopReason}`. Ferramentas = as da pessoa no canal chat; a mensagem e cada
+  ferramenta vão para a auditoria; HTML final passa pelo `sanitizeContractHtml`. **Só testado o caminho sem IA**
+  (o dev não tem a integração de IA; a produção tem Anthropic/Haiku configurado pelo dono).
+- **Gestão (só ADMIN)**: `GET /ai/permissions` (tools, roles, users com allow/deny/effective), `PUT
+  /ai/permissions/roles/:role {tools}`, `PUT /ai/permissions/users/:userId {allow, deny}`, `GET /ai/clients` (apps
+  + autorizações), `PATCH /ai/clients/:id {blocked}`, `GET /ai/audit?channel&userId&clientId&tool&ok&de&ate&page&
+  pageSize`, `GET /ai/audit/:id`. Qualquer staff: `GET /ai/me` (mcpUrl, aiEnabled, chatTools, mcpTools, grants) e
+  `DELETE /ai/grants/:id` (admin qualquer; pessoa só a sua). Mudanças do admin são auditadas (canal `admin`).
+- Testado no dev com curl (permissões por papel/pessoa valendo na hora, apps, auditoria). Ajustes de teste
+  desfeitos (tabelas de grants vazias = padrão: todas as ferramentas).
+
 ## Falta (nesta ordem)
 
-1. **Loop agêntico** (`infra/ai/agent/`): um por provedor, com tool calling — Anthropic pelo SDK (loop manual:
-   `client.beta.messages.stream(...).finalMessage()`, devolver `response.content` inteiro como assistant, tratar
-   `end_turn`/`tool_use`/`pause_turn`/`refusal`/`max_tokens`, `anthropicFallback(model)`), OpenAI Chat Completions
-   (`tool_calls` / role `tool`), Gemini (`functionDeclarations`, `functionCall`/`functionResponse`, devolver o
-   `content` do modelo intacto por causa do thoughtSignature; ferramenta sem parâmetros = sem `parameters`). Máx.
-   ~10 passos. Registrar o uso de cada volta no `AiUsage` (`sessionType` contract_chat/proposal_chat — acrescentar
-   em `AiSessionType` e nos rótulos). Os helpers `anthropicUsage`/`openAiUsage`/`geminiUsage` já existem.
-2. **API do chat**: `POST /api/v1/ai/chat {mode, html, history[{role, content}], message, rentalId?, leadId?}` →
-   `{reply, html, changed, steps[{tool, title, ok}]}`; ferramentas = `effectiveTools(staff, "chat")`; histórico
-   entre mensagens como texto simples; HTML final passa pelo sanitize do assistente atual.
-3. **APIs de gestão** (só ADMIN, 403 para agente): permissões (overview, PUT papel, PUT pessoa), aplicativos
-   (listar com autorizações, bloquear), revogar autorização, auditoria (lista filtrada + detalhe). Para qualquer
-   staff: `GET /ai/me` (minhas ferramentas, meus aplicativos autorizados, revogar o meu).
-4. **Front** (`pistalivre-webapp`): chat ao lado do editor (contrato e proposta) com sugestões; tela
-   `/gestao/autorizar-ia` (consentimento); página **Integrações** no menu (provedor + tutoriais + endereço
-   `https://pistalivrelocacoes.com.br/api/mcp` + meus apps); **Auditoria** no menu só admin; tela de permissões
-   (papel × ferramenta, pessoa × ferramenta, aplicativos e autorizações). Menu precisa de itens só-admin.
-5. Documentar em `docs/api-v1.md`, CLAUDE.md (modelo de dados) e `pistalivre-webapp/docs/COMECE-AQUI.md`.
-6. Publicar só com aval do dono (ele roda o push com `!`; o classificador bloqueia o Claude).
+1. **Front** (`pistalivre-webapp`) — ver o CLAUDE.md e o COMECE-AQUI de lá (zero HTML nativo fora de atoms, Row/Col,
+   skeleton no formato real, Lista × Tabela, sem subtítulo):
+   - **Chat ao lado do editor** (contrato: `organisms/contract-editor`; proposta: `organisms/proposal-composer`) NO
+     LUGAR do `AiPersonalizeBox`: painel lateral no desktop (Col lg=4), bottom sheet no celular; saudação + **chips de
+     sugestão** (ex.: contrato: "Trocar para plano fidelidade de 30 meses", "Ajustar o valor do aluguel",
+     "Acrescentar cláusula de caução parcelada", "Revisar o texto"; proposta: "Destacar o plano de interesse do
+     lead", "Deixar mais curta"…); histórico local; cada resposta mostra os passos (ferramentas) e, se `changed`,
+     troca o HTML do editor (setHtml + version++) com **Desfazer**. Mostrar o chat só se `/ai/me` →
+     `aiEnabled && chatTools.length`.
+   - **`/gestao/autorizar-ia`** (consentimento): exige login (RequireAuth já volta para o destino); GET
+     `/ai/oauth/consent?<query>` mostra app, host do redirect e as ferramentas; Aprovar/Recusar → POST → `window.
+     location = redirectTo`. Conferir se o `RealmPrefixRedirect` preserva a query em app.gestao.
+   - **Integrações** (item novo no menu lateral, todos): escolher provedor (Claude, ChatGPT, Gemini, outro MCP) e
+     tutorial por forma de uso — CLI (Claude Code `claude mcp add --transport http pista-livre <url>`, Gemini CLI,
+     Codex CLI), desktop, web (conectores personalizados), API (Messages API `mcp_servers` + `mcp_toolset` com beta
+     `mcp-client-2025-11-20`; OpenAI Responses tool `mcp`) — com o endereço `mcpUrl` para copiar, "minhas
+     ferramentas" e "meus aplicativos" (revogar). Confirmar os passos de cada cliente na documentação oficial antes
+     de escrever.
+   - **Auditoria** (item no menu **só admin**; o menu hoje não filtra por papel — criar `adminOnly` no NavItem):
+     filtros (canal, pessoa, aplicativo, ferramenta, sucesso, período), tabela/cards, detalhe com entrada e saída
+     completas (JSON formatado).
+   - **Permissões da IA** (só admin; pode ser aba da Auditoria ou da Integrações): papel × ferramenta (checkbox),
+     pessoa × ferramenta (padrão do papel, liberar, tirar), aplicativos (bloquear) e autorizações (revogar).
+   - Rótulos novos já vêm do `/labels`: `AI_SESSION_TYPE_LABELS` (contract_chat, proposal_chat).
+2. Documentar em `docs/api-v1.md`, CLAUDE.md do backend (modelo de dados) e `pistalivre-webapp/docs/COMECE-AQUI.md`.
+3. Publicar só com aval do dono (ele roda o push com `!`; o classificador bloqueia o Claude). Backend antes: há a
+   migration `20261109170000_ai_mcp_oauth` e as dependências `@modelcontextprotocol/sdk` e `@anthropic-ai/sdk`.
+   Depois de publicar: testar o OAuth com um cliente real (ex.: Claude Code) contra a produção.

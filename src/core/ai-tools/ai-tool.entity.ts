@@ -43,7 +43,7 @@ export interface AiToolContext {
   document?: AiToolDocument;
 }
 
-export type AiAuditChannel = AiChannel | "oauth";
+export type AiAuditChannel = AiChannel | "oauth" | "admin";
 
 /**
  * One audited event — everything, in full (owner's decision: nothing is

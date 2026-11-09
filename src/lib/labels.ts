@@ -381,6 +381,8 @@ export const EXPENSE_STATUS_LABELS: Record<string, string> = {
 export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
   contract_personalize: "Personalizar contrato",
   proposal_personalize: "Personalizar proposta",
+  contract_chat: "Chat do contrato",
+  proposal_chat: "Chat da proposta",
   connection_test: "Teste de conexão",
 };
 
