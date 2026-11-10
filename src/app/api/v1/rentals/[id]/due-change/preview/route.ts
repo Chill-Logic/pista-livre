@@ -8,7 +8,7 @@ export const OPTIONS = preflight;
 /**
  * GET /api/v1/rentals/:id/due-change/preview?ratePeriod=&weekday=&monthDay=&rate=
  * → {plan{from, bridge{start,end,due,amount}|null, first{…}, uncharged},
- * overdue[{id, dueDate, amount}], autoBilling}. What "Trocar vencimento" will
+ * overdue[{id, dueDate, amount, surcharge, total}], autoBilling}. What "Trocar vencimento" will
  * do — the same function the POST runs. Nothing is saved.
  */
 export const GET = apiRoute<{ params: Promise<{ id: string }> }>(

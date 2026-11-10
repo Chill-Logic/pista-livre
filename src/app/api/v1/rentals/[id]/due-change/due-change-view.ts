@@ -1,3 +1,4 @@
+import { paymentAmounts } from "@/core/payments/payment.entity";
 import { dueChangePlan, type DueChangeInput } from "@/core/rentals/due-change";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -21,7 +22,17 @@ export async function dueChangeView(rentalId: string, input: DueChangeInput) {
         (c.status === "OVERDUE" ||
           (c.status === "PENDING" && c.dueDate != null && c.dueDate < today)),
     )
-    .map((c) => ({ id: c.id, dueDate: c.dueDate, amount: c.amount }));
+    .map((c) => {
+      // Late fee and interest until today: the same numbers as the charge list.
+      const amounts = paymentAmounts(c);
+      return {
+        id: c.id,
+        dueDate: c.dueDate,
+        amount: c.amount,
+        surcharge: amounts.surcharge,
+        total: amounts.amount,
+      };
+    });
   return {
     rental,
     plan,
