@@ -35,6 +35,27 @@ export const catalogItemSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).max(9999).default(0),
 });
 
+/** A colour of the item (the picture by upload goes apart). */
+export const catalogVariantSchema = z.object({
+  color: z.string().trim().min(1, "Informe a cor").max(40),
+  swatch: z
+    .string()
+    .trim()
+    .nullish()
+    .transform((v) => (v ? v.toLowerCase() : null))
+    .refine((v) => !v || /^#[0-9a-f]{6}$/.test(v), "Cor inválida"),
+  imageUrl: z
+    .string()
+    .trim()
+    .max(2000)
+    .nullish()
+    .transform((v) => (v ? v : null))
+    .refine((v) => !v || /^https:\/\/\S+$/i.test(v), "Use um link https da imagem"),
+});
+
+export type CatalogVariantInput = z.input<typeof catalogVariantSchema>;
+export type CatalogVariantData = z.output<typeof catalogVariantSchema>;
+
 export type CatalogItemInput = z.input<typeof catalogItemSchema>;
 /** What is stored: the model already resolved. */
 export type CatalogItemData = Omit<z.output<typeof catalogItemSchema>, "brand" | "model"> & {

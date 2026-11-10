@@ -2141,10 +2141,34 @@ model CatalogItem {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  model Model @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  model    Model                @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  variants CatalogItemVariant[]
 
   @@unique([modelId, year])
   @@index([companyId])
   @@map("catalog_items")
+}
+
+/// A colour of a catalogue item, with its own picture (the same model + year,
+/// only the paint changes). Matches the fleet's colours by name.
+model CatalogItemVariant {
+  id               String   @id @default(cuid())
+  catalogItemId    String
+  color            String
+  imageKey         String?
+  imageContentType String?
+  imageUrl         String?
+  /// Swatch shown next to the name (#rrggbb).
+  swatch           String?
+  /// The item's cover: one colour per item (the first one added, at first).
+  isDefault        Boolean  @default(false)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@unique([catalogItemId, color])
+  @@map("catalog_item_variants")
 }
 

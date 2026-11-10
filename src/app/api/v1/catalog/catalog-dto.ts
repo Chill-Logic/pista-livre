@@ -1,6 +1,7 @@
 import { env } from "@/infra/config/env";
 import type { CatalogItemInput } from "@/core/catalog/catalog.dto";
-import type { CatalogFleet, CatalogItem } from "@/core/catalog/catalog.entity";
+import { sameColor, type CatalogFleet, type CatalogItem, type CatalogVariant } from "@/core/catalog/catalog.entity";
+import type { CatalogVariantInput } from "@/core/catalog/catalog.dto";
 
 /** Where the picture is shown from: the upload (public route) or the link. */
 export function catalogImageSrc(item: CatalogItem): string | null {
@@ -9,6 +10,27 @@ export function catalogImageSrc(item: CatalogItem): string | null {
     return `${env.APP_URL}/api/v1/public/catalog/${item.id}/image?v=${item.updatedAt.getTime()}`;
   }
   return item.imageUrl;
+}
+
+export function variantImageSrc(item: CatalogItem, variant: CatalogVariant): string | null {
+  if (variant.imageKey) {
+    return `${env.APP_URL}/api/v1/public/catalog/${item.id}/variants/${variant.id}/image?v=${variant.updatedAt.getTime()}`;
+  }
+  return variant.imageUrl;
+}
+
+/** The cover: the default colour's picture, else the item's, else any colour's. */
+export function coverImageSrc(item: CatalogItem): string | null {
+  const byDefault = item.variants.find((v) => v.isDefault);
+  const fromDefault = byDefault ? variantImageSrc(item, byDefault) : null;
+  if (fromDefault) return fromDefault;
+  const own = catalogImageSrc(item);
+  if (own) return own;
+  for (const variant of item.variants) {
+    const src = variantImageSrc(item, variant);
+    if (src) return src;
+  }
+  return null;
 }
 
 export function toCatalogFleetDto(fleet: CatalogFleet) {
@@ -32,9 +54,22 @@ export function toCatalogItemDto(item: CatalogItem, fleet: CatalogFleet | null =
     modelName: item.modelName,
     year: item.year,
     description: item.description,
+    /** The item's own picture (used when it has no colours). */
     imageSrc: catalogImageSrc(item),
     imageSource: item.imageKey ? "upload" : item.imageUrl ? "link" : null,
     imageUrl: item.imageUrl,
+    coverSrc: coverImageSrc(item),
+    variants: item.variants.map((variant) => ({
+      id: variant.id,
+      color: variant.color,
+      swatch: variant.swatch,
+      isDefault: variant.isDefault,
+      imageSrc: variantImageSrc(item, variant),
+      imageSource: variant.imageKey ? "upload" : variant.imageUrl ? "link" : null,
+      imageUrl: variant.imageUrl,
+      /** Units of the fleet in this colour (by name). */
+      units: fleet?.colors.find((c) => sameColor(c.color, variant.color))?.units ?? 0,
+    })),
     active: item.active,
     sortOrder: item.sortOrder,
     fleet: fleet ? toCatalogFleetDto(fleet) : null,
@@ -52,5 +87,14 @@ export function readCatalogBody(body: Record<string, unknown>): CatalogItemInput
     imageUrl: body.imageUrl == null ? null : String(body.imageUrl),
     active: typeof body.active === "boolean" ? body.active : true,
     sortOrder: body.sortOrder == null ? 0 : Number(body.sortOrder),
+  };
+}
+
+/** JSON body → a colour's input. */
+export function readVariantBody(body: Record<string, unknown>): CatalogVariantInput {
+  return {
+    color: body.color == null ? "" : String(body.color),
+    swatch: body.swatch == null ? null : String(body.swatch),
+    imageUrl: body.imageUrl == null ? null : String(body.imageUrl),
   };
 }

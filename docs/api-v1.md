@@ -854,3 +854,9 @@ recusa (422 em `model`) modelo + ano fora do catálogo ou inativo; no PUT só qu
   veículo na frota: inativar).
 - `PUT /catalog/:id/image` (multipart `file`: PNG, JPG ou WebP, ≤ 8 MB; o upload vence o link) e `DELETE …/image`.
 - `GET /public/catalog/:id/image` → a imagem enviada, pública (o `imageSrc` já aponta para ela, com `?v=` por envio).
+- **Cores (variantes):** o mesmo modelo + ano em cada pintura, com foto e amostra próprias. Cada item traz `coverSrc` (foto
+  da cor padrão, senão a do item, senão a de qualquer cor) e `variants[{id, color, swatch (#rrggbb), isDefault, imageSrc,
+  imageSource, imageUrl, units (unidades da frota nessa cor, pelo nome)}]`. `POST /catalog/:id/variants {color, swatch?,
+  imageUrl?}` → 201 (a 1ª cor vira padrão; cor repetida → 409); `PATCH|DELETE /catalog/:id/variants/:variantId` (remover
+  a padrão passa para a próxima); `POST …/:variantId/default`; `PUT …/:variantId/image` (multipart `file`); `GET
+  /public/catalog/:id/variants/:variantId/image`.

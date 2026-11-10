@@ -18,8 +18,30 @@ export interface CatalogItem {
   imageUrl: string | null;
   active: boolean;
   sortOrder: number;
+  /** The same model + year in each paint, each with its own picture. */
+  variants: CatalogVariant[];
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One colour of a catalogue item (matches the fleet's colour by name). */
+export interface CatalogVariant {
+  id: string;
+  color: string;
+  imageKey: string | null;
+  imageContentType: string | null;
+  imageUrl: string | null;
+  /** Swatch next to the name (#rrggbb). */
+  swatch: string | null;
+  /** The item's cover colour. */
+  isDefault: boolean;
+  sortOrder: number;
+  updatedAt: Date;
+}
+
+/** Same colour, whatever the case or spaces ("vermelha" = "Vermelha "). */
+export function sameColor(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** What the fleet has of one model + year: units, available ones, colours. */

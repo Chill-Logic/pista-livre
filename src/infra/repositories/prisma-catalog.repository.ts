@@ -1,9 +1,12 @@
 import type { CatalogItem as Row, Prisma, PrismaClient } from "@prisma/client";
 import type { CatalogFleet, CatalogItem } from "@/core/catalog/catalog.entity";
-import type { CatalogItemData } from "@/core/catalog/catalog.dto";
+import type { CatalogItemData, CatalogVariantData } from "@/core/catalog/catalog.dto";
 import type { CatalogRepository } from "@/core/catalog/catalog.repository";
 
-const include = { model: { include: { brand: true } } } satisfies Prisma.CatalogItemInclude;
+const include = {
+  model: { include: { brand: true } },
+  variants: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
+} satisfies Prisma.CatalogItemInclude;
 type RowWithModel = Row & Prisma.CatalogItemGetPayload<{ include: typeof include }>;
 
 function toEntity(row: RowWithModel): CatalogItem {
@@ -20,6 +23,17 @@ function toEntity(row: RowWithModel): CatalogItem {
     imageUrl: row.imageUrl,
     active: row.active,
     sortOrder: row.sortOrder,
+    variants: row.variants.map((v) => ({
+      id: v.id,
+      color: v.color,
+      imageKey: v.imageKey,
+      imageContentType: v.imageContentType,
+      imageUrl: v.imageUrl,
+      swatch: v.swatch,
+      isDefault: v.isDefault,
+      sortOrder: v.sortOrder,
+      updatedAt: v.updatedAt,
+    })),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -74,6 +88,62 @@ export class PrismaCatalogRepository implements CatalogRepository {
 
   async delete(id: string): Promise<void> {
     await this.prisma.catalogItem.delete({ where: { id } });
+  }
+
+  async addVariant(itemId: string, data: CatalogVariantData): Promise<void> {
+    const count = await this.prisma.catalogItemVariant.count({ where: { catalogItemId: itemId } });
+    await this.prisma.catalogItemVariant.create({
+      // The first colour is the cover until another is chosen.
+      data: {
+        catalogItemId: itemId,
+        color: data.color,
+        swatch: data.swatch,
+        imageUrl: data.imageUrl,
+        sortOrder: count,
+        isDefault: count === 0,
+      },
+    });
+  }
+
+  async updateVariant(variantId: string, data: CatalogVariantData): Promise<void> {
+    await this.prisma.catalogItemVariant.update({
+      where: { id: variantId },
+      data: { color: data.color, swatch: data.swatch, imageUrl: data.imageUrl },
+    });
+  }
+
+  async setVariantImage(
+    variantId: string,
+    image: { key: string; contentType: string } | null,
+  ): Promise<void> {
+    await this.prisma.catalogItemVariant.update({
+      where: { id: variantId },
+      data: { imageKey: image?.key ?? null, imageContentType: image?.contentType ?? null },
+    });
+  }
+
+  async deleteVariant(variantId: string): Promise<void> {
+    const removed = await this.prisma.catalogItemVariant.delete({ where: { id: variantId } });
+    // The cover left: the next colour takes its place.
+    if (removed.isDefault) {
+      const next = await this.prisma.catalogItemVariant.findFirst({
+        where: { catalogItemId: removed.catalogItemId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      });
+      if (next) {
+        await this.prisma.catalogItemVariant.update({ where: { id: next.id }, data: { isDefault: true } });
+      }
+    }
+  }
+
+  async setDefaultVariant(itemId: string, variantId: string): Promise<void> {
+    await this.prisma.$transaction([
+      this.prisma.catalogItemVariant.updateMany({
+        where: { catalogItemId: itemId },
+        data: { isDefault: false },
+      }),
+      this.prisma.catalogItemVariant.update({ where: { id: variantId }, data: { isDefault: true } }),
+    ]);
   }
 
   async fleet(): Promise<CatalogFleet[]> {
