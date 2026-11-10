@@ -370,6 +370,19 @@ export const SUPPLIER_BILLING_LABELS: Record<string, string> = {
 };
 
 // Situação de um item da conta do mês. Sem "vencido": a tela é de organização.
+/** Currency of a cost (the cash is always in reais). */
+export const CURRENCY_LABELS: Record<string, string> = {
+  BRL: "Real (R$)",
+  USD: "Dólar (US$)",
+  EUR: "Euro (€)",
+};
+
+/** Whose card it is. */
+export const PAYMENT_CARD_HOLDER_LABELS: Record<string, string> = {
+  COMPANY: "Da empresa",
+  USER: "De alguém da equipe",
+};
+
 /** How a company bill is paid (custo fixo, despesa avulsa). */
 export const EXPENSE_PAYMENT_METHOD_LABELS: Record<string, string> = {
   PIX: "Pix",
