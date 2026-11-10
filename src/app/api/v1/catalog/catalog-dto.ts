@@ -67,8 +67,9 @@ export function toCatalogItemDto(item: CatalogItem, fleet: CatalogFleet | null =
       imageSrc: variantImageSrc(item, variant),
       imageSource: variant.imageKey ? "upload" : variant.imageUrl ? "link" : null,
       imageUrl: variant.imageUrl,
-      /** Units of the fleet in this colour (by name). */
+      /** Units of the fleet in this colour (by name), and how many are available. */
       units: fleet?.colors.find((c) => sameColor(c.color, variant.color))?.units ?? 0,
+      available: fleet?.colors.find((c) => sameColor(c.color, variant.color))?.available ?? 0,
     })),
     active: item.active,
     sortOrder: item.sortOrder,

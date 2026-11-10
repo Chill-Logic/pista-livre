@@ -53,7 +53,8 @@ export interface CatalogFleet {
   vehicleType: string | null;
   units: number;
   available: number;
-  colors: { color: string; units: number }[];
+  /** Per colour: units and how many are available now. */
+  colors: { color: string; units: number; available: number }[];
 }
 
 /** Picture formats accepted on upload (PNG preferred: transparent background). */

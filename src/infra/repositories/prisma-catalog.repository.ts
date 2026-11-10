@@ -158,7 +158,10 @@ export class PrismaCatalogRepository implements CatalogRepository {
         category: { select: { vehicleType: { select: { name: true } } } },
       },
     });
-    const groups = new Map<string, CatalogFleet & { colorMap: Map<string, number> }>();
+    const groups = new Map<
+      string,
+      CatalogFleet & { colorMap: Map<string, { units: number; available: number }> }
+    >();
     for (const v of vehicles) {
       const key = `${v.modelId}:${v.year}`;
       let group = groups.get(key);
@@ -181,12 +184,17 @@ export class PrismaCatalogRepository implements CatalogRepository {
       // "vermelha" and "Vermelha " are one colour.
       const color = (v.color ?? "").trim();
       const label = color ? color[0].toUpperCase() + color.slice(1).toLowerCase() : "Sem cor";
-      group.colorMap.set(label, (group.colorMap.get(label) ?? 0) + 1);
+      const count = group.colorMap.get(label) ?? { units: 0, available: 0 };
+      count.units += 1;
+      if (v.status === "AVAILABLE") count.available += 1;
+      group.colorMap.set(label, count);
     }
     return [...groups.values()]
       .map(({ colorMap, ...group }) => ({
         ...group,
-        colors: [...colorMap].map(([color, units]) => ({ color, units })).sort((a, b) => b.units - a.units),
+        colors: [...colorMap]
+          .map(([color, count]) => ({ color, ...count }))
+          .sort((a, b) => b.units - a.units),
       }))
       .sort(byName);
   }
