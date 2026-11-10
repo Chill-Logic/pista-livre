@@ -81,6 +81,11 @@ recebe eventos; cai na expiração do token).
 - `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
   models[{id,name,brandId}], years[], readDocument }` (`readDocument`: a leitura do CRLV está disponível,
   integração de IA na Anthropic)
+- `GET /categories` → `[{ id, name, slug, type{id,name,slug}, vehicleCount }]` (Frota › Categorias) ·
+  `POST /categories` `{ vehicleTypeId, name }` → 201 (mesmo nome no tipo → 409 `fields.name`) ·
+  `PATCH /categories/:id` `{ name }` (renomeia; os veículos ficam nela) · `DELETE /categories/:id` → 204
+  (com veículos → 409). O `seed-config` (roda a cada deploy) só cria as categorias padrão num tipo sem
+  nenhuma: não desfaz o que foi editado na tela. Os nomes devem ser a ESPÉCIE do CRLV (Passageiro, Carga…).
 - `POST /vehicles/read-document` (multipart `file`: JPEG/PNG/WebP até 5 MB ou PDF até 10 MB do CRLV) →
   `{ fields{plate, renavam, chassis, color, catalogItemId, brand, model, year}, document{brandModel,
   manufactureYear, modelYear}, titleHolder ({kind:"company"} | {kind:"partner",partnerId,name} |

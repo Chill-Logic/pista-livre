@@ -626,7 +626,7 @@ function build(): Container {
     analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),
-    categories: new CategoryService(categoryRepo),
+    categories: new CategoryService(categoryRepo, vehicleTypeRepo),
     brands: new BrandService(brandRepo),
     models: new ModelService(modelRepo),
     documents: documentService,

@@ -144,18 +144,26 @@ export async function seedConfig(
   }
   console.log(`Config: ${vehicleTypes.length} vehicle types`);
 
+  // Categories are edited in Frota › Categorias: the defaults go in only for a
+  // type that has none yet (a fresh install), never over what was renamed or
+  // deleted there — this seed runs on every deploy.
   const categoryIdBySeedId = new Map<number, string>();
+  const typesWithCategories = new Set(
+    (await prisma.category.findMany({ select: { vehicleTypeId: true }, distinct: ["vehicleTypeId"] })).map(
+      (row) => row.vehicleTypeId,
+    ),
+  );
+  let createdCategories = 0;
   for (const c of categories) {
     const slug = slugify(c.name);
     const vehicleTypeId = typeIdBySeedId.get(c.typeId)!;
-    const row = await prisma.category.upsert({
-      where: { vehicleTypeId_slug: { vehicleTypeId, slug } },
-      update: { name: c.name },
-      create: { name: c.name, slug, vehicleTypeId },
-    });
-    categoryIdBySeedId.set(c.id, row.id);
+    const row = typesWithCategories.has(vehicleTypeId)
+      ? await prisma.category.findUnique({ where: { vehicleTypeId_slug: { vehicleTypeId, slug } } })
+      : await prisma.category.create({ data: { name: c.name, slug, vehicleTypeId } });
+    if (!typesWithCategories.has(vehicleTypeId)) createdCategories++;
+    if (row) categoryIdBySeedId.set(c.id, row.id);
   }
-  console.log(`Config: ${categories.length} categories`);
+  console.log(`Config: ${createdCategories} default categories created`);
 
   // Document categories, per owner type.
   const docCategoriesByOwner = {
