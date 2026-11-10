@@ -2,7 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { AiCallTrace } from "@/core/ai-usage/ai-usage.entity";
 import type { RecordAiUsageParams } from "@/core/ai-usage/ai-usage.service";
 import type {
-  VehicleDocumentCatalogChoice,
+  VehicleDocumentChoice,
+  VehicleDocumentChoices,
   VehicleDocumentFile,
   VehicleDocumentReader,
 } from "@/core/ports/vehicle-document-reader.port";
@@ -26,6 +27,13 @@ const SYSTEM = [
   "plate: campo PLACA. renavam: CÓDIGO RENAVAM, só os dígitos. chassis: CHASSI, os 17 caracteres.",
   "brandModel: MARCA / MODELO / VERSÃO. manufactureYear e modelYear: ANO FABRICAÇÃO e ANO MODELO.",
   "color: COR PREDOMINANTE. holderName e holderDocument: NOME e CPF / CNPJ do proprietário.",
+  "speciesType: ESPÉCIE / TIPO, que traz a espécie e o tipo (ex.: \"PASSAGEIRO MOTOCICLETA\" = espécie",
+  "PASSAGEIRO, tipo MOTOCICLETA).",
+  "vehicleTypeId: o id do TIPO do sistema que é o tipo do documento (MOTOCICLETA, MOTONETA e CICLOMOTOR são",
+  "moto; AUTOMÓVEL é carro); nenhum: string vazia.",
+  "categoryId: o id da CATEGORIA do sistema, desse tipo, que tem o nome da ESPÉCIE do documento (ex.:",
+  "Passageiro, Carga, Misto). Só pelo nome da espécie: não escolha pelo estilo do veículo; nenhuma com esse",
+  "nome: string vazia.",
   "catalogItemId: o id do item do catálogo que é o mesmo veículo (mesma marca, mesmo modelo e o ano",
   "modelo); os nomes do catálogo são mais curtos que os do documento (ex.: \"YAMAHA/YBR150 FACTOR\" =",
   "\"Yamaha Factor 150\"). Nenhum item certo: string vazia; na dúvida entre dois, string vazia.",
@@ -41,22 +49,41 @@ const TEXT_FIELDS = [
   "manufactureYear",
   "modelYear",
   "color",
+  "speciesType",
   "holderName",
   "holderDocument",
 ] as const;
 
-function outputSchema(catalog: VehicleDocumentCatalogChoice[]) {
+/** The choice fields: each one an id of the system's list, or "" (none fits). */
+const CHOICE_FIELDS = {
+  catalogItemId: "catalog",
+  vehicleTypeId: "types",
+  categoryId: "categories",
+} as const;
+
+function outputSchema(choices: VehicleDocumentChoices) {
   return {
     type: "object",
     properties: {
       isVehicleDocument: { type: "boolean" },
       ...Object.fromEntries(TEXT_FIELDS.map((field) => [field, { type: "string" }])),
       // Only a real id (or none): the model can't make one up.
-      catalogItemId: { type: "string", enum: ["", ...catalog.map((item) => item.id)] },
+      ...Object.fromEntries(
+        Object.entries(CHOICE_FIELDS).map(([field, list]) => [
+          field,
+          { type: "string", enum: ["", ...choices[list].map((choice) => choice.id)] },
+        ]),
+      ),
     },
-    required: ["isVehicleDocument", ...TEXT_FIELDS, "catalogItemId"],
+    required: ["isVehicleDocument", ...TEXT_FIELDS, ...Object.keys(CHOICE_FIELDS)],
     additionalProperties: false,
   };
+}
+
+/** One list of the system for the model, "id: label" per line. */
+function choiceList(title: string, choices: VehicleDocumentChoice[]): string {
+  const lines = choices.length ? choices.map((c) => `${c.id}: ${c.label}`).join("\n") : "(vazio)";
+  return `${title} (id: nome):\n${lines}`;
 }
 
 function fileBlock(file: VehicleDocumentFile): Anthropic.Beta.BetaContentBlockParam {
@@ -84,7 +111,7 @@ export class AnthropicVehicleDocumentReader implements VehicleDocumentReader {
 
   async read(
     file: VehicleDocumentFile,
-    catalog: VehicleDocumentCatalogChoice[],
+    choices: VehicleDocumentChoices,
     trace: AiCallTrace,
   ): Promise<VehicleDocumentReading> {
     const config = await this.resolveConfig();
@@ -99,20 +126,22 @@ export class AnthropicVehicleDocumentReader implements VehicleDocumentReader {
       );
     }
 
-    const catalogText = catalog.length
-      ? catalog.map((item) => `${item.id}: ${item.label}`).join("\n")
-      : "(catálogo vazio)";
+    const lists = [
+      choiceList("CATÁLOGO", choices.catalog),
+      choiceList("TIPOS", choices.types),
+      choiceList("CATEGORIAS", choices.categories),
+    ].join("\n\n");
     let message: Anthropic.Beta.BetaMessage;
     try {
       message = await new Anthropic({ apiKey: config.apiKey, maxRetries: 2 }).beta.messages.create({
         model: DOCUMENT_MODEL,
         max_tokens: MAX_TOKENS,
         system: SYSTEM,
-        output_config: { effort: "low", format: { type: "json_schema", schema: outputSchema(catalog) } },
+        output_config: { effort: "low", format: { type: "json_schema", schema: outputSchema(choices) } },
         messages: [
           {
             role: "user",
-            content: [fileBlock(file), { type: "text", text: `CATÁLOGO (id: veículo):\n${catalogText}` }],
+            content: [fileBlock(file), { type: "text", text: lists }],
           },
         ],
       });

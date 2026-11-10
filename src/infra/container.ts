@@ -550,6 +550,8 @@ function build(): Container {
     vehicleDocuments: new VehicleDocumentService(
       new AnthropicVehicleDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
       catalogRepo,
+      vehicleTypeRepo,
+      categoryRepo,
       companyRepo,
       partnerRepo,
     ),

@@ -87,14 +87,27 @@ export interface VehicleDocumentReading {
   manufactureYear: string;
   modelYear: string;
   color: string;
+  /** ESPÉCIE / TIPO, as printed ("PASSAGEIRO MOTOCICLETA"). */
+  speciesType: string;
   holderName: string;
   holderDocument: string;
   /** The catalogue item the model matched (id), "" when none fits. */
   catalogItemId: string;
+  /** The system's vehicle type of the printed TIPO (id), "" when none fits. */
+  vehicleTypeId: string;
+  /** The system's category named as the printed ESPÉCIE (id), "" when none. */
+  categoryId: string;
 }
 
 /** Fields the operator should compare with the paper. */
-export type VehicleDocumentReview = "plate" | "renavam" | "chassis" | "model" | "year";
+export type VehicleDocumentReview =
+  | "plate"
+  | "renavam"
+  | "chassis"
+  | "model"
+  | "year"
+  | "type"
+  | "category";
 
 /** Who is on the document, resolved against the company and the partners. */
 export type VehicleDocumentHolder =
@@ -110,6 +123,9 @@ export interface VehicleDocumentResult {
     renavam: string;
     chassis: string;
     color: string;
+    /** Vehicle type (slug) and category of the system, when they matched. */
+    typeSlug: string;
+    categoryId: string | null;
     /** From the catalogue item, when one matched. */
     catalogItemId: string | null;
     brand: string;
@@ -121,6 +137,7 @@ export interface VehicleDocumentResult {
     brandModel: string;
     manufactureYear: number | null;
     modelYear: number | null;
+    speciesType: string;
   };
   titleHolder: VehicleDocumentHolder | null;
   review: VehicleDocumentReview[];

@@ -14,11 +14,18 @@ export interface VehicleDocumentFile {
   mediaType: VehicleDocumentType;
 }
 
-/** One catalogue item the model may match the document to. */
-export interface VehicleDocumentCatalogChoice {
+/** One option the model may match the document to (by id). */
+export interface VehicleDocumentChoice {
   id: string;
-  /** "Yamaha Factor 150 2026". */
+  /** "Yamaha Factor 150 2026", "Moto", "Passageiro (Moto)". */
   label: string;
+}
+
+/** What the system has registered: the model picks among these ids only. */
+export interface VehicleDocumentChoices {
+  catalog: VehicleDocumentChoice[];
+  types: VehicleDocumentChoice[];
+  categories: VehicleDocumentChoice[];
 }
 
 /**
@@ -30,7 +37,7 @@ export interface VehicleDocumentReader {
   isEnabled(): Promise<boolean>;
   read(
     file: VehicleDocumentFile,
-    catalog: VehicleDocumentCatalogChoice[],
+    choices: VehicleDocumentChoices,
     trace: AiCallTrace,
   ): Promise<VehicleDocumentReading>;
 }

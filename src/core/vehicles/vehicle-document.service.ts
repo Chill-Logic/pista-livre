@@ -1,5 +1,6 @@
 import type { AiCallTrace } from "../ai-usage/ai-usage.entity";
 import type { CatalogRepository } from "../catalog/catalog.repository";
+import type { CategoryRepository } from "../categories/category.repository";
 import type { CompanyRepository } from "../companies/company.repository";
 import type { PartnerRepository } from "../partners/partner.repository";
 import type {
@@ -9,6 +10,7 @@ import type {
 import { normalizeCnpj } from "../shared/cnpj";
 import { onlyDigits } from "../shared/cpf";
 import { ValidationError } from "../shared/errors";
+import type { VehicleTypeRepository } from "../vehicle-types/vehicle-type.repository";
 import {
   chassisCheckDigitMatches,
   documentYear,
@@ -25,14 +27,17 @@ import {
 
 /**
  * "Preencher pelo documento": the AI reads the CRLV, this checks what it read
- * (plate format, RENAVAM and VIN check digits), matches the catalogue and
- * finds who the title holder is. Nothing is saved: the form is prefilled and
- * the operator reviews before saving.
+ * (plate format, RENAVAM and VIN check digits), matches the catalogue, the
+ * vehicle type and the category (ESPÉCIE / TIPO) and finds who the title
+ * holder is. Nothing is saved: the form is prefilled and the operator reviews
+ * before saving.
  */
 export class VehicleDocumentService {
   constructor(
     private readonly reader: VehicleDocumentReader,
     private readonly catalog: CatalogRepository,
+    private readonly types: VehicleTypeRepository,
+    private readonly categories: CategoryRepository,
     private readonly companies: CompanyRepository,
     private readonly partners: PartnerRepository,
   ) {}
@@ -42,10 +47,19 @@ export class VehicleDocumentService {
   }
 
   async read(file: VehicleDocumentFile, trace: AiCallTrace): Promise<VehicleDocumentResult> {
-    const items = (await this.catalog.list()).filter((item) => item.active);
+    const [catalog, types, categories] = await Promise.all([
+      this.catalog.list(),
+      this.types.listAll(),
+      this.categories.listAll(),
+    ]);
+    const items = catalog.filter((item) => item.active);
     const reading = await this.reader.read(
       file,
-      items.map((item) => ({ id: item.id, label: `${item.brandName} ${item.modelName} ${item.year}` })),
+      {
+        catalog: items.map((item) => ({ id: item.id, label: `${item.brandName} ${item.modelName} ${item.year}` })),
+        types: types.map((type) => ({ id: type.id, label: type.name })),
+        categories: categories.map((c) => ({ id: c.id, label: `${c.name} (${c.type.name})` })),
+      },
       trace,
     );
     if (!reading.isVehicleDocument) {
@@ -68,12 +82,22 @@ export class VehicleDocumentService {
     // The catalogue is model + year: a match of another year is the model's guess.
     else if (modelYear !== null && item.year !== modelYear) review.push("year");
 
+    // A category implies its type; one of another type than the read one is dropped.
+    const category = categories.find((c) => c.id === reading.categoryId) ?? null;
+    const type =
+      types.find((t) => t.id === reading.vehicleTypeId) ?? category?.type ?? null;
+    const sameType = category && type && category.type.id === type.id ? category : null;
+    if (!type) review.push("type");
+    if (!sameType) review.push("category");
+
     return {
       fields: {
         plate,
         renavam,
         chassis,
         color: reading.color.trim() ? titleCase(reading.color) : "",
+        typeSlug: type?.slug ?? "",
+        categoryId: sameType?.id ?? null,
         catalogItemId: item?.id ?? null,
         brand: item?.brandName ?? "",
         model: item?.modelName ?? "",
@@ -83,6 +107,7 @@ export class VehicleDocumentService {
         brandModel: reading.brandModel.trim(),
         manufactureYear: documentYear(reading.manufactureYear),
         modelYear,
+        speciesType: reading.speciesType.trim(),
       },
       titleHolder: await this.holderOf(reading.holderName, reading.holderDocument),
       review,
