@@ -186,7 +186,7 @@ recebe eventos; cai na expiração do token).
   - **Trocar vencimento** (dia e/ou ciclo): `GET /rentals/:id/due-change/preview?ratePeriod=&weekday=&monthDay=&rate=`
     → `{ plan{from, segment, bridge{start,end,due,amount}|null, first{start,end,due,amount}, uncharged}, overdue[{id,
     dueDate, amount}], autoBilling }` e `POST /rentals/:id/due-change` **IK** `{ ratePeriod (DAILY|WEEKLY|MONTHLY),
-    weekday? (0–6, semanal: o dia do VENCIMENTO), monthDay? (mensal, 1..billing.dueChange.maxMonthDay), rate,
+    weekday? (1–6, semanal: o dia do VENCIMENTO; domingo → 422), monthDay? (mensal, 1..billing.dueChange.maxMonthDay), rate,
     notBefore? (yyyy-mm-dd: o ciclo novo não começa antes; sem ela, o quanto antes) }` (a prévia aceita os mesmos na query) →
     `{ billing, billed, plan }`. Vira um trecho com `restart: true` (corta o ciclo mesmo sem trocar a periodicidade).
     Começa no primeiro dia ainda não cobrado, nunca antes de hoje: nada cobrado é refeito (a cobrança vencida em

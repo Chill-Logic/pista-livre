@@ -130,4 +130,16 @@ describe("dueChangePlan", () => {
     assert.deepEqual(plan.bridge, { start: "2026-11-17", end: "2026-11-21", due: "2026-11-21", amount: 285.71 });
     assert.equal(plan.first.due, "2026-11-28");
   });
+
+  it("domingo não é opção de vencimento", () => {
+    assert.throws(
+      () =>
+        dueChangePlan(rental(), { dueDate: day("2026-11-09"), amount: 400 }, today, {
+          ratePeriod: "WEEKLY",
+          weekday: 0,
+          rate: 400,
+        }),
+      (error: { details?: { weekday?: string } }) => /Domingo/.test(error.details?.weekday ?? ""),
+    );
+  });
 });

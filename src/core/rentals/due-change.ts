@@ -122,6 +122,12 @@ function validate(input: DueChangeInput, timing: Rental["rentBillingTiming"]) {
   ) {
     throw new ValidationError("Dados inválidos", { weekday: "Escolha o dia da semana" });
   }
+  // Domingo não vence: o vencimento iria para segunda de qualquer jeito.
+  if (input.ratePeriod === "WEEKLY" && input.weekday === 0) {
+    throw new ValidationError("Dados inválidos", {
+      weekday: "Domingo não vence: escolha de segunda a sábado",
+    });
+  }
   const max = maxMonthDay(timing);
   if (
     input.ratePeriod === "MONTHLY" &&
