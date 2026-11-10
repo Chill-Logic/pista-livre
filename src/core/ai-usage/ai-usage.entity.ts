@@ -5,7 +5,8 @@ export type AiSessionType =
   | "contract_chat"
   | "partner_contract_chat"
   | "proposal_chat"
-  | "connection_test";
+  | "connection_test"
+  | "vehicle_document_read";
 
 /**
  * Where the cost came from (`AiUsage.originType` + `originId`). A draft that
@@ -18,7 +19,9 @@ export type AiUsageOrigin =
   | { type: "CONTRACT_DRAFT"; id: null }
   | { type: "PROPOSAL_DRAFT"; id: null }
   | { type: "PARTNER_CONTRACT"; id: string }
-  | { type: "INTEGRATION_TEST"; id: null };
+  | { type: "INTEGRATION_TEST"; id: null }
+  /** A CRLV read to prefill the vehicle form (nothing saved yet). */
+  | { type: "VEHICLE_DOCUMENT"; id: null };
 
 /** Who triggered the call and from where — what the record is attributed to. */
 export interface AiCallTrace {

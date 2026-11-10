@@ -79,7 +79,17 @@ recebe eventos; cai na expiração do token).
   `status=RENTED` = tem locação ativa; `AVAILABLE` = disponível e sem locação ativa.
 - `GET /vehicles/:id` → item + `rate`, `ratePeriod` (p/ o form de edição) + `documents[]`
 - `GET /vehicles/form-options` → `{ types[], categories[{id,name,slug,typeId}], brands[{id,name}],
-  models[{id,name,brandId}], years[] }`
+  models[{id,name,brandId}], years[], readDocument }` (`readDocument`: a leitura do CRLV está disponível,
+  integração de IA na Anthropic)
+- `POST /vehicles/read-document` (multipart `file`: JPEG/PNG/WebP até 5 MB ou PDF até 10 MB do CRLV) →
+  `{ fields{plate, renavam, chassis, color, catalogItemId, brand, model, year}, document{brandModel,
+  manufactureYear, modelYear}, titleHolder ({kind:"company"} | {kind:"partner",partnerId,name} |
+  {kind:"unknown",name,document} | null), review[plate|renavam|chassis|model|year] }`. Lê com o
+  `claude-haiku-5-5` (effort low, saída estruturada), com a chave da integração; **não grava nada** (o
+  form é pré-preenchido). Confere o formato da placa e os dígitos do Renavam e do chassi (o do chassi não
+  é obrigatório no Brasil: só "confira"); o modelo vem do catálogo ativo. Uso gravado em `AiUsage`
+  (`vehicle_document_read`, origem `VEHICLE_DOCUMENT`). 20 leituras / 10 min por pessoa. Provedor que não
+  é Anthropic → 422 explicando.
 - `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
   mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa/chassi/renavam repetido →
   409 com `fields.plate|chassis|renavam`.

@@ -1,4 +1,5 @@
 import { VehicleService } from "@/core/vehicles/vehicle.service";
+import { VehicleDocumentService } from "@/core/vehicles/vehicle-document.service";
 import { CompanyService } from "@/core/companies/company.service";
 import { IntegrationService } from "@/core/integrations/integration.service";
 import { CrmService } from "@/core/crm/crm.service";
@@ -121,6 +122,7 @@ import { PrismaExpenseRepository } from "./repositories/prisma-expense.repositor
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
+import { AnthropicVehicleDocumentReader } from "./ai/anthropic-vehicle-document-reader";
 import { AiUsageService } from "@/core/ai-usage/ai-usage.service";
 import { AiPermissionService } from "@/core/ai-tools/ai-permission.service";
 import { PrismaAiPermissionRepository } from "./repositories/prisma-ai-permission.repository";
@@ -169,6 +171,8 @@ import type { TransferGateway } from "@/core/ports/transfer-gateway.port";
  */
 export interface Container {
   vehicles: VehicleService;
+  /** "Preencher pelo documento": the CRLV read by the AI, checked. */
+  vehicleDocuments: VehicleDocumentService;
   company: CompanyService;
   integrations: IntegrationService;
   crm: CrmService;
@@ -543,6 +547,12 @@ function build(): Container {
     resolveCompanyVars,
   );
   return {
+    vehicleDocuments: new VehicleDocumentService(
+      new AnthropicVehicleDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
+      catalogRepo,
+      companyRepo,
+      partnerRepo,
+    ),
     vehicles: new VehicleService(
       vehicleRepo,
       categoryRepo,

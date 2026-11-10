@@ -385,6 +385,7 @@ export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
   proposal_chat: "Chat da proposta",
   partner_contract_chat: "Chat do contrato de parceiro",
   connection_test: "Teste de conexão",
+  vehicle_document_read: "Leitura do documento do veículo",
 };
 
 export const AI_USAGE_ORIGIN_LABELS: Record<string, string> = {
@@ -394,6 +395,7 @@ export const AI_USAGE_ORIGIN_LABELS: Record<string, string> = {
   PROPOSAL_DRAFT: "Proposta avulsa",
   PARTNER_CONTRACT: "Contrato de parceiro",
   INTEGRATION_TEST: "Integrações",
+  VEHICLE_DOCUMENT: "Cadastro de veículo",
 };
 
 export const AI_PROVIDER_LABELS: Record<string, string> = {
