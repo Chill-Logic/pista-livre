@@ -1,3 +1,4 @@
+import type { Currency, ExpensePaymentMethod } from "../shared/currency";
 import type {
   LinkWithSupplier,
   LinkWithVehicle,
@@ -15,6 +16,17 @@ export interface SupplierData {
   dueDay: number | null;
   startsOn: Date | null;
   endsOn: Date | null;
+  currency: Currency;
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
+}
+
+/** A monthly amount plus what converts it to reais (the projection's input). */
+export interface MonthlyCost {
+  amount: number;
+  currency: Currency;
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
 }
 
 export interface SupplierRepository {
@@ -43,8 +55,9 @@ export interface SupplierRepository {
     monthlyAmount: number,
   ): Promise<void>;
 
-  // Analytics.
-  companyMonthlyTotal(): Promise<number>;
-  /** vehicleId → Σ active links (with active supplier) monthly amount. */
-  vehicleMonthlyByVehicle(): Promise<Map<string, number>>;
+  // Analytics (amounts in each supplier's currency: the caller converts).
+  /** The active, still valid COMPANY costs. */
+  companyMonthlyCosts(): Promise<MonthlyCost[]>;
+  /** vehicleId → its active links (with active, still valid supplier). */
+  vehicleMonthlyCosts(): Promise<Map<string, MonthlyCost[]>>;
 }

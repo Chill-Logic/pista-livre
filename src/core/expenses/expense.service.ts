@@ -1,4 +1,8 @@
 import { lendersLabel } from "../debts/debt.entity";
+import type { ExchangeRateService } from "../exchange-rates/exchange-rate.service";
+import { effectiveRate } from "../exchange-rates/fx";
+import type { PaymentCardService } from "../payment-cards/payment-card.service";
+import { isForeignCurrency } from "../shared/currency";
 import type { DebtService } from "../debts/debt.service";
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import { monthKeyOf, monthStart, type MonthKey } from "../shared/month";
@@ -36,6 +40,8 @@ export class ExpenseService {
     private readonly suppliers: SupplierRepository,
     private readonly debts: DebtService,
     private readonly vehicles: VehicleRepository,
+    private readonly fx: ExchangeRateService,
+    private readonly cards: PaymentCardService,
   ) {}
 
   async getById(id: string): Promise<ExpenseWithRefs> {
@@ -57,11 +63,16 @@ export class ExpenseService {
 
   async supplierHistory(supplierId: string, reference: Date = new Date()): Promise<SupplierMonth[]> {
     const supplier = await this.supplierOrFail(supplierId);
-    const [links, expenses] = await Promise.all([
+    const [links, expenses, fx, cards] = await Promise.all([
       this.suppliers.listLinksBySupplier(supplierId),
       this.repo.listBySupplier(supplierId),
+      this.fx.table(),
+      this.cards.list(),
     ]);
-    return supplierMonths(supplier, links, expenses, reference);
+    return supplierMonths(supplier, links, expenses, reference, {
+      fx,
+      cards: new Map(cards.map((c) => [c.id, c])),
+    });
   }
 
   byIds(ids: string[]): Promise<ExpenseWithRefs[]> {
@@ -73,6 +84,18 @@ export class ExpenseService {
   }
 
   async create(input: ExpenseInput, userId: string | null): Promise<ExpenseWithRefs> {
+    const supplier = input.supplierId ? await this.suppliers.findById(input.supplierId) : null;
+    if (supplier) {
+      // The month of a fixed cost is in the cost's currency and, unless told
+      // otherwise, paid the way the cost is.
+      input = {
+        ...input,
+        currency: supplier.currency,
+        ...(input.paymentMethod === undefined
+          ? { paymentMethod: supplier.paymentMethod, paymentCardId: supplier.paymentCardId }
+          : {}),
+      };
+    }
     const data = await this.toData(expenseSchema.parse(input));
     if (data.supplierId) {
       const existing = await this.repo.findForMonth(data.supplierId, data.vehicleId, data.competence);
@@ -93,10 +116,14 @@ export class ExpenseService {
    */
   async update(id: string, input: ExpenseInput): Promise<ExpenseWithRefs> {
     const current = await this.getById(id);
+    if (input.paymentMethod === undefined) {
+      input = { ...input, paymentMethod: current.paymentMethod, paymentCardId: current.paymentCardId };
+    }
     const values = expenseSchema.parse(
       current.supplierId
         ? {
             ...input,
+            currency: current.currency,
             supplierId: current.supplierId,
             vehicleId: current.vehicleId,
             month: monthKeyOf(current.competence),
@@ -143,7 +170,20 @@ export class ExpenseService {
     if (vehicleId && !keepVehicle && !(await this.vehicles.findById(vehicleId))) {
       throw new ValidationError("Dados inválidos", { vehicleId: "Veículo não encontrado" });
     }
+    await this.cards.assertUsable(values.paymentCardId);
+    const foreign = isForeignCurrency(values.currency);
+    if (foreign && values.status !== "WAIVED" && values.foreignAmount === null) {
+      throw new ValidationError("Dados inválidos", {
+        foreignAmount: "Informe o valor na moeda da conta",
+      });
+    }
+    const foreignAmount = foreign ? values.foreignAmount : null;
     return {
+      currency: values.currency,
+      foreignAmount,
+      exchangeRate: foreignAmount ? effectiveRate(values.amount, foreignAmount) : null,
+      paymentMethod: values.paymentMethod,
+      paymentCardId: values.paymentCardId,
       supplierId: values.supplierId,
       vehicleId,
       competence: monthStart(values.month),
@@ -156,11 +196,13 @@ export class ExpenseService {
   }
 
   private async context(month: MonthKey, reference: Date): Promise<MonthContext> {
-    const [suppliers, links, expenses, debts] = await Promise.all([
+    const [suppliers, links, expenses, debts, fx, cards] = await Promise.all([
       this.suppliers.list(),
       this.suppliers.listAllLinks(),
       this.repo.listUntil(monthStart(month)),
       this.debts.list(),
+      this.fx.table(),
+      this.cards.list(),
     ]);
     // Only debts with a plan have installments to show.
     const planned = debts.filter((d) => d.dueDate);
@@ -181,6 +223,8 @@ export class ExpenseService {
         vehicle: debt.vehicleId ? (vehicles.get(debt.vehicleId) ?? null) : null,
       })),
       today: todayCalendarInBrasilia(reference),
+      fx,
+      cards: new Map(cards.map((c) => [c.id, c])),
     };
   }
 }

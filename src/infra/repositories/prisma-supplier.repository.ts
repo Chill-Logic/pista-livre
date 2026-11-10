@@ -7,9 +7,11 @@ import type {
   SupplierScope,
 } from "@/core/suppliers/supplier.entity";
 import type {
+  MonthlyCost,
   SupplierData,
   SupplierRepository,
 } from "@/core/suppliers/supplier.repository";
+import type { Currency, ExpensePaymentMethod } from "@/core/shared/currency";
 import { currentMonthKey, monthStart } from "@/core/shared/month";
 
 type SupplierRow = Prisma.SupplierGetPayload<Record<string, never>>;
@@ -18,6 +20,20 @@ type SupplierRow = Prisma.SupplierGetPayload<Record<string, never>>;
 function stillValid(): Prisma.SupplierWhereInput {
   return {
     OR: [{ endsOn: null }, { endsOn: { gte: monthStart(currentMonthKey()) } }],
+  };
+}
+
+const paidWith = { currency: true, paymentMethod: true, paymentCardId: true } as const;
+
+function toMonthlyCost(
+  amount: number,
+  s: { currency: string; paymentMethod: string | null; paymentCardId: string | null },
+): MonthlyCost {
+  return {
+    amount,
+    currency: s.currency as Currency,
+    paymentMethod: s.paymentMethod as ExpensePaymentMethod | null,
+    paymentCardId: s.paymentCardId,
   };
 }
 
@@ -32,6 +48,9 @@ function toSupplier(r: SupplierRow): Supplier {
     dueDay: r.dueDay,
     startsOn: r.startsOn,
     endsOn: r.endsOn,
+    currency: r.currency as Currency,
+    paymentMethod: r.paymentMethod as ExpensePaymentMethod | null,
+    paymentCardId: r.paymentCardId,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -104,6 +123,9 @@ export class PrismaSupplierRepository implements SupplierRepository {
       monthlyAmount: r.monthlyAmount.toNumber(),
       active: r.active,
       supplierName: r.supplier.name,
+      currency: r.supplier.currency as Currency,
+      paymentMethod: r.supplier.paymentMethod as ExpensePaymentMethod | null,
+      paymentCardId: r.supplier.paymentCardId,
     }));
   }
 
@@ -136,25 +158,24 @@ export class PrismaSupplierRepository implements SupplierRepository {
     });
   }
 
-  async companyMonthlyTotal(): Promise<number> {
-    const agg = await this.db.supplier.aggregate({
+  async companyMonthlyCosts(): Promise<MonthlyCost[]> {
+    const rows = await this.db.supplier.findMany({
       where: { scope: "COMPANY", active: true, ...stillValid() },
-      _sum: { monthlyAmount: true },
+      select: { monthlyAmount: true, ...paidWith },
     });
-    return agg._sum.monthlyAmount?.toNumber() ?? 0;
+    return rows.map((r) => toMonthlyCost(r.monthlyAmount.toNumber(), r));
   }
 
-  async vehicleMonthlyByVehicle(): Promise<Map<string, number>> {
+  async vehicleMonthlyCosts(): Promise<Map<string, MonthlyCost[]>> {
     const rows = await this.db.vehicleSupplier.findMany({
       where: { active: true, supplier: { active: true, ...stillValid() } },
-      select: { vehicleId: true, monthlyAmount: true },
+      select: { vehicleId: true, monthlyAmount: true, supplier: { select: paidWith } },
     });
-    const map = new Map<string, number>();
+    const map = new Map<string, MonthlyCost[]>();
     for (const r of rows) {
-      map.set(
-        r.vehicleId,
-        (map.get(r.vehicleId) ?? 0) + r.monthlyAmount.toNumber(),
-      );
+      const list = map.get(r.vehicleId) ?? [];
+      list.push(toMonthlyCost(r.monthlyAmount.toNumber(), r.supplier));
+      map.set(r.vehicleId, list);
     }
     return map;
   }

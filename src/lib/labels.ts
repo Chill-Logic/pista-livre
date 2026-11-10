@@ -370,6 +370,17 @@ export const SUPPLIER_BILLING_LABELS: Record<string, string> = {
 };
 
 // Situação de um item da conta do mês. Sem "vencido": a tela é de organização.
+/** How a company bill is paid (custo fixo, despesa avulsa). */
+export const EXPENSE_PAYMENT_METHOD_LABELS: Record<string, string> = {
+  PIX: "Pix",
+  BOLETO: "Boleto",
+  CREDIT_CARD: "Cartão de crédito",
+  DEBIT_CARD: "Cartão de débito",
+  AUTO_DEBIT: "Débito automático",
+  TRANSFER: "Transferência",
+  CASH: "Dinheiro",
+};
+
 export const EXPENSE_STATUS_LABELS: Record<string, string> = {
   OPEN: "Em aberto",
   PAID: "Pago",

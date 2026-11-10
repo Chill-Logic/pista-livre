@@ -1,3 +1,4 @@
+import type { Currency, ExpensePaymentMethod } from "../shared/currency";
 import type { Expense, ExpenseStatus, ExpenseWithRefs } from "./expense.entity";
 
 export interface ExpenseData {
@@ -9,6 +10,11 @@ export interface ExpenseData {
   status: ExpenseStatus;
   paidAt: Date | null;
   notes: string | null;
+  currency: Currency;
+  foreignAmount: number | null;
+  exchangeRate: number | null;
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
 }
 
 export interface ExpenseRepository {

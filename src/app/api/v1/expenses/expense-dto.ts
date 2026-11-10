@@ -2,11 +2,15 @@ import { toDocumentDto } from "@/app/api/v1/document-dto";
 import type { ExpenseWithRefs } from "@/core/expenses/expense.entity";
 import type { MonthItem } from "@/core/expenses/expense-month";
 import { monthKeyOf } from "@/core/shared/month";
+import { paymentCardRef } from "@/core/payment-cards/payment-card.entity";
 import { container } from "@/infra/container";
 
 /** A recorded expense (GET/POST/PUT), with its receipts. */
 export async function expenseDetailDto(expense: ExpenseWithRefs) {
-  const documents = await container.documents.listByOwner("EXPENSE", expense.id);
+  const [documents, card] = await Promise.all([
+    container.documents.listByOwner("EXPENSE", expense.id),
+    expense.paymentCardId ? container.paymentCards.getById(expense.paymentCardId) : undefined,
+  ]);
   return {
     id: expense.id,
     supplier: expense.supplierId
@@ -15,7 +19,15 @@ export async function expenseDetailDto(expense: ExpenseWithRefs) {
     vehicle: expense.vehicle,
     month: monthKeyOf(expense.competence),
     description: expense.description,
+    /** In reais (what left the cash). */
     amount: expense.amount,
+    currency: expense.currency,
+    /** The value in `currency` (null when BRL). */
+    foreignAmount: expense.foreignAmount,
+    /** Reais per unit that actually left (null when BRL). */
+    exchangeRate: expense.exchangeRate,
+    paymentMethod: expense.paymentMethod,
+    paymentCard: paymentCardRef(card),
     status: expense.status,
     paidAt: expense.paidAt,
     notes: expense.notes,

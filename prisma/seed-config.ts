@@ -122,6 +122,7 @@ export async function seedConfig(
     "statement_exports",
     "partners",
     "partner_contracts",
+    "payment_cards",
   ];
   let scoped = 0;
   for (const table of COMPANY_SCOPED_TABLES) {

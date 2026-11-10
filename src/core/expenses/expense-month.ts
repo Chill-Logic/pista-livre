@@ -17,12 +17,21 @@ import type {
   SupplierBilling,
   SupplierScope,
 } from "../suppliers/supplier.entity";
+import { conversionFor, toBrl, type Conversion, type FxTable } from "../exchange-rates/fx";
+import {
+  paymentCardRef,
+  type PaymentCard,
+  type PaymentCardRef,
+} from "../payment-cards/payment-card.entity";
+import type { Currency, ExpensePaymentMethod } from "../shared/currency";
 import type { ExpenseWithRefs, VehicleRef } from "./expense.entity";
 
 // The month's bills, DERIVED: each active fixed cost expects one bill per month
 // (or one per linked vehicle) from its start to its end; a recorded expense
 // says what happened to it. Nothing recorded = still open. Debt installments
 // come from the debt's own plan, and one-offs are just the recorded ones.
+// Money is in reais: a cost in another currency predicts today's rate (+ the
+// card's surcharge), and its record keeps the reais that actually left.
 
 export type MonthItemKind = "FIXED" | "DEBT" | "ONE_OFF";
 /** PARTIAL only happens on a debt installment (paid in pieces). */
@@ -48,8 +57,20 @@ export interface MonthItem {
     installments: number;
   } | null;
   description: string;
-  /** What the cost says it should be (null when nothing predicts it). */
+  /** Currency of the bill (a debt installment is always BRL). */
+  currency: Currency;
+  /**
+   * What the cost says it should be, in reais (null when nothing predicts it,
+   * or a foreign cost has no rate yet).
+   */
   expected: number | null;
+  /** The prediction in `currency` (null when BRL). */
+  expectedForeign: number | null;
+  /** The rate behind `expected` (null when BRL). */
+  conversion: Conversion | null;
+  /** How it's paid: the record's, else the cost's (null = not told). */
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCard: PaymentCardRef | null;
   dueDate: Date | null;
   status: MonthItemStatus;
   /**
@@ -66,6 +87,10 @@ export interface MonthItem {
   expense: {
     id: string;
     notes: string | null;
+    /** The value in the bill's currency (null when BRL). */
+    foreignAmount: number | null;
+    /** Reais per unit that actually left (null when BRL). */
+    exchangeRate: number | null;
     createdByName: string | null;
     updatedAt: Date;
   } | null;
@@ -92,7 +117,12 @@ export interface MonthContext {
   expenses: ExpenseWithRefs[];
   debts: DebtForMonth[];
   today: Date;
+  fx: FxTable;
+  cards: Map<string, PaymentCard>;
 }
+
+/** What converts and names the cards (a slice of the context). */
+export type FxRefs = Pick<MonthContext, "fx" | "cards">;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -111,7 +141,7 @@ function vehicleOf(link: LinkWithVehicle): VehicleRef {
   return { id: link.vehicleId, plate: link.plate, label: link.vehicleLabel };
 }
 
-/** The bills a cost expects in a month: none, one, or one per vehicle. */
+/** The bills a cost expects in a month (in its currency): none, one, or one per vehicle. */
 function expectedSlots(
   supplier: Supplier,
   links: LinkWithVehicle[],
@@ -135,7 +165,15 @@ function expectedSlots(
   ];
 }
 
-function fromExpense(expense: ExpenseWithRefs | undefined) {
+function fromExpense(expense: ExpenseWithRefs | undefined, refs: FxRefs) {
+  const payment = expense
+    ? {
+        paymentMethod: expense.paymentMethod,
+        paymentCard: paymentCardRef(
+          expense.paymentCardId ? refs.cards.get(expense.paymentCardId) : undefined,
+        ),
+      }
+    : {};
   if (!expense) {
     return {
       status: "OPEN" as const,
@@ -152,9 +190,12 @@ function fromExpense(expense: ExpenseWithRefs | undefined) {
     surcharge: null,
     covered: null,
     paidAt: expense.paidAt,
+    ...payment,
     expense: {
       id: expense.id,
       notes: expense.notes,
+      foreignAmount: expense.foreignAmount,
+      exchangeRate: expense.exchangeRate,
       createdByName: expense.createdByName,
       updatedAt: expense.updatedAt,
     },
@@ -171,12 +212,21 @@ export function fixedCostItems(
   links: LinkWithVehicle[],
   expenses: ExpenseWithRefs[],
   month: MonthKey,
+  refs: FxRefs,
 ): MonthItem[] {
   const recorded = expenses.filter(
     (e) => e.supplierId === supplier.id && monthKeyOf(e.competence) === month,
   );
   const dueDate = supplier.dueDay ? dayOfMonth(month, supplier.dueDay) : null;
   const used = new Set<string>();
+  const foreign = supplier.currency !== "BRL";
+  const conversion = conversionFor(refs.fx, supplier);
+  const costPayment = {
+    paymentMethod: supplier.paymentMethod,
+    paymentCard: paymentCardRef(
+      supplier.paymentCardId ? refs.cards.get(supplier.paymentCardId) : undefined,
+    ),
+  };
 
   const item = (
     vehicle: VehicleRef | null,
@@ -192,9 +242,13 @@ export function fixedCostItems(
       vehicle,
       debt: null,
       description: supplier.name,
-      expected,
+      currency: expense?.currency ?? supplier.currency,
+      expected: expected === null ? null : toBrl(refs.fx, expected, supplier),
+      expectedForeign: foreign ? expected : null,
+      conversion,
       dueDate,
-      ...fromExpense(expense),
+      ...costPayment,
+      ...fromExpense(expense, refs),
     };
   };
 
@@ -211,7 +265,7 @@ export function fixedCostItems(
   return items;
 }
 
-function oneOffItem(expense: ExpenseWithRefs): MonthItem {
+function oneOffItem(expense: ExpenseWithRefs, refs: FxRefs): MonthItem {
   const month = monthKeyOf(expense.competence);
   return {
     key: `expense:${expense.id}`,
@@ -221,9 +275,14 @@ function oneOffItem(expense: ExpenseWithRefs): MonthItem {
     vehicle: expense.vehicle,
     debt: null,
     description: expense.description ?? "Despesa avulsa",
+    currency: expense.currency,
     expected: null,
+    expectedForeign: null,
+    conversion: null,
     dueDate: null,
-    ...fromExpense(expense),
+    paymentMethod: null,
+    paymentCard: null,
+    ...fromExpense(expense, refs),
   };
 }
 
@@ -249,8 +308,13 @@ function debtItems(entry: DebtForMonth, month: MonthKey, today: Date): MonthItem
         installments: plan.length,
       },
       description: entry.label,
+      currency: "BRL" as const,
       expected: p.amount,
+      expectedForeign: null,
+      conversion: null,
       dueDate: p.dueDate,
+      paymentMethod: null,
+      paymentCard: null,
       // No "overdue" here: the month view only says what's done and what
       // isn't (an overdue one paid in part is still PARTIAL).
       status: p.status === "PAID" ? "PAID" : p.paid > 0 ? "PARTIAL" : "OPEN",
@@ -292,12 +356,12 @@ const linksOf = (ctx: MonthContext, supplierId: string) =>
 export function monthItems(ctx: MonthContext, month: MonthKey): MonthItem[] {
   return [
     ...ctx.suppliers.flatMap((s) =>
-      fixedCostItems(s, linksOf(ctx, s.id), ctx.expenses, month),
+      fixedCostItems(s, linksOf(ctx, s.id), ctx.expenses, month, ctx),
     ),
     ...ctx.debts.flatMap((d) => debtItems(d, month, ctx.today)),
     ...ctx.expenses
       .filter((e) => !e.supplierId && monthKeyOf(e.competence) === month)
-      .map(oneOffItem),
+      .map((e) => oneOffItem(e, ctx)),
   ];
 }
 
@@ -348,6 +412,7 @@ export function supplierMonths(
   links: LinkWithVehicle[],
   expenses: ExpenseWithRefs[],
   today: Date,
+  refs: FxRefs,
 ): SupplierMonth[] {
   const recorded = expenses
     .filter((e) => e.supplierId === supplier.id)
@@ -359,7 +424,7 @@ export function supplierMonths(
 
   return monthRange(from, to)
     .map((month) => {
-      const items = fixedCostItems(supplier, links, expenses, month);
+      const items = fixedCostItems(supplier, links, expenses, month, refs);
       return { month, items, totals: monthTotals(items) };
     })
     .filter((m) => m.items.length > 0)

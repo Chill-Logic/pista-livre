@@ -22,7 +22,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
 
 /**
  * PUT /api/v1/suppliers/:id {name, scope, monthlyAmount, active, billing?,
- * dueDay?, startsOn?, endsOn?} → detail. A field left out keeps its value.
+ * dueDay?, startsOn?, endsOn?, currency?, paymentMethod?, paymentCardId?} →
+ * detail. A field left out keeps its value.
  * The scope can't change once the cost has records (422 `fields.scope`): the
  * months already recorded would stop matching.
  */

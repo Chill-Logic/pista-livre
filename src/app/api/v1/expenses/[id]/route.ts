@@ -17,8 +17,10 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 
 /**
  * PUT /api/v1/expenses/:id {amount, status, paidAt?, notes?, description?,
- * month?, vehicleId?} → the expense. A fixed cost's record stays on its
- * cost/vehicle/month (those fields are ignored); a one-off can change them.
+ * month?, vehicleId?, paymentMethod?, paymentCardId?, currency?,
+ * foreignAmount?} → the expense. A fixed cost's record stays on its
+ * cost/vehicle/month/currency (those fields are ignored); a one-off can change
+ * them. No `paymentMethod` in the body keeps the recorded one.
  */
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);

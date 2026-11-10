@@ -412,6 +412,33 @@ enum ExpenseStatus {
   WAIVED // sem cobrança neste mês
 }
 
+// Moeda de um custo. O caixa é sempre em real: o que está em outra moeda é
+// convertido pela cotação do dia (estimativa) e o lançamento guarda o R$ pago.
+enum Currency {
+  BRL
+  USD
+  EUR
+}
+
+// Como uma conta da empresa é paga. Só organização: o dinheiro sai por fora.
+// (Não é o PaymentMethod, que é como o CLIENTE paga uma cobrança.)
+enum ExpensePaymentMethod {
+  PIX
+  BOLETO
+  CREDIT_CARD
+  DEBIT_CARD
+  AUTO_DEBIT // débito automático na conta
+  TRANSFER // TED/transferência
+  CASH
+}
+
+// De quem é o cartão: da empresa ou de alguém da equipe (que é reembolsado
+// por fora).
+enum PaymentCardHolder {
+  COMPANY
+  USER
+}
+
 enum InspectionActor {
   LESSOR // locadora
   LESSEE // locatário
@@ -504,6 +531,8 @@ model User {
   tokenVersion Int       @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  paymentCards PaymentCard[]
 
   @@index([companyId])
   @@map("users")
@@ -1307,11 +1336,18 @@ model Supplier {
   startsOn      DateTime?
   // Último mês em que o custo vale (contrato até…). null = sem fim.
   endsOn        DateTime?
+  // Moeda do valor (o dos vínculos com veículo também). Fora do real, as telas
+  // e a projeção convertem pela cotação do dia + o acréscimo do cartão.
+  currency      Currency      @default(BRL)
+  // Como se paga (null = não informado) e, no cartão, qual deles.
+  paymentMethod ExpensePaymentMethod?
+  paymentCardId String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
-  vehicles VehicleSupplier[]
-  expenses Expense[]
+  vehicles    VehicleSupplier[]
+  expenses    Expense[]
+  paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@map("suppliers")
@@ -1548,10 +1584,20 @@ model Expense {
   // Dia do pagamento (data de calendário, UTC) — só com status PAID.
   paidAt          DateTime?
   notes           String?
+  // Como foi pago (null = não informado) e, no cartão, qual deles.
+  paymentMethod   ExpensePaymentMethod?
+  paymentCardId   String?
+  // Moeda da conta. Fora do real, `foreignAmount` é o valor nela e
+  // `exchangeRate` o R$ por unidade que saiu de fato (amount ÷ foreignAmount,
+  // com IOF/spread dentro); `amount` segue sendo o R$.
+  currency        Currency      @default(BRL)
+  foreignAmount   Decimal?      @db.Decimal(10, 2)
+  exchangeRate    Decimal?      @db.Decimal(12, 6)
   createdByUserId String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
+  paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
   // Custo com lançamento não se exclui (o histórico some junto): inativa.
   supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   vehicle  Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
@@ -1580,6 +1626,46 @@ model VehicleSupplier {
   @@index([vehicleId])
   @@index([supplierId])
   @@map("vehicle_suppliers")
+}
+
+// Cartão com que a empresa paga contas (custo fixo, despesa avulsa). Só
+// cadastro: o número nunca entra, só os 4 últimos dígitos para reconhecer.
+model PaymentCard {
+  companyId    String?
+  id           String            @id @default(cuid())
+  name         String // "Nubank PJ", "Inter do Fulano"
+  lastDigits   String?
+  holderType   PaymentCardHolder @default(COMPANY)
+  // Quem da equipe é o titular (holderType USER).
+  holderUserId String?
+  // IOF + spread numa compra em moeda estrangeira (%), somado à cotação.
+  foreignSurchargePercent Decimal @default(0) @db.Decimal(5, 2)
+  active       Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  holderUser User?      @relation(fields: [holderUserId], references: [id], onDelete: SetNull)
+  suppliers  Supplier[]
+  expenses   Expense[]
+
+  @@index([companyId])
+  @@map("payment_cards")
+}
+
+// Cotação de uma moeda em reais (venda), guardada para não depender da fonte a
+// cada tela. A mais recente vale; sem conexão, fica a última que deu certo.
+model ExchangeRate {
+  id        String   @id @default(cuid())
+  currency  Currency
+  rate      Decimal  @db.Decimal(12, 6) // R$ por 1 unidade
+  // Quando a fonte cotou (horário do boletim).
+  quotedAt  DateTime
+  source    String // BCB_PTAX | AWESOMEAPI
+  fetchedAt DateTime @default(now())
+
+  @@unique([currency, quotedAt, source])
+  @@index([currency, fetchedAt])
+  @@map("exchange_rates")
 }
 
 // Singleton inspection cadence policy (global default). Values also feed the

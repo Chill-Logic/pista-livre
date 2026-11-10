@@ -28,6 +28,8 @@ import {
 } from "@/core/inspections/inspection.service";
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
+import { PaymentCardService } from "@/core/payment-cards/payment-card.service";
+import { ExchangeRateService } from "@/core/exchange-rates/exchange-rate.service";
 import { PartnerService } from "@/core/partners/partner.service";
 import { PartnerContractDocumentService } from "@/core/partners/partner-contract-document.service";
 import { PartnerProposalService } from "@/core/partners/partner-proposal.service";
@@ -119,6 +121,13 @@ import {
 import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.repository";
 import { PrismaSupplierRepository } from "./repositories/prisma-supplier.repository";
 import { PrismaExpenseRepository } from "./repositories/prisma-expense.repository";
+import { PrismaPaymentCardRepository } from "./repositories/prisma-payment-card.repository";
+import { PrismaExchangeRateRepository } from "./repositories/prisma-exchange-rate.repository";
+import {
+  AwesomeApiProvider,
+  BcbPtaxProvider,
+  FallbackExchangeRateProvider,
+} from "./fx/exchange-rate-providers";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
 import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
@@ -192,6 +201,10 @@ export interface Container {
   inspectionPolicy: InspectionPolicyService;
   maintenances: MaintenanceService;
   suppliers: SupplierService;
+  /** Cards the company pays bills with (holder + foreign surcharge). */
+  paymentCards: PaymentCardService;
+  /** Today's USD/EUR rates (BCB PTAX, AwesomeAPI as backup), kept in the DB. */
+  exchangeRates: ExchangeRateService;
   partners: PartnerService;
   partnerDocuments: PartnerContractDocumentService;
   partnerProposals: PartnerProposalService;
@@ -503,6 +516,13 @@ function build(): Container {
     ];
   };
 
+  const paymentCardRepo = new PrismaPaymentCardRepository(prisma);
+  const paymentCards = new PaymentCardService(paymentCardRepo, userRepo);
+  const exchangeRates = new ExchangeRateService(
+    new PrismaExchangeRateRepository(prisma),
+    new FallbackExchangeRateProvider([new BcbPtaxProvider(), new AwesomeApiProvider()]),
+    paymentCardRepo,
+  );
   const analytics = new AnalyticsService(
     vehicleRepo,
     rentalRepo,
@@ -510,6 +530,7 @@ function build(): Container {
     inspectionRepo,
     supplierRepo,
     debtRepo,
+    exchangeRates,
   );
 
   // Ports -> use-case services.
@@ -619,7 +640,9 @@ function build(): Container {
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo),
-    suppliers: new SupplierService(supplierRepo),
+    suppliers: new SupplierService(supplierRepo, paymentCards),
+    paymentCards,
+    exchangeRates,
     partners: new PartnerService(partnerRepo, vehicleRepo, hasher),
     partnerDocuments,
     partnerProposals: new PartnerProposalService(partnerRepo, partnerDocuments, signatureRequests),
@@ -659,6 +682,8 @@ function build(): Container {
       supplierRepo,
       debts,
       vehicleRepo,
+      exchangeRates,
+      paymentCards,
     ),
     // Extrato para conferir/exportar: read-through nas origens, nosso só o que
     // escrevemos (descrição por lançamento) e o .xlsx guardado.

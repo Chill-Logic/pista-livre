@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENCIES, EXPENSE_PAYMENT_METHODS, usesCard } from "../shared/currency";
 import { isMonthKey, monthStart } from "../shared/month";
 import { SUPPLIER_BILLINGS, SUPPLIER_SCOPES } from "./supplier.entity";
 
@@ -30,6 +31,21 @@ export const supplierSchema = z
       .default(null),
     startsOn: monthField,
     endsOn: monthField,
+    currency: z
+      .enum(CURRENCIES, { errorMap: () => ({ message: "Moeda inválida" }) })
+      .default("BRL"),
+    paymentMethod: z
+      .enum(EXPENSE_PAYMENT_METHODS, {
+        errorMap: () => ({ message: "Forma de pagamento inválida" }),
+      })
+      .nullable()
+      .default(null),
+    paymentCardId: z
+      .string()
+      .trim()
+      .nullable()
+      .default(null)
+      .transform((v) => v || null),
   })
   .refine((s) => !s.startsOn || !s.endsOn || s.endsOn >= s.startsOn, {
     message: "O fim vem antes do começo",
@@ -41,6 +57,8 @@ export const supplierSchema = z
     billing: s.scope === "COMPANY" ? ("SINGLE" as const) : s.billing,
     startsOn: s.startsOn ? monthStart(s.startsOn) : null,
     endsOn: s.endsOn ? monthStart(s.endsOn) : null,
+    // A card only means something when it's paid by card.
+    paymentCardId: usesCard(s.paymentMethod) ? s.paymentCardId : null,
   }));
 
 export type SupplierInput = z.input<typeof supplierSchema>;

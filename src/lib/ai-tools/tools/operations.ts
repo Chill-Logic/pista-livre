@@ -6,6 +6,7 @@ import { prisma } from "@/infra/db/prisma";
 import { searchDocuments } from "@/lib/document-tree";
 import {
   DOCUMENT_OWNER_LABELS,
+  EXPENSE_PAYMENT_METHOD_LABELS,
   EXPENSE_STATUS_LABELS,
   INSPECTION_ACTOR_LABELS,
   INSPECTION_TYPE_LABELS,
@@ -347,6 +348,8 @@ export const OPERATIONS_TOOLS: AiTool[] = [
           nome: s.name,
           escopo: label(SUPPLIER_SCOPE_LABELS, s.scope),
           valor_base_mensal: money(s.monthlyAmount),
+          moeda: s.currency,
+          forma_de_pagamento: label(EXPENSE_PAYMENT_METHOD_LABELS, s.paymentMethod),
           como_e_cobrado: label(SUPPLIER_BILLING_LABELS, s.billing),
           vence_todo_dia: s.dueDay,
           desde: s.startsOn ? monthKeyOf(s.startsOn) : null,
@@ -388,6 +391,8 @@ export const OPERATIONS_TOOLS: AiTool[] = [
         nome: s.name,
         escopo: label(SUPPLIER_SCOPE_LABELS, s.scope),
         valor_base_mensal: money(s.monthlyAmount),
+        moeda: s.currency,
+        forma_de_pagamento: label(EXPENSE_PAYMENT_METHOD_LABELS, s.paymentMethod),
         como_e_cobrado: label(SUPPLIER_BILLING_LABELS, s.billing),
         vence_todo_dia: s.dueDay,
         desde: s.startsOn ? monthKeyOf(s.startsOn) : null,
@@ -404,7 +409,9 @@ export const OPERATIONS_TOOLS: AiTool[] = [
           mes: m.month,
           contas: m.items.map((i) => ({
             descricao: i.vehicle ? `${i.description} · ${i.vehicle.plate}` : i.description,
+            // Em reais (cotação do dia + acréscimo do cartão quando a moeda é outra).
             previsto: money(i.expected),
+            previsto_na_moeda: i.currency === "BRL" ? null : money(i.expectedForeign),
             situacao: label(EXPENSE_STATUS_LABELS, i.status),
             valor_pago: i.status === "PAID" || i.status === "PARTIAL" ? money(i.amount) : null,
             pago_em: day(i.paidAt),

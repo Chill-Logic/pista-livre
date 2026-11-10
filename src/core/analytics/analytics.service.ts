@@ -6,8 +6,17 @@ import type { InspectionRepository } from "../inspections/inspection.repository"
 import type { SupplierRepository } from "../suppliers/supplier.repository";
 import type { DebtRepository } from "../debts/debt.repository";
 import { debtCostTerms } from "../debts/debt-cost";
+import type { ExchangeRateService } from "../exchange-rates/exchange-rate.service";
+import { toBrl, type FxTable } from "../exchange-rates/fx";
+import type { MonthlyCost } from "../suppliers/supplier.repository";
 import { todayCalendarInBrasilia } from "../shared/date";
 import { rentReferences, type RentReferenceSource } from "./rent-reference";
+
+/** Σ of costs in reais (one with no rate yet weighs nothing). */
+function sumBrl(table: FxTable, costs: MonthlyCost[]): number {
+  const total = costs.reduce((sum, c) => sum + (toBrl(table, c.amount, c) ?? 0), 0);
+  return Math.round(total * 100) / 100;
+}
 
 export interface NamedCount {
   key: string;
@@ -160,6 +169,7 @@ export class AnalyticsService {
     private readonly inspections: InspectionRepository,
     private readonly suppliers: SupplierRepository,
     private readonly debts: DebtRepository,
+    private readonly fx: ExchangeRateService,
   ) {}
 
   async getDashboard(): Promise<DashboardData> {
@@ -168,18 +178,25 @@ export class AnalyticsService {
       rentals,
       maints,
       insps,
-      companyMonthlySuppliers,
-      vehicleSupplierMap,
+      companyCosts,
+      vehicleCosts,
       allDebts,
+      fxTable,
     ] = await Promise.all([
       this.vehicles.listAll(),
       this.rentals.listAll(),
       this.maintenances.listAll(),
       this.inspections.listAll(),
-      this.suppliers.companyMonthlyTotal(),
-      this.suppliers.vehicleMonthlyByVehicle(),
+      this.suppliers.companyMonthlyCosts(),
+      this.suppliers.vehicleMonthlyCosts(),
       this.debts.list(),
+      this.fx.table(),
     ]);
+    // Costs in another currency weigh in reais at today's rate (+ card surcharge).
+    const companyMonthlySuppliers = sumBrl(fxTable, companyCosts);
+    const vehicleSupplierMap = new Map(
+      [...vehicleCosts].map(([vehicleId, costs]) => [vehicleId, sumBrl(fxTable, costs)]),
+    );
 
     // Dívidas marcadas como custo entram na MESMA conta do financiamento: as de
     // veículo, na linha dele; as da empresa, no overhead. O que decide é o

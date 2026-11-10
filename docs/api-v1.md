@@ -520,6 +520,36 @@ recebe eventos; cai na expiração do token).
 - `POST /suppliers/:id/propagate` `{ monthlyAmount, vehicleIds? }` → detalhe. Aplica o valor aos veículos VINCULADOS
   informados, ou a todos sem `vehicleIds`. Id não vinculado → 422 `fields.vehicleIds`.
 
+### Moeda, forma de pagamento e cartões (2026-11-10)
+
+O caixa é sempre em real. Um custo fixo (e a despesa avulsa) pode estar em **USD ou EUR**: as telas e a projeção
+convertem pela **cotação do dia** (PTAX do Banco Central, venda; AwesomeAPI de reserva; guardada em `exchange_rates`,
+renovada quando passa de 6 h; sem conexão vale a última) **× (1 + acréscimo do cartão)** quando é pago com cartão. O
+lançamento guarda o **R$ que saiu de fato** — o mês pago não muda quando o dólar varia. Conta pura em
+`core/exchange-rates/fx.ts` (com teste).
+- Custo fixo: `POST/PUT /suppliers` ganharam `currency` (BRL|USD|EUR, padrão BRL), `paymentMethod` (PIX|BOLETO|
+  CREDIT_CARD|DEBIT_CARD|AUTO_DEBIT|TRANSFER|CASH|null) e `paymentCardId` (só com cartão; nos outros vira null). Campo
+  ausente mantém o valor. `monthlyAmount` e o valor dos vínculos ficam na moeda do custo. A resposta (lista e detalhe)
+  traz `currency`, `monthlyAmountBrl`, `conversion {currency, rate, quotedAt, source, surchargePercent} | null` (null
+  em BRL), `paymentMethod`, `paymentCard {id, label, holderType, holderName} | null`; a lista + `currentMonthlyBrl`; o
+  detalhe + `vehicles[].monthlyAmountBrl` e `vehiclesMonthlyTotalBrl`. `…Brl` null = moeda ainda sem cotação.
+  `GET /vehicles/:id` → `suppliers[].currency` e `monthlyAmountBrl`.
+- `MonthItem` (`/expenses/month`, `/suppliers/:id/months`) ganhou `currency`, `expectedForeign` (o previsto na moeda;
+  null em BRL), `conversion`, `paymentMethod`, `paymentCard` (do lançamento, senão do custo); `expected` é **sempre em
+  R$**. `expense` ganhou `foreignAmount` e `exchangeRate` (R$ por unidade que saiu: `amount ÷ foreignAmount`).
+- `POST/PUT /expenses` ganharam `paymentMethod`, `paymentCardId`, `currency` e `foreignAmount` (obrigatório fora do
+  BRL, senão 422 `fields.foreignAmount`). `amount` segue sendo o R$. Mês de custo fixo: a moeda é a do custo (o corpo é
+  ignorado) e, **sem `paymentMethod` no corpo, vale a forma do custo**; no PUT, sem `paymentMethod`, mantém a
+  gravada. A resposta traz `currency, foreignAmount, exchangeRate, paymentMethod, paymentCard`.
+- `GET /exchange-rates` → `{items:[{currency, rate, quotedAt, source (BCB_PTAX|AWESOMEAPI), fetchedAt}]}`.
+- `GET /exchange-rates/quote?currency=USD|EUR&amount=&paymentMethod=&paymentCardId=` → `{currency, amount,
+  conversion | null, brl | null}`: o SPA preenche o "Valor em R$" com isso (a conta fica no servidor).
+- **Cartões** (`/payment-cards`, qualquer staff): `GET` → `[{id, name, lastDigits, label ("Nubank •••• 1234"),
+  holderType (COMPANY|USER), holder{id, name}|null, foreignSurchargePercent, active, createdAt, updatedAt}]`;
+  `POST`/`PUT /:id` `{name, lastDigits? (4 dígitos), holderType, holderUserId? (obrigatório no USER: alguém da
+  equipe), foreignSurchargePercent? (IOF + spread, %), active?}`; `DELETE /:id` → 204, ou 409 quando um custo ou
+  lançamento usa (inativar). **O número do cartão nunca entra.**
+
 ### IA agêntica, MCP e auditoria (2026-11-09)
 
 Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:

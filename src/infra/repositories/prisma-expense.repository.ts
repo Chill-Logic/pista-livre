@@ -8,6 +8,7 @@ import type {
   ExpenseData,
   ExpenseRepository,
 } from "@/core/expenses/expense.repository";
+import type { Currency, ExpensePaymentMethod } from "@/core/shared/currency";
 
 const WITH_REFS = {
   supplier: { select: { name: true } },
@@ -28,6 +29,11 @@ function toExpense(r: ExpenseRow): Expense {
     status: r.status as ExpenseStatus,
     paidAt: r.paidAt,
     notes: r.notes,
+    currency: r.currency as Currency,
+    foreignAmount: r.foreignAmount?.toNumber() ?? null,
+    exchangeRate: r.exchangeRate?.toNumber() ?? null,
+    paymentMethod: r.paymentMethod as ExpensePaymentMethod | null,
+    paymentCardId: r.paymentCardId,
     createdByUserId: r.createdByUserId,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,

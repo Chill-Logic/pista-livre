@@ -1,3 +1,5 @@
+import type { Currency, ExpensePaymentMethod } from "../shared/currency";
+
 export const EXPENSE_STATUSES = ["OPEN", "PAID", "WAIVED"] as const;
 /** OPEN = the bill exists and wasn't paid; WAIVED = no bill this month. */
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
@@ -16,8 +18,16 @@ export interface Expense {
   competence: Date;
   /** One-off: what it was. Fixed cost: null (the name comes from the cost). */
   description: string | null;
-  /** The bill's amount (what was paid, or what's still due). */
+  /** The bill's amount IN REAIS (what was paid, or what's still due). */
   amount: number;
+  /** Currency of the bill. Foreign: `foreignAmount` is the value in it. */
+  currency: Currency;
+  foreignAmount: number | null;
+  /** Reais per unit that actually left (amount ÷ foreignAmount). */
+  exchangeRate: number | null;
+  /** How it was paid (null = not told) and, by card, which one. */
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
   status: ExpenseStatus;
   /** Payment day (calendar date) — only when PAID. */
   paidAt: Date | null;

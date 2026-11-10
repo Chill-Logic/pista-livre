@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENCIES, EXPENSE_PAYMENT_METHODS, usesCard } from "../shared/currency";
 import { isMonthKey } from "../shared/month";
 import { EXPENSE_STATUSES } from "./expense.entity";
 
@@ -38,6 +39,24 @@ export const expenseSchema = z
       .default(null)
       .refine((v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v), "Data inválida"),
     notes: optText(2000),
+    /** Fixed cost: ignored (the record takes the cost's currency). */
+    currency: z
+      .enum(CURRENCIES, { errorMap: () => ({ message: "Moeda inválida" }) })
+      .default("BRL"),
+    /** The value in `currency` (required when it isn't BRL). */
+    foreignAmount: z.coerce
+      .number({ invalid_type_error: "Valor inválido" })
+      .finite("Valor inválido")
+      .min(0, "Valor inválido")
+      .nullable()
+      .default(null),
+    paymentMethod: z
+      .enum(EXPENSE_PAYMENT_METHODS, {
+        errorMap: () => ({ message: "Forma de pagamento inválida" }),
+      })
+      .nullable()
+      .default(null),
+    paymentCardId: optId,
   })
   .superRefine((e, ctx) => {
     if (e.status === "PAID" && !e.paidAt) {
@@ -49,6 +68,7 @@ export const expenseSchema = z
   })
   .transform((e) => ({
     ...e,
+    paymentCardId: usesCard(e.paymentMethod) ? e.paymentCardId : null,
     // Only a paid expense has a payment day.
     paidAt: e.status === "PAID" && e.paidAt ? new Date(`${e.paidAt}T00:00:00Z`) : null,
   }));

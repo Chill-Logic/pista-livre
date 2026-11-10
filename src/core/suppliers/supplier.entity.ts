@@ -1,3 +1,5 @@
+import type { Currency, ExpensePaymentMethod } from "../shared/currency";
+
 export const SUPPLIER_SCOPES = ["COMPANY", "VEHICLE"] as const;
 export type SupplierScope = (typeof SUPPLIER_SCOPES)[number];
 
@@ -19,6 +21,11 @@ export interface Supplier {
   startsOn: Date | null;
   /** Last month it applies (1st, UTC). null = no end. */
   endsOn: Date | null;
+  /** Currency of `monthlyAmount` and of the vehicle links' amounts. */
+  currency: Currency;
+  /** How it's paid (null = not told) and, by card, which one. */
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -41,4 +48,8 @@ export interface LinkWithVehicle extends VehicleSupplierLink {
 /** Link enriched with the supplier (vehicle detail view). */
 export interface LinkWithSupplier extends VehicleSupplierLink {
   supplierName: string;
+  /** What converts the link's amount (in the supplier's currency). */
+  currency: Currency;
+  paymentMethod: ExpensePaymentMethod | null;
+  paymentCardId: string | null;
 }

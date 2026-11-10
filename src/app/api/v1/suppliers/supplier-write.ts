@@ -9,7 +9,8 @@ const monthOrNull = (date: Date | null) => (date ? monthKeyOf(date) : null);
 /**
  * JSON body → the core input; `active` defaults to true, like the schema.
  * On an update, a field the body leaves out keeps its current value: a client
- * that predates billing/dueDay/startsOn/endsOn must not wipe them.
+ * that predates billing/dueDay/startsOn/endsOn (or currency/paymentMethod/
+ * paymentCardId) must not wipe them.
  */
 export function readSupplierBody(
   body: Record<string, unknown>,
@@ -26,6 +27,9 @@ export function readSupplierBody(
     dueDay: pick("dueDay", current?.dueDay ?? null) as never,
     startsOn: pick("startsOn", monthOrNull(current?.startsOn ?? null)) as never,
     endsOn: pick("endsOn", monthOrNull(current?.endsOn ?? null)) as never,
+    currency: (pick("currency", current?.currency ?? "BRL") ?? "BRL") as never,
+    paymentMethod: pick("paymentMethod", current?.paymentMethod ?? null) as never,
+    paymentCardId: pick("paymentCardId", current?.paymentCardId ?? null) as never,
   };
 }
 

@@ -5,11 +5,15 @@ import type {
   LinkWithVehicle,
   Supplier,
 } from "./supplier.entity";
+import type { PaymentCardService } from "../payment-cards/payment-card.service";
 import type { SupplierRepository } from "./supplier.repository";
 
 /** Suppliers + vehicle links use cases. */
 export class SupplierService {
-  constructor(private readonly repo: SupplierRepository) {}
+  constructor(
+    private readonly repo: SupplierRepository,
+    private readonly cards: PaymentCardService,
+  ) {}
 
   list(): Promise<Supplier[]> {
     return this.repo.list();
@@ -21,13 +25,17 @@ export class SupplierService {
     return s;
   }
 
-  create(input: SupplierInput): Promise<Supplier> {
-    return this.repo.create(supplierSchema.parse(input));
+  async create(input: SupplierInput): Promise<Supplier> {
+    const data = supplierSchema.parse(input);
+    await this.cards.assertUsable(data.paymentCardId);
+    return this.repo.create(data);
   }
 
   async update(id: string, input: SupplierInput): Promise<Supplier> {
     await this.getById(id);
-    return this.repo.update(id, supplierSchema.parse(input));
+    const data = supplierSchema.parse(input);
+    await this.cards.assertUsable(data.paymentCardId);
+    return this.repo.update(id, data);
   }
 
   async delete(id: string): Promise<void> {

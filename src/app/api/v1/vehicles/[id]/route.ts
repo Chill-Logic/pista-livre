@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { toBrl } from "@/core/exchange-rates/fx";
 import { container } from "@/infra/container";
 import { withOwnership } from "../vehicle-ownership";
 import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
@@ -21,11 +22,12 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const vehicle = await container.vehicles.getById(id); // 404 if missing
 
-    const [currentMileage, rentals, documents, links] = await Promise.all([
+    const [currentMileage, rentals, documents, links, fx] = await Promise.all([
       currentMileageOf(id),
       activeRentalsByVehicle([id]),
       container.documents.listByOwner("VEHICLE", id),
       container.suppliers.linksByVehicle(id),
+      container.exchangeRates.table(),
     ]);
 
     return NextResponse.json(await withSignatures({
@@ -33,11 +35,16 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       currentMileage,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),
-      /** "Custos fixos do veículo": the per-vehicle value is what counts in the projection. */
+      /**
+       * "Custos fixos do veículo": the per-vehicle value is what counts in the
+       * projection. `monthlyAmount` is in `currency`; `monthlyAmountBrl` in reais.
+       */
       suppliers: links.map((l) => ({
         linkId: l.id,
         supplier: { id: l.supplierId, name: l.supplierName },
         monthlyAmount: l.monthlyAmount,
+        currency: l.currency,
+        monthlyAmountBrl: toBrl(fx, l.monthlyAmount, l),
         active: l.active,
       })),
     }));
