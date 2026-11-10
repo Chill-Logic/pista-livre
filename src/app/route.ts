@@ -2,7 +2,7 @@ import { container } from "@/infra/container";
 import { env } from "@/infra/config/env";
 
 const DEFAULT_TITLE = "Pista Livre";
-const DEFAULT_DESCRIPTION = "Aluguel de motos e veículos para quem trabalha com aplicativo.";
+const DEFAULT_DESCRIPTION = "Aluguel de veículos para quem trabalha com aplicativo.";
 
 const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
