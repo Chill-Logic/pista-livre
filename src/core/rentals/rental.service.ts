@@ -8,6 +8,7 @@ import {
 import { RATE_PERIODS, type RatePeriod } from "../vehicles/vehicle.entity";
 import { todayISOInBrasilia } from "../shared/date";
 import { skippedWeekdaysToWaive } from "./rent-schedule";
+import type { DueChangePlan } from "./due-change";
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import type { Page } from "../shared/pagination";
@@ -165,6 +166,21 @@ export class RentalService {
       throw new ValidationError("A parte do débito precisa ser menor que o valor");
     }
     const next = [...segments, segment];
+    return this.repo.setRateSegments(id, next, currentOf(next));
+  }
+
+  /**
+   * Troca de vencimento (dia e/ou ciclo): acrescenta o trecho que começa o
+   * ciclo novo, calculado por `dueChangePlan` — que já garante que nada do
+   * que foi cobrado ou fechado se mexe.
+   */
+  async changeDue(id: string, plan: DueChangePlan): Promise<Rental> {
+    const rental = await this.getById(id);
+    const segments = rateSegmentsOf(rental);
+    if (plan.from <= segments[segments.length - 1].from) {
+      throw new ValidationError("A locação mudou: confira a prévia de novo");
+    }
+    const next = [...segments, plan.segment];
     return this.repo.setRateSegments(id, next, currentOf(next));
   }
 

@@ -1,0 +1,31 @@
+import { dueChangePlan, type DueChangeInput } from "@/core/rentals/due-change";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
+import { container } from "@/infra/container";
+
+/**
+ * The plan of a due change plus what it leaves alone: open rent charges
+ * already past due keep running (late fee and interest) — the dialog says so.
+ */
+export async function dueChangeView(rentalId: string, input: DueChangeInput) {
+  const rental = await container.rentals.getById(rentalId); // 404
+  const [last, charges] = await Promise.all([
+    container.billing.latestRentCharge(rentalId),
+    container.billing.listChargesByRental(rentalId),
+  ]);
+  const today = todayCalendarInBrasilia();
+  const plan = dueChangePlan(rental, last, today, input);
+  const overdue = charges
+    .filter(
+      (c) =>
+        c.purpose === "RENT" &&
+        (c.status === "OVERDUE" ||
+          (c.status === "PENDING" && c.dueDate != null && c.dueDate < today)),
+    )
+    .map((c) => ({ id: c.id, dueDate: c.dueDate, amount: c.amount }));
+  return {
+    rental,
+    plan,
+    overdue,
+    autoBilling: rental.autoBillingEnabled && rental.status === "ACTIVE",
+  };
+}

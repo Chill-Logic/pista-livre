@@ -21,6 +21,12 @@ export interface RateSegment {
   /** Parte do valor que abate débito do cliente (0 = nenhuma). */
   debtShare: number;
   debtSharePeriod: RatePeriod;
+  /**
+   * Um ciclo novo começa aqui mesmo sem trocar a periodicidade (troca de
+   * vencimento: semanal de segunda para quinta, mensal do dia 10 para o 5).
+   * O ciclo velho é cortado na véspera e cobrado proporcional.
+   */
+  restart?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -66,6 +72,7 @@ function normalizeSegment(
     ratePeriod: s.ratePeriod ?? fallbackPeriod,
     debtShare: s.debtShare ?? s.debtSharePerWeek ?? 0,
     debtSharePeriod: s.debtSharePeriod ?? "WEEKLY",
+    ...(s.restart ? { restart: true } : {}),
   };
 }
 
@@ -124,11 +131,14 @@ function periodEndExclusive(start: Date, period: RatePeriod): Date {
   }
 }
 
-/** Primeiro trecho DEPOIS de `day` com periodicidade diferente (corta o ciclo). */
+/**
+ * Primeiro trecho DEPOIS de `day` que corta o ciclo: periodicidade diferente,
+ * ou um ciclo novo marcado (troca de vencimento).
+ */
 function nextPeriodChange(rental: Rental, day: Date, period: RatePeriod): Date | null {
   const key = dayKey(day);
   const next = rateSegmentsOf(rental).find(
-    (s) => s.from > key && s.ratePeriod !== period,
+    (s) => s.from > key && (s.ratePeriod !== period || s.restart),
   );
   return next ? new Date(`${next.from}T00:00:00Z`) : null;
 }
@@ -158,7 +168,7 @@ export interface RentCycle {
    */
   nominalDue: Date;
   period: RatePeriod;
-  /** Cortado por uma troca de periodicidade (cobra proporcional). */
+  /** Cortado por uma troca de periodicidade ou de vencimento (cobra proporcional). */
   partial: boolean;
   amount: number;
   days: CycleDay[];

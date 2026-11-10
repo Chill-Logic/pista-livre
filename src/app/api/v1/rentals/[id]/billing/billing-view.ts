@@ -1,6 +1,7 @@
 import { rateOn, firstUncoveredDay, isoDay, rateSegmentsOf } from "@/core/rentals/rate-segments";
 import { reconcileRent } from "@/core/rentals/rent-reconciliation";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { maxMonthDay } from "@/core/rentals/due-change";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia, todayISOInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -97,6 +98,8 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
       /** Customer settled every debt but the rate still splits a share for it. */
       debtsSettled: debts.standings.length > 0 && debts.totalBalance <= 0,
     },
+    /** "Trocar vencimento": the last day of the month it accepts (by the timing). */
+    dueChange: { maxMonthDay: maxMonthDay(rental.rentBillingTiming) },
     skipWeekdays: rental.billingSkipWeekdays,
     waivedDays: rental.billingWaivedDays,
     rentCredits: rental.rentCredits,

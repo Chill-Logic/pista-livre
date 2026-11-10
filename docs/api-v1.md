@@ -183,6 +183,19 @@ recebe eventos; cai na expiração do token).
     debtSharePeriod? }` → `{ billing, billed }`. Só acrescenta no fim. Troca de periodicidade com automação ligada e
     locação ATIVA emite o acerto NA HORA (`billed` = quantas saíram).
   - `DELETE /rentals/:id/rate-segments/last` → billing. Desfaz o último (o inicial não → 422).
+  - **Trocar vencimento** (dia e/ou ciclo): `GET /rentals/:id/due-change/preview?ratePeriod=&weekday=&monthDay=&rate=`
+    → `{ plan{from, segment, bridge{start,end,due,amount}|null, first{start,end,due,amount}, uncharged}, overdue[{id,
+    dueDate, amount}], autoBilling }` e `POST /rentals/:id/due-change` **IK** `{ ratePeriod (DAILY|WEEKLY|MONTHLY),
+    weekday? (0–6, semanal: o dia do VENCIMENTO), monthDay? (mensal, 1..billing.dueChange.maxMonthDay), rate,
+    notBefore? (yyyy-mm-dd: o ciclo novo não começa antes; sem ela, o quanto antes) }` (a prévia aceita os mesmos na query) →
+    `{ billing, billed, plan }`. Vira um trecho com `restart: true` (corta o ciclo mesmo sem trocar a periodicidade).
+    Começa no primeiro dia ainda não cobrado, nunca antes de hoje: nada cobrado é refeito (a cobrança vencida em
+    `overdue` segue com multa/juros) e nenhum ciclo fechado do extrato se move. `bridge` = o pedaço do ciclo velho até
+    a troca, cobrança própria proporcional (pós-pago: vence na véspera do ciclo novo; pré-pago: no começo do pedaço);
+    da diária não há pedaço (as diárias seguem até a véspera). `uncharged` = ciclos velhos inteiros já vencidos sem
+    cobrança (a troca não os emite). Mesmo ciclo e valor sem pedaço → 422 "Nada muda". Trecho futuro já marcado → 422
+    (desfaça antes). `billing.rateSegments.items[]` ganha `restart?` e `billing.dueChange = { maxMonthDay }` (27 no
+    pós-pago, 28 no pré-pago).
   - `PUT /rentals/:id/skip-weekdays` `{ weekdays: number[] (0=Dom..6) }` → billing. Só na diária; os 7 → 422.
   - `POST /rentals/:id/waived-days` `{ date, reason?, showInReport? }` → billing (só em dia de diária → 422) ·
     `DELETE /rentals/:id/waived-days/:date` → billing (dia que a regra não cobra → 422).
