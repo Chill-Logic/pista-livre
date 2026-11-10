@@ -839,3 +839,18 @@ lá (`SPA_CLIENTE_URL`). O link do questionário no CRM também.
 - `POST …/:token/plan {planId}` → 204.
 - `POST …/:token/registration` (multipart: os campos do cadastro + `cnhFile` opcional; `birthDate` em `yyyy-mm-dd`)
   → `{whatsappUrl | null}` (cria ou reaproveita o cliente pelo CPF; o Asaas não é tocado).
+
+### Catálogo de veículos (2026-11-09)
+
+Modelo + ano como produto (não a unidade da frota), com imagem. **O veículo nasce do catálogo**: `POST|PUT /vehicles`
+recusa (422 em `model`) modelo + ano fora do catálogo ou inativo; no PUT só quando o modelo/ano mudam. A migration
+`20261110040000_catalog_from_fleet` pôs no catálogo todo modelo + ano que já estava na frota (sem imagem).
+
+- `GET /catalog` → `{items[{id, modelId, brandName, modelName, year, description, imageSrc, imageSource (upload|link|null),
+  imageUrl, active, sortOrder, fleet{units, available, colors[{color, units}], vehicleType} | null}], missing[fleet]}`
+  (`missing` = modelo + ano da frota sem item).
+- `POST /catalog {modelId? | brand + model (por nome, cria se novo), year, description?, imageUrl? (https), active?,
+  sortOrder?}` → 201 (409 se já existe); `PATCH /catalog/:id` (o corpo inteiro); `DELETE /catalog/:id` → 204 (409 se há
+  veículo na frota: inativar).
+- `PUT /catalog/:id/image` (multipart `file`: PNG, JPG ou WebP, ≤ 8 MB; o upload vence o link) e `DELETE …/image`.
+- `GET /public/catalog/:id/image` → a imagem enviada, pública (o `imageSrc` já aponta para ela, com `?v=` por envio).

@@ -3,6 +3,7 @@ import { CompanyService } from "@/core/companies/company.service";
 import { IntegrationService } from "@/core/integrations/integration.service";
 import { CrmService } from "@/core/crm/crm.service";
 import { PlanService } from "@/core/plans/plan.service";
+import { CatalogService } from "@/core/catalog/catalog.service";
 import { QuestionnaireService } from "@/core/questionnaire/questionnaire.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
@@ -101,6 +102,7 @@ import { PrismaCampaignLinkRepository } from "./repositories/prisma-campaign-lin
 import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
 import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
 import { PrismaPlanRepository } from "./repositories/prisma-plan.repository";
+import { PrismaCatalogRepository } from "./repositories/prisma-catalog.repository";
 import { PrismaQuestionnaireSessionRepository } from "./repositories/prisma-questionnaire.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
@@ -169,6 +171,7 @@ export interface Container {
   integrations: IntegrationService;
   crm: CrmService;
   plans: PlanService;
+  catalog: CatalogService;
   questionnaire: QuestionnaireService;
   customers: CustomerService;
   rentals: RentalService;
@@ -422,6 +425,8 @@ function build(): Container {
     documentService,
   );
   const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
+  const catalogRepo = new PrismaCatalogRepository(prisma);
+  const catalog = new CatalogService(catalogRepo, companyRepo, storage, brandRepo, modelRepo);
   const customers = new CustomerService(customerRepo, eventBus, hasher);
   // Locação ativa implica cliente: locação retroativa (source=MANUAL) nunca
   // passou por contrato aqui, então a assinatura não daria conta sozinha.
@@ -541,11 +546,13 @@ function build(): Container {
       brandRepo,
       modelRepo,
       eventBus,
+      catalogRepo,
     ),
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),
     crm,
     plans,
+    catalog,
     questionnaire: new QuestionnaireService(
       new PrismaQuestionnaireSessionRepository(prisma),
       crm,

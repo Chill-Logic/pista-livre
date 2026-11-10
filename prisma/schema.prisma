@@ -725,6 +725,7 @@ model Model {
   brand    Brand     @relation(fields: [brandId], references: [id])
   vehicles Vehicle[]
   leads    Lead[]
+  catalogItems CatalogItem[]
 
   @@unique([brandId, slug])
   @@index([brandId])
@@ -2120,3 +2121,30 @@ model PartnerContractVersion {
   @@index([contractId])
   @@map("partner_contract_versions")
 }
+
+/// Vehicle catalogue: a model + year as a product (not a unit of the fleet),
+/// with its picture, for the staff and, later, a public catalogue page. Colours
+/// and how many units come from the fleet itself.
+model CatalogItem {
+  id          String   @id @default(cuid())
+  companyId   String?
+  modelId     String
+  year        Int
+  description String?
+  /// Uploaded picture (storage key, served by the public image route)…
+  imageKey    String?
+  imageContentType String?
+  /// …or a link to one elsewhere (https). The upload wins when both exist.
+  imageUrl    String?
+  active      Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  model Model @relation(fields: [modelId], references: [id], onDelete: Restrict)
+
+  @@unique([modelId, year])
+  @@index([companyId])
+  @@map("catalog_items")
+}
+
