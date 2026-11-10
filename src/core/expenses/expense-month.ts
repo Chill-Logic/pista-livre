@@ -1,4 +1,8 @@
-import { debtInstallments, type DebtWithBalance } from "../debts/debt.entity";
+import {
+  debtInstallments,
+  installmentPayments,
+  type DebtWithBalance,
+} from "../debts/debt.entity";
 import {
   addMonths,
   currentMonthKey,
@@ -48,8 +52,15 @@ export interface MonthItem {
   expected: number | null;
   dueDate: Date | null;
   status: MonthItemStatus;
-  /** Recorded amount (expense), or what was paid of the installment. */
+  /**
+   * Recorded amount (expense), or the cash paid for the installment — late
+   * fee included (see `surcharge`).
+   */
   amount: number | null;
+  /** Installment only: the late fee inside `amount` (null = none). */
+  surcharge: number | null;
+  /** Installment only: how much of it is paid off (what the balance counts). */
+  covered: number | null;
   paidAt: Date | null;
   /** The recorded expense behind the item (null = nothing recorded yet). */
   expense: {
@@ -126,11 +137,20 @@ function expectedSlots(
 
 function fromExpense(expense: ExpenseWithRefs | undefined) {
   if (!expense) {
-    return { status: "OPEN" as const, amount: null, paidAt: null, expense: null };
+    return {
+      status: "OPEN" as const,
+      amount: null,
+      surcharge: null,
+      covered: null,
+      paidAt: null,
+      expense: null,
+    };
   }
   return {
     status: expense.status,
     amount: expense.amount,
+    surcharge: null,
+    covered: null,
     paidAt: expense.paidAt,
     expense: {
       id: expense.id,
@@ -211,9 +231,11 @@ function oneOffItem(expense: ExpenseWithRefs): MonthItem {
 function debtItems(entry: DebtForMonth, month: MonthKey, today: Date): MonthItem[] {
   const { debt } = entry;
   const plan = debtInstallments(debt, debt.balance, today);
+  const payments = installmentPayments(plan, debt.payments);
   return plan
-    .filter((p) => monthKeyOf(p.dueDate) === month)
-    .map((p) => ({
+    .map((p, i) => ({ p, paid: payments[i] }))
+    .filter(({ p }) => monthKeyOf(p.dueDate) === month)
+    .map(({ p, paid }) => ({
       key: `debt:${debt.id}:${p.number}`,
       kind: "DEBT" as const,
       month,
@@ -229,11 +251,13 @@ function debtItems(entry: DebtForMonth, month: MonthKey, today: Date): MonthItem
       description: entry.label,
       expected: p.amount,
       dueDate: p.dueDate,
-      // No "overdue" here: the month view only says what's done and what isn't.
-      status:
-        p.status === "PAID" ? "PAID" : p.status === "PARTIAL" ? "PARTIAL" : "OPEN",
-      amount: p.paid > 0 ? p.paid : null,
-      paidAt: null,
+      // No "overdue" here: the month view only says what's done and what
+      // isn't (an overdue one paid in part is still PARTIAL).
+      status: p.status === "PAID" ? "PAID" : p.paid > 0 ? "PARTIAL" : "OPEN",
+      amount: paid.disbursed > 0 ? paid.disbursed : null,
+      surcharge: paid.surcharge > 0 ? paid.surcharge : null,
+      paidAt: paid.paidAt,
+      covered: p.paid,
       expense: null,
     }));
 }
@@ -241,11 +265,12 @@ function debtItems(entry: DebtForMonth, month: MonthKey, today: Date): MonthItem
 /** What is still due on an item (0 when paid or waived). */
 export function openAmount(item: MonthItem): number {
   if (item.status === "PAID" || item.status === "WAIVED") return 0;
-  if (item.kind === "DEBT") return round2((item.expected ?? 0) - (item.amount ?? 0));
+  if (item.kind === "DEBT") return round2((item.expected ?? 0) - (item.covered ?? 0));
   return item.amount ?? item.expected ?? 0;
 }
 
 function paidAmount(item: MonthItem): number {
+  // What left the cash: a late fee counts, it was paid.
   if (item.kind === "DEBT") return item.amount ?? 0;
   return item.status === "PAID" ? (item.amount ?? item.expected ?? 0) : 0;
 }

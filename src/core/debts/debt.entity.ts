@@ -463,6 +463,74 @@ export function debtInstallments(
   return out;
 }
 
+/** O que os pagamentos deixaram em UMA parcela do plano. */
+export interface InstallmentPayment {
+  /** Dinheiro que saiu do caixa por ela (com a multa/juros). */
+  disbursed: number;
+  /** A parte de `disbursed` que foi multa/juros. */
+  surcharge: number;
+  /** O último pagamento que a tocou (o que a quitou, quando quitada). */
+  paidAt: Date | null;
+}
+
+/**
+ * Reparte os pagamentos pelas parcelas na MESMA regra do plano: cada um abate
+ * da mais antiga em aberto para a frente. O dinheiro que amortizou acompanha o
+ * abatimento (proporcional, quando um pagamento cobre duas parcelas); a
+ * multa/juros fica na primeira parcela que o pagamento tocou — é o atraso
+ * dela. O que passa do plano (pagar a mais) não vai para parcela nenhuma.
+ */
+export function installmentPayments(
+  plan: Pick<DebtInstallment, "amount">[],
+  payments: Pick<
+    DebtPayment,
+    "amount" | "surcharge" | "discount" | "paidAt" | "createdAt"
+  >[],
+): InstallmentPayment[] {
+  const out: InstallmentPayment[] = plan.map(() => ({
+    disbursed: 0,
+    surcharge: 0,
+    paidAt: null,
+  }));
+  const left = plan.map((p) => p.amount);
+  const ordered = [...payments].sort(
+    (a, b) =>
+      a.paidAt.getTime() - b.paidAt.getTime() ||
+      a.createdAt.getTime() - b.createdAt.getTime(),
+  );
+  let index = 0;
+  for (const payment of ordered) {
+    while (index < plan.length && left[index] < 0.01) index++;
+    if (index >= plan.length) break;
+    const surcharge = payment.surcharge ?? 0;
+    const amortization = paymentAmortization(payment);
+    const cash = round2(payment.amount - surcharge);
+    const first = out[index];
+    first.surcharge = round2(first.surcharge + surcharge);
+    first.disbursed = round2(first.disbursed + surcharge);
+    first.paidAt = payment.paidAt;
+
+    let remaining = amortization;
+    let cashLeft = cash;
+    let i = index;
+    while (remaining >= 0.01 && i < plan.length) {
+      const portion = round2(Math.min(remaining, left[i]));
+      remaining = round2(remaining - portion);
+      // O último pedaço leva o resto do dinheiro (sem perder centavo).
+      const share =
+        remaining < 0.01 || i === plan.length - 1
+          ? cashLeft
+          : round2((cash * portion) / amortization);
+      cashLeft = round2(cashLeft - share);
+      left[i] = round2(left[i] - portion);
+      out[i].disbursed = round2(out[i].disbursed + share);
+      out[i].paidAt = payment.paidAt;
+      if (left[i] < 0.01) i++;
+    }
+  }
+  return out;
+}
+
 /** A próxima parcela em aberto (ou a data combinada, quando é à vista). */
 export function nextDueDate(
   debt: Pick<Debt, "dueDate" | "installments">,

@@ -559,8 +559,11 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
   o previsto). `pendingBefore` = meses anteriores com algo em aberto (mais novo primeiro), para não sumirem na virada.
 - **MonthItem** `{ key, kind (FIXED|DEBT|ONE_OFF), month, supplier{id, name, scope, billing}?, vehicle{id, plate,
   label}?, debt{id, label, kind, installment, installments}?, description, expected (null = nada previa),
-  dueDate?, status (OPEN|PAID|PARTIAL|WAIVED), amount?, paidAt?, expense{id, notes, createdByName, updatedAt,
-  documentCount}? }`. Sem lançamento = `OPEN` com `expense: null`. Lançamento que nenhum item previa (veículo
+  dueDate?, status (OPEN|PAID|PARTIAL|WAIVED), amount?, surcharge?, covered?, paidAt?, expense{id, notes,
+  createdByName, updatedAt, documentCount}? }`. Na parcela de dívida: `amount` = o dinheiro que saiu por ela (COM a
+  multa/juros), `surcharge` = a multa/juros dentro dele, `covered` = quanto dela está abatido, `paidAt` = o último
+  pagamento que a tocou (os pagamentos se repartem da parcela mais antiga para a frente; a multa fica na primeira
+  que o pagamento tocou). Parcela vencida paga em parte = `PARTIAL`. Sem lançamento = `OPEN` com `expense: null`. Lançamento que nenhum item previa (veículo
   desvinculado, custo inativo, mês antes do começo) aparece com `expected: null`. `PARTIAL` só em parcela de dívida;
   parcela se paga em `POST /debts/:id/payments` (o saldo da dívida continua certo).
 - `POST /expenses` `{ supplierId?, vehicleId?, month (YYYY-MM), description?, amount, status (OPEN|PAID|WAIVED),
