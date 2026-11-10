@@ -23,6 +23,7 @@ export const GET = apiRoute(async (req) => {
       whatsapp: company?.whatsapp ? company.whatsapp.replace(/\D/g, "") || null : null,
     },
   });
-  res.headers.set("Cache-Control", "public, max-age=60");
+  // Revalidated on every visit: a publication shows at once (catalogue and plans keep 60 s).
+  res.headers.set("Cache-Control", "no-cache");
   return res;
 });

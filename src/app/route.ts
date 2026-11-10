@@ -45,7 +45,7 @@ export async function GET() {
       typeof props.description === "string" && props.description.trim() ? props.description.trim() : DEFAULT_DESCRIPTION;
     const html = withMeta(await res.text(), title, description, `${env.APP_URL.replace(/\/$/, "")}/`);
     return new Response(html, {
-      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" },
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" },
     });
   } catch (error) {
     console.warn("[landing] não foi possível servir a landing:", error);

@@ -873,7 +873,8 @@ objeto com `content` array). Uma página por `slug` (`home`), com rascunho, publ
   página). `POST /landing/publish` → o mesmo (o rascunho vai para o ar e vira versão; 422 sem rascunho). `GET
   /landing/versions` → `{items[{id, publishedAt, publishedBy}]}` (mais recentes primeiro, até 30). `POST
   /landing/versions/:id/restore` → o mesmo do GET (a versão volta para o RASCUNHO; publicar é outro passo; 404).
-- **Público (sem Bearer, `Cache-Control: public, max-age=60`, limite por IP):** `GET /public/landing` → `{data |
+- **Público (sem Bearer, limite por IP; `/public/landing` e `GET /` com `Cache-Control: no-cache`, para uma publicação
+  aparecer na hora; catálogo e planos `public, max-age=60`):** `GET /public/landing` → `{data |
   null (só o PUBLICADO), publishedAt, company{name, whatsapp | null}}`; `GET /public/catalog` → `{items[{id, brandName,
   modelName, year, description, coverSrc, variants[{id, color, swatch, isDefault, imageSrc}], units, available}]}` (só
   ativos, na ordem do catálogo); `GET /public/plans` → `{items[{id, name, description, rate, ratePeriod,
@@ -885,4 +886,4 @@ objeto com `content` array). Uma página por `slug` (`home`), com rascunho, publ
   `app.cliente…/quero-alugar`. Os arquivos do build vêm por `rewrites` (`/assets/*`, favicons, `logo.webp`, `pwa-*.png`,
   `maskable-icon-512x512.png`, `manifest*.webmanifest`); `/sw.js` não (a landing não registra service worker). O
   redirecionamento antigo de `/` para a gestão saiu; `/api`, `/l/<code>`, webhooks, `/quero-alugar` e `/questionario`
-  não mudam. O SPA precisa reconhecer o domínio raiz e abrir a landing em `/` (lado do webapp).
+  não mudam. O SPA reconhece o domínio raiz (`IS_LANDING_HOST`) e abre só a landing em `/`, sem service worker.
