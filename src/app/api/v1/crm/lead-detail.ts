@@ -77,7 +77,7 @@ export async function leadDetail(id: string) {
           expired: isSessionExpired(questionnaire),
           /** Link to send the prospect — only while open (not sent, not expired). */
           link: questionnaireOpen
-            ? `${env.APP_URL}/questionario/${questionnaire.token}`
+            ? `${env.SPA_CLIENTE_URL}/questionario/${questionnaire.token}`
             : null,
         }
       : null,

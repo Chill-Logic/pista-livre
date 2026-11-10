@@ -37,6 +37,15 @@ const nextConfig: NextConfig = {
         destination: `${SPA_CLIENTE_URL}/area-cliente/:path*`,
         permanent: false,
       },
+      // The public lead capture and questionnaire moved too (the query, with
+      // the UTMs and the `ref`, goes along).
+      { source: "/quero-alugar", destination: `${SPA_CLIENTE_URL}/quero-alugar`, permanent: false },
+      { source: "/questionario", destination: `${SPA_CLIENTE_URL}/questionario`, permanent: false },
+      {
+        source: "/questionario/:token",
+        destination: `${SPA_CLIENTE_URL}/questionario/:token`,
+        permanent: false,
+      },
     ];
   },
 };

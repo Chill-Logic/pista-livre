@@ -5,7 +5,7 @@ import { channelPreset } from "@/core/crm/channel-presets";
 
 /**
  * Short link `/l/<code>` → redireciona pro destino do canal (landing de contato
- * ou questionário de qualificação) com os UTMs do link embutidos (last-touch) +
+ * ou questionário de qualificação, no SPA do cliente) com os UTMs do link embutidos (last-touch) +
  * `ref` (código, p/ atribuir ao link). Código inválido cai na landing sem UTMs
  * (não quebra a divulgação).
  */
@@ -20,7 +20,7 @@ export async function GET(
     channelPreset(link?.channel ?? "")?.target === "questionnaire"
       ? "/questionario"
       : "/quero-alugar";
-  const target = new URL(path, env.APP_URL);
+  const target = new URL(path, env.SPA_CLIENTE_URL);
   if (link) {
     target.searchParams.set("utm_source", link.utmSource);
     target.searchParams.set("utm_medium", link.utmMedium);

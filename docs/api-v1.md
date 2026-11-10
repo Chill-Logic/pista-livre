@@ -820,3 +820,22 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   `PARTNER_CONTRIBUTION_TYPE_LABELS`, `PARTNER_SHARE_BASE_LABELS`, `PARTNER_PAYOUT_FREQUENCY_LABELS`,
   `PARTNER_COST_PAYER_LABELS`, `PARTNER_COST_LABELS`.
 - Produção: acrescentar `https://app.parceiro.pistalivrelocacoes.com.br` ao `WEBAPP_ORIGIN` (CORS).
+
+### Telas públicas do cliente: quero alugar e questionário (2026-11-09)
+
+Sem Bearer, com CORS, honeypot e limite por IP (429 `RATE_LIMITED`). O SPA mostra em `app.cliente…/quero-alugar`,
+`/questionario` e `/questionario/:token`; o Next redireciona (307) os endereços antigos e o `/l/<code>` aponta para
+lá (`SPA_CLIENTE_URL`). O link do questionário no CRM também.
+
+- `GET /public/lead-form` → `{companyName, models[{id, label}]}` (modelos em estoque, distintos).
+- `POST /public/questionnaire {name, phone, email?, desiredModelId?, desiredVehicle?, ref?, website?, first?, last?}`
+  → 201 `{token}` (abre o lead e a sessão; `website` preenchido = robô: 201 `{token: null}` sem gravar). `first`/`last`
+  = atribuição `{utmSource, utmMedium, utmCampaign, utmTerm, utmContent, referrer, landing, touchAt}`.
+- `GET /public/questionnaire/:token` → `{step: QUALIFICATION|PLANS|REGISTRATION|DONE, firstName, options{workApps,
+  appsExperience[], incomeType[], maritalStatus, defaultNationality}, plans[{id, name, description, price, terms,
+  highlights, ownershipAtEnd}] (só em PLANS), fleet[{label, mileage}] (só em PLANS), plan (o escolhido), defaults{name,
+  email, phone}, whatsappUrl (só em DONE)}`. Token inexistente ou vencido → 410 `QUESTIONNAIRE_UNAVAILABLE`.
+- `POST …/:token/qualification {workApps[], appsExperience, incomeType, wantsOwnVehicle}` → 204.
+- `POST …/:token/plan {planId}` → 204.
+- `POST …/:token/registration` (multipart: os campos do cadastro + `cnhFile` opcional; `birthDate` em `yyyy-mm-dd`)
+  → `{whatsappUrl | null}` (cria ou reaproveita o cliente pelo CPF; o Asaas não é tocado).
