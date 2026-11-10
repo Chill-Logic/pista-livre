@@ -380,7 +380,7 @@ export const CURRENCY_LABELS: Record<string, string> = {
 /** Whose card it is. */
 export const PAYMENT_CARD_HOLDER_LABELS: Record<string, string> = {
   COMPANY: "Da empresa",
-  USER: "De alguém da equipe",
+  USER: "Da equipe",
 };
 
 /** How a company bill is paid (custo fixo, despesa avulsa). */
