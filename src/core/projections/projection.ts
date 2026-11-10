@@ -20,7 +20,7 @@ export interface ProjectionVehicle {
   label: string;
   plate: string;
   rented: boolean;
-  /** R$/semana cadastrado (tarifa do veículo, senão o da locação). */
+  /** R$/semana da locação dele, senão o da mais recente de um veículo semelhante. */
   weeklyRent: number | null;
   supplierMonthly: number;
   financings: { monthly: number; remaining: number }[];

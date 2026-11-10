@@ -1,11 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { ConflictError } from "@/core/shared/errors";
 import { paginate, type Page } from "@/core/shared/pagination";
-import type {
-  RatePeriod,
-  Vehicle,
-  VehicleStatus,
-} from "@/core/vehicles/vehicle.entity";
+import type { Vehicle, VehicleStatus } from "@/core/vehicles/vehicle.entity";
 import type {
   CreateVehicleData,
   ListVehiclesFilter,
@@ -46,8 +42,6 @@ function toEntity(row: VehicleRow): Vehicle {
     color: row.color,
     chassis: row.chassis,
     renavam: row.renavam,
-    rate: row.rate.toNumber(),
-    ratePeriod: row.ratePeriod as RatePeriod,
     mileage: row.mileage,
     status: row.status as VehicleStatus,
     titleHolder: row.titleHolderPartner ? { partnerId: row.titleHolderPartner.id, name: row.titleHolderPartner.name } : null,
@@ -70,7 +64,9 @@ export class PrismaVehicleRepository implements VehicleRepository {
   async create(data: CreateVehicleData): Promise<Vehicle> {
     try {
       const row = await this.db.vehicle.create({
-        data,
+        // `rate` is a dead column (NOT NULL, no default): the price lives on
+        // the rentals, and the projections take it from there.
+        data: { ...data, rate: 0 },
         include: vehicleInclude,
       });
       return toEntity(row);

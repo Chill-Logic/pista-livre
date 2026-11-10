@@ -95,8 +95,8 @@ recebe eventos; cai na expiração do token).
   é obrigatório no Brasil: só "confira"); o modelo vem do catálogo ativo. Uso gravado em `AiUsage`
   (`vehicle_document_read`, origem `VEHICLE_DOCUMENT`). 20 leituras / 10 min por pessoa. Provedor que não
   é Anthropic → 422 explicando.
-- `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, rate, ratePeriod,
-  mileage? }` → 201 + veículo (marca/modelo por NOME, find-or-create). Placa/chassi/renavam repetido →
+- `POST /vehicles` `{ plate, brand, model, year, categoryId, color?, chassis, renavam, mileage? }` (sem
+  tarifa desde 2026-11-10: o preço é da locação; `rate`/`ratePeriod` enviados são ignorados) → 201 + veículo (marca/modelo por NOME, find-or-create). Placa/chassi/renavam repetido →
   409 com `fields.plate|chassis|renavam`.
 - `PUT /vehicles/:id` (mesmo corpo, substitui) · `PATCH /vehicles/:id/status` `{ status }` (transição
   ilegal → 422) · `DELETE /vehicles/:id` → 204 (apaga os documentos do veículo junto)

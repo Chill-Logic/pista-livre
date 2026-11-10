@@ -1,5 +1,5 @@
 import type { Page, PageQuery } from "../shared/pagination";
-import type { RatePeriod, Vehicle, VehicleStatus } from "./vehicle.entity";
+import type { Vehicle, VehicleStatus } from "./vehicle.entity";
 
 export interface CreateVehicleData {
   plate: string;
@@ -9,8 +9,6 @@ export interface CreateVehicleData {
   color: string | null;
   chassis: string;
   renavam: string;
-  rate: number;
-  ratePeriod: RatePeriod;
   mileage: number;
   /** null = the company. */
   titleHolderPartnerId: string | null;

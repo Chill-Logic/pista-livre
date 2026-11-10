@@ -30,10 +30,6 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
 
     return NextResponse.json(await withSignatures({
       ...toVehicleDto(vehicle),
-      // Still required by PUT (the gestão form keeps "Valor/Período da tarifa"),
-      // so the edit form needs the current values to avoid overwriting them.
-      rate: vehicle.rate,
-      ratePeriod: vehicle.ratePeriod,
       currentMileage,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),

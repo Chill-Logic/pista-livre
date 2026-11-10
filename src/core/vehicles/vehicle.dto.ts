@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RATE_PERIODS, VEHICLE_STATUSES } from "./vehicle.entity";
+import { VEHICLE_STATUSES } from "./vehicle.entity";
 
 const MIN_YEAR = 1900;
 const MAX_YEAR = new Date().getFullYear() + 1;
@@ -32,13 +32,6 @@ export const createVehicleSchema = z.object({
     .string({ required_error: "Renavam é obrigatório" })
     .trim()
     .refine((v) => /^\d{9,11}$/.test(v), "Renavam inválido (9 a 11 dígitos)"),
-  rate: z.coerce
-    .number({ invalid_type_error: "Valor inválido" })
-    .positive("Valor deve ser maior que zero")
-    .max(1_000_000, "Valor muito alto"),
-  ratePeriod: z.enum(RATE_PERIODS, {
-    errorMap: () => ({ message: "Período inválido" }),
-  }),
   /** Titular (nome no documento) e proprietário: vazio = a empresa. */
   titleHolderPartnerId: z.string().trim().nullish().transform((v) => v || null),
   ownerPartnerId: z.string().trim().nullish().transform((v) => v || null),

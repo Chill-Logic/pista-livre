@@ -68,7 +68,7 @@ export const GET = apiRoute(async (req) => {
 
 /**
  * POST /api/v1/vehicles {plate, brand, model, year, categoryId, color?,
- * chassis, renavam, rate, ratePeriod, mileage?} → 201 + the vehicle. Brand and
+ * chassis, renavam, mileage?} → 201 + the vehicle. Brand and
  * model are names (find-or-create by slug), as in the gestão form.
  */
 export const POST = apiRoute(async (req) => {

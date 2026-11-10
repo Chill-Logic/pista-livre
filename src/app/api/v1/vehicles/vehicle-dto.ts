@@ -9,11 +9,10 @@ export interface VehicleActiveRentalDto {
   customer: { id: string; name: string };
 }
 
-// `rate`/`ratePeriod`/`mileage` still exist on the row but are dead (price lives
-// on the Rental, km comes from inspections/maintenances) — kept out of the API.
-export function toVehicleDto({ rate, ratePeriod, mileage, ...vehicle }: Vehicle) {
-  void rate;
-  void ratePeriod;
+// `mileage` still exists on the row but is dead (km comes from
+// inspections/maintenances) — kept out of the API. `rate`/`ratePeriod` aren't
+// read at all: the price lives on the Rental.
+export function toVehicleDto({ mileage, ...vehicle }: Vehicle) {
   void mileage;
   return vehicle;
 }

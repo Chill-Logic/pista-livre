@@ -36,8 +36,6 @@ export interface Vehicle {
   color: string | null;
   chassis: string;
   renavam: string;
-  rate: number;
-  ratePeriod: RatePeriod;
   mileage: number;
   status: VehicleStatus;
   /** Titular: in whose name the document is (null = the company). */
