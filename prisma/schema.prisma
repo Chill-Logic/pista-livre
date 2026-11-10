@@ -2172,3 +2172,39 @@ model CatalogItemVariant {
   @@map("catalog_item_variants")
 }
 
+/// The public landing (pistalivrelocacoes.com.br), built in the staff editor
+/// (Puck blocks, stored as JSON): a draft people edit and the published copy
+/// visitors see. One page per slug ("home" for now).
+model LandingPage {
+  id                   String    @id @default(cuid())
+  companyId            String?
+  slug                 String    @unique
+  draftData            Json?
+  draftUpdatedAt       DateTime?
+  draftUpdatedByUserId String?
+  publishedData        Json?
+  publishedAt          DateTime?
+  publishedByUserId    String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  versions LandingPageVersion[]
+
+  @@index([companyId])
+  @@map("landing_pages")
+}
+
+/// Every publication, kept (a version can be brought back to the draft).
+model LandingPageVersion {
+  id                String   @id @default(cuid())
+  landingPageId     String
+  data              Json
+  publishedAt       DateTime @default(now())
+  publishedByUserId String?
+
+  landingPage LandingPage @relation(fields: [landingPageId], references: [id], onDelete: Cascade)
+
+  @@index([landingPageId, publishedAt(sort: Desc)])
+  @@map("landing_page_versions")
+}
+

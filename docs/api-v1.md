@@ -860,3 +860,29 @@ recusa (422 em `model`) modelo + ano fora do catálogo ou inativo; no PUT só qu
   imageUrl?}` → 201 (a 1ª cor vira padrão; cor repetida → 409); `PATCH|DELETE /catalog/:id/variants/:variantId` (remover
   a padrão passa para a próxima); `POST …/:variantId/default`; `PUT …/:variantId/image` (multipart `file`); `GET
   /public/catalog/:id/variants/:variantId/image`.
+
+### Landing (editor e publicação) (2026-11-10)
+
+A landing de `pistalivrelocacoes.com.br` é montada no editor da gestão (blocos da Puck) e guardada como o JSON do
+editor (`Data` = `{root:{props:{title?, description?}}, content:[…], zones?}`; até 1 MB; o servidor só confere que é
+objeto com `content` array). Uma página por `slug` (`home`), com rascunho, publicado e todas as publicações guardadas.
+
+- **Gestão (equipe):** `GET /landing` → `{draft, published, draftUpdatedAt, draftUpdatedBy{id,name}|null, publishedAt,
+  publishedBy{id,name}|null, hasUnpublishedChanges}` (a página nasce vazia no primeiro acesso; `hasUnpublishedChanges`
+  compara rascunho e publicado por JSON estável). `PUT /landing/draft {data}` → o mesmo (422 `fields.data` se não for
+  página). `POST /landing/publish` → o mesmo (o rascunho vai para o ar e vira versão; 422 sem rascunho). `GET
+  /landing/versions` → `{items[{id, publishedAt, publishedBy}]}` (mais recentes primeiro, até 30). `POST
+  /landing/versions/:id/restore` → o mesmo do GET (a versão volta para o RASCUNHO; publicar é outro passo; 404).
+- **Público (sem Bearer, `Cache-Control: public, max-age=60`, limite por IP):** `GET /public/landing` → `{data |
+  null (só o PUBLICADO), publishedAt, company{name, whatsapp | null}}`; `GET /public/catalog` → `{items[{id, brandName,
+  modelName, year, description, coverSrc, variants[{id, color, swatch, isDefault, imageSrc}], units, available}]}` (só
+  ativos, na ordem do catálogo); `GET /public/plans` → `{items[{id, name, description, rate, ratePeriod,
+  durationMonths, renewable, noFidelity, ownershipAtEnd, highlights, price, terms}]}` (só ativos; `price`/`terms`
+  formatados no servidor).
+- **Entrega na raiz:** `GET /` (Next, `src/app/route.ts`) devolve o `index.html` do SPA (`SPA_LANDING_URL`, padrão
+  `https://pistalivre-webapp.vercel.app`) com `<title>`, `description` e `og:*` do PUBLICADO (`root.props.title` e
+  `description`; sem publicado: "Pista Livre" e a descrição padrão). Se o SPA não responder em 5 s, 307 para
+  `app.cliente…/quero-alugar`. Os arquivos do build vêm por `rewrites` (`/assets/*`, favicons, `logo.webp`, `pwa-*.png`,
+  `maskable-icon-512x512.png`, `manifest*.webmanifest`); `/sw.js` não (a landing não registra service worker). O
+  redirecionamento antigo de `/` para a gestão saiu; `/api`, `/l/<code>`, webhooks, `/quero-alugar` e `/questionario`
+  não mudam. O SPA precisa reconhecer o domínio raiz e abrir a landing em `/` (lado do webapp).

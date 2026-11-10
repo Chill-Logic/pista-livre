@@ -4,6 +4,7 @@ import { IntegrationService } from "@/core/integrations/integration.service";
 import { CrmService } from "@/core/crm/crm.service";
 import { PlanService } from "@/core/plans/plan.service";
 import { CatalogService } from "@/core/catalog/catalog.service";
+import { LandingService } from "@/core/landing/landing.service";
 import { QuestionnaireService } from "@/core/questionnaire/questionnaire.service";
 import { CustomerService } from "@/core/customers/customer.service";
 import { RentalService } from "@/core/rentals/rental.service";
@@ -103,6 +104,7 @@ import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
 import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
 import { PrismaPlanRepository } from "./repositories/prisma-plan.repository";
 import { PrismaCatalogRepository } from "./repositories/prisma-catalog.repository";
+import { PrismaLandingRepository } from "./repositories/prisma-landing.repository";
 import { PrismaQuestionnaireSessionRepository } from "./repositories/prisma-questionnaire.repository";
 import { PrismaCustomerRepository } from "./repositories/prisma-customer.repository";
 import { PrismaRentalRepository } from "./repositories/prisma-rental.repository";
@@ -172,6 +174,7 @@ export interface Container {
   crm: CrmService;
   plans: PlanService;
   catalog: CatalogService;
+  landing: LandingService;
   questionnaire: QuestionnaireService;
   customers: CustomerService;
   rentals: RentalService;
@@ -553,6 +556,7 @@ function build(): Container {
     crm,
     plans,
     catalog,
+    landing: new LandingService(new PrismaLandingRepository(prisma), companyRepo),
     questionnaire: new QuestionnaireService(
       new PrismaQuestionnaireSessionRepository(prisma),
       crm,

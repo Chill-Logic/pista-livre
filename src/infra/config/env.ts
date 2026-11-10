@@ -50,6 +50,9 @@ const envSchema = z.object({
   SPA_GESTAO_URL: z.string().url().default("https://app.gestao.pistalivrelocacoes.com.br"),
   // The customer SPA: the public /quero-alugar and /questionario live there.
   SPA_CLIENTE_URL: z.string().url().default("https://app.cliente.pistalivrelocacoes.com.br"),
+  // Where the SPA's build is served: the landing at "/" is its index.html
+  // (with the published page's title/description) and its static files.
+  SPA_LANDING_URL: z.string().url().default("https://pistalivre-webapp.vercel.app"),
   // Origens do SPA (pistalivre-webapp) liberadas no CORS de /api/v1/* e do
   // Socket.io — lista separada por vírgula. Default = o Vite em dev.
   WEBAPP_ORIGIN: z

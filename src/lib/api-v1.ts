@@ -83,6 +83,7 @@ const NOT_FOUND_MESSAGES: Record<string, string> = {
   "Solicitação de reembolso": "Reembolso não encontrado",
   Empresa: "Empresa não encontrada",
   "Item do catálogo": "Item do catálogo não encontrado",
+  "Versão da landing": "Versão não encontrada",
 };
 
 function notFoundMessage(entity: string): string {
