@@ -136,6 +136,8 @@ import { ContractDraftService } from "@/core/contract-drafts/contract-draft.serv
 import { isCnhValid } from "@/core/customers/customer.entity";
 import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { AnthropicVehicleDocumentReader } from "./ai/anthropic-vehicle-document-reader";
+import { AnthropicCustomerDocumentReader } from "./ai/anthropic-customer-document-reader";
+import { CustomerDocumentService } from "@/core/customers/customer-document.service";
 import { AiUsageService } from "@/core/ai-usage/ai-usage.service";
 import { AiPermissionService } from "@/core/ai-tools/ai-permission.service";
 import { PrismaAiPermissionRepository } from "./repositories/prisma-ai-permission.repository";
@@ -186,6 +188,8 @@ export interface Container {
   vehicles: VehicleService;
   /** "Preencher pelo documento": the CRLV read by the AI, checked. */
   vehicleDocuments: VehicleDocumentService;
+  /** "Preencher pelo documento" in the customer form: CNH, RG, comprovante. */
+  customerDocuments: CustomerDocumentService;
   company: CompanyService;
   integrations: IntegrationService;
   crm: CrmService;
@@ -610,6 +614,10 @@ function build(): Container {
   );
 
   return {
+    customerDocuments: new CustomerDocumentService(
+      new AnthropicCustomerDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
+      customerRepo,
+    ),
     vehicleDocuments: new VehicleDocumentService(
       new AnthropicVehicleDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
       catalogRepo,

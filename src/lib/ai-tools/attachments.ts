@@ -1,5 +1,7 @@
 import type { Document } from "@/core/documents/document.entity";
 import { ValidationError } from "@/core/shared/errors";
+import { env } from "@/infra/config/env";
+import { RECENT_ATTACHMENT_DAYS } from "./attachment-constants";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import type { AgentAttachment, AgentAttachmentType } from "@/infra/ai/agent/agent";
@@ -98,3 +100,18 @@ export function readAttachmentIds(value: unknown, max = MAX_ATTACHMENTS_PER_MESS
   if (ids.length > max) throw new ValidationError(`No máximo ${max} anexos por mensagem.`);
   return ids;
 }
+
+export { RECENT_ATTACHMENT_DAYS };
+
+/** The files this person sent to the AI and that are still unfiled, newest first. */
+export async function listRecentAiAttachments(userId: string) {
+  const since = new Date(Date.now() - RECENT_ATTACHMENT_DAYS * 24 * 60 * 60 * 1000);
+  return prisma.document.findMany({
+    where: { ownerType: "AI_ATTACHMENT", ownerId: userId, createdAt: { gte: since } },
+    orderBy: { createdAt: "desc" },
+    take: 30,
+  });
+}
+
+/** Where a person sends files to the AI from the management app (for MCP clients). */
+export const aiAttachmentsPageUrl = () => `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/ia/anexos`;

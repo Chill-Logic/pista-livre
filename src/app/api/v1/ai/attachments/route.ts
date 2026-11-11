@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
-import { saveAiAttachment } from "@/lib/ai-tools/attachments";
+import { listRecentAiAttachments, saveAiAttachment } from "@/lib/ai-tools/attachments";
+import type { Document } from "@/core/documents/document.entity";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { hitRateLimit } from "@/lib/rate-limit";
@@ -44,4 +45,16 @@ export const POST = apiRoute(async (req) => {
   }
   const doc = await saveAiAttachment(staff.id, await readFile(req));
   return NextResponse.json(toDocumentDto(doc), { status: 201 });
+});
+
+/**
+ * GET /api/v1/ai/attachments → {items[document]}: what this person sent to the
+ * AI in the last 7 days and is still unfiled (newest first, up to 30). The
+ * "Enviar documentos para a IA" page; an MCP client sees the same list
+ * (listar_anexos_enviados).
+ */
+export const GET = apiRoute(async (req) => {
+  const staff = await requireBearerStaff(req);
+  const rows = await listRecentAiAttachments(staff.id);
+  return NextResponse.json({ items: rows.map((row) => toDocumentDto({ ...row, category: null } as unknown as Document)) });
 });

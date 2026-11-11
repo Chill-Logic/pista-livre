@@ -9,6 +9,7 @@ import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { REGISTER_TOOLS } from "./tools/registers";
 import { REGISTRATION_WRITE_TOOLS } from "./tools/registration-write";
+import { ATTACHMENT_TOOLS } from "./tools/attachments";
 
 export type { AiTool } from "./shared";
 
@@ -27,6 +28,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],
   ["CRM (escrita)", CRM_WRITE_TOOLS],
+  ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Sempre ligada", GAP_TOOLS],

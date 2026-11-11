@@ -577,6 +577,15 @@ Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
   como resolver); 60/min por pessoa. Fica como `Document` `AI_ATTACHMENT` (dono = quem enviou) até uma ferramenta
   guardá-lo no cliente. O chat manda só os ids: o modelo nunca carrega os bytes (no Anthropic sobem pela Files API
   uma vez por resposta e são apagados lá no fim; OpenAI/Gemini recebem inline).
+- `GET /ai/attachments` → `{items[documento]}`: o que a pessoa enviou à IA nos últimos 7 dias e ainda não foi
+  guardado (até 30, mais novos primeiro). Página do SPA `/gestao/ia/anexos` ("Enviar documentos para a IA") para quem
+  usa a IA por MCP, que não consegue mandar arquivo; a ferramenta `listar_anexos_enviados` devolve a mesma lista com
+  os `anexo_id` e o link da página.
+- `GET /customers/read-document` → `{enabled}`; `POST /customers/read-document` (multipart `file`: CNH, RG ou
+  comprovante de residência) → `{kind (cnh|rg|comprovante|outro), fields{name?, document?, rg?, birthDate?, zip?,
+  addressLine?, addressNumber?, complement?, neighborhood?, city?, state?}, license{number, issuedAt,
+  validUntil}|null, review[], existingCustomer{id, name}|null}`. Só volta o que confere (CPF com dígito certo, datas
+  reais); nada é gravado (o form salva o cliente e, depois, os arquivos em Documentos e a CNH). 20 leituras/10 min.
 - Escritas novas (sempre com confirmação, `defaultOff`): `cadastrar_cliente` (dados + CNH + `anexos[{anexo_id, tipo
   cnh|rg|cpf|comprovante-de-residencia|selfie|outro}]`; CPF/e-mail já cadastrados → recusa com o id; não sobe ao
   Asaas), `anexar_documentos_ao_cliente`, `criar_locacao_rascunho` (status DRAFT: não cobra nem tira o veículo).
