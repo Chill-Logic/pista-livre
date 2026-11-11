@@ -10,6 +10,8 @@ import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
+import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
+import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
 
@@ -20,6 +22,21 @@ const MAX_HTML = 60_000;
 
 type ChatMode = AiToolDocument["mode"] | "general";
 
+/** A rental source may carry its code (LOC-…): the screen needs the id. */
+async function resolveRentalCodes(sources: UiSource[]): Promise<UiSource[]> {
+  const codes = sources
+    .filter((s) => s.screen === "rental" && s.id && /^LOC-/i.test(s.id))
+    .map((s) => s.id!.toUpperCase());
+  if (codes.length === 0) return sources;
+  const rows = await prisma.rental.findMany({ where: { code: { in: codes } }, select: { id: true, code: true } });
+  const idOf = new Map(rows.map((r) => [r.code, r.id]));
+  return sources.flatMap((s) => {
+    if (s.screen !== "rental" || !s.id || !/^LOC-/i.test(s.id)) return [s];
+    const id = idOf.get(s.id.toUpperCase());
+    return id ? [{ ...s, id }] : [];
+  });
+}
+
 /** The assistant on any screen: data, attachments, the CRM, contract drafts. */
 function generalPrompt(): string {
   return [
@@ -27,7 +44,7 @@ function generalPrompt(): string {
     "Você tem ferramentas para LER dados do sistema (cadastros, financeiro, operação, comercial, painel) e, se liberadas para a pessoa, para propor cadastros e ajustar rascunhos de contrato.",
     "Para achar um dado, encadeie: buscar (nome, placa, código, período, situação) → ver (detalhe pelo id) → histórico. Valores e totais em dinheiro vêm prontos das ferramentas: repasse, nunca some nem calcule.",
     "ANEXOS: a pessoa pode mandar fotos ou PDFs (CNH, RG, comprovante de residência, ficha com os dados da locação). Leia com cuidado e copie os dados exatamente como impressos; o que estiver ilegível ou faltar, pergunte — nunca invente CPF, datas ou números. Cada anexo vem com um anexo_id: passe-o às ferramentas que guardam o documento no cadastro.",
-    "CADASTRO A PARTIR DE DOCUMENTOS: confira antes se o cliente já existe (buscar_clientes pelo nome). Depois proponha cadastrar_cliente (com os anexos e o tipo de cada um) e, com o cliente criado, criar_locacao_rascunho com o veículo (buscar_veiculos) e as condições. Mostre o que leu e o que falta antes de propor.",
+    "CADASTRO A PARTIR DE DOCUMENTOS: confira antes se o cliente já existe (buscar_clientes pelo nome). Depois proponha cadastrar_cliente (com os anexos e o tipo de cada um) e, com o cliente criado, criar_locacao_rascunho com o veículo (buscar_veiculos) e as condições. Mostre o que leu e o que falta antes de propor. Sempre preencha `origens` (de onde veio cada dado): a pessoa pode preencher pela tela e aprender de onde cada campo vem.",
     "Ferramentas de escrita NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
@@ -106,7 +123,9 @@ async function withAttachments(history: HistoryInput[], current: string[]) {
  * details, expiresAt}], stopReason, draft|null}. With `draftId` (a rental
  * contract saved on the server): the editor's text is saved first (409 if
  * the draft changed elsewhere since `version`) and the agent's changes are
- * saved too, as the chat — `draft` carries the new version. The agent reads
+ * saved too, as the chat — `draft` carries the new version. `sources[{screen,
+ * id?, section?, params?, label, hint}]` = where on the app each data the
+ * agent read lives ("Mostrar onde vi isso"). The agent reads
  * data and edits the open document with the person's tools (Permissões da
  * IA); without `draftId` the document is never saved. Write tools only propose:
  * each becomes an `action` the screen confirms (POST /ai/actions/:id/confirm). Every model round
@@ -173,6 +192,8 @@ export const POST = apiRoute(async (req) => {
   const document: AiToolDocument | undefined =
     mode === "general" ? undefined : { mode, html, ...(draft ? { draftId: draft.id } : {}) };
   const actions: AiPendingActionView[] = [];
+  // What the agent read, for "Mostrar onde vi isso".
+  const reads: { tool: string; input: unknown; result: unknown }[] = [];
   const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
   const meta = requestMeta(req);
   const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
@@ -196,6 +217,7 @@ export const POST = apiRoute(async (req) => {
     execute: async (name, input) => {
       const outcome = await runAiTool(name, input, ctx, allowed, meta);
       if (outcome.pendingAction) actions.push(outcome.pendingAction);
+      if (outcome.ok) reads.push({ tool: name, input, result: outcome.result });
       return outcome;
     },
     onUsage: (usage) =>
@@ -219,6 +241,7 @@ export const POST = apiRoute(async (req) => {
     draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
   }
   const titles = new Map(tools.map((t) => [t.name, t.title]));
+  const sources = await resolveRentalCodes(collectUiSources(reads));
   const reply =
     result.reply ||
     (result.stopReason === "refusal"
@@ -236,6 +259,7 @@ export const POST = apiRoute(async (req) => {
     actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool })),
     stopReason: result.stopReason,
     draft: draft ? toContractDraftDto(draft) : null,
+    sources,
   };
   await container.aiPermissions.audit({
     channel: "chat",

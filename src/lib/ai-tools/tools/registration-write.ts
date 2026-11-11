@@ -34,6 +34,7 @@ const CAUTION_LABEL: Record<string, string> = {
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use AAAA-MM-DD");
+const origins = z.record(z.string().trim().max(160)).optional();
 const attachmentsInput = z
   .array(z.object({ anexo_id: z.string().trim().min(1).max(60), tipo: z.enum(DOC_KINDS) }))
   .max(10)
@@ -61,6 +62,7 @@ const newCustomer = z.object({
     .optional(),
   cnh: z.object({ numero: z.string(), emissao: isoDay, validade: isoDay }).optional(),
   anexos: attachmentsInput,
+  origens: origins,
 });
 
 const attachToCustomer = z.object({
@@ -86,6 +88,51 @@ const newRental = z.object({
     })
     .optional(),
   observacoes: z.string().trim().max(2000).optional(),
+  origens: origins,
+});
+
+/** "De onde veio cada dado" (teaches the person on the form): the tool's field → the form's field. */
+const CUSTOMER_FIELD: Record<string, string> = {
+  nome: "name",
+  cpf: "document",
+  email: "email",
+  telefone: "phone",
+  rg: "rg",
+  data_nascimento: "birthDate",
+  estado_civil: "maritalStatus",
+  profissao: "profession",
+  cep: "zip",
+  logradouro: "addressLine",
+  numero: "addressNumber",
+  bairro: "neighborhood",
+  complemento: "complement",
+  cidade: "city",
+  uf: "state",
+  cnh: "license",
+};
+const RENTAL_FIELD: Record<string, string> = {
+  cliente_id: "customerId",
+  veiculo: "vehicleId",
+  inicio: "startDate",
+  fim: "endDate",
+  valor: "rate",
+  periodicidade: "ratePeriod",
+  forma_pagamento: "paymentMethod",
+  dia_cobranca: "paymentWeekday",
+  caucao: "cautionType",
+  observacoes: "notes",
+};
+const mapOrigins = (given: Record<string, string> | undefined, fields: Record<string, string>) =>
+  Object.fromEntries(
+    Object.entries(given ?? {}).flatMap(([key, value]) => {
+      const field = fields[key.replace(/^endereco\./, "")];
+      return field && value ? [[field, value]] : [];
+    }),
+  );
+const ORIGINS_SCHEMA = (fields: string) => ({
+  type: "object",
+  description: `De onde veio cada dado, para ensinar a pessoa quando ela preencher pela tela: chave = campo (${fields}), valor = a origem em poucas palavras ("da CNH anexada", "da ficha da locação", "você disse no chat", "do plano Fidelidade").`,
+  additionalProperties: { type: "string" },
 });
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -174,6 +221,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           },
           required: ["numero", "emissao", "validade"],
         },
+        origens: ORIGINS_SCHEMA("nome, cpf, email, telefone, rg, data_nascimento, cep, logradouro, numero, bairro, cidade, uf, cnh"),
         anexos: {
           type: "array",
           description: "Arquivos do chat a guardar no cadastro",
@@ -257,6 +305,11 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         },
         // The input as typed (the service validates again on create); JSON-safe.
         payload: { customer: customerInput, cnh: data.cnh ?? null, files },
+        form: {
+          kind: "customer",
+          values: { ...customerInput, license: data.cnh ?? null, files: files.length },
+          origins: mapOrigins(data.origens, CUSTOMER_FIELD),
+        },
       };
     },
     async execute(payload) {
@@ -282,6 +335,33 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         nome: created.name,
         documentos_guardados: filed,
         link: gestao(`clientes/${created.id}`),
+        proximo_passo: "Para a locação: criar_locacao_rascunho com este cliente_id.",
+      };
+    },
+    // Saved through the customer form: the CNH and the files are still to do.
+    async fulfill(payload, customerId) {
+      const { cnh, files } = payload as {
+        cnh: { numero: string; emissao: string; validade: string } | null;
+        files: { id: string; kind: string }[];
+      };
+      const customer = await prisma.customer.findUnique({ where: { id: customerId }, select: { id: true, name: true } });
+      if (!customer) throw new ValidationError("Cliente não encontrado.");
+      if (cnh) {
+        await container.customers.updateCnh(
+          customer.id,
+          updateCnhSchema.parse({
+            driverLicense: cnh.numero,
+            driverLicenseIssuedAt: cnh.emissao,
+            driverLicenseValidUntil: cnh.validade,
+          }),
+        );
+      }
+      const filed = await fileUnderCustomer(customer.id, files);
+      return {
+        cliente_id: customer.id,
+        nome: customer.name,
+        documentos_guardados: filed,
+        cnh_salva: Boolean(cnh),
         proximo_passo: "Para a locação: criar_locacao_rascunho com este cliente_id.",
       };
     },
@@ -355,6 +435,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           required: ["tipo"],
         },
         observacoes: { type: "string" },
+        origens: ORIGINS_SCHEMA("veiculo, inicio, fim, valor, periodicidade, forma_pagamento, dia_cobranca, caucao, observacoes"),
       },
       required: ["cliente_id", "veiculo", "inicio", "valor", "periodicidade"],
     },
@@ -411,6 +492,27 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           Observações: data.observacoes ?? null,
         },
         payload: rental.data,
+        form: {
+          kind: "rental",
+          values: {
+            customerId: customer.id,
+            customerLabel: customer.name,
+            vehicleId: vehicle.id,
+            vehicleLabel: vehicleLabel(vehicle),
+            startDate: data.inicio,
+            endDate: data.fim ?? null,
+            rate: data.valor,
+            ratePeriod: data.periodicidade,
+            paymentMethod: data.forma_pagamento ?? null,
+            paymentWeekday: data.dia_cobranca ?? null,
+            cautionType: data.caucao?.tipo ?? null,
+            cautionTotal: data.caucao?.total ?? null,
+            cautionInstallmentValue: data.caucao?.valor_parcela ?? null,
+            cautionWeekday: data.caucao?.dia ?? null,
+            notes: data.observacoes ?? null,
+          },
+          origins: mapOrigins(data.origens, RENTAL_FIELD),
+        },
       };
     },
     async execute(payload) {
@@ -427,6 +529,16 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         link: gestao(`locacoes/${rental.id}`),
         proximo_passo:
           "O contrato: abrir_rascunho_contrato com esta locação (exige CNH válida no cadastro). Gerar o PDF e mandar para assinatura a pessoa faz no sistema.",
+      };
+    },
+    // Saved through the rental form: nothing left but to say what was created.
+    async fulfill(_payload, rentalId) {
+      const rental = await prisma.rental.findUnique({ where: { id: rentalId }, select: { id: true, code: true } });
+      if (!rental) throw new ValidationError("Locação não encontrada.");
+      return {
+        locacao_id: rental.id,
+        codigo: rental.code,
+        proximo_passo: "O contrato: abrir_rascunho_contrato com esta locação.",
       };
     },
   },

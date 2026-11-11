@@ -572,6 +572,14 @@ Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
   tela, contexto para a IA); `attachmentIds[]` (até 5 por mensagem) e `history[].attachmentIds` (a IA revê os
   anexos da conversa, os 10 mais novos); `draftId` + `version` no contrato (ver "rascunho salvo"); resposta com
   `draft`. Sem texto e com anexos, a mensagem vira "Veja os anexos.".
+- **Guia na tela (2026-11-11)**: a resposta do chat traz `sources[{screen (rental|customer|lead|maintenance|inspection|
+  dashboard|finance|plans|contract_draft), id?, section?, params?, label, hint}]` — onde no sistema está cada dado que
+  a IA leu (o SPA monta a rota e destaca a seção `data-ai-anchor`: "Mostrar onde vi isso"). Escrita com formulário
+  (`cadastrar_cliente`, `criar_locacao_rascunho`) traz em `actions[].form {kind (customer|rental), values, origins}`
+  ("Preencher na tela": o SPA abre o formulário e preenche campo a campo, mostrando de onde veio cada dado; as
+  ferramentas aceitam `origens`). `POST /ai/actions/:id/fulfilled {recordId}` → `{id, tool, summary, result}`: a
+  pessoa salvou pelo formulário; a ação não pode mais ser confirmada e a ferramenta completa o que o form não faz
+  (CNH e anexos do cliente). Só quem pediu, só pendente; auditado como `action.fulfilled`.
 - `POST /ai/attachments` — multipart (`file`) ou JSON `{filename, data (base64)}` → 201 documento `{id, fileName,
   contentType, size, url, …}`. Imagem (JPG/PNG/WebP, 5 MB) ou PDF (15 MB), conferidos pelos BYTES (HEIC → 422 com
   como resolver); 60/min por pessoa. Fica como `Document` `AI_ATTACHMENT` (dono = quem enviou) até uma ferramenta

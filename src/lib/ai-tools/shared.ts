@@ -26,6 +26,19 @@ export interface AiWriteProposal {
   details: Record<string, unknown>;
   /** What `execute` receives — already validated and resolved. */
   payload: unknown;
+  /**
+   * The same thing as the system's form fills it ("Preencher na tela"):
+   * which form, its values (the form's own field names) and where each
+   * value came from (to teach the person). Chat only; never stored.
+   */
+  form?: AiProposalForm;
+}
+
+export interface AiProposalForm {
+  kind: "customer" | "rental";
+  values: Record<string, unknown>;
+  /** field → "da CNH anexada", "da ficha", "você disse no chat". */
+  origins: Record<string, string>;
 }
 
 /**
@@ -38,6 +51,12 @@ export interface AiWriteTool extends AiToolBase {
   kind: "write";
   prepare(input: unknown, ctx: AiToolContext): Promise<AiWriteProposal>;
   execute(payload: unknown, ctx: AiToolContext): Promise<unknown>;
+  /**
+   * The person saved it through the system's form instead ("Preencher na
+   * tela"): finishes what the form doesn't do (e.g. the CNH and the files)
+   * for the record it created. Absent = nothing left to do.
+   */
+  fulfill?(payload: unknown, recordId: string, ctx: AiToolContext): Promise<unknown>;
 }
 
 export type AiTool = AiRunTool | AiWriteTool;

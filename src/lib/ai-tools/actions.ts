@@ -5,7 +5,7 @@ import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import type { AiToolRequestMeta } from "./runner";
-import type { AiWriteProposal, AiWriteTool } from "./shared";
+import type { AiProposalForm, AiWriteProposal, AiWriteTool } from "./shared";
 
 /** Long enough to read and say "sim"; short enough not to linger. */
 const ACTION_TTL_MS = 10 * 60 * 1000;
@@ -20,6 +20,8 @@ export interface AiPendingActionView {
   summary: string;
   details: Record<string, unknown>;
   expiresAt: Date;
+  /** "Preencher na tela" (chat only). */
+  form?: AiProposalForm;
 }
 
 /**
@@ -51,7 +53,14 @@ export async function proposeAction(
     },
   });
   return {
-    action: { id: row.id, tool: row.tool, summary: row.summary, details: proposal.details, expiresAt: row.expiresAt },
+    action: {
+      id: row.id,
+      tool: row.tool,
+      summary: row.summary,
+      details: proposal.details,
+      expiresAt: row.expiresAt,
+      ...(proposal.form && ctx.channel === "chat" ? { form: proposal.form } : {}),
+    },
     token,
   };
 }
@@ -148,4 +157,52 @@ export async function cancelAction(id: string, userId: string, meta: AiToolReque
     error: done.count === 1 ? null : "Esta ação já foi decidida.",
   });
   if (done.count !== 1) throw new ValidationError("Esta ação já foi decidida.");
+}
+
+/**
+ * The person saved the proposal through the system's form ("Preencher na
+ * tela"): the action is taken (it can't be confirmed again) and the tool
+ * finishes what the form doesn't do for the record it created. Only who
+ * asked, only while pending. Audited as `action.fulfilled`.
+ */
+export async function fulfillAction(
+  id: string,
+  recordId: string,
+  caller: AiActionCaller,
+  meta: AiToolRequestMeta,
+): Promise<{ id: string; tool: string; summary: string; result: unknown }> {
+  const started = Date.now();
+  const row = await prisma.aiPendingAction.findUnique({ where: { id } });
+  if (!row || row.userId !== caller.userId || row.channel !== caller.channel) {
+    throw new ValidationError("Ação não encontrada.");
+  }
+  const taken = await prisma.aiPendingAction.updateMany({
+    where: { id, status: "PENDING" },
+    data: { status: "RUNNING", decidedAt: new Date() },
+  });
+  if (taken.count !== 1) throw new ValidationError("Esta ação já foi decidida.");
+  const tool = (await import("./catalog")).aiToolByName(row.tool);
+  const ctx: AiToolContext = { channel: caller.channel, userId: caller.userId, clientId: caller.clientId };
+  let result: unknown = { feito_pela_tela: true, registro_id: recordId };
+  let error: string | null = null;
+  try {
+    if (tool?.kind === "write" && tool.fulfill) {
+      result = { ...(result as object), ...((await tool.fulfill(row.payload, recordId, ctx)) as object) };
+    }
+  } catch (e) {
+    error = isDomainError(e) ? e.message : "Falha ao concluir a ação.";
+    if (!isDomainError(e)) console.error(`[ai-actions] fulfill ${row.tool}`, e);
+  }
+  await prisma.aiPendingAction.update({
+    where: { id },
+    data: error ? { status: "FAILED", error } : { status: "DONE", result: json(result) },
+  });
+  await container.aiPermissions.audit({
+    channel: caller.channel, method: "action.fulfilled", tool: row.tool, userId: caller.userId,
+    clientId: caller.clientId, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
+    input: { actionId: id, recordId, summary: row.summary }, output: error ? null : result,
+    ok: !error, error, durationMs: Date.now() - started,
+  });
+  if (error) throw new ValidationError(error);
+  return { id, tool: row.tool, summary: row.summary, result };
 }
