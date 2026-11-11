@@ -174,3 +174,25 @@ Pedido do dono (2026-11-09): conforme o backend cresce, as ferramentas da IA/MCP
 ser atualizadas — toda área nova ganha o trio buscar → ver → histórico (e respostas prontas de total, se houver
 dinheiro), com o padrão certo (`defaultOff` para sensível). **Feito:** parceiros ganharam `buscar_parceiros`, `ver_parceiro` e `ver_contrato_de_parceiro` (`tools/partners.ts`,
 nascem desligadas) e o chat tem o modo `partner_contract`. **Pendente:** a conta corrente e os repasses (fase 2).
+
+## 2026-11-11 — rascunho salvo, anexos, assistente em todas as telas, cadastro por documentos
+
+Pedido do dono: mandar CNH/comprovante/ficha (imagem ou PDF) e cadastrar cliente + locação pelo agente interno e
+pelo MCP; iterar o contrato também pelo MCP; anexar no chat como no Claude (Ctrl+V, arrastar, clipe). Envio para
+assinatura segue manual. Tudo na `feat/api-v1-spa` (backend `ae63c82`, `3756608`, `0ca5564`) e no webapp na branch
+**`feat/ia-rascunho-anexos`** (worktree `../pistalivre-webapp-ia`; `746ec7d`, `f1207ee`, `daac0f0`) — **nada
+publicado**: duas migrations novas (`20261111120000_contract_drafts`, `20261111130000_ai_attachment_owner`).
+
+- **Rascunho do contrato salvo** (`ContractDraft`): editor com salvamento automático, recarga ao vivo
+  (`contract_draft.updated`), conflito "Carregar a versão nova / Manter a minha", desfazer e recomeçar do modelo. Chat
+  com `draftId`; MCP com `abrir_rascunho_contrato` + edição por `rascunho_id`.
+- **Anexos**: `POST /ai/attachments` (bytes conferidos; `Document AI_ATTACHMENT`), chat com `attachmentIds`; Anthropic
+  via Files API (apaga no fim). Escritas `cadastrar_cliente`, `anexar_documentos_ao_cliente`,
+  `criar_locacao_rascunho` (DRAFT). Ação confirmada volta como resultado para a conversa.
+- **Assistente geral** (`mode: "general"`): botão flutuante em toda a gestão (some onde o editor tem o dele).
+- **MCP sem upload**: página `/gestao/ia/anexos` + `listar_anexos_enviados`.
+- **Cadastro de cliente**: "Preencher pelo documento" (CNH/RG/comprovante → `POST /customers/read-document`).
+
+Testado no dev (banco `localhost:5434`, API em `:3100`): rotas do rascunho com curl, ferramentas pelo runner (MCP e
+chat: cadastrar → confirmar → locação → contrato), telas com Puppeteer (IA simulada). **Não testado com IA de verdade**
+(o dev não tem chave): leitura das imagens pelo modelo, Files API e o leitor de documento de cliente.
