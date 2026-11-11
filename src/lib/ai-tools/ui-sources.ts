@@ -49,6 +49,7 @@ function rentalSource(id: unknown, code: unknown, section: string, hint: string)
     reconciliation: "conciliação do aluguel",
     caution: "caução",
     billing: "forma e dia de cobrança",
+    contracts: "contratos",
   };
   return { screen: "rental", id: rentalId, section, label: `${tag} · ${where[section] ?? section}`, hint };
 }
@@ -71,6 +72,10 @@ export function uiSourcesFor(tool: string, input: unknown, result: unknown): UiS
       return str(q.locacao)
         ? pick(rentalSource(q.locacao, code ?? q.locacao, "charges", "Cada cobrança da locação, com vencimento, valor e situação."))
         : [{ screen: "finance", section: "to-collect", label: "Financeiro · a receber", hint: "A fila do que venceu e segue em aberto." }];
+    }
+    case "ler_contrato": {
+      const q = obj(input);
+      return pick(rentalSource(q.locacao, r.locacao, "contracts", "O contrato gerado, com o PDF e a situação da assinatura."));
     }
     case "ver_cobranca": {
       const rental = obj(r.locacao);

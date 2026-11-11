@@ -1,6 +1,7 @@
 import type { AiToolInfo } from "@/core/ai-tools/ai-tool.entity";
 import type { AiTool } from "./shared";
 import { COMMERCIAL_TOOLS } from "./tools/commercial";
+import { CONTRACT_TOOLS } from "./tools/contracts";
 import { CRM_WRITE_TOOLS } from "./tools/crm-write";
 import { DRAFT_TOOLS } from "./tools/draft";
 import { FINANCE_TOOLS } from "./tools/finance";
@@ -23,6 +24,7 @@ export type { AiTool } from "./shared";
  */
 const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastros", REGISTER_TOOLS],
+  ["Contratos", CONTRACT_TOOLS],
   ["Financeiro", FINANCE_TOOLS],
   ["Operação", OPERATIONS_TOOLS],
   ["Comercial e painel", COMMERCIAL_TOOLS],
