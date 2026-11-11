@@ -228,6 +228,8 @@ export class AnalyticsService {
     const fleet = {
       total: vehicles.length,
       available: countStatus("AVAILABLE"),
+      inContracting: countStatus("IN_CONTRACTING"),
+      reserved: countStatus("RESERVED"),
       rented: countStatus("RENTED"),
       maintenance: countStatus("MAINTENANCE"),
       inactive: countStatus("INACTIVE"),

@@ -31,8 +31,14 @@ import {
 } from "./rental.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 import type { RentalRepository } from "./rental.repository";
+import type { RentalStatus } from "./rental.entity";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { VehicleStatus } from "../vehicles/vehicle.entity";
+import {
+  OPEN_RENTAL_STATUSES,
+  RENTAL_DRIVEN_VEHICLE_STATUSES,
+  vehicleStatusForRental,
+} from "./rental-vehicle-status";
 
 /** Human-friendly rental code, e.g. LOC-K3F8QX2A. */
 function genRentalCode(): string {
@@ -61,10 +67,57 @@ export class RentalService {
     private readonly events: EventBus,
     /** Locação ativa implica cliente efetivado (ver CustomerService.activate). */
     private readonly activateCustomer: (customerId: string) => Promise<void>,
+    /** Whether any money already came in for the rental (a charge paid, a pix registered). */
+    private readonly hasPayment: (rentalId: string) => Promise<boolean> = async () => false,
   ) {}
+
+  /**
+   * Puts the rental's vehicle in the status the rental implies (em
+   * contratação / reservado / alugado / disponível, `vehicleStatusForRental`).
+   * Only system rentals move the vehicle, and only between those four —
+   * a vehicle in maintenance or inactive is left alone. Freeing a vehicle
+   * still held by another open rental follows that one instead.
+   */
+  async syncVehicle(rentalOrId: string | Rental): Promise<void> {
+    const rental = typeof rentalOrId === "string" ? await this.repo.findById(rentalOrId) : rentalOrId;
+    if (!rental || rental.source !== "SYSTEM") return;
+    let target = vehicleStatusForRental(rental.status, await this.hasPayment(rental.id));
+    if (target === null) return;
+    if (target === "AVAILABLE") {
+      const [other] = await this.repo.findOpenByVehicle(rental.vehicle.id, OPEN_RENTAL_STATUSES, rental.id);
+      if (other) target = vehicleStatusForRental(other.status, await this.hasPayment(other.id)) ?? target;
+    }
+    const vehicle = await this.vehicles.findById(rental.vehicle.id);
+    if (!vehicle || vehicle.status === target) return;
+    if (!RENTAL_DRIVEN_VEHICLE_STATUSES.includes(vehicle.status)) return;
+    await this.setVehicleStatus(vehicle.id, target);
+  }
+
+  /** A vehicle left by a rental: free, or in the status of another rental that still holds it. */
+  private async releaseVehicle(vehicleId: string, exceptRentalId: string): Promise<void> {
+    const [other] = await this.repo.findOpenByVehicle(vehicleId, OPEN_RENTAL_STATUSES, exceptRentalId);
+    if (other) return this.syncVehicle(other);
+    const vehicle = await this.vehicles.findById(vehicleId);
+    if (vehicle && vehicle.status !== "AVAILABLE" && RENTAL_DRIVEN_VEHICLE_STATUSES.includes(vehicle.status)) {
+      await this.setVehicleStatus(vehicleId, "AVAILABLE");
+    }
+  }
+
+  /** A vehicle can't be in two open rentals (the second would rent a motorcycle already promised). */
+  private async assertVehicleFree(vehicleId: string, status: RentalStatus, source: string, exceptId?: string) {
+    if (source !== "SYSTEM" || !OPEN_RENTAL_STATUSES.includes(status)) return;
+    const [other] = await this.repo.findOpenByVehicle(vehicleId, OPEN_RENTAL_STATUSES, exceptId);
+    if (other) {
+      throw new ConflictError(
+        `Este veículo já está na locação ${other.code} (${other.customer.name}), que ainda não terminou.`,
+        { vehicleId: "Veículo já está em outra locação em andamento" },
+      );
+    }
+  }
 
   async create(input: CreateRentalInput): Promise<Rental> {
     const data = createRentalSchema.parse(input);
+    await this.assertVehicleFree(data.vehicleId, data.status, data.source);
 
     const rental = await this.repo.create({
       ...data,
@@ -76,10 +129,8 @@ export class RentalService {
       payload: { id: rental.id, code: rental.code },
     });
 
-    // A system (non-retroactive) rental that starts active takes the vehicle.
-    if (rental.source === "SYSTEM" && rental.status === "ACTIVE") {
-      await this.setVehicleStatus(rental.vehicle.id, "RENTED");
-    }
+    // A system (non-retroactive) rental moves its vehicle (em contratação → alugado).
+    await this.syncVehicle(rental);
     if (rental.status === "ACTIVE") {
       await this.activateCustomer(rental.customer.id);
     }
@@ -90,7 +141,16 @@ export class RentalService {
   async update(id: string, input: UpdateRentalInput): Promise<Rental> {
     const data = updateRentalSchema.parse(input);
     const before = await this.getById(id); // 404 if missing
+    const vehicleChanged = data.vehicleId !== before.vehicle.id;
+    if (vehicleChanged) {
+      await this.assertVehicleFree(data.vehicleId, before.status, before.source, id);
+    }
     const updated = await this.repo.update(id, data);
+    if (vehicleChanged) {
+      // The old vehicle is free (unless another rental holds it); the new one follows this rental.
+      await this.releaseVehicle(before.vehicle.id, id);
+      await this.syncVehicle(updated);
+    }
 
     // A linha do tempo de valores nunca é reescrita pelo form: o valor novo
     // vale A PARTIR DE HOJE (trecho novo, ou o de hoje corrigido) e só o 1º
@@ -416,6 +476,9 @@ export class RentalService {
       );
     }
 
+    if (rental.status === "DRAFT") {
+      await this.assertVehicleFree(rental.vehicle.id, status, rental.source, rental.id);
+    }
     const updated = await this.repo.updateStatus(id, status);
 
     this.events.publish({
@@ -428,17 +491,7 @@ export class RentalService {
     }
 
     // Keep the vehicle in sync for system (non-retroactive) rentals only.
-    if (updated.source === "SYSTEM") {
-      if (status === "ACTIVE") {
-        await this.setVehicleStatus(updated.vehicle.id, "RENTED");
-      } else if (
-        status === "RETURNED" ||
-        status === "CANCELLED" ||
-        status === "WITHDRAWN"
-      ) {
-        await this.setVehicleStatus(updated.vehicle.id, "AVAILABLE");
-      }
-    }
+    await this.syncVehicle(updated);
 
     return updated;
   }
@@ -499,9 +552,7 @@ export class RentalService {
       type: "rental.status_changed",
       payload: { id: updated.id, code: updated.code, status: updated.status },
     });
-    if (updated.source === "SYSTEM") {
-      await this.setVehicleStatus(updated.vehicle.id, "AVAILABLE");
-    }
+    await this.syncVehicle(updated);
     return updated;
   }
 

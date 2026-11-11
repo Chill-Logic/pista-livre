@@ -55,6 +55,8 @@ export interface RentalRepository {
   findByIds(ids: string[]): Promise<Rental[]>;
   /** All rentals of a customer, newest first (customer portal history). */
   listByCustomer(customerId: string): Promise<Rental[]>;
+  /** The rentals holding a vehicle (any of `statuses`), newest first — except `exceptId`. */
+  findOpenByVehicle(vehicleId: string, statuses: readonly RentalStatus[], exceptId?: string): Promise<Rental[]>;
   /** Active rentals for the given vehicles (to show who is renting each). */
   findActiveByVehicleIds(vehicleIds: string[]): Promise<Rental[]>;
   /** All ACTIVE rentals (for revenue/dashboard). */

@@ -99,6 +99,8 @@ export const CONTRACT_RATE_PERIODS: Record<string, string> = {
 const ENUM_LABELS: Record<string, Record<string, string>> = {
   VehicleStatus: {
     AVAILABLE: "Disponível",
+    IN_CONTRACTING: "Em contratação",
+    RESERVED: "Reservado",
     RENTED: "Alugado",
     MAINTENANCE: "Manutenção",
     INACTIVE: "Inativo",

@@ -8,6 +8,8 @@ import type { DocumentOwnerType } from "@/core/documents/document.entity";
 
 export const VEHICLE_STATUS_LABELS: Record<string, string> = {
   AVAILABLE: "Disponível",
+  IN_CONTRACTING: "Em contratação",
+  RESERVED: "Reservado",
   RENTED: "Alugado",
   MAINTENANCE: "Manutenção",
   INACTIVE: "Inativo",

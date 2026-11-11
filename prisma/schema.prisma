@@ -19,6 +19,8 @@ enum UserRole {
 
 enum VehicleStatus {
   AVAILABLE
+  IN_CONTRACTING // locação antes da assinatura, nada pago ainda
+  RESERVED // locação antes da assinatura, com algum pagamento (caução…)
   RENTED
   MAINTENANCE
   INACTIVE

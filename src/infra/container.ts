@@ -258,7 +258,22 @@ export interface Container {
 
 function build(): Container {
   // Ports -> concrete adapters (the wiring).
-  const eventBus: EventBus = new SocketEventBus(getSocketServer);
+  const socketBus: EventBus = new SocketEventBus(getSocketServer);
+  // A rental's money moving (a charge paid, edited or deleted) can move its
+  // vehicle between "em contratação" and "reservado": the rentals service is
+  // told after the event reaches the screens. Late-bound (rentals is built below).
+  let onRentalMoney: ((rentalId: string) => void) | null = null;
+  const eventBus: EventBus = {
+    publish(event) {
+      socketBus.publish(event);
+      if (
+        (event.type === "payment.created" || event.type === "payment.updated" || event.type === "payment.deleted") &&
+        event.payload.rentalId
+      ) {
+        onRentalMoney?.(event.payload.rentalId);
+      }
+    },
+  };
   const storage: FileStorage =
     env.STORAGE_DRIVER === "s3"
       ? new S3FileStorage({
@@ -460,9 +475,23 @@ function build(): Container {
   const customers = new CustomerService(customerRepo, eventBus, hasher);
   // Locação ativa implica cliente: locação retroativa (source=MANUAL) nunca
   // passou por contrato aqui, então a assinatura não daria conta sozinha.
-  const rentals = new RentalService(rentalRepo, vehicleRepo, eventBus, (id) =>
-    customers.activate(id),
+  const rentals = new RentalService(
+    rentalRepo,
+    vehicleRepo,
+    eventBus,
+    (id) => customers.activate(id),
+    // Something already came in: a charge paid (Asaas or by hand) or a pix registered.
+    async (rentalId) =>
+      (await prisma.payment.count({
+        where: {
+          rentalId,
+          OR: [{ paidValue: { gt: 0 } }, { status: { in: ["RECEIVED", "CONFIRMED"] } }],
+        },
+      })) > 0 || (await prisma.rentReceipt.count({ where: { rentalId } })) > 0,
   );
+  onRentalMoney = (rentalId) => {
+    void rentals.syncVehicle(rentalId).catch((error) => console.error("[rentals] sync vehicle", error));
+  };
   // Assinatura de contrato = negócio fechado (locação → SIGNED, cadastro →
   // cliente, lead → ganho). Um lugar só, usado pelo webhook e pela confirmação
   // manual.

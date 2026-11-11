@@ -2,6 +2,10 @@ import type { VehicleType } from "../vehicle-types/vehicle-type.entity";
 
 export const VEHICLE_STATUSES = [
   "AVAILABLE",
+  /** A rental before the signature, nothing paid yet (set by the rental flow). */
+  "IN_CONTRACTING",
+  /** A rental before the signature with something paid (part of the caução…). */
+  "RESERVED",
   "RENTED",
   "MAINTENANCE",
   "INACTIVE",
@@ -59,7 +63,9 @@ export interface VehiclePartnerRef {
  * one place instead of scattered across controllers.
  */
 const ALLOWED_TRANSITIONS: Record<VehicleStatus, VehicleStatus[]> = {
-  AVAILABLE: ["RENTED", "MAINTENANCE", "INACTIVE"],
+  AVAILABLE: ["IN_CONTRACTING", "RESERVED", "RENTED", "MAINTENANCE", "INACTIVE"],
+  IN_CONTRACTING: ["AVAILABLE", "RESERVED", "RENTED", "MAINTENANCE"],
+  RESERVED: ["AVAILABLE", "IN_CONTRACTING", "RENTED", "MAINTENANCE"],
   RENTED: ["AVAILABLE", "MAINTENANCE"],
   MAINTENANCE: ["AVAILABLE", "INACTIVE"],
   INACTIVE: ["AVAILABLE"],
