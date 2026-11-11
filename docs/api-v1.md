@@ -576,6 +576,12 @@ Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
   tela, contexto para a IA); `attachmentIds[]` (até 5 por mensagem) e `history[].attachmentIds` (a IA revê os
   anexos da conversa, os 10 mais novos); `draftId` + `version` no contrato (ver "rascunho salvo"); resposta com
   `draft`. Sem texto e com anexos, a mensagem vira "Veja os anexos.".
+- **Ao vivo (2026-11-12)**: com `Accept: text/event-stream` a resposta é SSE: `data: {type:"tool", id, tool, title,
+  status:"running"|"done", ok?}` a cada ferramenta que começa/termina, e no fim `{type:"result", data: <a resposta de
+  sempre>}` ou `{type:"error", status, data: {error}}`. `history[].tools` (títulos das ferramentas daquela resposta,
+  só nas do assistente) vira "[Consultei: …]" para a IA: sem isso ela achava que tinha respondido sem consultar.
+  Ferramenta `ver_empresa` (dados e documentos da empresa, `sources` com `screen: "company"`, seções `summary` e
+  `documents`; cada documento com `link` para `/gestao/documentos/:id`).
 - **Guia na tela (2026-11-11)**: a resposta do chat traz `sources[{screen (rental|customer|lead|maintenance|inspection|
   dashboard|finance|plans|contract_draft), id?, section?, params?, label, hint}]` — onde no sistema está cada dado que
   a IA leu (o SPA monta a rota e destaca a seção `data-ai-anchor`: "Mostrar onde vi isso"). Escrita com formulário
@@ -741,6 +747,7 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
 - `POST /documents` (multipart/form-data: `ownerType`, `ownerId`, `categoryId?`, `file`) → 201 + Documento + `ownerType,
   ownerId`. **Um arquivo por request** (como a gestão). Dono inexistente → 422 `fields.ownerId`; sem arquivo → 422
   `fields.file`; tipo/tamanho (15 MB; PDF, imagens, office) → 422; categoria de outro dono → 422.
+- `GET /documents/:id` → `{...Documento, ownerType, ownerId}` (staff) — a página que abre um arquivo por link.
 - `PATCH /documents/:id` — JSON `{ categoryId?, filename? }` (renomear/recategorizar; `categoryId: null` = sem
   categoria; omitido = mantém) ou multipart com `file` para trocar o arquivo. Trocar o arquivo de documento em
   assinatura → 409. `DELETE /documents/:id` → 204; em assinatura → 409.

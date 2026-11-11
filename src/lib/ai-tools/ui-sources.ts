@@ -18,7 +18,8 @@ export type UiScreen =
   | "finance_statement"
   | "finance_debts"
   | "debt"
-  | "ai_usage";
+  | "ai_usage"
+  | "company";
 
 export interface UiSource {
   screen: UiScreen;
@@ -59,6 +60,11 @@ export function uiSourcesFor(tool: string, input: unknown, result: unknown): UiS
   const r = obj(result);
   const pick = (value: UiSource | null) => (value ? [value] : []);
   switch (tool) {
+    case "ver_empresa":
+      return [
+        { screen: "company", section: "summary", label: "Empresa · dados", hint: "Razão social, CNPJ, contato e endereço da empresa." },
+        { screen: "company", section: "documents", label: "Empresa · documentos", hint: "Contrato social, cartão CNPJ e os demais documentos da empresa." },
+      ];
     case "ver_locacao":
       return pick(rentalSource(r.id, r.codigo, "summary", "Aqui ficam cliente, veículo, datas, valor e periodicidade do aluguel."));
     case "situacao_do_aluguel":

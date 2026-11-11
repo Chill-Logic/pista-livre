@@ -1,10 +1,25 @@
 import { NextResponse } from "next/server";
+import { NotFoundError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { assertNotInSignature, fileFrom } from "../document-write";
 
 export const OPTIONS = preflight;
+
+/**
+ * GET /api/v1/documents/:id → {...Documento, ownerType, ownerId}. One file
+ * by id (staff): the page a link from the AI opens ("Ver" / "Baixar").
+ */
+export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
+  async (req, { params }) => {
+    await requireBearerStaff(req);
+    const { id } = await params;
+    const doc = await container.documents.findById(id);
+    if (!doc) throw new NotFoundError("Document", id);
+    return NextResponse.json({ ...toDocumentDto(doc), ownerType: doc.ownerType, ownerId: doc.ownerId });
+  },
+);
 
 /**
  * PATCH /api/v1/documents/:id — JSON {categoryId?, filename?} to re-categorise /

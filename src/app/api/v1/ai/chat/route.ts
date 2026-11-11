@@ -8,7 +8,7 @@ import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter"
 import { container } from "@/infra/container";
 import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
-import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { prisma } from "@/infra/db/prisma";
@@ -37,6 +37,16 @@ async function resolveRentalCodes(sources: UiSource[]): Promise<UiSource[]> {
   });
 }
 
+/**
+ * Each message may change subject; earlier answers carry the tools they used
+ * (see `readHistory`), so the model doesn't "correct" an answer it believes
+ * was made up.
+ */
+const CONVERSATION_RULES = [
+  "CONVERSA: cada mensagem pode mudar de assunto. Responda à pergunta nova; use o assunto anterior só se a pergunta depender dele (\"e o contrato dela?\").",
+  "Nas suas respostas anteriores aparece entre colchetes o que você consultou nelas. Não reavalie nem corrija respostas anteriores sem a pessoa pedir; se precisar de um dado de novo, consulte de novo.",
+].join("\n");
+
 /** The assistant on any screen: data, attachments, the CRM, contract drafts. */
 function generalPrompt(): string {
   return [
@@ -48,7 +58,9 @@ function generalPrompt(): string {
     "Ferramentas de escrita NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "TERMOS DE UM CONTRATO JÁ GERADO: leia o texto com ler_contrato (o que está no PDF, inclusive cláusulas ajustadas); ver_locacao traz só o cadastro, que pode ter mudado depois.",
     "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
-    "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
+    "DADOS DA EMPRESA (razão social, CNPJ, e-mail, telefone, WhatsApp, endereço): ver_empresa.",
+    "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder. Só diga que registrou se a ferramenta de fato rodou nesta resposta.",
+    CONVERSATION_RULES,
     "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "Responda curto e direto. O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
   ].join("\n");
@@ -79,6 +91,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
         ]
       : []),
     "Use só as tags já presentes (h1, h2, p, strong, ul, li); nada de estilos, sublinhado ou <hr>.",
+    CONVERSATION_RULES,
     "Responda curto: diga o que mudou (ou o que encontrou) em uma ou duas frases. Nunca cole o HTML na resposta.",
     "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
@@ -87,16 +100,27 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
 
 type HistoryInput = { role: "user" | "assistant"; text: string; attachmentIds: string[] };
 
+const MAX_HISTORY_TOOLS = 12;
+
+/** "[Consultei: Ler o contrato gerado, Ver locação]" — what that answer was based on. */
+function toolsNote(value: unknown): string {
+  if (!Array.isArray(value)) return "";
+  const names = [...new Set(value.filter((t): t is string => typeof t === "string").map((t) => t.slice(0, 60)))]
+    .slice(0, MAX_HISTORY_TOOLS);
+  return names.length ? `[Consultei: ${names.join(", ")}]\n` : "[Respondi sem consultar ferramentas]\n";
+}
+
 function readHistory(value: unknown): HistoryInput[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
-      (h): h is { role: string; content: string; attachmentIds?: unknown } =>
+      (h): h is { role: string; content: string; attachmentIds?: unknown; tools?: unknown } =>
         typeof h === "object" && h !== null && typeof (h as { content?: unknown }).content === "string",
     )
     .map((h) => ({
       role: h.role === "assistant" ? ("assistant" as const) : ("user" as const),
-      text: h.content.slice(0, 4000),
+      text:
+        h.role === "assistant" && "tools" in h ? toolsNote(h.tools) + h.content.slice(0, 4000) : h.content.slice(0, 4000),
       attachmentIds: h.role === "assistant" ? [] : readAttachmentIds(h.attachmentIds),
     }))
     .slice(-MAX_HISTORY);
@@ -211,6 +235,9 @@ export const POST = apiRoute(async (req) => {
     .filter(Boolean)
     .join(" ");
 
+  const titles = new Map(tools.map((t) => [t.name, t.title]));
+  const work = async (emit: (event: ChatEvent) => void) => {
+  let call = 0;
   const result = await runAgent(config, {
     system: (mode === "general" ? generalPrompt() : systemPrompt(mode)) + (context ? `\n${context}` : ""),
     history: conversation.history,
@@ -218,7 +245,10 @@ export const POST = apiRoute(async (req) => {
     attachments: conversation.attachments,
     tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
     execute: async (name, input) => {
+      const id = String(++call);
+      emit({ type: "tool", id, tool: name, title: titles.get(name) ?? name, status: "running" });
       const outcome = await runAiTool(name, input, ctx, allowed, meta);
+      emit({ type: "tool", id, tool: name, title: titles.get(name) ?? name, status: "done", ok: outcome.ok });
       if (outcome.pendingAction) actions.push(outcome.pendingAction);
       if (outcome.ok) reads.push({ tool: name, input, result: outcome.result });
       return outcome;
@@ -243,7 +273,6 @@ export const POST = apiRoute(async (req) => {
   if (draft && finalHtml !== html) {
     draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
   }
-  const titles = new Map(tools.map((t) => [t.name, t.title]));
   const sources = await resolveRentalCodes(collectUiSources(reads));
   const reply =
     result.reply ||
@@ -280,5 +309,46 @@ export const POST = apiRoute(async (req) => {
     ok: true,
     durationMs: Date.now() - started,
   });
-  return NextResponse.json(response);
+  return response;
+  };
+
+  if (!(req.headers.get("accept") ?? "").includes("text/event-stream")) {
+    return NextResponse.json(await work(() => {}));
+  }
+  // Live: each tool call as it starts and ends, then the answer.
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ChatEvent | { type: "result"; data: unknown } | { type: "error"; status: number; data: unknown }) =>
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      try {
+        const response = await work(send);
+        send({ type: "result", data: response });
+      } catch (error) {
+        const res = apiErrorResponse(error);
+        send({ type: "error", status: res.status, data: await res.json().catch(() => null) });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      // no-transform: the gzip in front would hold the events until the end.
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
 });
+
+/** A live event of the chat (Accept: text/event-stream). */
+type ChatEvent = {
+  type: "tool";
+  /** One per call (the same tool may run twice). */
+  id: string;
+  tool: string;
+  title: string;
+  status: "running" | "done";
+  ok?: boolean;
+};
