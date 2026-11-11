@@ -48,6 +48,7 @@ function generalPrompt(): string {
     "Ferramentas de escrita NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
+    "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "Responda curto e direto. O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
   ].join("\n");
 }
@@ -78,6 +79,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
       : []),
     "Use só as tags já presentes (h1, h2, p, strong, ul, li); nada de estilos, sublinhado ou <hr>.",
     "Responda curto: diga o que mudou (ou o que encontrou) em uma ou duas frases. Nunca cole o HTML na resposta.",
+    "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
   ].join("\n");
 }

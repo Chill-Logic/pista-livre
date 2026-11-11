@@ -42,3 +42,16 @@ describe("uiSourcesFor", () => {
     assert.equal(sources.length, 1);
   });
 });
+
+describe("finance sources", () => {
+  it("points the cash balance to the finance balances", () => {
+    const [s] = uiSourcesFor("saldo_em_caixa", {}, { contas: [] });
+    assert.equal(s.screen, "finance");
+    assert.equal(s.section, "balances");
+  });
+  it("opens a debt by its id", () => {
+    const [s] = uiSourcesFor("ver_divida", { id: "d1" }, { id: "d1", credor: "Banco X" });
+    assert.equal(s.screen, "debt");
+    assert.equal(s.id, "d1");
+  });
+});

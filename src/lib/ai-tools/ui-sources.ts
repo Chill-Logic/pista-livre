@@ -13,7 +13,12 @@ export type UiScreen =
   | "dashboard"
   | "finance"
   | "plans"
-  | "contract_draft";
+  | "contract_draft"
+  | "finance_bills"
+  | "finance_statement"
+  | "finance_debts"
+  | "debt"
+  | "ai_usage";
 
 export interface UiSource {
   screen: UiScreen;
@@ -88,6 +93,20 @@ export function uiSourcesFor(tool: string, input: unknown, result: unknown): UiS
     case "painel":
     case "resumo_financeiro":
       return [{ screen: "dashboard", label: "Painel", hint: "Os números do mês, calculados pelo sistema." }];
+    case "saldo_em_caixa":
+      return [{ screen: "finance", section: "balances", label: "Financeiro · saldos", hint: "O saldo de cada conta (Asaas e banco), lido na hora." }];
+    case "contas_do_mes":
+      return [{ screen: "finance_bills", label: "Financeiro · contas do mês", hint: "Os custos fixos e gastos do mês, com o que já foi pago." }];
+    case "extrato_bancario":
+      return [{ screen: "finance_statement", label: "Financeiro · extrato", hint: "Cada entrada e saída das contas, com a descrição de vocês." }];
+    case "buscar_dividas":
+      return [{ screen: "finance_debts", label: "Financeiro · débitos", hint: "O que a empresa deve: credores, saldo e parcelas." }];
+    case "ver_divida":
+      return str(r.id)
+        ? [{ screen: "debt", id: str(r.id), label: `Dívida · ${str(r.credor) ?? ""}`.trim(), hint: "A dívida inteira: saldo, juros, parcelas e pagamentos." }]
+        : [];
+    case "uso_da_ia":
+      return [{ screen: "ai_usage", label: "Uso da IA", hint: "Quanto cada uso da IA custou, por pessoa e por origem." }];
     case "listar_planos":
       return [{ screen: "plans", label: "Planos", hint: "Os planos comerciais: valor, prazo e o que inclui." }];
     case "abrir_rascunho_contrato": {
