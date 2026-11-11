@@ -87,6 +87,11 @@ export type DomainEvent =
   | {
       type: "document.signed";
       payload: { documentId: string; rentalId: string | null };
+    }
+  | {
+      /** Staff only: the contract text under review changed (editor, chat or MCP). */
+      type: "contract_draft.updated";
+      payload: { id: string; rentalId: string; templateId: string; version: number; via: string };
     };
 
 export type DomainEventType = DomainEvent["type"];

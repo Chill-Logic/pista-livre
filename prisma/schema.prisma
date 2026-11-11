@@ -881,6 +881,7 @@ model Rental {
   vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
   payments               Payment[]
   receipts               RentReceipt[]
+  contractDrafts         ContractDraft[]
   contracts              Contract[]
   inspections            Inspection[]
   maintenances           Maintenance[]
@@ -944,6 +945,31 @@ model Contract {
   @@index([externalId])
   @@index([companyId])
   @@map("contracts")
+}
+
+/// Rascunho do contrato de uma locação, guardado no servidor: o editor, o chat
+/// e o MCP mexem no MESMO texto (versão otimista contra edição simultânea).
+/// Um por locação + modelo; some quando o contrato é gerado.
+model ContractDraft {
+  companyId       String?
+  id              String   @id @default(cuid())
+  rentalId        String
+  templateId      String
+  html            String
+  version         Int      @default(1)
+  /// editor | chat | mcp | template (quem fez a última alteração)
+  updatedVia      String   @default("template")
+  updatedByUserId String?
+  /// Versões anteriores [{version, html, via, userId, at}], as mais novas no fim (até 20).
+  history         Json     @default("[]")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+
+  @@unique([rentalId, templateId])
+  @@index([companyId])
+  @@map("contract_drafts")
 }
 
 model Payment {

@@ -10,6 +10,7 @@ import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
+import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
 
 export const OPTIONS = preflight;
 
@@ -59,10 +60,14 @@ function readHistory(value: unknown): AgentHistoryItem[] {
 
 /**
  * POST /api/v1/ai/chat {mode (contract|proposal), html, history[{role,
- * content}], message, rentalId?, leadId?} → {reply, html, changed, steps[{tool,
- * title, ok}], actions[{id, tool, title, summary, details, expiresAt}],
- * stopReason}. The agent reads data and edits the open draft with the person's
- * tools (Permissões da IA); the draft is never saved. Write tools only propose:
+ * content}], message, rentalId?, leadId?, draftId?, version?} → {reply, html,
+ * changed, steps[{tool, title, ok}], actions[{id, tool, title, summary,
+ * details, expiresAt}], stopReason, draft|null}. With `draftId` (a rental
+ * contract saved on the server): the editor's text is saved first (409 if
+ * the draft changed elsewhere since `version`) and the agent's changes are
+ * saved too, as the chat — `draft` carries the new version. The agent reads
+ * data and edits the open document with the person's tools (Permissões da
+ * IA); without `draftId` the document is never saved. Write tools only propose:
  * each becomes an `action` the screen confirms (POST /ai/actions/:id/confirm). Every model round
  * goes to Uso da IA; every tool call and the message itself to the audit.
  */
@@ -73,10 +78,18 @@ export const POST = apiRoute(async (req) => {
   const mode: AiToolDocument["mode"] =
     body.mode === "proposal" ? "proposal" : body.mode === "partner_contract" ? "partner_contract" : "contract";
   const message = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
-  const html = typeof body.html === "string" ? body.html : "";
+  const draftId = mode === "contract" && typeof body.draftId === "string" && body.draftId ? body.draftId : null;
+  let html = typeof body.html === "string" ? body.html : "";
   if (!message) throw new ValidationError("Escreva uma mensagem", { message: "Escreva uma mensagem" });
   if (!html.trim()) throw new ValidationError("Não há documento aberto.");
   if (html.length > MAX_HTML) throw new ValidationError("O documento é grande demais para a IA.");
+
+  // A saved draft: what the editor shows is saved first (409 if someone else
+  // saved since), and the agent works on the saved text.
+  let draft = draftId
+    ? await container.contractDrafts.save(draftId, html, readVersion(body), { via: "editor", userId: staff.id })
+    : null;
+  if (draft) html = draft.html;
 
   const config = await container.resolveAiConfig();
   if (!config) {
@@ -105,13 +118,14 @@ export const POST = apiRoute(async (req) => {
       : mode === "contract"
         ? { type: "CONTRACT_DRAFT", id: null }
         : { type: "PROPOSAL_DRAFT", id: null };
-  const document: AiToolDocument = { mode, html };
+  const document: AiToolDocument = { mode, html, ...(draft ? { draftId: draft.id } : {}) };
   const actions: AiPendingActionView[] = [];
   const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
   const meta = requestMeta(req);
   const context = [
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
+    draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
     leadId && `Lead de origem: id ${leadId}.`,
   ]
     .filter(Boolean)
@@ -138,6 +152,9 @@ export const POST = apiRoute(async (req) => {
   });
 
   const finalHtml = document.html === html ? html : sanitizeContractHtml(document.html);
+  if (draft && finalHtml !== html) {
+    draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
+  }
   const titles = new Map(tools.map((t) => [t.name, t.title]));
   const reply =
     result.reply ||
@@ -155,6 +172,7 @@ export const POST = apiRoute(async (req) => {
     steps: result.steps.map((s) => ({ tool: s.tool, title: titles.get(s.tool) ?? s.tool, ok: s.ok })),
     actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool })),
     stopReason: result.stopReason,
+    draft: draft ? toContractDraftDto(draft) : null,
   };
   await container.aiPermissions.audit({
     channel: "chat",

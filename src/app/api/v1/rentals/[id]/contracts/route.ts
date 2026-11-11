@@ -30,7 +30,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
  * POST /api/v1/rentals/:id/contracts {templateId, html (the edited body, from
  * /draft)} → 201 contract. IK. Freezes the snapshot, renders the PDF
  * (Chromium) with the signature block re-derived server-side (never the
- * client's) and attaches it to the rental under "Contrato". Retroactive → 409;
+ * client's) and attaches it to the rental under "Contrato"; the rental's
+ * drafts are discarded. Retroactive → 409;
  * no valid CNH → 422 `fields.cnh`; empty → 422.
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
@@ -44,6 +45,10 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         rentalId: id,
         templateId: String(body.templateId ?? ""),
         editedHtml: String(body.html ?? ""),
+      });
+      // The text is frozen in the contract now: the draft is done.
+      await container.contractDrafts.discardForRental(id).catch((error) => {
+        console.error("[contract-drafts] discard", error);
       });
       const doc = contract.documentId
         ? await container.documents.findById(contract.documentId)

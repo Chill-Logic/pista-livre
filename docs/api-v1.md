@@ -349,9 +349,19 @@ recebe eventos; cai na expiração do token).
   - `GET /contracts/options` → `{ aiEnabled }` — esconda "Personalizar com IA" (contratos E propostas) quando false.
   - `GET /rentals/:id/contracts` → `{ items[{ id, rentalId, status (DRAFT|SENT|SIGNED|VOID), templateId,
     templateVersion, signedAt, createdAt, document|null }] }`.
-  - `GET /rentals/:id/contracts/draft?templateId=` → `{ html, cnh{ok, number, issuedAt, validUntil}, aiEnabled }`: o
-    CORPO mesclado para o editor (cláusula de caução pelo tipo; o bloco de assinaturas fica fora — é refeito no
-    servidor na prévia/geração). Sem CNH válida → 422 `fields.cnh`; locação retroativa → 409. HTML cru: sanitize.
+  - `GET /rentals/:id/contracts/draft?templateId=` → `{ id, rentalId, templateId, html, version, updatedVia
+    (editor|chat|mcp|template), updatedAt, canUndo, cnh{ok, number, issuedAt, validUntil}, aiEnabled }`: o
+    **rascunho salvo no servidor** (desde 2026-11-11) — o em andamento, ou um novo com o CORPO mesclado do modelo
+    (cláusula de caução pelo tipo; o bloco de assinaturas fica fora — é refeito no servidor na prévia/geração). Um
+    por locação + modelo; o editor, o chat e o MCP mexem no MESMO texto. Sem CNH válida → 422 `fields.cnh`;
+    locação retroativa → 409. HTML cru: sanitize.
+  - `GET /contract-drafts/:id` → rascunho (sem `cnh`/`aiEnabled`). `PUT /contract-drafts/:id` `{ html, version }` →
+    rascunho (versão + 1; texto igual = sem mudança): o salvamento automático do editor. `version` é a que a tela
+    leu: alguém salvou depois → 409 `fields.version` (a atual). `POST /contract-drafts/:id/undo` `{ version }` →
+    volta ao texto anterior à última alteração (de quem quer que seja; nada a desfazer → 422).
+    `POST /contract-drafts/:id/reset` `{ version }` → mescla de novo do modelo (o texto de agora fica desfazível).
+    Cada mudança emite `contract_draft.updated` `{ id, rentalId, templateId, version, via }` (só staff). Gerar o
+    contrato (`POST /rentals/:id/contracts`) descarta os rascunhos da locação.
   - `POST /contracts/personalize` `{ html, instructions, rentalId? }` → `{ html }` (IA; nada gravado; falha/IA
     desligada → 502). Tokens e custo da chamada vão para `AiUsage` (staff + locação).
   - `POST /contracts/preview` `{ rentalId, templateId, html }` → `application/pdf` (corpo + assinaturas; nada gravado).

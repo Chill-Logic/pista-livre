@@ -130,7 +130,11 @@ import {
 } from "./fx/exchange-rate-providers";
 import { HandlebarsRenderer } from "./templates/handlebars-renderer.adapter";
 import { PuppeteerHtmlPdf } from "./pdf/puppeteer-html-pdf.adapter";
-import { LlmContractAssistant } from "./ai/llm-contract-assistant.adapter";
+import { LlmContractAssistant, sanitizeContractHtml } from "./ai/llm-contract-assistant.adapter";
+import { PrismaContractDraftRepository } from "./repositories/prisma-contract-draft.repository";
+import { ContractDraftService } from "@/core/contract-drafts/contract-draft.service";
+import { isCnhValid } from "@/core/customers/customer.entity";
+import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { AnthropicVehicleDocumentReader } from "./ai/anthropic-vehicle-document-reader";
 import { AiUsageService } from "@/core/ai-usage/ai-usage.service";
 import { AiPermissionService } from "@/core/ai-tools/ai-permission.service";
@@ -193,6 +197,8 @@ export interface Container {
   rentals: RentalService;
   contractTemplates: ContractTemplateService;
   contracts: ContractService;
+  /** The contract text under review (editor + chat + MCP on the same text). */
+  contractDrafts: ContractDraftService;
   contractAssistant: ContractAssistant;
   proposalTemplates: ProposalTemplateService;
   proposals: ProposalService;
@@ -567,6 +573,42 @@ function build(): Container {
     htmlPdf,
     resolveCompanyVars,
   );
+  const contractService = new ContractService(
+    contractRepo,
+    contractTemplateRepo,
+    rentalRepo,
+    customerRepo,
+    vehicleRepo,
+    documentService,
+    documentCategoryRepo,
+    templateRenderer,
+    htmlPdf,
+    resolveCompanyVars,
+    inspectionPolicyRepo,
+    variableSchema,
+    variableSource,
+  );
+  // The contract text under review, shared by the editor, the chat and MCP.
+  const contractDrafts = new ContractDraftService(
+    new PrismaContractDraftRepository(prisma),
+    eventBus,
+    async (rentalId, templateId) => (await contractService.buildDraft(rentalId, templateId)).html,
+    async (rentalId) => {
+      const rental = await rentals.getById(rentalId);
+      if (rental.source === "MANUAL") {
+        throw new ConflictError("Locação retroativa — anexe o contrato assinado em Documentos.");
+      }
+      const customer = await customers.getById(rental.customer.id);
+      if (!isCnhValid(customer)) {
+        const m = customer.driverLicense
+          ? "A CNH do cliente está vencida — atualize antes de gerar o contrato"
+          : "Informe a CNH do cliente antes de gerar o contrato";
+        throw new ValidationError(m, { cnh: m });
+      }
+    },
+    sanitizeContractHtml,
+  );
+
   return {
     vehicleDocuments: new VehicleDocumentService(
       new AnthropicVehicleDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
@@ -619,21 +661,8 @@ function build(): Container {
       variableSource,
       crm,
     ),
-    contracts: new ContractService(
-      contractRepo,
-      contractTemplateRepo,
-      rentalRepo,
-      customerRepo,
-      vehicleRepo,
-      documentService,
-      documentCategoryRepo,
-      templateRenderer,
-      htmlPdf,
-      resolveCompanyVars,
-      inspectionPolicyRepo,
-      variableSchema,
-      variableSource,
-    ),
+    contracts: contractService,
+    contractDrafts,
     inspectionRequirements: new InspectionRequirementService(
       inspectionRequirementRepo,
     ),

@@ -45,6 +45,8 @@ export interface AiToolInfo {
 export interface AiToolDocument {
   mode: "contract" | "proposal" | "partner_contract";
   html: string;
+  /** The contract draft saved on the server that this editor shows (rental contracts). */
+  draftId?: string;
 }
 
 export interface AiToolContext {
