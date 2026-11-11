@@ -273,7 +273,8 @@ export const POST = apiRoute(async (req) => {
   if (draft && finalHtml !== html) {
     draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
   }
-  const sources = await resolveRentalCodes(collectUiSources(reads));
+  // In the editor (a contract or a proposal) the chat stays on the document: no tours.
+  const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];
   const reply =
     result.reply ||
     (result.stopReason === "refusal"
