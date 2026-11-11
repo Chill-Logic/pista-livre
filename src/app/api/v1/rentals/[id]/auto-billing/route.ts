@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { firstChargeProration } from "@/core/rentals/first-charge-proration";
 import { rateOn } from "@/core/rentals/rate-segments";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -13,11 +14,15 @@ export const OPTIONS = preflight;
 
 /**
  * PUT /api/v1/rentals/:id/auto-billing {enabled, channel? (asaas|manual),
- * firstDueDate?} → {billing, firstCharge: Cobrança|null, firstChargeError:
+ * firstDueDate?, firstChargeAmount? (FULL|PRORATED)} → {billing, firstCharge: Cobrança|null, firstChargeError:
  * string|null}. IK. Turning ON (ACTIVE only, else 409) with `firstDueDate`
  * emits the 1st rent charge right away (deduped by day; the hourly job anchors
  * the series on it). Like the gestão it's best-effort: a provider failure there
- * doesn't undo the switch — it comes back in `firstChargeError`. Turning OFF
+ * doesn't undo the switch — it comes back in `firstChargeError`. PRORATED
+ * (post-paid, when the start→due piece is shorter than a cycle; see
+ * GET .../auto-billing/first-charge) charges only those days and, once the
+ * charge exists, records the cut so the statement and the job see the same
+ * piece. Turning OFF
  * keeps the channel for next time.
  */
 export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
@@ -31,6 +36,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
       }
       const channel = body.channel === "manual" ? "manual" : "asaas";
       const firstDueDate = body.enabled ? optIsoDate(body.firstDueDate, "firstDueDate") : null;
+      const prorate = body.firstChargeAmount === "PRORATED";
       await container.rentals.setAutoBilling(id, body.enabled, channel); // 404 / 409
 
       let firstCharge = null;
@@ -39,13 +45,14 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
         try {
           const rental = await container.rentals.getById(id);
           if (!(await container.billing.hasRentChargeOn(id, new Date(firstDueDate)))) {
+            const proration = prorate ? firstChargeProration(rental, new Date(firstDueDate)) : null;
             const payment = await container.billing.createCharge({
               channel,
               rentalId: id,
               customerId: rental.customer.id,
               purpose: "RENT",
               method: rental.paymentMethod ?? "PIX",
-              amount: rateOn(rental, new Date(firstDueDate)),
+              amount: proration ? proration.prorated : rateOn(rental, new Date(firstDueDate)),
               dueDate: firstDueDate,
               description: buildChargeDescription({
                 purpose: "RENT",
@@ -54,6 +61,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
                 code: rental.code,
               }),
             });
+            if (proration) await container.rentals.applyFirstChargeProration(id, proration);
             firstCharge = await chargeDtoById(payment.id);
           }
         } catch (error) {

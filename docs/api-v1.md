@@ -176,7 +176,11 @@ recebe eventos; cai na expiração do token).
     firstCharge: Cobrança|null, firstChargeError }`. Ligar só em ATIVA (409). Com `firstDueDate` a 1ª cobrança de
     aluguel sai na hora (dedup pelo dia; o job de hora em hora segue a série a partir dela) — sugestão em
     `autoBilling.nextDueDate`/`nextAmount`. Como na gestão é best-effort: falha do Asaas aí NÃO desfaz o "ligar" e
-    volta em `firstChargeError`. Desligar mantém o canal para a próxima vez.
+    volta em `firstChargeError`. Desligar mantém o canal para a próxima vez. `firstChargeAmount: "PRORATED"` cobra
+    só os dias do início da locação ao vencimento (pós-pago, fora da diária, pedaço menor que um ciclo) e grava o
+    corte (trecho `restart` no dia seguinte + "contar a partir de" = início) para o extrato ver o mesmo pedaço.
+  - `GET /rentals/:id/auto-billing/first-charge?firstDueDate=` → `{ full, prorated: {amount, from, through, days,
+    cycleDays}|null }` — a prévia da 1ª cobrança inteira × proporcional (null = não cabe proporcional).
   - `GET /rentals/:id/rate-segments/preview?from=&ratePeriod=` → `{ periodChanged, preview{start, firstDue,
     shiftedFrom, catchUp, partialFrom}|null }` — a prévia da troca de periodicidade (mesma função do diálogo).
   - `POST /rentals/:id/rate-segments` **IK** `{ from (depois de `minFrom`), rate, ratePeriod, debtShare?,

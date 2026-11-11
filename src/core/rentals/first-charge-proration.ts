@@ -1,0 +1,96 @@
+import type { Rental } from "./rental.entity";
+import { isoDay, rateSegmentsOf, rentCycleAt, segmentOn, type RateSegment } from "./rate-segments";
+
+/**
+ * 1ª cobrança proporcional. No pós-pago, a 1ª cobrança cobre do início da
+ * locação até o vencimento escolhido; quando esse pedaço é menor que um ciclo
+ * (começou dia 11/11, a 1ª vence 05/12), dá para cobrar só os dias corridos
+ * em vez do ciclo inteiro.
+ *
+ * A conta é a mesma do período quebrado da troca de vencimento: valor ÷ dias
+ * do ciclo que começa no início da locação × dias do pedaço. Para o extrato e
+ * a cobrança automática enxergarem o mesmo pedaço, a escolha grava um trecho
+ * que começa um ciclo novo no dia seguinte ao vencimento (`segment`) e a conta
+ * da conciliação passa a contar do início da locação.
+ *
+ * Só vale no pós-pago e fora da diária (na diária não há ciclo a quebrar; no
+ * pré-pago a 1ª cobrança já cobre do vencimento em diante).
+ */
+export interface FirstChargeProration {
+  /** O ciclo inteiro (o que sai sem a escolha). */
+  full: number;
+  /** Só os dias do pedaço. */
+  prorated: number;
+  /** yyyy-mm-dd: o pedaço vai do início da locação ao vencimento. */
+  from: string;
+  through: string;
+  days: number;
+  /** Dias do ciclo usado na conta. */
+  cycleDays: number;
+  /** O trecho que começa o ciclo seguinte no dia depois do vencimento. */
+  segment: RateSegment;
+}
+
+const DAY_MS = 86_400_000;
+const utcDay = (d: Date) =>
+  new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
+
+/** O começo natural do ciclo pós-pago que vence em `due` (um período antes, +1 dia). */
+function naturalCycleStart(due: Date, period: RateSegment["ratePeriod"]): Date {
+  switch (period) {
+    case "WEEKLY":
+      return addDays(due, -6);
+    case "MONTHLY":
+      return addDays(new Date(Date.UTC(due.getUTCFullYear(), due.getUTCMonth() - 1, due.getUTCDate())), 1);
+    case "YEARLY":
+      return addDays(new Date(Date.UTC(due.getUTCFullYear() - 1, due.getUTCMonth(), due.getUTCDate())), 1);
+    default:
+      return due;
+  }
+}
+
+/** O dia seguinte ao fim de um período começado em `start`. */
+function periodAfter(start: Date, period: RateSegment["ratePeriod"]): Date {
+  switch (period) {
+    case "WEEKLY":
+      return addDays(start, 7);
+    case "MONTHLY":
+      return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, start.getUTCDate()));
+    case "YEARLY":
+      return new Date(Date.UTC(start.getUTCFullYear() + 1, start.getUTCMonth(), start.getUTCDate()));
+    default:
+      return addDays(start, 1);
+  }
+}
+
+/** null = não cabe proporcional (diária, pré-pago, ou o pedaço já é um ciclo inteiro ou mais). */
+export function firstChargeProration(rental: Rental, firstDue: Date): FirstChargeProration | null {
+  if (rental.rentBillingTiming !== "CYCLE_END") return null;
+  const due = utcDay(firstDue);
+  const start = utcDay(new Date(rental.startDate));
+  if (due < start) return null;
+  const seg = segmentOn(rental, due);
+  if (seg.ratePeriod === "DAILY") return null;
+  if (start <= naturalCycleStart(due, seg.ratePeriod)) return null;
+
+  const segments = rateSegmentsOf(rental);
+  const next = addDays(due, 1);
+  // Um trecho já gravado depois do vencimento: não dá para encaixar o corte.
+  if (segments.some((s) => s.from >= isoDay(next))) return null;
+  const segment: RateSegment = { ...seg, from: isoDay(next), restart: true };
+  const planned = { ...rental, rateSegments: [...segments, segment] } as Rental;
+  const cycle = rentCycleAt(planned, start, "CYCLE_END");
+  const days = cycle.days.length;
+  // O ciclo que começaria no início da locação: a conta é valor ÷ dias dele.
+  const cycleDays = Math.round((periodAfter(start, seg.ratePeriod).getTime() - start.getTime()) / DAY_MS);
+  return {
+    full: seg.rate,
+    prorated: cycle.amount,
+    from: isoDay(start),
+    through: isoDay(cycle.end),
+    days,
+    cycleDays,
+    segment,
+  };
+}

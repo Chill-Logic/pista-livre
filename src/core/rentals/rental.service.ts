@@ -8,6 +8,7 @@ import {
 import { RATE_PERIODS, type RatePeriod } from "../vehicles/vehicle.entity";
 import { todayISOInBrasilia } from "../shared/date";
 import { skippedWeekdaysToWaive } from "./rent-schedule";
+import type { FirstChargeProration } from "./first-charge-proration";
 import type { DueChangePlan } from "./due-change";
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
@@ -242,6 +243,25 @@ export class RentalService {
     }
     const next = [...segments, plan.segment];
     return this.repo.setRateSegments(id, next, currentOf(next));
+  }
+
+  /**
+   * 1ª cobrança proporcional: grava o corte (ciclo novo no dia seguinte ao
+   * vencimento) e, se ninguém definiu, a conta passa a contar do início da
+   * locação — assim o extrato vê o mesmo pedaço que foi cobrado.
+   */
+  async applyFirstChargeProration(id: string, proration: FirstChargeProration): Promise<Rental> {
+    const rental = await this.getById(id);
+    const segments = rateSegmentsOf(rental);
+    let updated = rental;
+    if (segments[segments.length - 1].from < proration.segment.from) {
+      const next = [...segments, proration.segment];
+      updated = await this.repo.setRateSegments(id, next, currentOf(next));
+    }
+    if (!updated.rentReconcileFrom) {
+      updated = await this.repo.setRentReconcileFrom(id, new Date(proration.from));
+    }
+    return updated;
   }
 
   /** Desfaz o último trecho (lançado errado). O primeiro não se desfaz. */
