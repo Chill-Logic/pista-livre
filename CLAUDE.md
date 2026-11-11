@@ -298,4 +298,4 @@ Roda o container do `Dockerfile` como serviço persistente (Socket.io no process
 
 ## Ambiente local (nota)
 
-Neste WSL, `node`/`npm`/`npx` são funções nvm que travam em shell não-interativo. Use os binários por caminho absoluto: `/home/ojhon/.nvm/versions/node/v22.15.1/bin/{node,npm,npx}` (Node 22).
+No Windows, `node`/`npm`/`npx` vêm direto do PATH (nvm-windows). Os scripts npm rodam no Git Bash (`script-shell` configurado).
