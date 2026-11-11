@@ -8,16 +8,38 @@ export interface AgentTool {
   inputSchema: AiToolInputSchema;
 }
 
+/** A file the person attached (image or PDF), as the model reads it. */
+export interface AgentAttachment {
+  /** The Document id (the model is told it, to refer to the file in tools). */
+  id: string;
+  filename: string;
+  mediaType: AgentAttachmentType;
+  data: Buffer;
+}
+
+/** What every provider reads: photos and PDFs. */
+export const AGENT_ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+export type AgentAttachmentType = (typeof AGENT_ATTACHMENT_TYPES)[number];
+
 /** Earlier turns of the conversation, as plain text (provider-neutral). */
 export interface AgentHistoryItem {
   role: "user" | "assistant";
   text: string;
+  /** Files sent with that (user) message: the model sees them again. */
+  attachments?: AgentAttachment[];
+}
+
+/** Tells the model which file is which (ids for the tools). */
+export function attachmentCaption(files: AgentAttachment[]): string {
+  return files.map((f, i) => `[Anexo ${i + 1}: "${f.filename}" · anexo_id ${f.id}]`).join("\n");
 }
 
 export interface AgentRunInput {
   system: string;
   history: AgentHistoryItem[];
   message: string;
+  /** Files sent with this message. */
+  attachments?: AgentAttachment[];
   tools: AgentTool[];
   /** Runs one tool call (permission + audit live there) → what the model reads back. */
   execute: (name: string, input: unknown) => Promise<{ ok: boolean; content: string }>;

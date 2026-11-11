@@ -568,6 +568,20 @@ Detalhe completo, decisões e testes em `docs/handoff-ia-mcp.md`. Resumo:
   stopReason}`. Ferramentas = as da pessoa (canal chat). `actions` = escritas que a IA PROPÔS (nada gravado):
   `POST /ai/actions/:id/confirm` → `{id, tool, summary, result}` executa (só quem pediu, uma vez, em 10 min, com a
   ferramenta ainda liberada; senão 422); `POST /ai/actions/:id/cancel` → 204. `details` = rótulo → valor, pronto.
+- **Desde 2026-11-11**: `mode: "general"` (o assistente em qualquer tela, sem documento: `html` dispensado; `page` = a
+  tela, contexto para a IA); `attachmentIds[]` (até 5 por mensagem) e `history[].attachmentIds` (a IA revê os
+  anexos da conversa, os 10 mais novos); `draftId` + `version` no contrato (ver "rascunho salvo"); resposta com
+  `draft`. Sem texto e com anexos, a mensagem vira "Veja os anexos.".
+- `POST /ai/attachments` — multipart (`file`) ou JSON `{filename, data (base64)}` → 201 documento `{id, fileName,
+  contentType, size, url, …}`. Imagem (JPG/PNG/WebP, 5 MB) ou PDF (15 MB), conferidos pelos BYTES (HEIC → 422 com
+  como resolver); 60/min por pessoa. Fica como `Document` `AI_ATTACHMENT` (dono = quem enviou) até uma ferramenta
+  guardá-lo no cliente. O chat manda só os ids: o modelo nunca carrega os bytes (no Anthropic sobem pela Files API
+  uma vez por resposta e são apagados lá no fim; OpenAI/Gemini recebem inline).
+- Escritas novas (sempre com confirmação, `defaultOff`): `cadastrar_cliente` (dados + CNH + `anexos[{anexo_id, tipo
+  cnh|rg|cpf|comprovante-de-residencia|selfie|outro}]`; CPF/e-mail já cadastrados → recusa com o id; não sobe ao
+  Asaas), `anexar_documentos_ao_cliente`, `criar_locacao_rascunho` (status DRAFT: não cobra nem tira o veículo).
+  Confirmada a ação, o chat devolve o resultado (ids) à conversa. Rascunho de contrato: `abrir_rascunho_contrato`,
+  edição com `rascunho_id`, `desfazer_alteracao_rascunho` (chat e MCP).
 - Catálogo (`GET /ai/permissions` → `tools[{name, title, description, kind (read|draft|write), channels, defaultOff,
   area, alwaysOn}]`): leitura de todas as áreas (cadastros, financeiro, operação, comercial e painel), rascunho (só
   chat) e escrita leve do CRM (criar lead, atividade, observação, estágio aberto). `defaultOff` = sensível ou escrita:

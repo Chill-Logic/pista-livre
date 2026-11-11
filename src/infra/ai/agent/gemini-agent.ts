@@ -1,15 +1,33 @@
 import { postJson } from "../llm-client";
 import { GEMINI_ENDPOINT, geminiUsage, type GeminiUsageMeta } from "../gemini-llm-client";
-import { DEFAULT_MAX_STEPS, type AgentRunInput, type AgentRunResult, type AgentStep } from "./agent";
+import {
+  DEFAULT_MAX_STEPS,
+  attachmentCaption,
+  type AgentAttachment,
+  type AgentRunInput,
+  type AgentRunResult,
+  type AgentStep,
+} from "./agent";
 
 type Part = {
   text?: string;
+  inlineData?: { mimeType: string; data: string };
   functionCall?: { id?: string; name: string; args?: Record<string, unknown> };
   functionResponse?: { id?: string; name: string; response: Record<string, unknown> };
   thought?: boolean;
   thoughtSignature?: string;
 };
 type Content = { role: "user" | "model"; parts: Part[] };
+
+/** The files (inline) + their caption + the text. */
+function userParts(text: string, files: AgentAttachment[] | undefined): Part[] {
+  if (!files?.length) return [{ text }];
+  return [
+    ...files.map((f) => ({ inlineData: { mimeType: f.mediaType, data: f.data.toString("base64") } })),
+    { text: attachmentCaption(files) },
+    { text },
+  ];
+}
 
 /**
  * Agentic loop on Gemini generateContent (function declarations). The model's
@@ -24,8 +42,13 @@ export async function runGeminiAgent(model: string, apiKey: string, input: Agent
     ...(Object.keys(t.inputSchema.properties).length ? { parameters: t.inputSchema } : {}),
   }));
   const contents: Content[] = [
-    ...input.history.map((h) => ({ role: h.role === "assistant" ? "model" : "user", parts: [{ text: h.text }] }) as Content),
-    { role: "user", parts: [{ text: input.message }] },
+    ...input.history.map(
+      (h) =>
+        (h.role === "assistant"
+          ? { role: "model", parts: [{ text: h.text }] }
+          : { role: "user", parts: userParts(h.text, h.attachments) }) as Content,
+    ),
+    { role: "user", parts: userParts(input.message, input.attachments) },
   ];
   const steps: AgentStep[] = [];
   const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;

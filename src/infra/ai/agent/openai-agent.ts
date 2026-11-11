@@ -1,10 +1,35 @@
 import { postJson } from "../llm-client";
 import { OPENAI_CHAT_ENDPOINT, openAiUsage, type OpenAiChatUsage } from "../openai-llm-client";
-import { DEFAULT_MAX_STEPS, type AgentRunInput, type AgentRunResult, type AgentStep } from "./agent";
+import {
+  DEFAULT_MAX_STEPS,
+  attachmentCaption,
+  type AgentAttachment,
+  type AgentRunInput,
+  type AgentRunResult,
+  type AgentStep,
+} from "./agent";
+
+type UserPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }
+  | { type: "file"; file: { filename: string; file_data: string } };
+
+/** Text alone, or the files (inline) + their caption + the text. */
+function userContent(text: string, files: AgentAttachment[] | undefined): string | UserPart[] {
+  if (!files?.length) return text;
+  const parts: UserPart[] = files.map((f) => {
+    const dataUrl = `data:${f.mediaType};base64,${f.data.toString("base64")}`;
+    return f.mediaType === "application/pdf"
+      ? { type: "file", file: { filename: f.filename, file_data: dataUrl } }
+      : { type: "image_url", image_url: { url: dataUrl } };
+  });
+  return [...parts, { type: "text", text: attachmentCaption(files) }, { type: "text", text }];
+}
 
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
 type ChatMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  | { role: "user"; content: string | UserPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: ToolCall[] }
   | { role: "tool"; tool_call_id: string; content: string };
 
@@ -16,8 +41,13 @@ export async function runOpenAiAgent(model: string, apiKey: string, input: Agent
   }));
   const messages: ChatMessage[] = [
     { role: "system", content: input.system },
-    ...input.history.map((h) => ({ role: h.role, content: h.text }) as ChatMessage),
-    { role: "user", content: input.message },
+    ...input.history.map(
+      (h) =>
+        (h.role === "user"
+          ? { role: "user", content: userContent(h.text, h.attachments) }
+          : { role: "assistant", content: h.text }) as ChatMessage,
+    ),
+    { role: "user", content: userContent(input.message, input.attachments) },
   ];
   const steps: AgentStep[] = [];
   const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;

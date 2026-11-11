@@ -6,7 +6,11 @@ export type AiSessionType =
   | "partner_contract_chat"
   | "proposal_chat"
   | "connection_test"
-  | "vehicle_document_read";
+  | "vehicle_document_read"
+  /** The assistant outside an editor (any screen), with attachments. */
+  | "assistant_chat"
+  /** A customer document (CNH, RG, comprovante) read to prefill the form. */
+  | "customer_document_read";
 
 /**
  * Where the cost came from (`AiUsage.originType` + `originId`). A draft that
@@ -21,7 +25,11 @@ export type AiUsageOrigin =
   | { type: "PARTNER_CONTRACT"; id: string }
   | { type: "INTEGRATION_TEST"; id: null }
   /** A CRLV read to prefill the vehicle form (nothing saved yet). */
-  | { type: "VEHICLE_DOCUMENT"; id: null };
+  | { type: "VEHICLE_DOCUMENT"; id: null }
+  /** The assistant on any screen (no record behind the conversation). */
+  | { type: "ASSISTANT"; id: null }
+  /** A customer document read to prefill the form (nothing saved yet). */
+  | { type: "CUSTOMER_DOCUMENT"; id: null };
 
 /** Who triggered the call and from where — what the record is attributed to. */
 export interface AiCallTrace {

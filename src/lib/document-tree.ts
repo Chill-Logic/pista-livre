@@ -51,6 +51,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   CUSTOMER_DEBT: { seg: "debitos-de-cliente" },
   EXPENSE: { seg: "despesas" },
   PARTNER_CONTRACT: { seg: "contratos-de-parceiro" },
+  AI_ATTACHMENT: { seg: "anexos-da-ia" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({

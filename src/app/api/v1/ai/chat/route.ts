@@ -10,12 +10,30 @@ import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
+import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
 
 export const OPTIONS = preflight;
 
 const MAX_HISTORY = 20;
 const MAX_HTML = 60_000;
+
+type ChatMode = AiToolDocument["mode"] | "general";
+
+/** The assistant on any screen: data, attachments, the CRM, contract drafts. */
+function generalPrompt(): string {
+  return [
+    "Você é o assistente de IA de uma locadora de veículos (motos, para motofrete), ajudando a equipe em português do Brasil, em qualquer tela do sistema.",
+    "Você tem ferramentas para LER dados do sistema (cadastros, financeiro, operação, comercial, painel) e, se liberadas para a pessoa, para propor cadastros e ajustar rascunhos de contrato.",
+    "Para achar um dado, encadeie: buscar (nome, placa, código, período, situação) → ver (detalhe pelo id) → histórico. Valores e totais em dinheiro vêm prontos das ferramentas: repasse, nunca some nem calcule.",
+    "ANEXOS: a pessoa pode mandar fotos ou PDFs (CNH, RG, comprovante de residência, ficha com os dados da locação). Leia com cuidado e copie os dados exatamente como impressos; o que estiver ilegível ou faltar, pergunte — nunca invente CPF, datas ou números. Cada anexo vem com um anexo_id: passe-o às ferramentas que guardam o documento no cadastro.",
+    "CADASTRO A PARTIR DE DOCUMENTOS: confira antes se o cliente já existe (buscar_clientes pelo nome). Depois proponha cadastrar_cliente (com os anexos e o tipo de cada um) e, com o cliente criado, criar_locacao_rascunho com o veículo (buscar_veiculos) e as condições. Mostre o que leu e o que falta antes de propor.",
+    "Ferramentas de escrita NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
+    "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
+    "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
+    "Responda curto e direto. O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
+  ].join("\n");
+}
 
 function systemPrompt(mode: AiToolDocument["mode"]): string {
   const doc =
@@ -47,15 +65,38 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
   ].join("\n");
 }
 
-function readHistory(value: unknown): AgentHistoryItem[] {
+type HistoryInput = { role: "user" | "assistant"; text: string; attachmentIds: string[] };
+
+function readHistory(value: unknown): HistoryInput[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter(
-      (h): h is { role: string; content: string } =>
+      (h): h is { role: string; content: string; attachmentIds?: unknown } =>
         typeof h === "object" && h !== null && typeof (h as { content?: unknown }).content === "string",
     )
-    .map((h) => ({ role: h.role === "assistant" ? ("assistant" as const) : ("user" as const), text: h.content.slice(0, 4000) }))
+    .map((h) => ({
+      role: h.role === "assistant" ? ("assistant" as const) : ("user" as const),
+      text: h.content.slice(0, 4000),
+      attachmentIds: h.role === "assistant" ? [] : readAttachmentIds(h.attachmentIds),
+    }))
     .slice(-MAX_HISTORY);
+}
+
+/**
+ * The conversation's files, loaded once: the model sees them again on every
+ * turn (the newest MAX_ATTACHMENTS_PER_CHAT; the oldest drop first).
+ */
+async function withAttachments(history: HistoryInput[], current: string[]) {
+  const wanted = [...history.flatMap((h) => h.attachmentIds), ...current];
+  const keep = [...new Set(wanted)].slice(-MAX_ATTACHMENTS_PER_CHAT);
+  const files = new Map((await loadAiAttachments(keep)).map((f) => [f.id, f]));
+  const pick = (ids: string[]) => ids.filter((id) => files.has(id)).map((id) => files.get(id)!);
+  return {
+    history: history.map(
+      (h): AgentHistoryItem => ({ role: h.role, text: h.text, attachments: pick(h.attachmentIds) }),
+    ),
+    attachments: pick(current),
+  };
 }
 
 /**
@@ -75,13 +116,22 @@ export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const mode: AiToolDocument["mode"] =
-    body.mode === "proposal" ? "proposal" : body.mode === "partner_contract" ? "partner_contract" : "contract";
-  const message = typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "";
+  const mode: ChatMode =
+    body.mode === "general"
+      ? "general"
+      : body.mode === "proposal"
+        ? "proposal"
+        : body.mode === "partner_contract"
+          ? "partner_contract"
+          : "contract";
+  const attachmentIds = readAttachmentIds(body.attachmentIds);
+  const message =
+    (typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "") ||
+    (attachmentIds.length ? "Veja os anexos." : "");
   const draftId = mode === "contract" && typeof body.draftId === "string" && body.draftId ? body.draftId : null;
   let html = typeof body.html === "string" ? body.html : "";
   if (!message) throw new ValidationError("Escreva uma mensagem", { message: "Escreva uma mensagem" });
-  if (!html.trim()) throw new ValidationError("Não há documento aberto.");
+  if (mode !== "general" && !html.trim()) throw new ValidationError("Não há documento aberto.");
   if (html.length > MAX_HTML) throw new ValidationError("O documento é grande demais para a IA.");
 
   // A saved draft: what the editor shows is saved first (409 if someone else
@@ -109,7 +159,9 @@ export const POST = apiRoute(async (req) => {
   }
   const rentalId = typeof body.rentalId === "string" && body.rentalId ? body.rentalId : null;
   const leadId = typeof body.leadId === "string" && body.leadId ? body.leadId : null;
-  const origin: AiUsageOrigin = partnerContractId
+  const origin: AiUsageOrigin = mode === "general"
+    ? { type: "ASSISTANT", id: null }
+    : partnerContractId
     ? { type: "PARTNER_CONTRACT", id: partnerContractId }
     : rentalId
     ? { type: "RENTAL", id: rentalId }
@@ -118,11 +170,15 @@ export const POST = apiRoute(async (req) => {
       : mode === "contract"
         ? { type: "CONTRACT_DRAFT", id: null }
         : { type: "PROPOSAL_DRAFT", id: null };
-  const document: AiToolDocument = { mode, html, ...(draft ? { draftId: draft.id } : {}) };
+  const document: AiToolDocument | undefined =
+    mode === "general" ? undefined : { mode, html, ...(draft ? { draftId: draft.id } : {}) };
   const actions: AiPendingActionView[] = [];
   const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
   const meta = requestMeta(req);
+  const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
+  const conversation = await withAttachments(readHistory(body.history), attachmentIds);
   const context = [
+    page && `A pessoa está na tela ${page} do sistema.`,
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
@@ -132,9 +188,10 @@ export const POST = apiRoute(async (req) => {
     .join(" ");
 
   const result = await runAgent(config, {
-    system: systemPrompt(mode) + (context ? `\n${context}` : ""),
-    history: readHistory(body.history),
+    system: (mode === "general" ? generalPrompt() : systemPrompt(mode)) + (context ? `\n${context}` : ""),
+    history: conversation.history,
     message,
+    attachments: conversation.attachments,
     tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
     execute: async (name, input) => {
       const outcome = await runAiTool(name, input, ctx, allowed, meta);
@@ -145,13 +202,19 @@ export const POST = apiRoute(async (req) => {
       container.aiUsage.record({
         trace: { userId: staff.id, origin },
         sessionType:
-          mode === "contract" ? "contract_chat" : mode === "partner_contract" ? "partner_contract_chat" : "proposal_chat",
+          mode === "general"
+            ? "assistant_chat"
+            : mode === "contract"
+              ? "contract_chat"
+              : mode === "partner_contract"
+                ? "partner_contract_chat"
+                : "proposal_chat",
         provider: config.provider,
         usage,
       }),
   });
 
-  const finalHtml = document.html === html ? html : sanitizeContractHtml(document.html);
+  const finalHtml = !document || document.html === html ? html : sanitizeContractHtml(document.html);
   if (draft && finalHtml !== html) {
     draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
   }
@@ -179,7 +242,7 @@ export const POST = apiRoute(async (req) => {
     method: "message",
     userId: staff.id,
     ...meta,
-    input: { mode, message, rentalId, leadId, partnerContractId },
+    input: { mode, message, rentalId, leadId, partnerContractId, page, attachmentIds },
     output: {
       reply: response.reply,
       changed: response.changed,

@@ -306,6 +306,7 @@ enum DocumentOwnerType {
   CUSTOMER_DEBT
   EXPENSE
   PARTNER_CONTRACT
+  AI_ATTACHMENT // anexo enviado ao chat da IA (dono = quem enviou); vira CUSTOMER etc. ao ser usado
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).

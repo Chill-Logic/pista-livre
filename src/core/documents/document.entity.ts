@@ -16,6 +16,8 @@ export const DOCUMENT_OWNER_TYPES = [
   "CUSTOMER_DEBT",
   "EXPENSE",
   "PARTNER_CONTRACT",
+  /** Sent to the AI chat (owner = the staff member who sent it); re-owned when used (e.g. a customer's CNH). */
+  "AI_ATTACHMENT",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

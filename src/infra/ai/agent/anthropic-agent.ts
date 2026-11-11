@@ -1,6 +1,73 @@
-import Anthropic from "@anthropic-ai/sdk";
+import Anthropic, { toFile } from "@anthropic-ai/sdk";
 import { anthropicFallback, anthropicUsage, toDomainError } from "../anthropic-llm-client";
-import { AGENT_MAX_TOKENS, DEFAULT_MAX_STEPS, type AgentRunInput, type AgentRunResult, type AgentStep } from "./agent";
+import {
+  AGENT_MAX_TOKENS,
+  DEFAULT_MAX_STEPS,
+  attachmentCaption,
+  type AgentAttachment,
+  type AgentRunInput,
+  type AgentRunResult,
+  type AgentStep,
+} from "./agent";
+
+/** The file lives at Anthropic only while it's needed (deleted after; this is the backstop). */
+const FILE_TTL_SECONDS = 3600;
+
+type Source = { type: "file"; file_id: string } | { type: "base64"; data: string };
+
+/**
+ * Sends the attachments ONCE through the Files API (the loop resends the
+ * history every step: a file_id instead of megabytes); falls back to inline
+ * base64 if the upload fails. Returns the sources and a cleanup.
+ */
+async function prepareFiles(client: Anthropic, files: AgentAttachment[]) {
+  const sources = new Map<string, Source>();
+  const uploaded: string[] = [];
+  for (const file of files) {
+    if (sources.has(file.id)) continue;
+    try {
+      const meta = await client.files.upload({
+        file: await toFile(file.data, file.filename, { type: file.mediaType }),
+        expires_in_seconds: FILE_TTL_SECONDS,
+      });
+      uploaded.push(meta.id);
+      sources.set(file.id, { type: "file", file_id: meta.id });
+    } catch (error) {
+      console.warn("[ai-agent] Files API indisponível, anexo vai inline:", (error as Error).message);
+      sources.set(file.id, { type: "base64", data: file.data.toString("base64") });
+    }
+  }
+  const cleanup = async () => {
+    // LGPD: a CNH doesn't stay at the provider after the answer.
+    await Promise.all(uploaded.map((id) => client.files.delete(id).catch(() => undefined)));
+  };
+  return { sources, cleanup };
+}
+
+function fileBlocks(files: AgentAttachment[] | undefined, sources: Map<string, Source>): Anthropic.Beta.BetaContentBlockParam[] {
+  if (!files?.length) return [];
+  const blocks: Anthropic.Beta.BetaContentBlockParam[] = files.map((f) => {
+    const source = sources.get(f.id)!;
+    if (f.mediaType === "application/pdf") {
+      return {
+        type: "document",
+        title: f.filename,
+        source:
+          source.type === "file"
+            ? { type: "file", file_id: source.file_id }
+            : { type: "base64", media_type: "application/pdf", data: source.data },
+      };
+    }
+    return {
+      type: "image",
+      source:
+        source.type === "file"
+          ? { type: "file", file_id: source.file_id }
+          : { type: "base64", media_type: f.mediaType, data: source.data },
+    };
+  });
+  return [...blocks, { type: "text", text: attachmentCaption(files) }];
+}
 
 /**
  * Manual agentic loop on the Messages API: the model calls tools, we run them
@@ -14,9 +81,30 @@ export async function runAnthropicAgent(model: string, apiKey: string, input: Ag
     description: t.description,
     input_schema: t.inputSchema as Anthropic.Beta.BetaTool["input_schema"],
   }));
+  const allFiles = [...input.history.flatMap((h) => h.attachments ?? []), ...(input.attachments ?? [])];
+  const { sources, cleanup } = await prepareFiles(client, allFiles);
+  try {
+    return await loop(client, model, input, tools, sources);
+  } finally {
+    await cleanup();
+  }
+}
+
+async function loop(
+  client: Anthropic,
+  model: string,
+  input: AgentRunInput,
+  tools: Anthropic.Beta.BetaTool[],
+  sources: Map<string, Source>,
+): Promise<AgentRunResult> {
+  const userContent = (text: string, files: AgentAttachment[] | undefined) =>
+    files?.length ? [...fileBlocks(files, sources), { type: "text" as const, text }] : text;
   const messages: Anthropic.Beta.BetaMessageParam[] = [
-    ...input.history.map((h) => ({ role: h.role, content: h.text })),
-    { role: "user", content: input.message },
+    ...input.history.map((h) => ({
+      role: h.role,
+      content: h.role === "user" ? userContent(h.text, h.attachments) : h.text,
+    })),
+    { role: "user", content: userContent(input.message, input.attachments) },
   ];
   const steps: AgentStep[] = [];
   const maxSteps = input.maxSteps ?? DEFAULT_MAX_STEPS;
