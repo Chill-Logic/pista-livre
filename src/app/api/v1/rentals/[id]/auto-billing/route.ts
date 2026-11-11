@@ -12,6 +12,13 @@ import { rentalBillingView } from "../billing/billing-view";
 
 export const OPTIONS = preflight;
 
+const br = (iso: string) => iso.split("-").reverse().join("/");
+
+/** On the charge (Asaas prints it on the invoice): why the client pays less. */
+function prorationNote(p: { days: number; cycleDays: number; from: string; through: string }) {
+  return `Proporcional: ${p.days} de ${p.cycleDays} dias (${br(p.from)} a ${br(p.through)})`;
+}
+
 /**
  * PUT /api/v1/rentals/:id/auto-billing {enabled, channel? (asaas|manual),
  * firstDueDate?, firstChargeAmount? (FULL|PRORATED)} → {billing, firstCharge: Cobrança|null, firstChargeError:
@@ -59,6 +66,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
                 ratePeriod: rental.ratePeriod,
                 vehicle: rental.vehicle,
                 code: rental.code,
+                note: proration ? prorationNote(proration) : null,
               }),
             });
             if (proration) await container.rentals.applyFirstChargeProration(id, proration);

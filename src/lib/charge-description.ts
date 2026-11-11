@@ -6,6 +6,8 @@ export interface ChargeDescriptionInput {
   vehicle: { brand: string; model: string; year: number; plate: string };
   code: string; // rental code (LOC-…)
   installmentLabel?: string | null; // ex.: "Parcela 1/3"
+  /** Last line, why this value (ex.: "Proporcional: 25 de 30 dias (11/11/2026 a 05/12/2026)"). */
+  note?: string | null;
 }
 
 /**
@@ -33,7 +35,9 @@ export function buildChargeDescription(input: ChargeDescriptionInput): string {
     `${input.vehicle.brand} ${input.vehicle.model} ${input.vehicle.year}`,
     input.vehicle.plate,
     input.code,
+    input.note,
   ]
+    .filter((line): line is string => Boolean(line))
     .map((line) => line.toUpperCase())
     .join("\n");
 }
