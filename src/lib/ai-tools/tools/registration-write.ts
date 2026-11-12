@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createCustomerSchema, updateCnhSchema } from "@/core/customers/customer.dto";
+import { MARITAL_STATUSES } from "@/core/customers/customer.entity";
 import { createRentalSchema } from "@/core/rentals/rental.dto";
 import { ValidationError } from "@/core/shared/errors";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
@@ -32,6 +33,23 @@ const CAUTION_LABEL: Record<string, string> = {
   INSTALLMENTS: "entrada + parcelas",
 };
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+
+/** "solteiro", "Solteira", "casado(a)" → the form's option ("Solteiro(a)"); unknown → as said. */
+function maritalStatusOf(value: string | undefined): string | undefined {
+  if (!value?.trim()) return undefined;
+  const plain = (s: string) =>
+    s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\(a\)|[^a-z ]/g, "").trim();
+  const said = plain(value);
+  return (
+    MARITAL_STATUSES.find((status) => {
+      const option = plain(status);
+      return said === option || said.startsWith(option.slice(0, -1)) || option.startsWith(said);
+    }) ?? value.trim()
+  );
+}
+
+/** Before or after the cycle: how the person says it → the rental's code. */
+const TIMINGS = { fim_do_ciclo: "CYCLE_END", inicio_do_ciclo: "CYCLE_START" } as const;
 
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use AAAA-MM-DD");
 const origins = z.record(z.string().trim().max(160)).optional();
@@ -79,6 +97,7 @@ const newRental = z.object({
   periodicidade: z.enum(RATE_PERIODS),
   forma_pagamento: z.enum(PAYMENT_METHODS).optional(),
   dia_cobranca: z.coerce.number().int().min(0).max(6).optional(),
+  vencimento: z.enum(["fim_do_ciclo", "inicio_do_ciclo"]).optional(),
   caucao: z
     .object({
       tipo: z.enum(CAUTION_TYPES),
@@ -119,6 +138,7 @@ const RENTAL_FIELD: Record<string, string> = {
   periodicidade: "ratePeriod",
   forma_pagamento: "paymentMethod",
   dia_cobranca: "paymentWeekday",
+  vencimento: "rentBillingTiming",
   caucao: "cautionType",
   observacoes: "notes",
 };
@@ -138,7 +158,8 @@ const ORIGINS_SCHEMA = (fields: string) => ({
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const maskCpf = (cpf: string) => {
   const d = cpf.replace(/\D/g, "");
-  return d.length === 11 ? `***.${d.slice(3, 6)}.${d.slice(6, 9)}-**` : "***";
+  // Bullets, not asterisks: the chat renders markdown (** would turn bold).
+  return d.length === 11 ? `•••.${d.slice(3, 6)}.${d.slice(6, 9)}-••` : "•••";
 };
 const day = (iso: string) => iso.split("-").reverse().join("/");
 const gestao = (path: string) => `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/${path}`;
@@ -198,7 +219,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         telefone: { type: "string", description: "Com DDD" },
         rg: { type: "string" },
         data_nascimento: { type: "string", description: "AAAA-MM-DD" },
-        estado_civil: { type: "string" },
+        estado_civil: { type: "string", enum: [...MARITAL_STATUSES] },
         profissao: { type: "string" },
         endereco: {
           type: "object",
@@ -246,7 +267,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         phone: data.telefone,
         rg: data.rg,
         birthDate: data.data_nascimento,
-        maritalStatus: data.estado_civil,
+        maritalStatus: maritalStatusOf(data.estado_civil),
         profession: data.profissao,
         nationality: "Brasileiro(a)",
         addressLine: data.endereco?.logradouro,
@@ -410,7 +431,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
   {
     name: "criar_locacao_rascunho",
     title: "Criar locação (rascunho)",
-    description: `Cria uma locação em RASCUNHO para um cliente: veículo (id ou placa), início, valor e periodicidade (${RATE_PERIODS.join(", ")}), e opcionalmente fim, forma de pagamento (${PAYMENT_METHODS.join(", ")}), dia da cobrança (0=domingo … 6=sábado), caução (tipo ${CAUTION_TYPES.join("/")}, total, valor da parcela, dia) e observações. Rascunho não cobra nada e não tira o veículo da frota: a equipe ativa depois. Em seguida, o contrato: abrir_rascunho_contrato. Valores vêm do que a pessoa disse ou da ficha — nunca invente; consulte listar_planos se ela citar um plano. ${CONFIRM_NOTE}`,
+    description: `Cria uma locação em RASCUNHO para um cliente: veículo (id ou placa), início, valor e periodicidade (${RATE_PERIODS.join(", ")}), e opcionalmente fim, forma de pagamento (${PAYMENT_METHODS.join(", ")}), dia da cobrança (0=domingo … 6=sábado), caução (tipo ${CAUTION_TYPES.join("/")}, total, valor da parcela, dia) e observações. Pós-pago/pré-pago vai em vencimento. No mensal, o DIA do vencimento (ex.: todo dia 05) não é campo da locação: ele é a data da 1ª cobrança, escolhida ao habilitar a cobrança automática — diga isso à pessoa. Rascunho não cobra nada e não tira o veículo da frota: a equipe ativa depois. Em seguida, o contrato: abrir_rascunho_contrato. Valores vêm do que a pessoa disse ou da ficha — nunca invente; consulte listar_planos se ela citar um plano. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -423,7 +444,12 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         valor: { type: "number", description: "Valor do aluguel por período, em reais" },
         periodicidade: { type: "string", enum: [...RATE_PERIODS] },
         forma_pagamento: { type: "string", enum: [...PAYMENT_METHODS] },
-        dia_cobranca: { type: "integer", description: "0=domingo … 6=sábado" },
+        dia_cobranca: { type: "integer", description: "Semanal: dia da semana do vencimento (0=domingo … 6=sábado)" },
+        vencimento: {
+          type: "string",
+          enum: ["fim_do_ciclo", "inicio_do_ciclo"],
+          description: "fim_do_ciclo = pós-pago (padrão); inicio_do_ciclo = pré-pago",
+        },
         caucao: {
           type: "object",
           properties: {
@@ -435,7 +461,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           required: ["tipo"],
         },
         observacoes: { type: "string" },
-        origens: ORIGINS_SCHEMA("veiculo, inicio, fim, valor, periodicidade, forma_pagamento, dia_cobranca, caucao, observacoes"),
+        origens: ORIGINS_SCHEMA("veiculo, inicio, fim, valor, periodicidade, forma_pagamento, dia_cobranca, vencimento, caucao, observacoes"),
       },
       required: ["cliente_id", "veiculo", "inicio", "valor", "periodicidade"],
     },
@@ -458,6 +484,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         ratePeriod: data.periodicidade,
         paymentMethod: data.forma_pagamento,
         paymentWeekday: data.dia_cobranca,
+        rentBillingTiming: data.vencimento ? TIMINGS[data.vencimento] : undefined,
         cautionType: data.caucao?.tipo,
         cautionTotal: data.caucao?.total,
         cautionInstallmentValue: data.caucao?.valor_parcela,
@@ -488,6 +515,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           Aluguel: `${brl(data.valor)} ${RATE_PERIOD_LABEL[data.periodicidade]}`,
           "Forma de pagamento": data.forma_pagamento ?? null,
           "Dia da cobrança": data.dia_cobranca != null ? WEEKDAYS[data.dia_cobranca] : null,
+          Vencimento: data.vencimento === "inicio_do_ciclo" ? "Início do ciclo (pré-pago)" : "Fim do ciclo (pós-pago)",
           Caução: caution,
           Observações: data.observacoes ?? null,
         },
@@ -505,6 +533,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
             ratePeriod: data.periodicidade,
             paymentMethod: data.forma_pagamento ?? null,
             paymentWeekday: data.dia_cobranca ?? null,
+            rentBillingTiming: data.vencimento ? TIMINGS[data.vencimento] : null,
             cautionType: data.caucao?.tipo ?? null,
             cautionTotal: data.caucao?.total ?? null,
             cautionInstallmentValue: data.caucao?.valor_parcela ?? null,
