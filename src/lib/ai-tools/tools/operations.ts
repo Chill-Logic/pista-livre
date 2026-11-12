@@ -4,6 +4,7 @@ import { monthKeyOf } from "@/core/shared/month";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { searchDocuments } from "@/lib/document-tree";
+import { documentLink } from "./company";
 import {
   DOCUMENT_OWNER_LABELS,
   EXPENSE_PAYMENT_METHOD_LABELS,
@@ -432,7 +433,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "buscar_documentos",
     title: "Buscar documentos",
     description:
-      "Use para saber se um documento existe e onde está guardado (ex.: \"tem a CNH do João?\", \"o CRLV da moto ABC1D23\"). Devolve até 20, mais recentes primeiro, SÓ os dados do arquivo: nome, pasta (tipo de dono › dono › categoria), categoria, tamanho, tipo e datas. Nunca o conteúdo nem link para baixar: para abrir, a pessoa usa a tela Documentos. `busca` procura no nome do arquivo, no dono e na categoria; `dono` restringe pelo dono (nome do cliente, código da locação, placa) ou pelo tipo de pasta (Clientes, Locações, Veículos…).",
+      "Use para saber se um documento existe e onde está guardado (ex.: \"tem a CNH do João?\", \"o CRLV da moto ABC1D23\"). Devolve até 20, mais recentes primeiro, os dados do arquivo (nome, pasta: tipo de dono › dono › categoria, categoria, tamanho, tipo e datas) e o `link` da página que abre o arquivo no sistema (Ver/Baixar, só para quem está logado) — mande esse link quando a pessoa pedir o documento. Nunca o conteúdo. `busca` procura no nome do arquivo, no dono e na categoria; `dono` restringe pelo dono (nome do cliente, código da locação, placa) ou pelo tipo de pasta (Clientes, Locações, Veículos…).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -463,6 +464,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
             enviado_em: brDay(d.createdAt),
             assinado_em: brDay(d.signedAt),
             enviado_pelo_cliente: d.uploadedByCustomerId != null,
+            link: documentLink(d.id),
           })),
       };
     },

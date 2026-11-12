@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ValidationError } from "@/core/shared/errors";
 import { prisma } from "@/infra/db/prisma";
 import { type AiTool, parse } from "../shared";
+import { documentLink } from "./company";
 import { contractHtmlToText } from "./contract-text";
 
 const CONTRACT_STATUS: Record<string, string> = {
@@ -29,7 +30,7 @@ export const CONTRACT_TOOLS: AiTool[] = [
     name: "ler_contrato",
     title: "Ler o contrato gerado",
     description:
-      "Lê o TEXTO do contrato já gerado de uma locação (o que virou PDF e foi ou vai para assinatura), como ficou congelado — inclusive cláusulas ajustadas à mão. Use para 'quais os termos do contrato', 'o que diz a cláusula X', 'qual valor está no contrato'. Diferente de ver_locacao (o cadastro da locação, que pode ter mudado depois) e de abrir_rascunho_contrato (um texto novo, ainda não gerado). Sem contrato_id, lê o mais recente; a lista mostra os outros.",
+      "Lê o TEXTO do contrato já gerado de uma locação (o que virou PDF e foi ou vai para assinatura), como ficou congelado — inclusive cláusulas ajustadas à mão. Cada contrato da lista traz `pdf`: o link para abrir ou baixar o PDF no sistema (mande quando a pessoa pedir o contrato). Use para 'quais os termos do contrato', 'o que diz a cláusula X', 'qual valor está no contrato'. Diferente de ver_locacao (o cadastro da locação, que pode ter mudado depois) e de abrir_rascunho_contrato (um texto novo, ainda não gerado). Sem contrato_id, lê o mais recente; a lista mostra os outros.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -80,6 +81,8 @@ export const CONTRACT_TOOLS: AiTool[] = [
             ? (SIGNATURE_STATUS[signatureOf(c.documentId)!.status] ?? signatureOf(c.documentId)!.status)
             : "sem pedido de assinatura",
           assinado_em: c.signedAt ? day(c.signedAt) : null,
+          // The PDF, to open or download in the system (logged in).
+          pdf: c.documentId ? documentLink(c.documentId) : null,
         })),
         contrato_lido: chosen.id,
         texto: contractHtmlToText(chosen.renderedHtml),
