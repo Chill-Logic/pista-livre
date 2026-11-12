@@ -1,4 +1,5 @@
 import type { AiToolInfo } from "@/core/ai-tools/ai-tool.entity";
+import { withFuzzyFallback } from "./fuzzy-fallback";
 import type { AiTool } from "./shared";
 import { COMMERCIAL_TOOLS } from "./tools/commercial";
 import { COMPANY_TOOLS } from "./tools/company";
@@ -38,7 +39,8 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Sempre ligada", GAP_TOOLS],
 ];
 
-export const AI_TOOLS: AiTool[] = AREAS.flatMap(([, tools]) => tools);
+// Searches that find nothing exact answer the closest names (to offer, never pick).
+export const AI_TOOLS: AiTool[] = AREAS.flatMap(([, tools]) => tools).map(withFuzzyFallback);
 
 const AREA_OF = new Map(AREAS.flatMap(([area, tools]) => tools.map((t) => [t.name, area] as const)));
 

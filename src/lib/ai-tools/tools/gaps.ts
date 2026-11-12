@@ -15,6 +15,19 @@ export function guideRequested(calls: { tool: string; input: unknown }[]) {
   return { sources: asked.includes("mostrar_origem"), fill: asked.includes("ensinar_preencher") };
 }
 
+export const CHOICES_TOOL = "oferecer_opcoes";
+const choices = z.object({
+  pergunta: z.string().trim().min(1).max(200),
+  opcoes: z.array(z.string().trim().min(1).max(120)).min(2).max(6),
+});
+
+/** The options the AI offered in this answer (the last call wins). */
+export function choicesOffered(calls: { tool: string; input: unknown }[]) {
+  const last = [...calls].reverse().find((c) => c.tool === CHOICES_TOOL);
+  const parsed = last ? choices.safeParse(last.input) : null;
+  return parsed?.success ? { question: parsed.data.pergunta, options: parsed.data.opcoes } : null;
+}
+
 const gap = z.object({
   pergunta: z.string().trim().min(1).max(2000),
   motivo: z.enum(AI_GAP_REASONS),
@@ -27,6 +40,27 @@ const gap = z.object({
  * Everyone has it; it only writes to the audit (the runner records the input).
  */
 export const GAP_TOOLS: AiTool[] = [
+  {
+    name: CHOICES_TOOL,
+    title: "Oferecer opções",
+    description:
+      "Quando o pedido não está claro ou a busca trouxe nomes parecidos (\"Will\" pode ser Willamys ou William; \"a moto vermelha\" pode ser duas): em vez de escolher, ofereça as interpretações mais prováveis como botões. Cada opção é o texto que a pessoa mandaria ao clicar (curto e específico: \"Willamys Tavares (LOC-SKU3E1BK)\"); inclua \"Nenhum desses\" quando fizer sentido. Depois de chamar, responda só a pergunta, curta, sem repetir as opções.",
+    kind: "read",
+    channels: ["chat"],
+    alwaysOn: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        pergunta: { type: "string", description: "A pergunta curta (\"Qual cliente você quis dizer?\")" },
+        opcoes: { type: "array", items: { type: "string" }, description: "De 2 a 6 opções" },
+      },
+      required: ["pergunta", "opcoes"],
+    },
+    async run(input) {
+      parse(choices, input);
+      return { ok: true, observacao: "A tela mostra as opções como botões; espere a pessoa escolher." };
+    },
+  },
   {
     name: GUIDE_TOOL,
     title: "Mostrar na tela",

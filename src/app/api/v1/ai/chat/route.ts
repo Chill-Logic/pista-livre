@@ -11,7 +11,7 @@ import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
-import { guideRequested } from "@/lib/ai-tools/tools/gaps";
+import { choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -74,6 +74,7 @@ function generalPrompt(): string {
     "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
     "DADOS DA EMPRESA (razão social, CNPJ, e-mail, telefone, WhatsApp, endereço): ver_empresa.",
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder. Só diga que registrou se a ferramenta de fato rodou nesta resposta.",
+    "DÚVIDA: se o pedido puder ser mais de uma coisa (nome dito de outro jeito, \"o cliente da moto vermelha\", um período vago) ou a busca trouxer parecidos, não escolha sozinho: ofereça as opções mais prováveis com oferecer_opcoes. Busque com pedaços do nome também (\"Will\" → \"Wil\").",
     "AJUDA NA TELA: por padrão é um chat comum — responda e pronto. Só quando a pessoa pedir para ver onde está o dado ou para ser guiada no sistema, chame guiar_na_tela.",
     CONVERSATION_RULES,
     "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
@@ -312,6 +313,8 @@ export const POST = apiRoute(async (req) => {
     stopReason: result.stopReason,
     draft: draft ? toContractDraftDto(draft) : null,
     sources,
+    /** Options the AI offered as buttons (a click sends the option's text). */
+    choices: choicesOffered(reads),
   };
   await container.aiPermissions.audit({
     channel: "chat",
