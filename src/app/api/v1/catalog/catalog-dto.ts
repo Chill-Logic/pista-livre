@@ -83,6 +83,9 @@ export function toCatalogItemDto(item: CatalogItem, fleet: CatalogFleet | null =
 export function readCatalogBody(body: Record<string, unknown>): CatalogItemInput {
   return {
     modelId: body.modelId == null ? "" : String(body.modelId),
+    // Or brand + model by name (a new one is created with the item).
+    brand: body.brand == null ? "" : String(body.brand),
+    model: body.model == null ? "" : String(body.model),
     year: body.year as number,
     description: body.description == null ? null : String(body.description),
     imageUrl: body.imageUrl == null ? null : String(body.imageUrl),

@@ -20,7 +20,7 @@ export const GET = apiRoute(async (req) => {
 });
 
 /**
- * POST /api/v1/catalog {modelId, year, description?, imageUrl? (https),
+ * POST /api/v1/catalog {modelId | brand + model (by name, created when new), year, description?, imageUrl? (https),
  * active? (true), sortOrder? (0)} → 201 + item (409 model + year already in).
  */
 export const POST = apiRoute(async (req) => {
