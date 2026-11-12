@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { createCustomerSchema, updateCnhSchema } from "@/core/customers/customer.dto";
+import { type CreateCustomerInput, createCustomerSchema, updateCnhSchema } from "@/core/customers/customer.dto";
+import type { Customer } from "@/core/customers/customer.entity";
 import { MARITAL_STATUSES } from "@/core/customers/customer.entity";
 import { createRentalSchema } from "@/core/rentals/rental.dto";
 import { ValidationError } from "@/core/shared/errors";
@@ -88,7 +89,85 @@ const attachToCustomer = z.object({
   cliente_id: z.string().trim().min(1).max(60),
   anexos: z.array(z.object({ anexo_id: z.string().trim().min(1).max(60), tipo: z.enum(DOC_KINDS) })).min(1).max(10),
   cnh: cnhInput.optional(),
+  dados: z
+    .object({
+      rg: z.string().trim().max(40).optional(),
+      data_nascimento: isoDay.optional(),
+      estado_civil: z.string().trim().max(40).optional(),
+      profissao: z.string().trim().max(80).optional(),
+      endereco: z
+        .object({
+          logradouro: z.string().optional(),
+          numero: z.string().optional(),
+          bairro: z.string().optional(),
+          complemento: z.string().optional(),
+          cidade: z.string().optional(),
+          uf: z.string().optional(),
+          cep: z.string().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
 });
+
+type FieldChange = [field: keyof CreateCustomerInput, label: string, value: string];
+
+/** What a document changes on the record: the form's field, its label, the new value. */
+function documentChanges(dados: z.infer<typeof attachToCustomer>["dados"]): FieldChange[] {
+  const e = dados?.endereco;
+  const entries: [keyof CreateCustomerInput, string, string | undefined][] = [
+    ["rg", "RG", dados?.rg],
+    ["birthDate", "Nascimento", dados?.data_nascimento],
+    ["maritalStatus", "Estado civil", maritalStatusOf(dados?.estado_civil)],
+    ["profession", "Profissão", dados?.profissao],
+    ["zip", "CEP", e?.cep],
+    ["addressLine", "Logradouro", e?.logradouro],
+    ["addressNumber", "Número", e?.numero],
+    ["complement", "Complemento", e?.complemento],
+    ["neighborhood", "Bairro", e?.bairro],
+    ["city", "Cidade", e?.cidade],
+    ["state", "UF", e?.uf],
+  ];
+  return entries.flatMap(([field, label, value]) => (value?.trim() ? [[field, label, value.trim()] as FieldChange] : []));
+}
+
+/** The record as the form would save it (every field), with the document's changes on top. */
+function mergedCustomer(customer: Customer, changes: FieldChange[]): CreateCustomerInput {
+  // Blank = undefined (the schema takes optional strings, not null).
+  const current = {
+    name: customer.name,
+    email: customer.email,
+    phone: customer.phone,
+    document: customer.document,
+    nationality: customer.nationality ?? undefined,
+    maritalStatus: customer.maritalStatus ?? undefined,
+    profession: customer.profession ?? undefined,
+    birthDate: customer.birthDate ? customer.birthDate.toISOString().slice(0, 10) : undefined,
+    rg: customer.rg ?? undefined,
+    emergencyContactName: customer.emergencyContactName ?? undefined,
+    emergencyContactRelation: customer.emergencyContactRelation ?? undefined,
+    emergencyContactPhone: customer.emergencyContactPhone ?? undefined,
+    emergencyContactEmail: customer.emergencyContactEmail ?? undefined,
+    addressLine: customer.addressLine ?? undefined,
+    addressNumber: customer.addressNumber ?? undefined,
+    neighborhood: customer.neighborhood ?? undefined,
+    complement: customer.complement ?? undefined,
+    city: customer.city ?? undefined,
+    state: customer.state ?? undefined,
+    zip: customer.zip ?? undefined,
+  };
+  return { ...current, ...Object.fromEntries(changes.map(([field, , value]) => [field, value])) } as CreateCustomerInput;
+}
+
+/** A record value as shown in the confirmation ("vazio" when blank). */
+function shownValue(customer: Customer, field: keyof CreateCustomerInput): string {
+  const value = customer[field as keyof Customer];
+  if (value instanceof Date) return day(value.toISOString().slice(0, 10));
+  return value ? String(value) : "vazio";
+}
+const newValue = ([field, , value]: FieldChange) => (field === "birthDate" ? day(value) : value);
+const sameText = (a: string, b: string) =>
+  a.replace(/\W/g, "").toLowerCase() === b.replace(/\W/g, "").toLowerCase();
 
 /** The CNH as the customer form stores it (checked before proposing). */
 function cnhData(cnh: z.infer<typeof cnhInput>) {
@@ -403,7 +482,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
   {
     name: "anexar_documentos_ao_cliente",
     title: "Guardar documentos no cliente",
-    description: `Guarda arquivos enviados no chat (anexo_id + tipo) no cadastro de um cliente que já existe ("essa é a CNH do Fulano": busque o cliente com buscar_clientes). Se um anexo for a CNH, leia e passe também \`cnh\` (número de registro, emissão e validade, exatamente como impressos): o cadastro do cliente passa a ter essa CNH, que libera o contrato. Se algo estiver ilegível, pergunte em vez de inventar. ${CONFIRM_NOTE}`,
+    description: `Guarda arquivos enviados no chat (anexo_id + tipo) no cadastro de um cliente que já existe ("essa é a CNH do Fulano": busque o cliente com buscar_clientes). Se um anexo for a CNH, leia e passe também \`cnh\` (número de registro, emissão e validade, exatamente como impressos): o cadastro do cliente passa a ter essa CNH, que libera o contrato. Dos outros documentos, passe em \`dados\` o que eles trazem e o cadastro usa: RG (rg, data_nascimento), comprovante de residência (endereco), certidão (estado_civil). Só o que estiver no documento; a confirmação mostra o antes e o depois de cada campo. Se algo estiver ilegível, pergunte em vez de inventar. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -428,6 +507,28 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
           },
           required: ["numero", "emissao", "validade"],
         },
+        dados: {
+          type: "object",
+          description: "O que os outros documentos trazem para o cadastro (só o que está impresso)",
+          properties: {
+            rg: { type: "string" },
+            data_nascimento: { type: "string", description: "AAAA-MM-DD" },
+            estado_civil: { type: "string", enum: [...MARITAL_STATUSES] },
+            profissao: { type: "string" },
+            endereco: {
+              type: "object",
+              properties: {
+                logradouro: { type: "string" },
+                numero: { type: "string" },
+                bairro: { type: "string" },
+                complemento: { type: "string" },
+                cidade: { type: "string" },
+                uf: { type: "string" },
+                cep: { type: "string" },
+              },
+            },
+          },
+        },
       },
       required: ["cliente_id", "anexos"],
     },
@@ -441,9 +542,19 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
       const files = await checkAttachments(data.anexos);
       if (data.cnh) cnhData(data.cnh); // invalid → the model hears it before proposing
       const before = customer.driverLicenseValidUntil?.toISOString().slice(0, 10);
+      // Only what really changes; the whole record must still be valid.
+      const record = await container.customers.getById(customer.id);
+      const changes = documentChanges(data.dados).filter(
+        (change) => !sameText(shownValue(record, change[0]), newValue(change)),
+      );
+      if (changes.length) {
+        const check = createCustomerSchema.safeParse(mergedCustomer(record, changes));
+        if (!check.success) throw new ValidationError(check.error.issues.map((i) => i.message).join("; "));
+      }
+      const updates = [data.cnh ? "a CNH" : null, changes.length ? "o cadastro" : null].filter(Boolean).join(" e ");
       return {
-        summary: data.cnh
-          ? `Guardar ${files.length} documento(s) no cadastro de ${customer.name} e atualizar a CNH (validade ${day(data.cnh.validade)})`
+        summary: updates
+          ? `Guardar ${files.length} documento(s) no cadastro de ${customer.name} e atualizar ${updates}`
           : `Guardar ${files.length} documento(s) no cadastro de ${customer.name}`,
         details: {
           Cliente: customer.name,
@@ -452,19 +563,41 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
             ? `nº ${data.cnh.numero} · emitida em ${day(data.cnh.emissao)} · válida até ${day(data.cnh.validade)}`
             : null,
           "CNH no cadastro hoje": data.cnh ? (before ? `válida até ${day(before)}` : "nenhuma") : null,
+          ...Object.fromEntries(
+            changes.map((change) => [change[1], `${shownValue(record, change[0])} → ${newValue(change)}`]),
+          ),
         },
-        payload: { customerId: customer.id, files, cnh: data.cnh ?? null },
+        payload: { customerId: customer.id, files, cnh: data.cnh ?? null, changes },
       };
     },
     async execute(payload) {
-      const { customerId, files, cnh } = payload as {
+      const { customerId, files, cnh, changes = [] } = payload as {
         customerId: string;
         files: { id: string; kind: string }[];
         cnh?: z.infer<typeof cnhInput> | null;
+        changes?: FieldChange[];
       };
       if (cnh) await container.customers.updateCnh(customerId, cnhData(cnh));
+      let asaasWarning: string | null = null;
+      if (changes.length) {
+        // Re-read: someone may have edited the record since the proposal.
+        const record = await container.customers.getById(customerId);
+        await container.customers.update(customerId, mergedCustomer(record, changes));
+        // Like the form: the Asaas record follows (best-effort).
+        try {
+          await container.billing.pushCustomerToAsaas(customerId);
+        } catch (error) {
+          asaasWarning = error instanceof Error ? error.message : "Falha ao sincronizar com o Asaas";
+        }
+      }
       const filed = await fileUnderCustomer(customerId, files);
-      return { documentos_guardados: filed, cnh_atualizada: Boolean(cnh), link: gestao(`clientes/${customerId}`) };
+      return {
+        documentos_guardados: filed,
+        cnh_atualizada: Boolean(cnh),
+        campos_atualizados: changes.map((change) => change[1]),
+        ...(asaasWarning ? { aviso_asaas: `Cadastro salvo, mas o Asaas não atualizou: ${asaasWarning}` } : {}),
+        link: gestao(`clientes/${customerId}`),
+      };
     },
   },
   {
