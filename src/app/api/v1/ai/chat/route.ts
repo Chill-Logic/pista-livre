@@ -12,6 +12,7 @@ import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
+import { classifyHelpIntent } from "@/lib/ai-tools/help-intent";
 import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -256,6 +257,20 @@ export const POST = apiRoute(async (req) => {
   const titles = new Map(tools.map((t) => [t.name, t.title]));
   const work = async (emit: (event: ChatEvent) => void) => {
   let call = 0;
+  // In parallel with the answer: did the person ask where the data is, or to
+  // be guided? (any wording — the model reads the intent; billed like the chat)
+  const lastAnswer = [...conversation.history].reverse().find((h) => h.role === "assistant")?.text ?? null;
+  const helpIntent =
+    mode === "general"
+      ? classifyHelpIntent(config, message, lastAnswer, (usage) =>
+          container.aiUsage.record({
+            trace: { userId: staff.id, origin },
+            sessionType: "assistant_chat",
+            provider: config.provider,
+            usage,
+          }),
+        )
+      : Promise.resolve({ where: false, teach: false });
   const result = await runAgent(config, {
     system: (mode === "general" ? generalPrompt() : systemPrompt(mode)) + (context ? `\n${context}` : ""),
     history: conversation.history,
@@ -294,7 +309,11 @@ export const POST = apiRoute(async (req) => {
   // Help on the screen only when the person asked for it (guiar_na_tela), and
   // never in the editor (a contract or a proposal): there the chat stays on the document.
   const guide = mode === "general" ? guideRequested(reads) : { sources: false, fill: false };
-  if (mode === "general" && asksWhere(message)) guide.sources = true;
+  if (mode === "general") {
+    const intent = await helpIntent;
+    if (intent.where || asksWhere(message)) guide.sources = true;
+    if (intent.teach) guide.fill = true;
+  }
   // Where each data read lives: always sent (the screen keeps it for a later
   // "onde acho isso?"); the card shows only when the person asked (offerSources).
   const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];
