@@ -1,4 +1,10 @@
-import { rateOn, firstUncoveredDay, isoDay, rateSegmentsOf } from "@/core/rentals/rate-segments";
+import {
+  rateOn,
+  firstUncoveredDay,
+  isoDay,
+  rateSegmentsOf,
+  rentCyclesFrom,
+} from "@/core/rentals/rate-segments";
 import { reconcileRent } from "@/core/rentals/rent-reconciliation";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { maxMonthDay } from "@/core/rentals/due-change";
@@ -30,7 +36,20 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
 
   const segments = rateSegmentsOf(rental);
   const current = [...segments].reverse().find((s) => s.from <= todayISO) ?? segments[0];
-  const nextDue = nextRentDueDate(rental, new Date());
+  // The next charge to come: after the last rent charge, the cycle that
+  // follows it (what the job will issue); none yet, the 1st-charge suggestion.
+  let next: { due: Date; amount: number } | null = null;
+  if (lastRentCharge) {
+    for (const cycle of rentCyclesFrom(rental, firstUncoveredDay(rental, lastRentCharge, today), rental.rentBillingTiming, 60)) {
+      if (cycle.amount > 0) {
+        next = { due: cycle.due, amount: cycle.amount };
+        break;
+      }
+    }
+  } else {
+    const due = nextRentDueDate(rental, new Date());
+    next = due ? { due, amount: rateOn(rental, due) } : null;
+  }
 
   const reconcileInput = {
     rental,
@@ -84,9 +103,9 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
       timing: rental.rentBillingTiming,
       /** Only an ACTIVE rental can turn it on. */
       canEnable: rental.status === "ACTIVE",
-      /** Suggested 1st charge when turning it on (editable). */
-      nextDueDate: nextDue ? isoDay(nextDue) : null,
-      nextAmount: nextDue ? rateOn(rental, nextDue) : null,
+      /** Next charge: after the last rent charge, the cycle that follows; none yet, the suggested 1st one (editable). */
+      nextDueDate: next ? isoDay(next.due) : null,
+      nextAmount: next ? next.amount : null,
     },
     rateSegments: {
       items: segments,
