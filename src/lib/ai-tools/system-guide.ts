@@ -138,7 +138,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   {
     id: "vistoria-manutencao",
     title: "Vistorias e manutenções",
-    keywords: ["vistoria", "fotos da moto", "quilometragem", "km", "manutenção", "oficina", "troca de óleo"],
+    keywords: ["vistoria", "fotos da moto", "fotos da vistoria", "quilometragem", "km", "km da moto", "manutenção", "oficina", "troca de óleo"],
     text: [
       "Frota › Vistorias e Frota › Manutenções (também nas telas do veículo e da locação). O cliente pode fazer vistoria e registrar manutenção pelo portal.",
       "O km atual do veículo vem da vistoria ou manutenção mais recente.",

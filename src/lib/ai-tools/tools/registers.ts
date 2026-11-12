@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
+import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import {
   CAUTION_TYPE_LABELS,
@@ -24,6 +25,23 @@ import {
   searchText,
   vehicleLabel,
 } from "../shared";
+
+/** The vehicle's latest km reading: from an inspection or a maintenance, whichever is newer. */
+async function latestMileage(vehicleId: string) {
+  const [inspection, maintenance] = await Promise.all([
+    container.inspections.latestMileageReading(vehicleId),
+    container.maintenances.latestMileageReading(vehicleId),
+  ]);
+  const best =
+    inspection && (!maintenance || inspection.at >= maintenance.at)
+      ? { reading: inspection, origem: "vistoria" }
+      : maintenance
+        ? { reading: maintenance, origem: "manutenção" }
+        : null;
+  return best
+    ? { km: best.reading.mileage, em: best.reading.at.toISOString().slice(0, 10), origem: best.origem }
+    : null;
+}
 
 const searchRentals = z.object({
   busca: z.string().trim().max(80).optional(),
@@ -197,7 +215,7 @@ export const REGISTER_TOOLS: AiTool[] = [
   {
     name: "buscar_veiculos",
     title: "Buscar veículos",
-    description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento) e o proprietário (a empresa ou um parceiro). Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
+    description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento), o proprietário (a empresa ou um parceiro) e o KM ATUAL (a leitura mais recente entre vistorias e manutenções, com a data e de onde veio). Use para \"qual o km da moto X?\". Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -226,12 +244,16 @@ export const REGISTER_TOOLS: AiTool[] = [
         orderBy: { plate: "asc" },
         take: LIST_LIMIT,
       });
-      return rows.map((v) => ({
+      const mileages = await Promise.all(rows.map((v) => latestMileage(v.id)));
+      return rows.map((v, i) => ({
         id: v.id,
         descricao: vehicleLabel(v),
         situacao: label(VEHICLE_STATUS_LABELS, v.status),
         titular: v.titleHolderPartner?.name ?? "Empresa",
         proprietario: v.ownerPartner?.name ?? "Empresa",
+        km_atual: mileages[i]?.km ?? null,
+        km_lido_em: mileages[i]?.em ?? null,
+        km_origem: mileages[i]?.origem ?? "sem leitura (nenhuma vistoria ou manutenção com km)",
       }));
     },
   },

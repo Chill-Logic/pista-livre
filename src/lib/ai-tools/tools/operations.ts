@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ValidationError } from "@/core/shared/errors";
 import { monthKeyOf } from "@/core/shared/month";
+import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { searchDocuments } from "@/lib/document-tree";
@@ -264,7 +265,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "ver_vistoria",
     title: "Ver vistoria",
     description:
-      "Use depois de buscar_vistorias, com o id, para o detalhe de UMA vistoria: data, tipo, km, observações, quem fez, veículo, locação e cliente, as checagens (item, ok ou não, observação), as leituras e quais fotos foram tiradas (só os nomes e a quantidade; nunca o link nem a imagem).",
+      "Use depois de buscar_vistorias, com o id, para o detalhe de UMA vistoria: data, tipo, km, observações, quem fez, veículo, locação e cliente, as checagens (item, ok ou não, observação), as leituras, o link da página da vistoria (com a galeria de fotos) e cada foto com o seu link (abre no sistema, só logado). Para \"fotos da última vistoria da moto X\": buscar_vistorias com o veículo, pegue a mais recente e chame esta; mande o link da página (e os das fotos, se pedirem uma específica).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -298,7 +299,11 @@ export const OPERATIONS_TOOLS: AiTool[] = [
         leituras: items
           .filter((i) => i.kind === "READING")
           .map((i) => ({ item: i.label, valor: i.numericValue ?? i.textValue })),
-        fotos: { quantidade: photos.filter((p) => p.documentId).length, itens: photos.map((p) => p.label) },
+        pagina: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/vistorias/${v.id}`,
+        fotos: {
+          quantidade: photos.filter((p) => p.documentId).length,
+          itens: photos.map((p) => ({ foto: p.label, link: p.documentId ? documentLink(p.documentId) : null })),
+        },
       };
     },
   },
