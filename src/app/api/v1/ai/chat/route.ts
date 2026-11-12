@@ -13,6 +13,7 @@ import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
+import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -80,7 +81,7 @@ function generalPrompt(): string {
     "DADOS DA EMPRESA (razão social, CNPJ, e-mail, telefone, WhatsApp, endereço): ver_empresa.",
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder. Só diga que registrou se a ferramenta de fato rodou nesta resposta.",
     "PERGUNTA × PEDIDO: \"o Fulano pagou\", \"a moto tal está alugada\" — mesmo sem \"?\" — PODE SER uma pergunta (quer saber) ou um aviso/pedido. Na dúvida, consulte e responda o que encontrou; se fizer sentido mais de um caminho, ofereça-os com oferecer_opcoes (ex.: \"Ver se pagou\" · \"Ver as cobranças dele\"). Você não registra pagamentos nem movimenta dinheiro: nunca ofereça isso (a baixa é feita pela equipe na cobrança).",
-    "DÚVIDA: se o pedido puder ser mais de uma coisa (nome dito de outro jeito, \"o cliente da moto vermelha\", um período vago) ou a busca trouxer parecidos, não escolha sozinho: ofereça as opções mais prováveis com oferecer_opcoes. Busque com pedaços do nome também (\"Will\" → \"Wil\").",
+    "DÚVIDA: se o pedido puder ser mais de uma coisa (nome dito de outro jeito, \"o cliente da moto vermelha\", um período vago) ou a busca trouxer parecidos, não escolha sozinho: ofereça as opções mais prováveis com oferecer_opcoes — mesmo com um só parecido, confirme antes de dizer qualquer dado. Busque com pedaços do nome também (\"Will\" → \"Wil\").",
     "AJUDA NA TELA: por padrão é um chat comum — responda e pronto. Quando a pessoa perguntar como você sabe, de onde tirou, onde acha ou pedir para mostrar, chame SEMPRE guiar_na_tela (mostrar_origem) e explique em uma frase; se pedir para ser ensinada a fazer algo pelo sistema, guiar_na_tela (ensinar_preencher).",
     SCOPE_RULE,
     CONVERSATION_RULES,
@@ -326,9 +327,15 @@ export const POST = apiRoute(async (req) => {
   // Where each data read lives: always sent (the screen keeps it for a later
   // "onde acho isso?"); the card shows only when the person asked (offerSources).
   const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];
+  // A name said another way and the AI answered about a guess (or asked
+  // without buttons): the answer is dropped and the screen confirms first.
+  const confirmation =
+    mode === "general" && !offTopic && !choicesOffered(reads) ? confirmationFromReads(reads) : null;
   const reply = offTopic
-    ? offTopicReply()
-    : result.reply ||
+    ? offTopicReply(lastAnswer)
+    : confirmation
+      ? confirmation.reply
+      : result.reply ||
     (result.stopReason === "refusal"
       ? "A IA recusou este pedido. Reescreva e tente de novo."
       : result.stopReason === "max_steps"
@@ -344,13 +351,15 @@ export const POST = apiRoute(async (req) => {
     changed: finalHtml !== html,
     steps: result.steps.map((s) => ({ tool: s.tool, title: titles.get(s.tool) ?? s.tool, ok: s.ok })),
     // "Preencher na tela" only when the person asked to be shown how.
-    actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool, ...(guide.fill ? {} : { form: undefined }) })),
+    actions: confirmation
+      ? []
+      : actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool, ...(guide.fill ? {} : { form: undefined }) })),
     stopReason: result.stopReason,
     draft: draft ? toContractDraftDto(draft) : null,
     sources,
     offerSources: guide.sources,
     /** Options the AI offered as buttons (a click sends the option's text). */
-    choices: choicesOffered(reads),
+    choices: confirmation?.choices ?? choicesOffered(reads),
   };
   await container.aiPermissions.audit({
     channel: "chat",

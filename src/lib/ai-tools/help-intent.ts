@@ -28,8 +28,12 @@ const OFF_TOPIC_REPLIES = [
   "Isso foge do que eu sei fazer: sou o assistente da Pista Livre e fico só na operação da locadora. Quer que eu olhe algo do sistema?",
 ];
 
-export function offTopicReply(): string {
-  return OFF_TOPIC_REPLIES[Math.floor(Math.random() * OFF_TOPIC_REPLIES.length)];
+/** One of the refusals — never the same as the last answer. */
+export function offTopicReply(previous: string | null = null): string {
+  // `previous` may carry the "[Consultei: …]" note in front: compare by inclusion.
+  const options = OFF_TOPIC_REPLIES.filter((reply) => !previous?.includes(reply));
+  const pool = options.length ? options : OFF_TOPIC_REPLIES;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 /** The classifier's JSON → the intent (anything odd = no help). */

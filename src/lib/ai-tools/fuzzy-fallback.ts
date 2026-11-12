@@ -53,8 +53,34 @@ export async function customerNotFound(said: string) {
     encontrados: 0,
     parecidos: similar.map((c) => ({ id: c.id, nome: c.rotulo })),
     observacao: similar.length
-      ? `Nenhum cliente com "${said}" exatamente. Parecidos: NÃO escolha sozinho — ofereça-os com oferecer_opcoes (e "Nenhum desses") e consulte de novo com o id escolhido.`
+      ? `Nenhum cliente com "${said}" exatamente. Parecidos: NÃO escolha sozinho, nem com um só parecido — confirme ANTES com oferecer_opcoes (e "Nenhum desses") e consulte de novo com o id escolhido.`
       : `Nenhum cliente parecido com "${said}". Pergunte o nome de outro jeito.`,
+  };
+}
+
+/**
+ * A name said another way found only look-alikes: the answer can't be about
+ * a guess. The confirmation to show instead ("Você quis dizer…?"), built from
+ * every look-alike the searches of this answer returned — null when none did.
+ */
+export function confirmationFromReads(reads: { result: unknown }[]) {
+  const names = new Set<string>();
+  for (const { result } of reads) {
+    const similar = (result as { parecidos?: unknown } | null)?.parecidos;
+    if (!Array.isArray(similar)) continue;
+    for (const item of similar) {
+      const name = (item as { nome?: unknown })?.nome;
+      if (typeof name === "string" && name) names.add(name);
+    }
+  }
+  if (names.size === 0) return null;
+  const options = [...names].slice(0, 5);
+  return {
+    reply: "Não achei esse nome exatamente.",
+    choices: {
+      question: options.length === 1 ? `Você quis dizer ${options[0]}?` : "Qual destes você quis dizer?",
+      options: options.length === 1 ? [`Sim, ${options[0]}`, "Não, é outra pessoa"] : [...options, "Nenhum desses"],
+    },
   };
 }
 
@@ -85,7 +111,7 @@ export function withFuzzyFallback(tool: AiTool): AiTool {
       return {
         encontrados: 0,
         parecidos: similar.map((c) => ({ id: c.id, nome: c.rotulo })),
-        observacao: `Nada com "${said}" exatamente. Estes são parecidos: NÃO escolha sozinho — ofereça-os com oferecer_opcoes (e "Nenhum desses") e siga com o id do que a pessoa escolher.`,
+        observacao: `Nada com "${said}" exatamente. Estes são parecidos: NÃO escolha sozinho, nem com um só parecido e nem "achando que é" — confirme ANTES de dizer qualquer dado, com oferecer_opcoes (e "Nenhum desses"), e siga com o id do que a pessoa escolher.`,
       };
     },
   };
