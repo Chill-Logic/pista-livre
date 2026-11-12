@@ -98,6 +98,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder.",
     "Ferramentas de escrita (se você as tiver) NÃO gravam: criam uma ação pendente que a pessoa confirma no botão Confirmar da tela. Diga o que será feito e que falta confirmar; nunca diga que já foi feito.",
     "Antes de editar, leia o documento (ler_documento). Edite com trechos pequenos e exatos (substituir_trecho, inserir_trecho, remover_trecho); reescreva o documento inteiro só se o pedido mudar o texto todo.",
+    "ANEXOS: a pessoa pode mandar fotos ou PDFs (um contrato antigo, um acordo, um comprovante, a CNH). Use-os como FONTE para o texto aberto: copie dados e cláusulas exatamente como estão no anexo, adaptando só o necessário ao documento (nomes das partes, numeração). O que estiver ilegível, pergunte. Não cadastre nem altere nada no sistema por causa de um anexo, a menos que a pessoa peça.",
     "Mude SOMENTE o que foi pedido: copie o resto idêntico. Não invente valores, datas ou cláusulas — se faltar um dado, busque com as ferramentas ou pergunte.",
     mode === "proposal"
       ? "Mantenha o tom de apresentação comercial ao cliente."
