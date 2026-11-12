@@ -83,10 +83,23 @@ const newCustomer = z.object({
   origens: origins,
 });
 
+const cnhInput = z.object({ numero: z.string(), emissao: isoDay, validade: isoDay });
 const attachToCustomer = z.object({
   cliente_id: z.string().trim().min(1).max(60),
   anexos: z.array(z.object({ anexo_id: z.string().trim().min(1).max(60), tipo: z.enum(DOC_KINDS) })).min(1).max(10),
+  cnh: cnhInput.optional(),
 });
+
+/** The CNH as the customer form stores it (checked before proposing). */
+function cnhData(cnh: z.infer<typeof cnhInput>) {
+  const parsed = updateCnhSchema.safeParse({
+    driverLicense: cnh.numero,
+    driverLicenseIssuedAt: cnh.emissao,
+    driverLicenseValidUntil: cnh.validade,
+  });
+  if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
+  return parsed.data;
+}
 
 const newRental = z.object({
   cliente_id: z.string().trim().min(1).max(60),
@@ -390,7 +403,7 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
   {
     name: "anexar_documentos_ao_cliente",
     title: "Guardar documentos no cliente",
-    description: `Guarda arquivos enviados no chat (anexo_id + tipo) no cadastro de um cliente que já existe. ${CONFIRM_NOTE}`,
+    description: `Guarda arquivos enviados no chat (anexo_id + tipo) no cadastro de um cliente que já existe ("essa é a CNH do Fulano": busque o cliente com buscar_clientes). Se um anexo for a CNH, leia e passe também \`cnh\` (número de registro, emissão e validade, exatamente como impressos): o cadastro do cliente passa a ter essa CNH, que libera o contrato. Se algo estiver ilegível, pergunte em vez de inventar. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -405,27 +418,53 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
             required: ["anexo_id", "tipo"],
           },
         },
+        cnh: {
+          type: "object",
+          description: "Quando um anexo é a CNH: os dados dela, para atualizar o cadastro",
+          properties: {
+            numero: { type: "string", description: "Nº de registro da CNH" },
+            emissao: { type: "string", description: "AAAA-MM-DD" },
+            validade: { type: "string", description: "AAAA-MM-DD" },
+          },
+          required: ["numero", "emissao", "validade"],
+        },
       },
       required: ["cliente_id", "anexos"],
     },
     async prepare(input) {
       const data = parse(attachToCustomer, input);
-      const customer = await prisma.customer.findUnique({ where: { id: data.cliente_id }, select: { id: true, name: true } });
+      const customer = await prisma.customer.findUnique({
+        where: { id: data.cliente_id },
+        select: { id: true, name: true, driverLicenseValidUntil: true },
+      });
       if (!customer) throw new ValidationError("Cliente não encontrado. Busque com buscar_clientes.");
       const files = await checkAttachments(data.anexos);
+      if (data.cnh) cnhData(data.cnh); // invalid → the model hears it before proposing
+      const before = customer.driverLicenseValidUntil?.toISOString().slice(0, 10);
       return {
-        summary: `Guardar ${files.length} documento(s) no cadastro de ${customer.name}`,
+        summary: data.cnh
+          ? `Guardar ${files.length} documento(s) no cadastro de ${customer.name} e atualizar a CNH (validade ${day(data.cnh.validade)})`
+          : `Guardar ${files.length} documento(s) no cadastro de ${customer.name}`,
         details: {
           Cliente: customer.name,
           Documentos: files.map((f) => `${DOC_KIND_LABEL[f.kind]} (${f.filename})`).join(", "),
+          "CNH nova": data.cnh
+            ? `nº ${data.cnh.numero} · emitida em ${day(data.cnh.emissao)} · válida até ${day(data.cnh.validade)}`
+            : null,
+          "CNH no cadastro hoje": data.cnh ? (before ? `válida até ${day(before)}` : "nenhuma") : null,
         },
-        payload: { customerId: customer.id, files },
+        payload: { customerId: customer.id, files, cnh: data.cnh ?? null },
       };
     },
     async execute(payload) {
-      const { customerId, files } = payload as { customerId: string; files: { id: string; kind: string }[] };
+      const { customerId, files, cnh } = payload as {
+        customerId: string;
+        files: { id: string; kind: string }[];
+        cnh?: z.infer<typeof cnhInput> | null;
+      };
+      if (cnh) await container.customers.updateCnh(customerId, cnhData(cnh));
       const filed = await fileUnderCustomer(customerId, files);
-      return { documentos_guardados: filed, link: gestao(`clientes/${customerId}`) };
+      return { documentos_guardados: filed, cnh_atualizada: Boolean(cnh), link: gestao(`clientes/${customerId}`) };
     },
   },
   {
