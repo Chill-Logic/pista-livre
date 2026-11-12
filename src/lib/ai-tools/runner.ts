@@ -68,7 +68,7 @@ export async function runAiTool(
         };
       } else {
         const result = await tool.run(input, ctx);
-        outcome = { ok: true, result, content: JSON.stringify(result) };
+        outcome = { ok: true, result: tool.auditRedact ? tool.auditRedact(result) : result, content: JSON.stringify(result) };
       }
     } catch (error) {
       const message = isDomainError(error) ? error.message : "Falha ao executar a ferramenta.";

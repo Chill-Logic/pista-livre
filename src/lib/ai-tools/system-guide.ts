@@ -142,6 +142,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     text: [
       "Frota › Vistorias e Frota › Manutenções (também nas telas do veículo e da locação). O cliente pode fazer vistoria e registrar manutenção pelo portal.",
       "O km atual do veículo vem da vistoria ou manutenção mais recente.",
+      "O assistente também registra manutenção (inclusive antiga) e lança débito do cliente, como multa: mande o recibo e diga o que foi; ele mostra a prévia e só grava depois do seu \"sim\". Se já existir uma igual (mesmo dia e valor), ele avisa em vez de duplicar.",
     ].join("\n"),
   },
   {

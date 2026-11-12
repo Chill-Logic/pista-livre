@@ -9,6 +9,7 @@ import { DRAFT_TOOLS } from "./tools/draft";
 import { FINANCE_TOOLS } from "./tools/finance";
 import { GAP_TOOLS } from "./tools/gaps";
 import { GUIDE_TOOLS } from "./tools/guide";
+import { MAINTENANCE_WRITE_TOOLS } from "./tools/maintenance-write";
 import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { REGISTER_TOOLS } from "./tools/registers";
@@ -36,6 +37,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["CRM (escrita)", CRM_WRITE_TOOLS],
   ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
+  ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Sempre ligada", [...GUIDE_TOOLS, ...GAP_TOOLS]],
 ];

@@ -1,0 +1,323 @@
+import { z } from "zod";
+import { CUSTOMER_DEBT_ORIGINS } from "@/core/customer-debts/customer-debt.entity";
+import { MAINTENANCE_SERVICES, MAINTENANCE_TYPES } from "@/core/maintenances/maintenance.entity";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
+import { ValidationError } from "@/core/shared/errors";
+import { env } from "@/infra/config/env";
+import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
+import {
+  CUSTOMER_DEBT_ORIGIN_LABELS,
+  MAINTENANCE_SERVICE_LABELS,
+  MAINTENANCE_TYPE_LABELS,
+} from "@/lib/labels";
+import { SIMILAR_WINDOW_DAYS, sameDebt, similarMaintenance } from "../duplicates";
+import { type AiTool, VEHICLE_INCLUDE, day, isoDay, money, parse, vehicleLabel } from "../shared";
+
+const gestao = (path: string) => `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/${path}`;
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const CONFIRM_NOTE =
+  "Não grava na hora: devolve uma prévia, e a ação só acontece depois que a pessoa confirmar.";
+
+/** Document categories (slugs from seed-config) a tool may file a file under. */
+const MAINTENANCE_FILE_KINDS = ["recibo", "nota-fiscal", "comprovante-de-transferencia", "orcamento", "painel-hodometro", "foto", "outro"] as const;
+const DEBT_FILE_KINDS = ["termo-de-acordo", "orcamento", "boletim-de-ocorrencia", "outro"] as const;
+
+const TYPE_BY_WORD: Record<string, (typeof MAINTENANCE_TYPES)[number]> = {
+  preventiva: "PREVENTIVE",
+  corretiva: "CORRECTIVE",
+  revisao: "REVISION",
+  revisão: "REVISION",
+  outra: "OTHER",
+};
+const maintenanceType = z
+  .string()
+  .trim()
+  .transform((v) => (MAINTENANCE_TYPES as readonly string[]).includes(v.toUpperCase()) ? v.toUpperCase() : TYPE_BY_WORD[v.toLowerCase()] ?? v)
+  .pipe(z.enum(MAINTENANCE_TYPES, { errorMap: () => ({ message: "use Preventiva, Corretiva, Revisão ou Outra" }) }));
+
+const fileList = <K extends readonly [string, ...string[]]>(kinds: K) =>
+  z
+    .array(z.object({ anexo_id: z.string().trim().min(1).max(60), tipo: z.enum(kinds) }))
+    .max(10)
+    .optional();
+
+/** The files must exist and still be unfiled (sent to the AI, not in a record yet). */
+async function checkFiles(items: { anexo_id: string; tipo: string }[] | undefined) {
+  if (!items?.length) return [];
+  const docs = await prisma.document.findMany({ where: { id: { in: items.map((a) => a.anexo_id) } } });
+  return items.map((item) => {
+    const doc = docs.find((d) => d.id === item.anexo_id);
+    if (!doc) throw new ValidationError(`Anexo ${item.anexo_id} não encontrado: use o anexo_id que veio com o arquivo.`);
+    if (doc.ownerType !== "AI_ATTACHMENT") throw new ValidationError(`O anexo "${doc.filename}" já foi guardado em outro cadastro.`);
+    return { id: doc.id, filename: doc.filename, kind: item.tipo };
+  });
+}
+
+/** Moves the files under their new owner, each in its category (only if still unfiled). */
+async function fileUnder(
+  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT",
+  ownerId: string,
+  files: { id: string; kind: string }[],
+): Promise<number> {
+  if (!files.length) return 0;
+  const categories = await prisma.documentCategory.findMany({ where: { ownerType } });
+  let moved = 0;
+  for (const file of files) {
+    const categoryId = categories.find((c) => c.slug === file.kind)?.id ?? null;
+    const { count } = await prisma.document.updateMany({
+      where: { id: file.id, ownerType: "AI_ATTACHMENT" },
+      data: { ownerType, ownerId, categoryId },
+    });
+    moved += count;
+  }
+  return moved;
+}
+
+const registerSchema = z.object({
+  veiculo: z.string().trim().min(1).max(60),
+  locacao: z.string().trim().max(60).optional(),
+  data: isoDay,
+  tipo: maintenanceType,
+  servicos: z.array(z.enum(MAINTENANCE_SERVICES)).min(1, "informe ao menos um serviço").max(9),
+  especificacoes: z.record(z.string().trim().max(120)).optional(),
+  km: z.number().int().min(0).max(2_000_000).optional(),
+  custo: z.number().min(0).max(1_000_000).optional(),
+  oficina: z.string().trim().max(160).optional(),
+  descricao: z.string().trim().max(2000).optional(),
+  anexos: fileList(MAINTENANCE_FILE_KINDS),
+  mesmo_que_pareca_repetida: z.boolean().optional(),
+});
+
+const debtSchema = z.object({
+  cliente_id: z.string().trim().min(1).max(60),
+  origem: z.enum(CUSTOMER_DEBT_ORIGINS),
+  valor: z.number().positive().max(1_000_000),
+  data_do_fato: isoDay,
+  abater_a_partir_de: isoDay.optional(),
+  descricao: z.string().trim().max(500).optional(),
+  observacoes: z.string().trim().max(2000).optional(),
+  anexos: fileList(DEBT_FILE_KINDS),
+  mesmo_que_pareca_repetido: z.boolean().optional(),
+});
+
+/**
+ * Maintenance history and customer debts, written by the AI (chat + MCP):
+ * the retroactive import of what happened on WhatsApp is the first use.
+ * Both look for the same record already in the system before proposing —
+ * an exact repeat is refused, a near one is shown in the preview.
+ */
+export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
+  {
+    name: "registrar_manutencao",
+    title: "Registrar manutenção",
+    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. ${CONFIRM_NOTE}`,
+    kind: "write",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        veiculo: { type: "string", description: "Placa ou id" },
+        locacao: { type: "string", description: "Código LOC-… ou id da locação em que aconteceu (opcional)" },
+        data: { type: "string", description: "AAAA-MM-DD" },
+        tipo: { type: "string", enum: ["Preventiva", "Corretiva", "Revisão", "Outra"] },
+        servicos: { type: "array", items: { type: "string", enum: [...MAINTENANCE_SERVICES] } },
+        especificacoes: { type: "object", description: "Por código de serviço: {\"FLUIDS\": \"Óleo 10W40\"}", additionalProperties: { type: "string" } },
+        km: { type: "integer" },
+        custo: { type: "number", description: "Em reais" },
+        oficina: { type: "string" },
+        descricao: { type: "string" },
+        anexos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { anexo_id: { type: "string" }, tipo: { type: "string", enum: [...MAINTENANCE_FILE_KINDS] } },
+            required: ["anexo_id", "tipo"],
+          },
+        },
+        mesmo_que_pareca_repetida: { type: "boolean", description: "Só depois que a pessoa confirmar que não é a mesma manutenção" },
+      },
+      required: ["veiculo", "data", "tipo", "servicos"],
+    },
+    async prepare(input) {
+      const data = parse(registerSchema, input);
+      const plate = data.veiculo.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const vehicle = await prisma.vehicle.findFirst({
+        where: { OR: [{ id: data.veiculo }, { plate }] },
+        include: VEHICLE_INCLUDE,
+      });
+      if (!vehicle) throw new ValidationError("Veículo não encontrado. Busque com buscar_veiculos.");
+      let rental: { id: string; code: string; vehicleId: string } | null = null;
+      if (data.locacao) {
+        rental = await prisma.rental.findFirst({
+          where: { OR: [{ id: data.locacao }, { code: data.locacao.toUpperCase() }] },
+          select: { id: true, code: true, vehicleId: true },
+        });
+        if (!rental) throw new ValidationError("Locação não encontrada. Busque com buscar_locacoes.");
+        if (rental.vehicleId !== vehicle.id) {
+          throw new ValidationError(`A locação ${rental.code} é de outro veículo.`);
+        }
+      }
+      const performedAt = new Date(`${data.data}T00:00:00Z`);
+      if (performedAt > todayCalendarInBrasilia()) throw new ValidationError("A data da manutenção está no futuro.");
+      const details = Object.fromEntries(
+        Object.entries(data.especificacoes ?? {}).filter(([code, v]) => data.servicos.includes(code as never) && v),
+      );
+
+      const nearby = await prisma.maintenance.findMany({
+        where: {
+          vehicleId: vehicle.id,
+          performedAt: {
+            gte: new Date(performedAt.getTime() - SIMILAR_WINDOW_DAYS * 86_400_000),
+            lte: new Date(performedAt.getTime() + SIMILAR_WINDOW_DAYS * 86_400_000),
+          },
+        },
+        orderBy: { performedAt: "asc" },
+      });
+      const wanted = { performedAt, cost: data.custo ?? null, services: data.servicos };
+      const matches = nearby
+        .map((m) => ({ m, kind: similarMaintenance(wanted, { performedAt: m.performedAt, cost: money(m.cost), services: m.services }) }))
+        .filter((x) => x.kind);
+      const exact = matches.find((x) => x.kind === "exact");
+      if (exact && !data.mesmo_que_pareca_repetida) {
+        throw new ValidationError(
+          `Já existe uma manutenção neste veículo em ${day(exact.m.performedAt)} com o mesmo valor (id ${exact.m.id}, ${gestao(`manutencoes/${exact.m.id}`)}). Se for mesmo outra, confirme com a pessoa e chame de novo com mesmo_que_pareca_repetida.`,
+        );
+      }
+      const files = await checkFiles(data.anexos);
+      const servicesText = data.servicos
+        .map((s) => `${MAINTENANCE_SERVICE_LABELS[s] ?? s}${details[s] ? ` (${details[s]})` : ""}`)
+        .join(", ");
+      return {
+        summary: `Registrar ${MAINTENANCE_TYPE_LABELS[data.tipo]?.toLowerCase() ?? data.tipo} em ${day(performedAt)} na ${vehicle.plate}: ${servicesText}${data.custo != null ? `, ${brl(data.custo)}` : ""}${files.length ? `, com ${files.length} anexo(s)` : ""}`,
+        details: {
+          Veículo: vehicleLabel(vehicle),
+          Locação: rental?.code ?? null,
+          Data: day(performedAt),
+          Tipo: MAINTENANCE_TYPE_LABELS[data.tipo] ?? data.tipo,
+          Serviços: servicesText,
+          Km: data.km ?? null,
+          Custo: data.custo != null ? brl(data.custo) : null,
+          Oficina: data.oficina || null,
+          Descrição: data.descricao || null,
+          Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
+          "Atenção — parecidas já registradas": matches.length
+            ? matches.map(({ m }) => `${day(m.performedAt)} · ${money(m.cost) != null ? brl(money(m.cost)!) : "sem valor"} · ${m.services.map((s) => MAINTENANCE_SERVICE_LABELS[s] ?? s).join(", ")} (id ${m.id})`).join(" | ")
+            : null,
+        },
+        payload: {
+          maintenance: {
+            vehicleId: vehicle.id,
+            rentalId: rental?.id ?? null,
+            type: data.tipo,
+            performedAt: data.data,
+            services: data.servicos,
+            serviceDetails: Object.keys(details).length ? details : null,
+            mileage: data.km ?? null,
+            cost: data.custo ?? null,
+            provider: data.oficina ?? "",
+            description: data.descricao ?? "",
+          },
+          files,
+        },
+      };
+    },
+    async execute(payload, ctx) {
+      const { maintenance, files } = payload as {
+        maintenance: Record<string, unknown> & { performedAt: string };
+        files: { id: string; kind: string }[];
+      };
+      const created = await container.maintenances.create({
+        ...(maintenance as object),
+        performedAt: new Date(`${maintenance.performedAt}T00:00:00Z`),
+        performedByUserId: ctx.userId,
+      } as Parameters<typeof container.maintenances.create>[0]);
+      const filed = await fileUnder("MAINTENANCE", created.id, files);
+      return { manutencao_id: created.id, anexos_guardados: filed, link: gestao(`manutencoes/${created.id}`) };
+    },
+  },
+  {
+    name: "lancar_debito_cliente",
+    title: "Lançar débito do cliente",
+    description: `Lança um débito DO CLIENTE com a empresa (o que ele nos deve): origem (${CUSTOMER_DEBT_ORIGINS.map((o) => `${o} = ${CUSTOMER_DEBT_ORIGIN_LABELS[o]}`).join(", ")}), valor, data do fato (AAAA-MM-DD), a partir de quando abate (padrão: hoje; o débito é abatido pela parte da diária para débito e por pagamentos diretos), descrição, observações e anexos (anexo_id + tipo). Busque o cliente antes com buscar_clientes. Débito igual (mesmo cliente, origem, valor e dia) é recusado; se a pessoa disser que é outro, chame de novo com mesmo_que_pareca_repetido. Não cobra nada nem gera boleto. ${CONFIRM_NOTE}`,
+    kind: "write",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        cliente_id: { type: "string" },
+        origem: { type: "string", enum: [...CUSTOMER_DEBT_ORIGINS] },
+        valor: { type: "number", description: "Em reais" },
+        data_do_fato: { type: "string", description: "AAAA-MM-DD" },
+        abater_a_partir_de: { type: "string", description: "AAAA-MM-DD (padrão: hoje)" },
+        descricao: { type: "string" },
+        observacoes: { type: "string" },
+        anexos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { anexo_id: { type: "string" }, tipo: { type: "string", enum: [...DEBT_FILE_KINDS] } },
+            required: ["anexo_id", "tipo"],
+          },
+        },
+        mesmo_que_pareca_repetido: { type: "boolean" },
+      },
+      required: ["cliente_id", "origem", "valor", "data_do_fato"],
+    },
+    async prepare(input) {
+      const data = parse(debtSchema, input);
+      const customer = await prisma.customer.findUnique({ where: { id: data.cliente_id }, select: { id: true, name: true } });
+      if (!customer) throw new ValidationError("Cliente não encontrado. Busque com buscar_clientes.");
+      const startsAt = data.abater_a_partir_de ?? day(todayCalendarInBrasilia())!;
+      const incurredAt = new Date(`${data.data_do_fato}T00:00:00Z`);
+      const existing = await prisma.customerDebt.findMany({ where: { customerId: customer.id } });
+      const twin = existing.find((d) =>
+        sameDebt({ origin: data.origem, amount: data.valor, incurredAt }, { origin: d.origin, amount: d.amount.toNumber(), incurredAt: d.incurredAt }),
+      );
+      if (twin && !data.mesmo_que_pareca_repetido) {
+        throw new ValidationError(
+          `${customer.name} já tem um débito igual (${CUSTOMER_DEBT_ORIGIN_LABELS[data.origem]}, ${brl(data.valor)}, ${data.data_do_fato}; id ${twin.id}). Se for mesmo outro, confirme com a pessoa e chame de novo com mesmo_que_pareca_repetido.`,
+        );
+      }
+      const files = await checkFiles(data.anexos);
+      return {
+        summary: `Lançar débito de ${customer.name}: ${CUSTOMER_DEBT_ORIGIN_LABELS[data.origem]} de ${brl(data.valor)} (fato em ${data.data_do_fato})`,
+        details: {
+          Cliente: customer.name,
+          Origem: CUSTOMER_DEBT_ORIGIN_LABELS[data.origem],
+          Valor: brl(data.valor),
+          "Dia do fato": data.data_do_fato,
+          "Abate a partir de": startsAt,
+          Descrição: data.descricao || null,
+          Observações: data.observacoes || null,
+          Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
+          "Débitos que ele já tem": existing.length
+            ? existing.map((d) => `${CUSTOMER_DEBT_ORIGIN_LABELS[d.origin]} ${brl(d.amount.toNumber())} em ${day(d.incurredAt)}`).join(" | ")
+            : null,
+        },
+        payload: {
+          customerId: customer.id,
+          debt: {
+            origin: data.origem,
+            amount: data.valor,
+            incurredAt: data.data_do_fato,
+            startsAt,
+            description: data.descricao ?? null,
+            notes: data.observacoes ?? null,
+          },
+          files,
+        },
+      };
+    },
+    async execute(payload, ctx) {
+      const { customerId, debt, files } = payload as {
+        customerId: string;
+        debt: Parameters<typeof container.customerDebts.create>[1];
+        files: { id: string; kind: string }[];
+      };
+      const created = await container.customerDebts.create(customerId, debt, ctx.userId);
+      const filed = await fileUnder("CUSTOMER_DEBT", created.id, files);
+      return { debito_id: created.id, anexos_guardados: filed, link: gestao(`clientes/${customerId}`) };
+    },
+  },
+];

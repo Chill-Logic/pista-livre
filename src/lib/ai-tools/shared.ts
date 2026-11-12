@@ -10,6 +10,11 @@ type AiToolBase = Omit<AiToolInfo, "defaultOff" | "kind" | "area" | "alwaysOn"> 
   alwaysOn?: boolean;
   /** The audit's `method` for this tool (default "tools/call"). */
   auditMethod?: string;
+  /**
+   * What the audit keeps of a result that carries a secret (an upload link
+   * is a credential): the model still gets it in full, the log gets `***`.
+   */
+  auditRedact?(result: unknown): unknown;
 };
 
 /** Looks at data (read) or edits the open document (draft): runs right away. */
