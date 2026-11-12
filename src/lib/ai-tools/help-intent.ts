@@ -1,6 +1,5 @@
 import { createLlmClient } from "@/infra/ai/llm-client-factory";
 import type { AiConfig, LlmResult } from "@/infra/ai/llm-client";
-import { stripCodeFence } from "@/infra/ai/llm-client";
 
 /** What the person asked for besides the answer (the chat shows the help on screen). */
 export interface HelpIntent {
@@ -20,7 +19,9 @@ const SYSTEM = [
 /** The classifier's JSON → the intent (anything odd = no help). */
 export function parseHelpIntent(text: string): HelpIntent {
   try {
-    const data = JSON.parse(stripCodeFence(text)) as { onde?: unknown; ensinar?: unknown };
+    // The first {...} of the text (with or without a ```json fence around it).
+    const json = /\{[\s\S]*\}/.exec(text)?.[0] ?? "";
+    const data = JSON.parse(json) as { onde?: unknown; ensinar?: unknown };
     return { where: data.onde === true, teach: data.ensinar === true };
   } catch {
     return { where: false, teach: false };
