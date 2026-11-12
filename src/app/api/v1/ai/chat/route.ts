@@ -302,7 +302,9 @@ export const POST = apiRoute(async (req) => {
         ? "Parei depois de muitos passos. Veja o que já mudou e peça o próximo ajuste."
         : result.stopReason === "max_tokens"
           ? "A resposta ficou longa demais. Peça o ajuste em partes menores."
-          : "Pronto.");
+          : choicesOffered(reads)
+            ? ""
+            : "Pronto.");
   const response = {
     reply,
     html: finalHtml,

@@ -44,7 +44,7 @@ export const GAP_TOOLS: AiTool[] = [
     name: CHOICES_TOOL,
     title: "Oferecer opções",
     description:
-      "Quando o pedido não está claro ou a busca trouxe nomes parecidos (\"Will\" pode ser Willamys ou William; \"a moto vermelha\" pode ser duas): em vez de escolher, ofereça as interpretações mais prováveis como botões. Cada opção é o texto que a pessoa mandaria ao clicar (curto e específico: \"Willamys Tavares (LOC-SKU3E1BK)\"); inclua \"Nenhum desses\" quando fizer sentido. Depois de chamar, responda só a pergunta, curta, sem repetir as opções.",
+      "Quando o pedido não está claro ou a busca trouxe nomes parecidos (\"Will\" pode ser Willamys ou William; \"a moto vermelha\" pode ser duas): em vez de escolher, ofereça as interpretações mais prováveis como botões. Cada opção é o texto que a pessoa mandaria ao clicar (curto e específico: \"Willamys Tavares (LOC-SKU3E1BK)\"); inclua \"Nenhum desses\" quando fizer sentido. A pergunta vai no cartão: na resposta escreva no máximo uma frase de contexto (\"Achei dois nomes parecidos.\"), sem repetir a pergunta nem as opções.",
     kind: "read",
     channels: ["chat"],
     alwaysOn: true,
