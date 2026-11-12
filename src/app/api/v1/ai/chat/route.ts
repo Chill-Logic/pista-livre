@@ -11,7 +11,7 @@ import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
-import { choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
+import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -76,7 +76,7 @@ function generalPrompt(): string {
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder. Só diga que registrou se a ferramenta de fato rodou nesta resposta.",
     "PERGUNTA × PEDIDO: \"o Fulano pagou\", \"a moto tal está alugada\" — mesmo sem \"?\" — PODE SER uma pergunta (quer saber) ou um aviso/pedido. Na dúvida, consulte e responda o que encontrou; se fizer sentido mais de um caminho, ofereça-os com oferecer_opcoes (ex.: \"Ver se pagou\" · \"Ver as cobranças dele\"). Você não registra pagamentos nem movimenta dinheiro: nunca ofereça isso (a baixa é feita pela equipe na cobrança).",
     "DÚVIDA: se o pedido puder ser mais de uma coisa (nome dito de outro jeito, \"o cliente da moto vermelha\", um período vago) ou a busca trouxer parecidos, não escolha sozinho: ofereça as opções mais prováveis com oferecer_opcoes. Busque com pedaços do nome também (\"Will\" → \"Wil\").",
-    "AJUDA NA TELA: por padrão é um chat comum — responda e pronto. Só quando a pessoa pedir para ver onde está o dado ou para ser guiada no sistema, chame guiar_na_tela.",
+    "AJUDA NA TELA: por padrão é um chat comum — responda e pronto. Quando a pessoa perguntar como você sabe, de onde tirou, onde acha ou pedir para mostrar, chame SEMPRE guiar_na_tela (mostrar_origem) e explique em uma frase; se pedir para ser ensinada a fazer algo pelo sistema, guiar_na_tela (ensinar_preencher).",
     CONVERSATION_RULES,
     "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "Responda curto e direto: o que a pessoa perguntou, sem explicar o que vai fazer depois. O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
@@ -294,6 +294,7 @@ export const POST = apiRoute(async (req) => {
   // Help on the screen only when the person asked for it (guiar_na_tela), and
   // never in the editor (a contract or a proposal): there the chat stays on the document.
   const guide = mode === "general" ? guideRequested(reads) : { sources: false, fill: false };
+  if (mode === "general" && asksWhere(message)) guide.sources = true;
   // Where each data read lives: always sent (the screen keeps it for a later
   // "onde acho isso?"); the card shows only when the person asked (offerSources).
   const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];

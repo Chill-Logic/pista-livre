@@ -6,6 +6,19 @@ export const GUIDE_TOOL = "guiar_na_tela";
 const GUIDE_KINDS = ["mostrar_origem", "ensinar_preencher"] as const;
 const guide = z.object({ ajuda: z.enum(GUIDE_KINDS) });
 
+/**
+ * "como você sabe?", "de onde tirou isso?", "onde acho isso?", "me mostra":
+ * the person asked where the data is — the card shows even if the AI forgot
+ * to call guiar_na_tela.
+ */
+const ASKS_WHERE =
+  /(como (voce|vc|tu) (sabe|soube|descobriu)|de onde (voce |vc )?(tirou|veio|vem|saiu)|onde (eu |que eu )?(acho|acha|encontro|vejo|fica|esta|consulto)|me mostr[ae]|mostra (pra|para) mim|qual (e |eh )?a fonte)/i;
+
+export function asksWhere(message: string): boolean {
+  // Accents off: "você"/"voce", "está"/"esta".
+  return ASKS_WHERE.test(message.normalize("NFD").replace(/\p{M}/gu, ""));
+}
+
 /** What the person asked for in this answer (the chat reads the call). */
 export function guideRequested(calls: { tool: string; input: unknown }[]) {
   const asked = calls
