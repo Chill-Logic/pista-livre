@@ -13,7 +13,7 @@ const SYSTEM = [
   "Você classifica UMA mensagem enviada ao assistente de um sistema de gestão. Responda só com JSON: {\"onde\": true|false, \"ensinar\": true|false}.",
   "onde = a pessoa quer saber de onde veio a informação, como o assistente sabe, ou onde ela mesma encontra/vê aquilo no sistema (qualquer forma de dizer: \"cadê isso?\", \"tirou de onde?\", \"isso tá em que tela?\", \"me mostra\", \"tem certeza? onde vejo?\").",
   "ensinar = a pessoa quer aprender a fazer algo pelo próprio sistema ou ser guiada na tela (\"me ensina\", \"como faço isso lá?\", \"quero cadastrar eu mesmo\").",
-  "Pergunta comum por um dado (\"o fulano pagou?\", \"quem está atrasado?\") ou pedido para o assistente fazer algo é false nos dois.",
+  "Pergunta comum por um dado (\"o fulano pagou?\", \"quem está atrasado?\") ou pedido para o assistente fazer algo é false nos dois — inclusive com \"me ajuda\" na frente: \"me ajude com isso: cria pra mim…\", \"me ajuda a achar quem deve\" são false/false (ele mesmo faz). ensinar só quando a pessoa quer fazer ELA mesma pelo sistema.",
 ].join("\n");
 
 /** The classifier's JSON → the intent (anything odd = no help). */
