@@ -294,7 +294,9 @@ export const POST = apiRoute(async (req) => {
   // Help on the screen only when the person asked for it (guiar_na_tela), and
   // never in the editor (a contract or a proposal): there the chat stays on the document.
   const guide = mode === "general" ? guideRequested(reads) : { sources: false, fill: false };
-  const sources = guide.sources ? await resolveRentalCodes(collectUiSources(reads)) : [];
+  // Where each data read lives: always sent (the screen keeps it for a later
+  // "onde acho isso?"); the card shows only when the person asked (offerSources).
+  const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];
   const reply =
     result.reply ||
     (result.stopReason === "refusal"
@@ -316,6 +318,7 @@ export const POST = apiRoute(async (req) => {
     stopReason: result.stopReason,
     draft: draft ? toContractDraftDto(draft) : null,
     sources,
+    offerSources: guide.sources,
     /** Options the AI offered as buttons (a click sends the option's text). */
     choices: choicesOffered(reads),
   };

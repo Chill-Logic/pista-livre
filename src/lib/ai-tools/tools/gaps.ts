@@ -65,7 +65,7 @@ export const GAP_TOOLS: AiTool[] = [
     name: GUIDE_TOOL,
     title: "Mostrar na tela",
     description:
-      "Só quando a pessoa PEDE ajuda para achar ou fazer algo no sistema: \"como você sabe disso?\", \"onde acho essa informação?\", \"me mostra na tela\" → ajuda=mostrar_origem (a tela oferece levá-la até onde está cada dado que você consultou NESTA resposta: se o dado veio de uma resposta anterior, consulte de novo). \"me ensina a cadastrar\", \"como faço pelo sistema?\", \"quero preencher eu mesmo\" → ajuda=ensinar_preencher (a proposta de cadastro desta resposta ganha o \"Preencher na tela\", que mostra campo por campo). Pergunta comum por informação ou pedido para cadastrar NÃO precisa: responda normalmente.",
+      "Só quando a pessoa PEDE ajuda para achar ou fazer algo no sistema: \"como você sabe disso?\", \"onde acho essa informação?\", \"me mostra na tela\" → ajuda=mostrar_origem (a tela oferece levá-la até onde está cada dado que você consultou — nesta resposta ou, se não consultou nada agora, na anterior). \"me ensina a cadastrar\", \"como faço pelo sistema?\", \"quero preencher eu mesmo\" → ajuda=ensinar_preencher (a proposta de cadastro desta resposta ganha o \"Preencher na tela\", que mostra campo por campo). Pergunta comum por informação ou pedido para cadastrar NÃO precisa: responda normalmente.",
     kind: "read",
     channels: ["chat"],
     alwaysOn: true,
