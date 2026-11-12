@@ -23,7 +23,7 @@ export function guardPublicRate(req: Request, bucket: string, limit = 20): void 
   }
 }
 
-const touchSchema = z
+export const touchSchema = z
   .object({
     utmSource: z.string().max(200).nullish(),
     utmMedium: z.string().max(200).nullish(),

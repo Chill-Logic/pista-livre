@@ -16,6 +16,7 @@ import {
   type QuestionnaireSession,
 } from "./questionnaire.entity";
 import {
+  preRegistrationSchema,
   qualificationSchema,
   registrationSchema,
   type QualificationInput,
@@ -343,22 +344,71 @@ export class QuestionnaireService {
     });
   }
 
-  private async attachCnh(
+  private attachCnh(customerId: string, file: UploadedFile): Promise<void> {
+    return this.attachAs(customerId, "cnh", file);
+  }
+
+  /** A file the customer sent, under its category (slug from seed-config). */
+  private async attachAs(
     customerId: string,
+    categorySlug: string,
     file: UploadedFile,
   ): Promise<void> {
     const categories =
       await this.documentCategories.listByOwnerType("CUSTOMER");
-    const cnh = categories.find((c) => c.slug === "cnh") ?? null;
+    const category = categories.find((c) => c.slug === categorySlug) ?? null;
     await this.documents.attach({
       ownerType: "CUSTOMER",
       ownerId: customerId,
-      categoryId: cnh?.id ?? null,
+      categoryId: category?.id ?? null,
       filename: file.filename,
       contentType: file.contentType,
       body: file.body,
       uploadedByCustomerId: customerId,
     });
+  }
+
+  // ---- Pré-cadastro (/pre-cadastro) ----
+
+  /**
+   * Everything the contract needs, sent in ONE go by the customer: the data
+   * (with address, marital status, profession and a valid CNH required) and
+   * the files (CNH and proof of address required, others optional). Opens a
+   * lead (so the team sees it in the CRM, with the campaign if any) and goes
+   * through the SAME registration as the questionnaire: CPF already a
+   * customer = reused, data not overwritten; the Asaas is never touched.
+   * Validated BEFORE anything is created, so a mistake leaves no orphan lead.
+   */
+  async submitPreRegistration(
+    start: Omit<StartQuestionnaireInput, "name" | "phone" | "email">,
+    input: RegistrationInput,
+    files: { cnh: UploadedFile; proofOfAddress: UploadedFile; others: UploadedFile[] },
+    today: Date,
+  ): Promise<RegistrationResult & { token: string }> {
+    const data = preRegistrationSchema(today).parse(input);
+    const session = await this.startPublic({
+      ...start,
+      name: data.name,
+      phone: data.phone,
+      email: data.email,
+    });
+    const result = await this.submitRegistration(session.token, input, files.cnh);
+    await this.attachAs(result.customerId, "comprovante-de-residencia", files.proofOfAddress);
+    for (const file of files.others) await this.attachAs(result.customerId, "outro", file);
+    if (session.leadId) {
+      await this.crm.addActivity(
+        session.leadId,
+        "NOTE",
+        [
+          "Pré-cadastro enviado pelo link /pre-cadastro.",
+          `Documentos: CNH, comprovante de residência${files.others.length ? ` e mais ${files.others.length} arquivo(s)` : ""}.`,
+          result.alreadyExisted
+            ? "O CPF já era cliente: os dados do cadastro não foram sobrescritos (os documentos foram anexados)."
+            : "Cliente criado com os dados do contrato.",
+        ].join("\n"),
+      );
+    }
+    return { ...result, token: session.token };
   }
 
   private assertOpen(session: QuestionnaireSession): void {

@@ -57,3 +57,46 @@ export const registrationSchema = createCustomerSchema
 
 export type RegistrationInput = z.input<typeof registrationSchema>;
 export type RegistrationData = z.output<typeof registrationSchema>;
+
+/** What the rental contract prints about the customer, and what the pre-registration asks. */
+const CONTRACT_FIELDS: [keyof RegistrationData, string][] = [
+  ["maritalStatus", "Escolha seu estado civil"],
+  ["profession", "Informe sua profissão"],
+  ["zip", "Informe o CEP"],
+  ["addressLine", "Informe a rua"],
+  ["addressNumber", "Informe o número"],
+  ["neighborhood", "Informe o bairro"],
+  ["city", "Informe a cidade"],
+  ["state", "Informe o estado (UF)"],
+  ["driverLicense", "Informe o número da CNH"],
+  ["driverLicenseIssuedAt", "Informe a data de emissão da CNH"],
+  ["driverLicenseValidUntil", "Informe a validade da CNH"],
+];
+
+/**
+ * Pré-cadastro (/pre-cadastro): the registration with everything the contract
+ * needs made REQUIRED — address, marital status, profession and the CNH
+ * (number, dates, and not expired, or the contract would be refused later).
+ * `today` = the calendar day in Brasília (the caller resolves it).
+ */
+export const preRegistrationSchema = (today: Date) =>
+  registrationSchema.superRefine((v, ctx) => {
+    for (const [field, message] of CONTRACT_FIELDS) {
+      const value = v[field];
+      if (value == null || (typeof value === "string" && !value.trim())) {
+        ctx.addIssue({ code: "custom", path: [field], message });
+      }
+    }
+    if (v.driverLicenseValidUntil) {
+      const until = new Date(`${v.driverLicenseValidUntil.slice(0, 10)}T00:00:00Z`);
+      if (Number.isNaN(until.getTime())) {
+        ctx.addIssue({ code: "custom", path: ["driverLicenseValidUntil"], message: "Data inválida" });
+      } else if (until < today) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["driverLicenseValidUntil"],
+          message: "Sua CNH está vencida: renove antes de alugar",
+        });
+      }
+    }
+  });

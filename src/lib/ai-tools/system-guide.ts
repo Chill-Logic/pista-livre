@@ -17,14 +17,30 @@ export interface GuideSection {
 
 export const SYSTEM_GUIDE: GuideSection[] = [
   {
+    id: "pre-cadastro",
+    title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",
+    keywords: [
+      "pré-cadastro", "pre-cadastro", "precadastro", "link para gerar o contrato", "link do contrato",
+      "mandar documentos", "enviar documentos", "cnh e comprovante", "comprovante de residência",
+      "dados para o contrato", "link para o cliente se cadastrar", "ficha do cliente",
+    ],
+    text: [
+      "Link do pré-cadastro: {cliente}/pre-cadastro — mande para quem já vai fechar (substitui a lista \"Dados para o Contrato\" do WhatsApp).",
+      "Numa página só, a pessoa preenche os dados que o contrato usa (nome, CPF, nascimento, RG, estado civil, profissão, e-mail, telefone, endereço com CEP e o número, emissão e validade da CNH) e anexa a CNH (foto ou PDF da CNH digital) e o comprovante de residência — os dois obrigatórios —, mais até 3 documentos extras. CNH vencida é recusada na hora.",
+      "Ao enviar: o cliente aparece em Operação › Clientes, com os documentos na ficha, e um lead entra no Comercial › CRM com a anotação do pré-cadastro. Se o CPF já era cliente, os dados não são sobrescritos (os documentos são anexados). Nada vai para o Asaas nesse momento.",
+      "Depois: crie a locação para o cliente e gere o contrato nela (a CNH já está no cadastro). Se a empresa tiver WhatsApp configurado, a pessoa termina mandando uma mensagem pronta para vocês.",
+      "Link com campanha rastreada: acrescente ?ref=<código do link de campanha>.",
+    ].join("\n"),
+  },
+  {
     id: "questionario",
     title: "Link que o cliente preenche (quero alugar / questionário)",
     keywords: [
-      "link que o cliente preenche", "quero alugar", "formulário", "questionário", "cadastro pelo cliente", "ficha",
-      "link para gerar o contrato", "dados do cliente", "pré-cadastro", "link para mandar ao interessado",
+      "link que o cliente preenche", "quero alugar", "formulário", "questionário", "cadastro pelo cliente",
+      "dados do cliente", "link para mandar ao interessado",
     ],
     text: [
-      "O link para mandar a quem quer alugar é a página \"Quero alugar\": {cliente}/quero-alugar — a pessoa deixa nome e telefone e segue para o questionário (qualificação, escolha do plano e cadastro com a CNH). Ao concluir, o cadastro do cliente nasce no sistema e a locação/contrato pode ser feita a partir dele.",
+      "Para quem ainda está conhecendo: a página \"Quero alugar\": {cliente}/quero-alugar — a pessoa deixa nome e telefone e segue para o questionário (qualificação, escolha do plano e cadastro com a CNH). Ao concluir, o cadastro do cliente nasce no sistema e a locação/contrato pode ser feita a partir dele. Para quem já vai fechar, o pré-cadastro ({cliente}/pre-cadastro) pede tudo o que o contrato precisa de uma vez.",
       "Outros links do mesmo fluxo:",
       "- Questionário direto (sem a página de entrada): {cliente}/questionario",
       "- Link de um lead específico: Comercial › CRM › abra o lead › \"Gerar link do questionário\" (fica guardado no lead, com validade).",
