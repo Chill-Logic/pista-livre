@@ -1,0 +1,240 @@
+import { similarity, soundOf } from "@/core/shared/fuzzy";
+
+/**
+ * The system's own manual, for the assistant ("como faço…?", "onde fica…?",
+ * "qual o link…?"). Short, practical, in the words the team uses; paths are
+ * the menu as it is on screen. Keep it in step with the webapp when a flow
+ * changes — a wrong how-to is worse than none.
+ */
+export interface GuideSection {
+  id: string;
+  title: string;
+  /** Words people use for it (search). */
+  keywords: string[];
+  /** The how-to. `{gestao}` / `{cliente}` = the app addresses. */
+  text: string;
+}
+
+export const SYSTEM_GUIDE: GuideSection[] = [
+  {
+    id: "questionario",
+    title: "Link que o cliente preenche (quero alugar / questionário)",
+    keywords: [
+      "link que o cliente preenche", "quero alugar", "formulário", "questionário", "cadastro pelo cliente", "ficha",
+      "link para gerar o contrato", "dados do cliente", "pré-cadastro", "link para mandar ao interessado",
+    ],
+    text: [
+      "O link para mandar a quem quer alugar é a página \"Quero alugar\": {cliente}/quero-alugar — a pessoa deixa nome e telefone e segue para o questionário (qualificação, escolha do plano e cadastro com a CNH). Ao concluir, o cadastro do cliente nasce no sistema e a locação/contrato pode ser feita a partir dele.",
+      "Outros links do mesmo fluxo:",
+      "- Questionário direto (sem a página de entrada): {cliente}/questionario",
+      "- Link de um lead específico: Comercial › CRM › abra o lead › \"Gerar link do questionário\" (fica guardado no lead, com validade).",
+      "- Link de campanha rastreável (Instagram, panfleto…): Comercial › CRM › Links.",
+      "Depois que o cliente envia: ele aparece em Operação › Clientes; crie a locação e gere o contrato nela.",
+    ].join("\n"),
+  },
+  {
+    id: "link-do-cliente",
+    title: "Link do cliente (portal da locação)",
+    keywords: ["link do cliente", "portal", "área do cliente", "acesso do cliente", "cliente ver cobranças", "pix do cliente"],
+    text: [
+      "Na locação (Operação › Locações › abra a locação), botão \"Link do cliente\" no topo: copia o link do portal dessa locação para mandar ao cliente.",
+      "No portal o cliente vê as cobranças com pix copia-e-cola, o contrato, faz vistoria, registra manutenção que pagou e pede reembolso. Login com e-mail ou CPF; a senha inicial é o CPF.",
+      "Para ver como o cliente vê: botão \"Ver como cliente\" na locação.",
+      "Endereço do portal: {cliente}",
+    ].join("\n"),
+  },
+  {
+    id: "gerar-contrato",
+    title: "Gerar o contrato da locação",
+    keywords: ["gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato"],
+    text: [
+      "Operação › Locações › abra a locação › seção Contratos › \"Gerar contrato\" → escolha o modelo → o texto abre no editor (dá para ajustar à mão ou pedindo ao assistente) → gere o PDF.",
+      "Precisa da CNH válida do cliente (número, emissão e validade): o fluxo pede se faltar.",
+      "Locação retroativa (lançada como histórico) não gera contrato.",
+      "Modelos de contrato: Configurações › Modelos.",
+    ].join("\n"),
+  },
+  {
+    id: "assinatura",
+    title: "Mandar o contrato para assinatura",
+    keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários"],
+    text: [
+      "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato; defina os signatários e envie.",
+      "O acompanhamento de todos os pedidos fica em Operação › Assinaturas (reenviar, cancelar, ver quem já assinou).",
+      "Quando todos assinam, o contrato fica \"Assinado\" na locação e o veículo passa a \"Alugado\".",
+    ].join("\n"),
+  },
+  {
+    id: "nova-locacao",
+    title: "Criar uma locação",
+    keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa"],
+    text: [
+      "Operação › Locações › \"Nova locação\": cliente, veículo, início, valor e periodicidade (diária/semanal/mensal), forma de pagamento, vencimento (pós ou pré-pago) e caução.",
+      "Locação antiga, só para histórico: marque como retroativa.",
+      "O veículo acompanha a locação: Em contratação (nada pago antes da assinatura), Reservado (algo pago antes de assinar), Alugado (assinado), Disponível (encerrada).",
+    ].join("\n"),
+  },
+  {
+    id: "cobranca-automatica",
+    title: "Cobrança automática do aluguel",
+    keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional"],
+    text: [
+      "Na locação, card \"Cobrança automática\" › \"Habilitar\": escolha por onde cobrar (Asaas, com fatura e pix; ou fora do Asaas, no pix da empresa) e a data da 1ª cobrança.",
+      "Se a locação começou no meio do ciclo (pós-pago), o diálogo oferece a 1ª cobrança proporcional (só os dias) ou inteira.",
+      "No mensal, o dia do vencimento é o da 1ª cobrança. Depois o sistema emite cada cobrança sozinho, alguns dias antes do vencimento.",
+    ].join("\n"),
+  },
+  {
+    id: "nova-cobranca",
+    title: "Cobrança avulsa ou parcelada",
+    keywords: ["nova cobrança", "cobrança avulsa", "parcelar", "caução", "cobrar multa", "boleto", "pix"],
+    text: [
+      "Na locação, seção Cobranças › \"Nova cobrança\": finalidade (aluguel, caução, multa, outro), forma (pix/boleto), valor, vencimento; dá para parcelar.",
+      "Sem locação (só cliente): Financeiro › Visão geral › emitir cobrança avulsa.",
+    ].join("\n"),
+  },
+  {
+    id: "recebimento",
+    title: "Registrar pagamento feito fora do Asaas / dar baixa",
+    keywords: ["dar baixa", "dou baixa", "baixa no pix", "pix caiu", "pagou no pix", "registrar recebimento", "pagamento por fora", "recebi em dinheiro", "pix recebido", "baixa"],
+    text: [
+      "Cobrança que existe e foi paga por fora: na linha da cobrança › Opções › \"Dar baixa\" (no Asaas vira \"recebida em dinheiro\").",
+      "Pagamento que não tinha cobrança: na locação, \"Registrar recebimento\".",
+      "Na diária, pix que o cliente mandou: \"Registrar pix recebido\" (valor + dia) — abate da diária mais antiga.",
+      "A fila do que venceu e segue em aberto: Financeiro › Visão geral › A receber.",
+    ].join("\n"),
+  },
+  {
+    id: "regras-do-aluguel",
+    title: "Abonos, descontos, dias sem cobrança, trocar vencimento, valores no tempo",
+    keywords: ["abonar", "abono", "desconto", "domingo", "dias sem cobrança", "trocar vencimento", "mudar valor", "reajuste", "contar a partir de"],
+    text: [
+      "Tudo na locação, no card de conciliação/cobrança do aluguel:",
+      "- \"Dias abonados\": dias específicos que não cobram (só na diária).",
+      "- \"Dias sem cobrança\": dias da semana que não cobram na diária (domingo, por padrão).",
+      "- \"Descontos no aluguel\": valor abatido (ex.: manutenção paga pelo locatário).",
+      "- \"Trocar vencimento\": outro dia ou outro ciclo, com o período quebrado cobrado proporcional.",
+      "- \"Valores da locação\": novo valor a partir de uma data.",
+      "- \"Contar a partir de\": de quando a conciliação começa a contar.",
+    ].join("\n"),
+  },
+  {
+    id: "extrato",
+    title: "Extrato do aluguel para o cliente",
+    keywords: ["extrato", "quanto o cliente deve", "saldo devedor", "conciliação", "pdf do extrato", "falta pagar"],
+    text: [
+      "Na locação, botão \"Extrato\" (topo): o que venceu, o que foi pago e quanto falta; dá para exportar em PDF para mandar no WhatsApp. Dois modelos: saldo devedor (padrão) e dia a dia.",
+      "O cliente vê o mesmo extrato no portal.",
+    ].join("\n"),
+  },
+  {
+    id: "reembolso",
+    title: "Reembolsos",
+    keywords: ["reembolso", "devolver dinheiro", "manutenção paga pelo cliente", "recusar reembolso"],
+    text: [
+      "O cliente pede no portal (com recibo). A equipe analisa em Operação › Reembolsos: recusar (com o que faltou) ou marcar como pago depois de pagar por fora — o sistema não faz pix de saída.",
+    ].join("\n"),
+  },
+  {
+    id: "vistoria-manutencao",
+    title: "Vistorias e manutenções",
+    keywords: ["vistoria", "fotos da moto", "quilometragem", "km", "manutenção", "oficina", "troca de óleo"],
+    text: [
+      "Frota › Vistorias e Frota › Manutenções (também nas telas do veículo e da locação). O cliente pode fazer vistoria e registrar manutenção pelo portal.",
+      "O km atual do veículo vem da vistoria ou manutenção mais recente.",
+    ].join("\n"),
+  },
+  {
+    id: "crm",
+    title: "CRM: leads, funil e links de campanha",
+    keywords: ["lead", "crm", "funil", "campanha", "link de campanha", "utm", "captação", "interessado"],
+    text: [
+      "Comercial › CRM: leads por estágio, atividades (ligação, WhatsApp…), perda com motivo e retomada.",
+      "Links rastreáveis por canal: Comercial › CRM › Links (gera um link curto /l/… para publicar).",
+      "Lead que fechou: \"Converter em cliente\" no lead.",
+    ].join("\n"),
+  },
+  {
+    id: "parceiros",
+    title: "Parceiros (investidores e proprietários)",
+    keywords: ["parceiro", "investidor", "proprietário", "contrato de parceiro", "calculadora", "repasse"],
+    text: [
+      "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
+      "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
+    ].join("\n"),
+  },
+  {
+    id: "financeiro",
+    title: "Financeiro",
+    keywords: ["financeiro", "saldo", "caixa", "contas do mês", "custos fixos", "dívidas", "débitos", "projeção", "inadimplência"],
+    text: [
+      "Financeiro › Visão geral (saldo, inadimplência, a receber), Contas do mês, Débitos (o que a empresa deve), Extrato (com exportação em Excel), Custos fixos e Projeções (com o relatório em PDF).",
+    ].join("\n"),
+  },
+  {
+    id: "empresa",
+    title: "Dados e documentos da empresa",
+    keywords: ["empresa", "cnpj", "cartão cnpj", "contrato social", "endereço da empresa", "telefone da empresa", "e-mail da empresa"],
+    text: [
+      "Configurações › Empresa: dados cadastrais e contato (Editar) e, no fim da página, os documentos (contrato social, cartão CNPJ…). Integrações (Asaas, Clicksign, IA) também ficam ali.",
+    ].join("\n"),
+  },
+  {
+    id: "usuarios-ia",
+    title: "Usuários, permissões da IA e uso da IA",
+    keywords: ["usuário", "senha", "permissão", "permissões da ia", "liberar ferramenta", "uso da ia", "custo da ia", "agente"],
+    text: [
+      "Configurações › Usuários: equipe (admin × agente).",
+      "Permissões da IA (o que cada um pode pedir ao assistente): Configurações › Integrações › Permissões.",
+      "Quanto a IA custou: Configurações › Empresa › Uso da IA.",
+    ].join("\n"),
+  },
+  {
+    id: "documentos",
+    title: "Documentos",
+    keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta"],
+    text: [
+      "Configurações › Documentos: todas as pastas (veículos, clientes, locações, empresa…). Cada tela também tem a sua seção de documentos para enviar e ver.",
+      "Pelo chat: mande a foto/PDF e diga de quem é (\"essa é a CNH do Fulano\") que o assistente guarda no cadastro.",
+    ].join("\n"),
+  },
+];
+
+/** Words that say nothing about the subject ("qual é o link que…"). */
+const FILLER = new Set(
+  "a o as os e é de da do das dos em no na nos nas um uma uns umas que qual quais como onde pra para por pro com sem se eu me meu minha gente nós a gente voce você vc isso isto esse essa ser ter faz fazer faço posso pode tem ai aí lá la ja já ou mais muito".split(
+    " ",
+  ),
+);
+
+const words = (text: string) =>
+  soundOf(text)
+    .split(" ")
+    .filter((w) => w.length > 1 && !FILLER.has(w));
+
+/** 0–1, both ways: the subject's words found in the phrase AND the phrase's words found in the subject. */
+function phraseScore(subject: string[], phrase: string[]): number {
+  if (!subject.length || !phrase.length) return 0;
+  const near = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && similarity(a, b) >= 0.8);
+  const covered = (from: string[], into: string[]) => from.filter((w) => into.some((x) => near(w, x))).length / from.length;
+  return (covered(subject, phrase) * 2 + covered(phrase, subject)) / 3;
+}
+
+/** Sections that match the subject (best first); empty or unrelated subject = none. */
+export function findGuideSections(subject: string, max = 3): GuideSection[] {
+  const said = words(subject);
+  if (!said.length) return [];
+  return SYSTEM_GUIDE.map((section) => ({
+    section,
+    score: Math.max(...[section.title, ...section.keywords].map((p) => phraseScore(said, words(p)))),
+  }))
+    .filter((x) => x.score >= 0.55)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, max)
+    .map((x) => x.section);
+}
+
+/** The section text with the app addresses filled in. */
+export function renderGuide(section: GuideSection, urls: { gestao: string; cliente: string }): string {
+  return section.text.replaceAll("{gestao}", urls.gestao).replaceAll("{cliente}", urls.cliente);
+}

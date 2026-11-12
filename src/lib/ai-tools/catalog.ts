@@ -8,6 +8,7 @@ import { CRM_WRITE_TOOLS } from "./tools/crm-write";
 import { DRAFT_TOOLS } from "./tools/draft";
 import { FINANCE_TOOLS } from "./tools/finance";
 import { GAP_TOOLS } from "./tools/gaps";
+import { GUIDE_TOOLS } from "./tools/guide";
 import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { REGISTER_TOOLS } from "./tools/registers";
@@ -36,7 +37,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
-  ["Sempre ligada", GAP_TOOLS],
+  ["Sempre ligada", [...GUIDE_TOOLS, ...GAP_TOOLS]],
 ];
 
 // Searches that find nothing exact answer the closest names (to offer, never pick).
