@@ -11,6 +11,7 @@ import { runAiTool } from "@/lib/ai-tools/runner";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
+import { guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { prisma } from "@/infra/db/prisma";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -73,6 +74,7 @@ function generalPrompt(): string {
     "CONTRATO: para ajustar o texto do contrato de uma locação, use abrir_rascunho_contrato e edite com trechos pequenos e exatos passando o rascunho_id; a pessoa vê pelo link. Gerar o PDF e mandar para assinatura são ações da pessoa no sistema — diga isso quando o rascunho estiver pronto.",
     "DADOS DA EMPRESA (razão social, CNPJ, e-mail, telefone, WhatsApp, endereço): ver_empresa.",
     "Se nenhuma ferramenta responder ao que a pessoa pediu, chame registrar_pergunta_sem_resposta com a pergunta e o motivo antes de responder. Só diga que registrou se a ferramenta de fato rodou nesta resposta.",
+    "AJUDA NA TELA: por padrão é um chat comum — responda e pronto. Só quando a pessoa pedir para ver onde está o dado ou para ser guiada no sistema, chame guiar_na_tela.",
     CONVERSATION_RULES,
     "FORMATAÇÃO: texto simples; use no máximo **negrito** e listas com \"- \" no início da linha. Nada de títulos (#), tabelas ou blocos de código.",
     "Responda curto e direto. O sistema nunca movimenta dinheiro (pix, transferência, boleto): isso é sempre por fora.",
@@ -287,8 +289,10 @@ export const POST = apiRoute(async (req) => {
   if (draft && finalHtml !== html) {
     draft = await container.contractDrafts.save(draft.id, finalHtml, draft.version, { via: "chat", userId: staff.id });
   }
-  // In the editor (a contract or a proposal) the chat stays on the document: no tours.
-  const sources = mode === "general" ? await resolveRentalCodes(collectUiSources(reads)) : [];
+  // Help on the screen only when the person asked for it (guiar_na_tela), and
+  // never in the editor (a contract or a proposal): there the chat stays on the document.
+  const guide = mode === "general" ? guideRequested(reads) : { sources: false, fill: false };
+  const sources = guide.sources ? await resolveRentalCodes(collectUiSources(reads)) : [];
   const reply =
     result.reply ||
     (result.stopReason === "refusal"
@@ -303,7 +307,8 @@ export const POST = apiRoute(async (req) => {
     html: finalHtml,
     changed: finalHtml !== html,
     steps: result.steps.map((s) => ({ tool: s.tool, title: titles.get(s.tool) ?? s.tool, ok: s.ok })),
-    actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool })),
+    // "Preencher na tela" only when the person asked to be shown how.
+    actions: actions.map((a) => ({ ...a, title: titles.get(a.tool) ?? a.tool, ...(guide.fill ? {} : { form: undefined }) })),
     stopReason: result.stopReason,
     draft: draft ? toContractDraftDto(draft) : null,
     sources,
