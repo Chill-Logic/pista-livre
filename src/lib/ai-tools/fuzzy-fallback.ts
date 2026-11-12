@@ -46,6 +46,18 @@ const LOADERS: Record<string, () => Promise<Candidate[]>> = {
     })),
 };
 
+/** What to answer when a customer said by name isn't there: the closest ones, to offer. */
+export async function customerNotFound(said: string) {
+  const similar = closest(said, await LOADERS.buscar_clientes(), (c) => c.texto);
+  return {
+    encontrados: 0,
+    parecidos: similar.map((c) => ({ id: c.id, nome: c.rotulo })),
+    observacao: similar.length
+      ? `Nenhum cliente com "${said}" exatamente. Parecidos: NÃO escolha sozinho — ofereça-os com oferecer_opcoes (e "Nenhum desses") e consulte de novo com o id escolhido.`
+      : `Nenhum cliente parecido com "${said}". Pergunte o nome de outro jeito.`,
+  };
+}
+
 /** Nothing found: an empty list, or the list inside the tool's answer. */
 function foundNothing(result: unknown): boolean {
   if (Array.isArray(result)) return result.length === 0;

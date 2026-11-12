@@ -43,6 +43,7 @@ import {
   transactionTypeLabel,
 } from "@/lib/labels";
 import { rentDiscountsFor } from "@/lib/rent-discounts";
+import { customerNotFound } from "../fuzzy-fallback";
 import {
   type AiTool,
   LIST_LIMIT,
@@ -357,7 +358,8 @@ export const FINANCE_TOOLS: AiTool[] = [
           select: { id: true },
           take: 50,
         });
-        if (customers.length === 0) throw new ValidationError("Cliente não encontrado.");
+        // Said another way ("William" for Willamys): the closest, to offer.
+        if (customers.length === 0) return customerNotFound(q.cliente);
         const ids = customers.map((c) => c.id);
         where.push({ OR: [{ customerId: { in: ids } }, { rental: { customerId: { in: ids } } }] });
       }
