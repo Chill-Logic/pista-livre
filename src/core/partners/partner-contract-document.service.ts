@@ -3,6 +3,7 @@ import type { DocumentService } from "../documents/document.service";
 import type { HtmlPdfRenderer } from "../ports/html-pdf.port";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
+import type { PartnerContractData } from "./partner.dto";
 import type { PartnerContract } from "./partner.entity";
 import type { PartnerRepository } from "./partner.repository";
 import {
@@ -29,6 +30,31 @@ export class PartnerContractDocumentService {
   /** The editable body (no signatures — they are fixed and added at render). */
   async draft(contractId: string): Promise<string> {
     return partnerContractBody(await this.vars(contractId));
+  }
+
+  /**
+   * The body for terms not saved yet ("Novo contrato" › aba Contrato): the
+   * same base text, with the code to be generated and no vehicles yet. Saves
+   * nothing.
+   */
+  async draftFromTerms(partnerId: string, data: PartnerContractData): Promise<string> {
+    const partner = await this.repo.findById(partnerId);
+    if (!partner) throw new NotFoundError("Partner", partnerId);
+    const contract: PartnerContract = {
+      ...data,
+      id: "",
+      code: "(gerado ao salvar)",
+      partnerId,
+      status: "DRAFT",
+      notes: data.notes ?? null,
+      calculatorScenario: null,
+      documentId: null,
+      documentGeneratedAt: null,
+      acceptedVersionId: null,
+      vehicles: [],
+      createdAt: new Date(),
+    };
+    return partnerContractBody({ company: await this.getCompany(), partner, contract, vehicles: [] });
   }
 
   async preview(contractId: string, bodyHtml: string): Promise<Buffer> {

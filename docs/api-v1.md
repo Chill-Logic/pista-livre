@@ -864,6 +864,9 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
 - `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
   `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
   manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
+- **Prévia do texto do contrato de parceiro** (2026-11-13, 1.10.0): `POST /partners/:id/contract-text-preview` (o mesmo
+  corpo do `POST …/contracts`) → `{html, missing}` — o texto-base para termos AINDA NÃO salvos (aba "Contrato" do "Novo
+  contrato"); termos incompletos dão `html: null` + `missing` (nomes do formulário), 200. Não grava nada.
 - **Manual** (2026-11-13, backend 1.10.0): `GET /guide` (staff) → `{areas, sections: [{id, area, title, keywords, text}]}`
   — o mesmo `SYSTEM_GUIDE` que o Livrinho (`como_usar_o_sistema`) e o Ctrl+K leem, na ordem dos capítulos
   (`GUIDE_AREAS`), com os endereços já preenchidos; `text` = um passo por linha. Tela "Manual" do webapp.
