@@ -277,7 +277,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
     name: "preparar_contrato_de_parceiro",
     title: "Preparar contrato de parceiro (rascunho)",
     description: [
-      "Cria o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado), com o cenário da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente; o que não estiver claro, pergunte antes.",
+      "Cria o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado), com o cenário da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente. NÃO trave por dado opcional que faltou (ex.: o % de manutenção, o valor do seguro, as motos): proponha com o que está claro, deixe o resto em branco e, na resposta, diga o que ficou faltando — a pessoa completa na tela ou no rascunho vivo. Só pergunte antes quando faltar o obrigatório (parceiro, tipo, início, e o repasse por moto no repasse fixo).",
       TERMS_HELP,
       "Cláusulas que NÃO são campos (aviso prévio, transferência das motos, sinistro/seguro, rescisão por onerosidade, reavaliação periódica…): resuma em observacoes, uma por linha; depois de criado, escreva-as no texto do contrato (rascunho_id que volta) com inserir_trecho/substituir_trecho.",
       "Não grava na hora: a pessoa confirma (ou preenche na tela). Depois de criado, o contrato é um RASCUNHO VIVO: continue refinando com ajustar_contrato_de_parceiro e as ferramentas de texto, sem nova confirmação, até a pessoa enviar.",

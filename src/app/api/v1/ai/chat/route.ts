@@ -15,6 +15,7 @@ import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/
 import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
+import { describePage } from "./page-context";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
 
@@ -52,6 +53,7 @@ const SCOPE_RULE =
 const CONVERSATION_RULES = [
   "CONVERSA: cada mensagem pode mudar de assunto. Responda à pergunta nova; use o assunto anterior só se a pergunta depender dele (\"e o contrato dela?\").",
   "Quando a pessoa disser \"Pode seguir.\" logo depois de uma ação feita (cadastro confirmado ou salvo pela tela), continue o pedido original: proponha o próximo passo com o resultado (ex.: o cliente_id para criar a locação). Se não faltar nada, responda só que está tudo feito.",
+  "Conversa COLADA (WhatsApp, e-mail): \"@Nome\" é só a marcação de quem foi mencionado (em geral alguém da equipe, às vezes quem está falando com você) — não é um registro, contrato ou cliente para buscar. Horários e nomes no começo das linhas ([14:25, 13/11/2026] Karina Souza:) dizem quem falou; o conteúdo é o combinado.",
   "Nas suas respostas anteriores aparece entre colchetes o que você consultou nelas. Não reavalie nem corrija respostas anteriores sem a pessoa pedir; se precisar de um dado de novo, consulte de novo.",
 ].join("\n");
 
@@ -260,7 +262,7 @@ export const POST = apiRoute(async (req) => {
   const conversation = await withAttachments(readHistory(body.history), attachmentIds);
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
-    page && `A pessoa está na tela ${page} do sistema.`,
+    describePage(page),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
