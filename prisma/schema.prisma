@@ -2167,8 +2167,10 @@ model PartnerContract {
   payoutMode            String                @default("SHARE")
   /// FIXED: per vehicle per month.
   fixedPayout           Decimal?              @db.Decimal(10, 2)
-  /// FIXED: % of the payout withheld for maintenance.
+  /// FIXED: the X% of the maintenance rule (see maintenanceMode).
   maintenanceFeePercent Decimal?              @db.Decimal(5, 2)
+  /// FIXED: COST_SHARE (owner bears X% of the real cost) | COST_PLUS_FEE (the cost + X%).
+  maintenanceMode       String?
   /// The calculator's scenario (motos, aluguel, ocupação, despesas por moto): a working note, not a term.
   calculatorScenario    Json?
   /// The text under review (living draft shared by the editor, the chat and MCP).

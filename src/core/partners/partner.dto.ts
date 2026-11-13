@@ -6,6 +6,7 @@ import {
   PARTNER_COST_PAYERS,
   PARTNER_COSTS,
   PARTNER_PAYOUT_FREQUENCIES,
+  PARTNER_MAINTENANCE_MODES,
   PARTNER_PAYOUT_MODES,
   RENTER_PAYABLE_COSTS,
   PARTNER_CONTRACT_TYPES,
@@ -79,6 +80,7 @@ export const partnerContractSchema = z
     payoutMode: z.enum(PARTNER_PAYOUT_MODES).default("SHARE"),
     fixedPayout: money,
     maintenanceFeePercent: percent,
+    maintenanceMode: z.enum(PARTNER_MAINTENANCE_MODES).nullish(),
     payoutFrequency: z.enum(PARTNER_PAYOUT_FREQUENCIES).default("MONTHLY"),
     payoutDay: z.coerce.number().int().min(1, "Dia inválido").max(31, "Dia inválido").nullish(),
     payoutWeekday: z.coerce.number().int().min(0, "Dia inválido").max(6, "Dia inválido").nullish(),
@@ -143,11 +145,14 @@ export const partnerContractSchema = z
       adminFeeFixed: !investment && c.payoutMode === "FIXED" ? null : (c.adminFeeFixed ?? null),
       fixedPayout: !investment && c.payoutMode === "FIXED" ? (c.fixedPayout ?? null) : null,
       maintenanceFeePercent: !investment && c.payoutMode === "FIXED" ? (c.maintenanceFeePercent ?? null) : null,
+      maintenanceMode: !investment && c.payoutMode === "FIXED" ? (c.maintenanceMode ?? "COST_SHARE") : null,
       // Monthly takes a day of the month; weekly/biweekly a weekday.
       payoutDay: c.payoutFrequency === "MONTHLY" ? (c.payoutDay ?? null) : null,
       payoutWeekday: c.payoutFrequency === "MONTHLY" ? null : (c.payoutWeekday ?? null),
       costs: {
-        maintenance: c.costs.maintenance ?? "COMPANY",
+        // Fixed payout: the company does (and pays) the maintenance; the owner's
+        // part comes off the payout by the maintenance rule, not by a payer.
+        maintenance: !investment && c.payoutMode === "FIXED" ? "COMPANY" : (c.costs.maintenance ?? "COMPANY"),
         insurance: c.costs.insurance ?? "COMPANY",
         tracker: c.costs.tracker ?? "COMPANY",
         taxes: c.costs.taxes ?? "COMPANY",

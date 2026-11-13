@@ -4,6 +4,7 @@ import {
   type PartnerContractType,
   type PartnerCost,
   type PartnerCostPayer,
+  type PartnerMaintenanceMode,
   type PartnerPayoutFrequency,
   type PartnerPayoutMode,
   type PartnerShareBase,
@@ -39,8 +40,10 @@ export interface PartnerSimulationInput {
   payoutMode?: PartnerPayoutMode;
   /** FIXED: per vehicle per month, before the occupancy. */
   fixedPayout?: number | null;
-  /** FIXED: % of the payout withheld for maintenance. */
+  /** FIXED: the X% of the maintenance rule. */
   maintenanceFeePercent?: number | null;
+  /** FIXED: X% of the real cost (COST_SHARE, default) or the cost + X% (COST_PLUS_FEE). */
+  maintenanceMode?: PartnerMaintenanceMode | null;
   payoutFrequency: PartnerPayoutFrequency;
   costs: Record<PartnerCost, PartnerCostPayer>;
   /** Groups of vehicles renting at the same price. */
@@ -61,11 +64,17 @@ export interface PartnerSimulation {
   /** What the partner's % is taken from (investment), or the company's fee (management). */
   base: number;
   adminFee: number;
-  /** FIXED: the maintenance fee withheld from the payout (0 otherwise). */
+  /** FIXED: the owner's part of the month's maintenance, off the payout (0 otherwise). */
   maintenanceFee: number;
+  /** FIXED: what the maintenance really cost in the month (the company pays the shop). */
+  maintenanceCost: number;
+  /** The owner's costs that come off their part (FIXED: without the taxes they pay directly). */
+  partnerDeductions: number;
+  /** FIXED: the deductions passed the payout — the difference carries to the next payout (0 otherwise). */
+  carryOver: number;
   /** The partner's share before the costs that are theirs. */
   partnerGross: number;
-  /** What the partner receives in the month. */
+  /** What the partner receives in the month (never below 0: see carryOver). */
   partnerNet: number;
   /** What stays with the company after its costs. */
   companyNet: number;
@@ -84,9 +93,12 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  *   then the partner gets the % of what's left (no cost is the partner's);
  * - management (SHARE): the company keeps its fee (% of the revenue and/or
  *   fixed per vehicle) and pays its costs; the owner gets the rest minus their costs;
- * - management (FIXED): the owner gets a fixed amount per vehicle, pro rata of
- *   the days rented, minus the maintenance fee (%) and their costs; the company
- *   keeps what the renters paid above it.
+ * - management (FIXED): the owner gets a fixed amount per vehicle (a CAP), pro
+ *   rata of the days rented, minus their part of the month's REAL maintenance
+ *   (X% of it, or the cost + X%) and the costs that are theirs (e.g. the
+ *   insurance, in full); IPVA/licensing is paid by the owner directly (not
+ *   off the payout). A negative month pays 0 and carries the rest over. The
+ *   company keeps what the renters paid above the payout.
  * Simulation only (nothing is saved); the real payout follows what was paid.
  */
 export function simulatePartnerContract(input: PartnerSimulationInput): PartnerSimulation {
@@ -108,6 +120,9 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
   let base = 0;
   let adminFee = 0;
   let maintenanceFee = 0;
+  let maintenanceCost = 0;
+  let carryOver = 0;
+  let partnerDeductions = costsByPayer.PARTNER;
   let partnerGross = 0;
   let partnerNet = 0;
   let companyNet = 0;
@@ -126,15 +141,30 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
       companyNet = revenue - partnerGross - costsByPayer.COMPANY;
     }
   } else if (input.payoutMode === "FIXED") {
-    // The owner's fixed amount per vehicle, proportional to the days rented
-    // (the occupancy); the maintenance fee and the owner's costs come off it.
-    // What the renters pay above the payout stays with the company.
+    // The cap: per vehicle, proportional to the days rented (the occupancy).
     partnerGross = Math.max(0, input.fixedPayout ?? 0) * vehicleCount * occupancy;
-    maintenanceFee = (Math.max(0, input.maintenanceFeePercent ?? 0) / 100) * partnerGross;
+    // The company does the maintenance and pays the shop; the owner bears X%
+    // of that cost — or the whole cost plus X% (the contract says which).
+    maintenanceCost = costs.find((c) => c.cost === "maintenance")?.amount ?? 0;
+    const pct = Math.max(0, input.maintenanceFeePercent ?? 0) / 100;
+    maintenanceFee = input.maintenanceMode === "COST_PLUS_FEE" ? maintenanceCost * (1 + pct) : maintenanceCost * pct;
+    // The owner's other costs come off the payout (the company pays and
+    // deducts) — except the taxes, which the owner pays directly once a year.
+    const ownerCosts = costs
+      .filter((c) => c.payer === "PARTNER" && c.cost !== "maintenance" && c.cost !== "taxes")
+      .reduce((sum, c) => sum + c.amount, 0);
+    const companyPays = costs
+      .filter((c) => c.cost !== "maintenance" && c.payer !== "RENTER" && !(c.payer === "PARTNER" && c.cost === "taxes"))
+      .reduce((sum, c) => sum + c.amount, 0);
+    partnerDeductions = ownerCosts;
+    const due = partnerGross - maintenanceFee - ownerCosts;
+    partnerNet = Math.max(0, due);
+    carryOver = Math.max(0, -due);
     base = revenue;
-    partnerNet = partnerGross - maintenanceFee - costsByPayer.PARTNER;
-    adminFee = revenue - partnerGross + maintenanceFee;
-    companyNet = adminFee - costsByPayer.COMPANY;
+    adminFee = revenue - partnerGross;
+    // What the renters paid, minus the shop, the bills the company paid and
+    // the payout; the owner's carried balance comes back on a later payout.
+    companyNet = revenue - maintenanceCost - companyPays - partnerNet + carryOver;
   } else {
     adminFee =
       (Math.max(0, input.adminFeePercent ?? 0) / 100) * revenue +
@@ -158,6 +188,9 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
     base: cents(base),
     adminFee: cents(adminFee),
     maintenanceFee: cents(maintenanceFee),
+    maintenanceCost: cents(maintenanceCost),
+    carryOver: cents(carryOver),
+    partnerDeductions: cents(partnerDeductions),
     partnerGross: cents(partnerGross),
     partnerNet: cents(partnerNet),
     companyNet: cents(companyNet),

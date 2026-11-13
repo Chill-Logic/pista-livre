@@ -4,6 +4,7 @@ import {
   PARTNER_CONTRACT_TYPES,
   PARTNER_COST_PAYERS,
   PARTNER_PAYOUT_FREQUENCIES,
+  PARTNER_MAINTENANCE_MODES,
   PARTNER_PAYOUT_MODES,
   PARTNER_SHARE_BASES,
 } from "@/core/partners/partner.entity";
@@ -27,6 +28,7 @@ const schema = z.object({
   payoutMode: z.enum(PARTNER_PAYOUT_MODES).default("SHARE"),
   fixedPayout: optNumber,
   maintenanceFeePercent: optNumber,
+  maintenanceMode: z.enum(PARTNER_MAINTENANCE_MODES).nullable().optional().default(null),
   payoutFrequency: z.enum(PARTNER_PAYOUT_FREQUENCIES).default("MONTHLY"),
   costs: z.object({ maintenance: payer, insurance: payer, tracker: payer, taxes: payer, fines: payer }),
   vehicles: z
@@ -45,10 +47,10 @@ const schema = z.object({
 /**
  * POST /api/v1/partner-contracts/simulate {type, shareBase?, sharePercent?,
  * adminFeePercent?, adminFeeFixed?, payoutMode? (SHARE|FIXED), fixedPayout?,
- * maintenanceFeePercent?, payoutFrequency, costs{maintenance,
+ * maintenanceFeePercent?, maintenanceMode? (COST_SHARE|COST_PLUS_FEE), payoutFrequency, costs{maintenance,
  * insurance, tracker, taxes, fines: COMPANY|PARTNER|RENTER}, vehicles[{count,
  * rate, ratePeriod}], occupancyPercent, monthlyCosts{…per vehicle per month}}
- * → a month of the contract {revenue, costs[], costsByPayer, base, adminFee, maintenanceFee,
+ * → a month of the contract {revenue, costs[], costsByPayer, base, adminFee, maintenanceFee, maintenanceCost, carryOver,
  * partnerGross, partnerNet, companyNet, payoutsPerMonth, partnerPerPayout}.
  * The calculator beside the contract form: the money is computed here, never
  * in the screen. Nothing is saved.

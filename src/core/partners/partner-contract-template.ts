@@ -91,7 +91,15 @@ function payout(c: PartnerContract): string {
 
 /** Who bears each vehicle cost, as agreed in the contract. */
 function costsClause(c: PartnerContract, partnerRole: string): string {
-  const who = (k: keyof PartnerContract["costs"]) => (PAYER[c.costs[k]] ?? "").replace("o PARCEIRO", `o ${partnerRole}`);
+  const fixed = c.type === "MANAGEMENT" && c.payoutMode === "FIXED";
+  const who = (k: keyof PartnerContract["costs"]) => {
+    // Fixed payout: maintenance follows the rule of the remuneration clause, and
+    // the owner pays the taxes directly (not off the payout).
+    if (fixed && k === "maintenance") return `a ADMINISTRADORA, com a participação do ${partnerRole} prevista na Cláusula Segunda`;
+    if (fixed && k === "taxes" && c.costs.taxes === "PARTNER") return `o ${partnerRole}, que os paga diretamente`;
+    const text = (PAYER[c.costs[k]] ?? "").replace("o PARCEIRO", `o ${partnerRole}`);
+    return c.type === "MANAGEMENT" ? text.replace("a EMPRESA", "a ADMINISTRADORA") : text;
+  };
   const items = (Object.keys(COST) as (keyof PartnerContract["costs"])[])
     .map((k) => `<li>${COST[k]}: ${who(k)}</li>`)
     .join("");
@@ -147,11 +155,19 @@ ${costsClause(contract, "INVESTIDOR")}
  * company's remuneration.
  */
 function fixedPayoutClause(contract: PartnerContract): string {
-  const fee = contract.maintenanceFeePercent;
-  return `<p>2.1. Pela entrega dos veículos, a ADMINISTRADORA repassará ao PROPRIETÁRIO o valor fixo de ${money(contract.fixedPayout)} por mês por veículo, proporcional aos dias em que o veículo esteve locado no período. Veículo parado, sem locatário, tem o repasse reduzido na mesma proporção dos dias sem uso.</p>
-<p>2.2. Do repasse serão deduzidos${fee ? ` a taxa de manutenção de ${percent(fee)} do valor apurado, destinada às manutenções preventivas e corretivas realizadas pela ADMINISTRADORA, e` : ""} as despesas a cargo do PROPRIETÁRIO previstas na Cláusula Terceira, pelo valor efetivamente pago.</p>
-<p>2.3. O valor pago pelos locatários que exceder o repasse constitui a remuneração da ADMINISTRADORA pela administração e locação dos veículos.</p>
-<p>2.4. O repasse será feito ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`;
+  const pct = contract.maintenanceFeePercent ?? 0;
+  const maintenance =
+    contract.maintenanceMode === "COST_PLUS_FEE"
+      ? `o valor do custo efetivamente pago pelas manutenções do veículo no período, acrescido de ${percent(pct)} a título de taxa de gestão da manutenção`
+      : pct > 0
+        ? `o valor equivalente a ${percent(pct)} do custo efetivamente pago pelas manutenções do veículo no período, arcando a ADMINISTRADORA com o restante`
+        : null;
+  return `<p>2.1. Pela entrega dos veículos, a ADMINISTRADORA repassará ao PROPRIETÁRIO até o valor fixo de ${money(contract.fixedPayout)} por mês por veículo, proporcional aos dias em que o veículo esteve locado no período. Veículo parado, sem locatário, tem o repasse reduzido na mesma proporção dos dias sem uso.</p>
+<p>2.2. A ADMINISTRADORA realiza e paga as manutenções preventivas e corretivas dos veículos. ${maintenance ? `Do repasse será deduzido, a título de participação do PROPRIETÁRIO na manutenção, ${maintenance}, comprovado no demonstrativo por nota ou recibo.` : "O PROPRIETÁRIO não participa do custo das manutenções."}</p>
+<p>2.3. Do repasse serão deduzidas também as despesas a cargo do PROPRIETÁRIO previstas na Cláusula Terceira que forem pagas pela ADMINISTRADORA, pelo valor efetivamente pago no período, inclusive o seguro, descontado integralmente ainda que o veículo tenha ficado parado.</p>
+<p>2.4. Se as deduções superarem o repasse do período, nada será repassado e a diferença será abatida dos repasses seguintes.</p>
+<p>2.5. O valor pago pelos locatários que exceder o repasse constitui a remuneração da ADMINISTRADORA pela administração e locação dos veículos.</p>
+<p>2.6. O repasse será feito ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`;
 }
 
 function management({ company, partner, contract, vehicles }: PartnerContractDocVars): string {

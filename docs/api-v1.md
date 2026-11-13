@@ -864,6 +864,12 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
 - `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
   `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
   manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
+- **Manutenção no repasse fixo** (2026-11-13, backend 1.11.0, pedido da Karina): `PartnerContract.maintenanceMode`
+  (`COST_SHARE` = o proprietário arca com `maintenanceFeePercent`% do custo REAL da oficina no mês; `COST_PLUS_FEE` = o
+  custo + X%), só no FIXED (null nos outros; contratos FIXED antigos viraram COST_SHARE). No FIXED `costs.maintenance`
+  é sempre COMPANY (a empresa faz e paga). `simulate` aceita `maintenanceMode` e devolve também `maintenanceCost`,
+  `partnerDeductions` (despesas do dono que saem do repasse, sem o IPVA que ele paga direto) e `carryOver` (descontos
+  acima do repasse: ele recebe 0 e a diferença vai para o próximo). Ferramentas: `forma_da_manutencao`.
 - **Prévia do texto do contrato de parceiro** (2026-11-13, 1.10.0): `POST /partners/:id/contract-text-preview` (o mesmo
   corpo do `POST …/contracts`) → `{html, missing}` — o texto-base para termos AINDA NÃO salvos (aba "Contrato" do "Novo
   contrato"); termos incompletos dão `html: null` + `missing` (nomes do formulário), 200. Não grava nada.

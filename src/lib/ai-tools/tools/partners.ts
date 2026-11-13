@@ -135,6 +135,8 @@ export const PARTNER_TOOLS: AiTool[] = [
                 por_moto_por_mes: c.fixedPayout,
                 proporcional_aos_dias_alugados: true,
                 taxa_de_manutencao_percentual: c.maintenanceFeePercent,
+                forma_da_manutencao:
+                  c.maintenanceMode === "COST_PLUS_FEE" ? "custo + taxa (o proprietário paga a manutenção do mês + X%)" : "parte do custo (o proprietário paga X% da manutenção do mês)",
               }
             : null,
         repasse: {

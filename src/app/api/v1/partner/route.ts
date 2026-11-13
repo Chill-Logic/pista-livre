@@ -53,6 +53,7 @@ export const GET = apiRoute(async (req) => {
       payoutMode: c.payoutMode,
       fixedPayout: c.fixedPayout,
       maintenanceFeePercent: c.maintenanceFeePercent,
+      maintenanceMode: c.maintenanceMode,
       payoutFrequency: c.payoutFrequency,
       payoutDay: c.payoutDay,
       payoutWeekday: c.payoutWeekday,

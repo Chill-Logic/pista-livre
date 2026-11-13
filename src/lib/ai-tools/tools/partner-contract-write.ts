@@ -44,6 +44,7 @@ const termFields = {
   taxa_fixa_por_moto: z.number().min(0).optional(),
   repasse_por_moto: z.number().min(0).optional(),
   taxa_de_manutencao_percentual: z.number().min(0).max(100).optional(),
+  forma_da_manutencao: z.enum(["parte_do_custo", "custo_mais_taxa"]).optional(),
   recorrencia: z.enum(PARTNER_PAYOUT_FREQUENCIES).optional(),
   dia_do_mes: z.number().int().min(1).max(31).optional(),
   dia_da_semana: z.number().int().min(0).max(6).optional(),
@@ -112,6 +113,7 @@ const FORM_FIELD: Record<string, string> = {
   taxa_fixa_por_moto: "adminFeeFixed",
   repasse_por_moto: "fixedPayout",
   taxa_de_manutencao_percentual: "maintenanceFeePercent",
+  forma_da_manutencao: "maintenanceMode",
   recorrencia: "payoutFrequency",
   dia_do_mes: "payoutDay",
   dia_da_semana: "payoutWeekday",
@@ -137,6 +139,7 @@ function termsOf(c: PartnerContract) {
     payoutMode: c.payoutMode,
     fixedPayout: c.fixedPayout,
     maintenanceFeePercent: c.maintenanceFeePercent,
+    maintenanceMode: c.maintenanceMode,
     payoutFrequency: c.payoutFrequency,
     payoutDay: c.payoutDay,
     payoutWeekday: c.payoutWeekday,
@@ -169,6 +172,12 @@ function applyTerms(base: ReturnType<typeof termsOf> | null, d: TermFields) {
     payoutMode: mode,
     fixedPayout: set(d.repasse_por_moto, base?.fixedPayout ?? undefined),
     maintenanceFeePercent: set(d.taxa_de_manutencao_percentual, base?.maintenanceFeePercent ?? undefined),
+    maintenanceMode:
+      d.forma_da_manutencao === "custo_mais_taxa"
+        ? ("COST_PLUS_FEE" as const)
+        : d.forma_da_manutencao === "parte_do_custo"
+          ? ("COST_SHARE" as const)
+          : (base?.maintenanceMode ?? undefined),
     payoutFrequency: set(d.recorrencia, base?.payoutFrequency ?? "MONTHLY"),
     payoutDay: set(d.dia_do_mes, base?.payoutDay ?? undefined),
     payoutWeekday: set(d.dia_da_semana, base?.payoutWeekday ?? undefined),
@@ -228,17 +237,25 @@ function monthOf(c: PartnerContract) {
   });
   return {
     aluguel_recebido: sim.revenue,
-    taxa_de_manutencao: sim.maintenanceFee || undefined,
+    manutencao_descontada_do_proprietario: sim.maintenanceFee || undefined,
     proprietario_recebe: sim.partnerNet,
+    saldo_para_o_proximo_repasse: sim.carryOver || undefined,
     fica_para_a_empresa: sim.companyNet,
     por_mes: true,
   };
 }
 
-function remunerationOf(c: Pick<PartnerContract, "type" | "sharePercent" | "shareBase" | "payoutMode" | "fixedPayout" | "maintenanceFeePercent" | "adminFeePercent" | "adminFeeFixed">) {
+function remunerationOf(c: Pick<PartnerContract, "type" | "sharePercent" | "shareBase" | "payoutMode" | "fixedPayout" | "maintenanceFeePercent" | "maintenanceMode" | "adminFeePercent" | "adminFeeFixed">) {
   if (c.type !== "MANAGEMENT") return `${c.sharePercent ?? "?"}% ${label(PARTNER_SHARE_BASE_LABELS, c.shareBase) ?? ""}`.trim();
   if (c.payoutMode === "FIXED") {
-    return `Repasse fixo de ${brl(c.fixedPayout ?? 0)} por moto/mês, proporcional aos dias alugados${c.maintenanceFeePercent ? `, menos ${c.maintenanceFeePercent}% de manutenção` : ""}`;
+    const pct = c.maintenanceFeePercent ?? 0;
+    const maintenance =
+      c.maintenanceMode === "COST_PLUS_FEE"
+        ? `, menos a manutenção do mês + ${pct}%`
+        : pct
+          ? `, menos ${pct}% do custo da manutenção do mês`
+          : "";
+    return `Repasse de até ${brl(c.fixedPayout ?? 0)} por moto/mês, proporcional aos dias alugados${maintenance}`;
   }
   return [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por moto/mês` : null]
     .filter(Boolean)
@@ -264,7 +281,7 @@ const announce = (c: PartnerContract, via: string) =>
   container.eventBus.publish({ type: "partner_contract.updated", payload: { id: c.id, partnerId: c.partnerId, via } });
 
 const TERMS_HELP =
-  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_moto) e o proprietário recebe o resto; FIXED = o proprietário recebe repasse_por_moto (R$ por moto por mês) PROPORCIONAL aos dias em que a moto ficou alugada, menos a taxa_de_manutencao_percentual (% do repasse) e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor pago); o que o locatário paga acima do repasse fica com a empresa. \"Repasse fixo de 1k por moto\" é FIXED com repasse_por_moto 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (motos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por moto por mês; IPVA por ano).";
+  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_moto) e o proprietário recebe o resto; FIXED = o proprietário recebe ATÉ repasse_por_moto (R$ por moto por mês, o teto) PROPORCIONAL aos dias em que a moto ficou alugada, menos a parte dele na manutenção REAL do mês e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor total pago, mesmo com a moto parada); IPVA/licenciamento com quem_paga PARTNER é pago direto pelo proprietário (não sai do repasse); deduções maiores que o repasse viram saldo abatido no repasse seguinte; o que o locatário paga acima do repasse fica com a empresa. A manutenção no FIXED: a empresa faz e paga a oficina, e forma_da_manutencao diz quanto o proprietário arca — parte_do_custo = taxa_de_manutencao_percentual % do custo (a empresa arca com o resto) | custo_mais_taxa = o custo inteiro + taxa_de_manutencao_percentual %; se não estiver claro qual, pergunte (\"10% da manutenção\" é ambíguo). Na calculadora, manutencao_mes é uma SIMULAÇÃO do gasto de oficina do mês (não é termo). \"Repasse fixo de 1k por moto\" é FIXED com repasse_por_moto 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (motos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por moto por mês; IPVA por ano).";
 
 /**
  * A partner contract worked on by conversation, as a LIVING DRAFT (owner's
@@ -344,6 +361,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
             adminFeeFixed: c.adminFeeFixed,
             fixedPayout: c.fixedPayout,
             maintenanceFeePercent: c.maintenanceFeePercent,
+            maintenanceMode: c.maintenanceMode,
             payoutFrequency: c.payoutFrequency,
             payoutDay: c.payoutDay,
             payoutWeekday: c.payoutWeekday,
@@ -487,7 +505,12 @@ function termsSchemaProperties() {
     taxa_percentual: { type: "number", description: "SHARE: % da receita que fica com a empresa" },
     taxa_fixa_por_moto: { type: "number", description: "SHARE: R$ por moto por mês que fica com a empresa" },
     repasse_por_moto: { type: "number", description: "FIXED: R$ por moto por mês para o proprietário" },
-    taxa_de_manutencao_percentual: { type: "number", description: "FIXED: % do repasse descontado para manutenção" },
+    taxa_de_manutencao_percentual: { type: "number", description: "FIXED: o X% da regra da manutenção (ver forma_da_manutencao)" },
+    forma_da_manutencao: {
+      type: "string",
+      enum: ["parte_do_custo", "custo_mais_taxa"],
+      description: "FIXED: parte_do_custo = o proprietário arca com X% do custo real da manutenção do mês; custo_mais_taxa = o custo inteiro + X%",
+    },
     recorrencia: { type: "string", enum: [...PARTNER_PAYOUT_FREQUENCIES] },
     dia_do_mes: { type: "integer", description: "Mensal: dia do repasse" },
     dia_da_semana: { type: "integer", description: "Semanal/quinzenal: 0=domingo … 6=sábado" },

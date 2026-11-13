@@ -26,6 +26,15 @@ export type PartnerShareBase = (typeof PARTNER_SHARE_BASES)[number];
 export const PARTNER_PAYOUT_MODES = ["SHARE", "FIXED"] as const;
 export type PartnerPayoutMode = (typeof PARTNER_PAYOUT_MODES)[number];
 
+/**
+ * FIXED payout: how the real maintenance cost of the month (what the company
+ * paid at the shop for that vehicle) reaches the owner. COST_SHARE = the owner
+ * bears X% of it (the company the rest); COST_PLUS_FEE = the whole cost plus
+ * X% on top. Karina asked to simulate both (2026-11-13).
+ */
+export const PARTNER_MAINTENANCE_MODES = ["COST_SHARE", "COST_PLUS_FEE"] as const;
+export type PartnerMaintenanceMode = (typeof PARTNER_MAINTENANCE_MODES)[number];
+
 /** How often the partner's payout happens (always made outside the system). */
 export const PARTNER_PAYOUT_FREQUENCIES = ["WEEKLY", "BIWEEKLY", "MONTHLY"] as const;
 export type PartnerPayoutFrequency = (typeof PARTNER_PAYOUT_FREQUENCIES)[number];
@@ -111,8 +120,10 @@ export interface PartnerContract {
   payoutMode: PartnerPayoutMode;
   /** FIXED: what the owner gets per vehicle per month (pro rata of the days rented). */
   fixedPayout: number | null;
-  /** FIXED: % of the payout withheld for maintenance (the company maintains). */
+  /** FIXED: the X% of the maintenance rule (see maintenanceMode). */
   maintenanceFeePercent: number | null;
+  /** FIXED: how the month's real maintenance cost comes off the payout. */
+  maintenanceMode: PartnerMaintenanceMode | null;
   payoutFrequency: PartnerPayoutFrequency;
   /** Monthly: day of the month. */
   payoutDay: number | null;

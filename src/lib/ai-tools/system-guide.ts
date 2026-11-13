@@ -246,11 +246,12 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Parceiros (investidores e proprietários)",
     keywords: [
       "parceiro", "investidor", "proprietário", "cadastro do parceiro", "calculadora", "repasse",
-      "repasse fixo", "repasse por moto", "administração", "sublocação", "gestão de bens",
+      "repasse fixo", "repasse por moto", "taxa de manutenção", "parte do custo", "custo mais taxa", "administração", "sublocação", "gestão de bens",
     ],
     text: [
       "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
-      "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por moto\" (o proprietário recebe R$ X por moto por mês, proporcional aos dias em que ela ficou alugada, menos a taxa de manutenção em % e as despesas marcadas como dele — ex.: seguro; o que o locatário paga acima disso fica com a empresa).",
+      "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por moto\" (o proprietário recebe ATÉ R$ X por moto por mês — o teto —, proporcional aos dias em que ela ficou alugada, menos a parte dele na manutenção do mês e as despesas marcadas como dele, como o seguro, descontado inteiro mesmo com a moto parada; o que o locatário paga acima disso fica com a empresa).",
+      "No repasse fixo a empresa faz e paga a manutenção, e \"Manutenção do mês\" diz quanto o proprietário arca: \"Parte do custo\" (X% do que a oficina custou no mês; a empresa arca com o resto) ou \"Custo + taxa\" (o custo inteiro mais X%). A calculadora simula o gasto de oficina do mês e mostra o resultado nas duas formas, para comparar. IPVA e licenciamento com o proprietário são pagos direto por ele (não saem do repasse). Se os descontos passarem do repasse, ele recebe zero e a diferença fica para o repasse seguinte.",
       "Para montar o texto do contrato com o assistente, veja \"Montar o contrato do parceiro com o Livrinho\".",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
     ].join("\n"),
