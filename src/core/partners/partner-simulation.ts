@@ -5,6 +5,7 @@ import {
   type PartnerCost,
   type PartnerCostPayer,
   type PartnerPayoutFrequency,
+  type PartnerPayoutMode,
   type PartnerShareBase,
 } from "./partner.entity";
 
@@ -34,6 +35,12 @@ export interface PartnerSimulationInput {
   /** Management: % of the revenue that is the company's, and/or a fixed amount per vehicle per month. */
   adminFeePercent: number | null;
   adminFeeFixed: number | null;
+  /** Management: SHARE (default) or FIXED payout per vehicle. */
+  payoutMode?: PartnerPayoutMode;
+  /** FIXED: per vehicle per month, before the occupancy. */
+  fixedPayout?: number | null;
+  /** FIXED: % of the payout withheld for maintenance. */
+  maintenanceFeePercent?: number | null;
   payoutFrequency: PartnerPayoutFrequency;
   costs: Record<PartnerCost, PartnerCostPayer>;
   /** Groups of vehicles renting at the same price. */
@@ -54,6 +61,8 @@ export interface PartnerSimulation {
   /** What the partner's % is taken from (investment), or the company's fee (management). */
   base: number;
   adminFee: number;
+  /** FIXED: the maintenance fee withheld from the payout (0 otherwise). */
+  maintenanceFee: number;
   /** The partner's share before the costs that are theirs. */
   partnerGross: number;
   /** What the partner receives in the month. */
@@ -73,8 +82,11 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  *   minus the costs that are the partner's;
  * - investment on PROFIT: the costs (all but the renter's) come out first,
  *   then the partner gets the % of what's left (no cost is the partner's);
- * - management: the company keeps its fee (% of the revenue and/or fixed per
- *   vehicle) and pays its costs; the owner gets the rest minus their costs.
+ * - management (SHARE): the company keeps its fee (% of the revenue and/or
+ *   fixed per vehicle) and pays its costs; the owner gets the rest minus their costs;
+ * - management (FIXED): the owner gets a fixed amount per vehicle, pro rata of
+ *   the days rented, minus the maintenance fee (%) and their costs; the company
+ *   keeps what the renters paid above it.
  * Simulation only (nothing is saved); the real payout follows what was paid.
  */
 export function simulatePartnerContract(input: PartnerSimulationInput): PartnerSimulation {
@@ -95,6 +107,7 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
 
   let base = 0;
   let adminFee = 0;
+  let maintenanceFee = 0;
   let partnerGross = 0;
   let partnerNet = 0;
   let companyNet = 0;
@@ -112,6 +125,16 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
       partnerNet = partnerGross - costsByPayer.PARTNER;
       companyNet = revenue - partnerGross - costsByPayer.COMPANY;
     }
+  } else if (input.payoutMode === "FIXED") {
+    // The owner's fixed amount per vehicle, proportional to the days rented
+    // (the occupancy); the maintenance fee and the owner's costs come off it.
+    // What the renters pay above the payout stays with the company.
+    partnerGross = Math.max(0, input.fixedPayout ?? 0) * vehicleCount * occupancy;
+    maintenanceFee = (Math.max(0, input.maintenanceFeePercent ?? 0) / 100) * partnerGross;
+    base = revenue;
+    partnerNet = partnerGross - maintenanceFee - costsByPayer.PARTNER;
+    adminFee = revenue - partnerGross + maintenanceFee;
+    companyNet = adminFee - costsByPayer.COMPANY;
   } else {
     adminFee =
       (Math.max(0, input.adminFeePercent ?? 0) / 100) * revenue +
@@ -134,6 +157,7 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
     },
     base: cents(base),
     adminFee: cents(adminFee),
+    maintenanceFee: cents(maintenanceFee),
     partnerGross: cents(partnerGross),
     partnerNet: cents(partnerNet),
     companyNet: cents(companyNet),

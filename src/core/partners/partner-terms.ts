@@ -16,6 +16,11 @@ export function termsSnapshot(c: PartnerContract) {
     sharePercent: c.sharePercent,
     adminFeePercent: c.adminFeePercent,
     adminFeeFixed: c.adminFeeFixed,
+    // Only when FIXED: a version frozen before the mode existed must still
+    // match a contract that stayed on the share of the revenue.
+    ...(c.payoutMode === "FIXED"
+      ? { payoutMode: c.payoutMode, fixedPayout: c.fixedPayout, maintenanceFeePercent: c.maintenanceFeePercent }
+      : {}),
     payoutFrequency: c.payoutFrequency,
     payoutDay: c.payoutDay,
     payoutWeekday: c.payoutWeekday,

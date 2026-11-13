@@ -6,6 +6,7 @@ import {
   PARTNER_COST_PAYERS,
   PARTNER_COSTS,
   PARTNER_PAYOUT_FREQUENCIES,
+  PARTNER_PAYOUT_MODES,
   RENTER_PAYABLE_COSTS,
   PARTNER_CONTRACT_TYPES,
   PARTNER_CONTRIBUTION_TYPES,
@@ -75,6 +76,9 @@ export const partnerContractSchema = z
     sharePercent: percent,
     adminFeePercent: percent,
     adminFeeFixed: money,
+    payoutMode: z.enum(PARTNER_PAYOUT_MODES).default("SHARE"),
+    fixedPayout: money,
+    maintenanceFeePercent: percent,
     payoutFrequency: z.enum(PARTNER_PAYOUT_FREQUENCIES).default("MONTHLY"),
     payoutDay: z.coerce.number().int().min(1, "Dia inválido").max(31, "Dia inválido").nullish(),
     payoutWeekday: z.coerce.number().int().min(0, "Dia inválido").max(6, "Dia inválido").nullish(),
@@ -116,6 +120,10 @@ export const partnerContractSchema = z
       }
       if (!c.shareBase) ctx.addIssue({ code: "custom", path: ["shareBase"], message: "Escolha a base" });
       if (c.sharePercent == null) ctx.addIssue({ code: "custom", path: ["sharePercent"], message: "Informe o percentual" });
+    } else if (c.payoutMode === "FIXED") {
+      if (!c.fixedPayout) {
+        ctx.addIssue({ code: "custom", path: ["fixedPayout"], message: "Informe o repasse por moto" });
+      }
     } else if (c.adminFeePercent == null && c.adminFeeFixed == null) {
       ctx.addIssue({ code: "custom", path: ["adminFeePercent"], message: "Informe a taxa (percentual, fixa ou as duas)" });
     }
@@ -129,8 +137,12 @@ export const partnerContractSchema = z
       contributionDate: investment && c.contributionType === "CASH" ? (c.contributionDate ?? null) : null,
       shareBase: investment ? (c.shareBase ?? null) : null,
       sharePercent: investment ? (c.sharePercent ?? null) : null,
-      adminFeePercent: c.adminFeePercent ?? null,
-      adminFeeFixed: c.adminFeeFixed ?? null,
+      // The fixed payout replaces the fee: one way of paying the owner at a time.
+      payoutMode: investment ? ("SHARE" as const) : c.payoutMode,
+      adminFeePercent: !investment && c.payoutMode === "FIXED" ? null : (c.adminFeePercent ?? null),
+      adminFeeFixed: !investment && c.payoutMode === "FIXED" ? null : (c.adminFeeFixed ?? null),
+      fixedPayout: !investment && c.payoutMode === "FIXED" ? (c.fixedPayout ?? null) : null,
+      maintenanceFeePercent: !investment && c.payoutMode === "FIXED" ? (c.maintenanceFeePercent ?? null) : null,
       // Monthly takes a day of the month; weekly/biweekly a weekday.
       payoutDay: c.payoutFrequency === "MONTHLY" ? (c.payoutDay ?? null) : null,
       payoutWeekday: c.payoutFrequency === "MONTHLY" ? null : (c.payoutWeekday ?? null),

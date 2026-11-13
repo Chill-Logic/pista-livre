@@ -140,6 +140,20 @@ ${costsClause(contract, "INVESTIDOR")}
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;
 }
 
+/**
+ * The fixed payout (management, FIXED): the owner gets a fixed amount per
+ * vehicle per month, pro rata of the days it was rented, minus the maintenance
+ * fee and the owner's costs; the rest of what the renters pay is the
+ * company's remuneration.
+ */
+function fixedPayoutClause(contract: PartnerContract): string {
+  const fee = contract.maintenanceFeePercent;
+  return `<p>2.1. Pela entrega dos veículos, a ADMINISTRADORA repassará ao PROPRIETÁRIO o valor fixo de ${money(contract.fixedPayout)} por mês por veículo, proporcional aos dias em que o veículo esteve locado no período. Veículo parado, sem locatário, tem o repasse reduzido na mesma proporção dos dias sem uso.</p>
+<p>2.2. Do repasse serão deduzidos${fee ? ` a taxa de manutenção de ${percent(fee)} do valor apurado, destinada às manutenções preventivas e corretivas realizadas pela ADMINISTRADORA, e` : ""} as despesas a cargo do PROPRIETÁRIO previstas na Cláusula Terceira, pelo valor efetivamente pago.</p>
+<p>2.3. O valor pago pelos locatários que exceder o repasse constitui a remuneração da ADMINISTRADORA pela administração e locação dos veículos.</p>
+<p>2.4. O repasse será feito ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`;
+}
+
 function management({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
   const fee = [
     contract.adminFeePercent != null ? `${percent(contract.adminFeePercent)} da receita efetivamente recebida` : null,
@@ -157,8 +171,8 @@ ${vehicleList(vehicles, false)}
 <p>1.2. A ADMINISTRADORA fará a locação, a cobrança, a manutenção e a relação com os locatários, que são clientes da ADMINISTRADORA.</p>
 <p>1.3. A ADMINISTRADORA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao PROPRIETÁRIO.</p>
 <h2>CLÁUSULA SEGUNDA – DA REMUNERAÇÃO</h2>
-<p>2.1. Pela administração, a ADMINISTRADORA fará jus a ${fee || "[taxa a definir]"}.</p>
-<p>2.2. O valor recebido dos locatários, deduzidos a taxa de administração e as despesas dos veículos combinadas entre as partes, será repassado ao PROPRIETÁRIO ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>
+${contract.payoutMode === "FIXED" ? fixedPayoutClause(contract) : `<p>2.1. Pela administração, a ADMINISTRADORA fará jus a ${fee || "[taxa a definir]"}.</p>
+<p>2.2. O valor recebido dos locatários, deduzidos a taxa de administração e as despesas dos veículos combinadas entre as partes, será repassado ao PROPRIETÁRIO ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`}
 <h2>CLÁUSULA TERCEIRA – DAS DESPESAS E DAS OBRIGAÇÕES</h2>
 ${costsClause(contract, "PROPRIETÁRIO")}
 <p>3.1. O PROPRIETÁRIO mantém a documentação dos veículos regular.</p>

@@ -10,6 +10,8 @@ type Ctx = { params: Promise<{ id: string }> };
  * POST /api/v1/partners/:id/contracts {type (INVESTMENT|MANAGEMENT),
  * contributionType? (ASSETS|CASH), contributionAmount?, contributionDate?,
  * shareBase? (REVENUE|PROFIT), sharePercent?, adminFeePercent?, adminFeeFixed?,
+ * payoutMode? (SHARE|FIXED — management: fixed payout per vehicle), fixedPayout?,
+ * maintenanceFeePercent?,
  * payoutDay?, startDate, endDate?, notes?} → 201 + contract (a DRAFT: add the
  * motorcycles, then activate with PATCH status=ACTIVE).
  */

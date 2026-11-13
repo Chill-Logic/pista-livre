@@ -2160,6 +2160,12 @@ model PartnerContract {
   /// Taxa da empresa (administração; pode existir no investimento sobre o lucro).
   adminFeePercent    Decimal?                 @db.Decimal(5, 2)
   adminFeeFixed      Decimal?                 @db.Decimal(10, 2)
+  /// Management: SHARE (fee %, owner gets the rest) | FIXED (fixed payout per vehicle, pro rata of the days rented).
+  payoutMode            String                @default("SHARE")
+  /// FIXED: per vehicle per month.
+  fixedPayout           Decimal?              @db.Decimal(10, 2)
+  /// FIXED: % of the payout withheld for maintenance.
+  maintenanceFeePercent Decimal?              @db.Decimal(5, 2)
   /// Repasse (sempre por fora): recorrência, dia do mês (mensal) ou da semana (semanal/quinzenal, 0 = domingo).
   payoutFrequency    PartnerPayoutFrequency   @default(MONTHLY)
   payoutDay          Int?

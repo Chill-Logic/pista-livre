@@ -129,6 +129,14 @@ export const PARTNER_TOOLS: AiTool[] = [
           : null,
         parte_do_parceiro: c.shareBase ? { base: label(PARTNER_SHARE_BASE_LABELS, c.shareBase), percentual: c.sharePercent } : null,
         taxa_da_empresa: c.adminFeePercent != null || c.adminFeeFixed != null ? { percentual: c.adminFeePercent, fixa_por_moto: c.adminFeeFixed } : null,
+        repasse_fixo:
+          c.payoutMode === "FIXED"
+            ? {
+                por_moto_por_mes: c.fixedPayout,
+                proporcional_aos_dias_alugados: true,
+                taxa_de_manutencao_percentual: c.maintenanceFeePercent,
+              }
+            : null,
         repasse: {
           recorrencia: label(PARTNER_PAYOUT_FREQUENCY_LABELS, c.payoutFrequency),
           dia_do_mes: c.payoutDay,

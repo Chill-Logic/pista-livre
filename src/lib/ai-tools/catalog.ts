@@ -12,6 +12,7 @@ import { GUIDE_TOOLS } from "./tools/guide";
 import { MAINTENANCE_WRITE_TOOLS } from "./tools/maintenance-write";
 import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
+import { PARTNER_CONTRACT_WRITE_TOOLS } from "./tools/partner-contract-write";
 import { REGISTER_TOOLS } from "./tools/registers";
 import { REGISTRATION_WRITE_TOOLS } from "./tools/registration-write";
 import { RECONCILIATION_TOOLS } from "./tools/reconciliation";
@@ -40,6 +41,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
+  ["Parceiros (escrita)", PARTNER_CONTRACT_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Busca", SEARCH_TOOLS],
   ["Sempre ligada", [...GUIDE_TOOLS, ...GAP_TOOLS]],

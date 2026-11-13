@@ -40,7 +40,7 @@ export interface AiWriteProposal {
 }
 
 export interface AiProposalForm {
-  kind: "customer" | "rental";
+  kind: "customer" | "rental" | "partnerContract";
   values: Record<string, unknown>;
   /** field → "da CNH anexada", "da ficha", "você disse no chat". */
   origins: Record<string, string>;

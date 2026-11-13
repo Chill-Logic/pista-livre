@@ -15,6 +15,17 @@ export type PartnerContributionType = (typeof PARTNER_CONTRIBUTION_TYPES)[number
 export const PARTNER_SHARE_BASES = ["REVENUE", "PROFIT"] as const;
 export type PartnerShareBase = (typeof PARTNER_SHARE_BASES)[number];
 
+/**
+ * How a MANAGEMENT contract pays the owner. SHARE = the company keeps its fee
+ * (% and/or fixed) and the owner gets the rest; FIXED = the owner gets a fixed
+ * amount per vehicle per month, proportional to the days it was rented, minus
+ * the maintenance fee (% of that amount) and the costs that are the owner's —
+ * what the renter pays above it stays with the company (the "repasse fixo" of
+ * the Italo contract, 2026-11-13).
+ */
+export const PARTNER_PAYOUT_MODES = ["SHARE", "FIXED"] as const;
+export type PartnerPayoutMode = (typeof PARTNER_PAYOUT_MODES)[number];
+
 /** How often the partner's payout happens (always made outside the system). */
 export const PARTNER_PAYOUT_FREQUENCIES = ["WEEKLY", "BIWEEKLY", "MONTHLY"] as const;
 export type PartnerPayoutFrequency = (typeof PARTNER_PAYOUT_FREQUENCIES)[number];
@@ -82,6 +93,12 @@ export interface PartnerContract {
   sharePercent: number | null;
   adminFeePercent: number | null;
   adminFeeFixed: number | null;
+  /** Management: share of the revenue (default) or a fixed payout per vehicle. */
+  payoutMode: PartnerPayoutMode;
+  /** FIXED: what the owner gets per vehicle per month (pro rata of the days rented). */
+  fixedPayout: number | null;
+  /** FIXED: % of the payout withheld for maintenance (the company maintains). */
+  maintenanceFeePercent: number | null;
   payoutFrequency: PartnerPayoutFrequency;
   /** Monthly: day of the month. */
   payoutDay: number | null;

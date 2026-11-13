@@ -7,6 +7,7 @@ const contract = (patch: Partial<PartnerContract> = {}): PartnerContract => ({
   id: "c1", code: "PAR-1", partnerId: "p1", type: "INVESTMENT", status: "DRAFT",
   contributionType: "ASSETS", contributionAmount: null, contributionDate: null,
   shareBase: "REVENUE", sharePercent: 50, adminFeePercent: null, adminFeeFixed: null,
+  payoutMode: "SHARE", fixedPayout: null, maintenanceFeePercent: null,
   payoutFrequency: "MONTHLY", payoutDay: 10, payoutWeekday: null,
   costs: { maintenance: "PARTNER", insurance: "COMPANY", tracker: "COMPANY", taxes: "COMPANY", fines: "RENTER" },
   startDate: "2026-11-01", endDate: null, notes: null, documentId: null, documentGeneratedAt: null,
@@ -47,5 +48,15 @@ describe("partner terms", () => {
     );
     const v = contract().vehicles;
     assert.equal(sameTerms(base, termsSnapshot(contract({ vehicles: [{ ...v[0], offerRate: 480 }, v[1]] }))), false);
+  });
+
+  it("o modo percentual não entra no retrato (versões antigas continuam iguais)", () => {
+    const snap = termsSnapshot(contract()) as Record<string, unknown>;
+    assert.equal("payoutMode" in snap, false);
+  });
+
+  it("repasse fixo entra no retrato: mudar o valor pede nova proposta", () => {
+    const fixed = contract({ type: "MANAGEMENT", payoutMode: "FIXED", fixedPayout: 1000, maintenanceFeePercent: 10 });
+    assert.equal(sameTerms(termsSnapshot(fixed), termsSnapshot({ ...fixed, fixedPayout: 900 })), false);
   });
 });

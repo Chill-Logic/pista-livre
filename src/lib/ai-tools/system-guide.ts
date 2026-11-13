@@ -204,9 +204,14 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   {
     id: "parceiros",
     title: "Parceiros (investidores e proprietários)",
-    keywords: ["parceiro", "investidor", "proprietário", "contrato de parceiro", "calculadora", "repasse"],
+    keywords: [
+      "parceiro", "investidor", "proprietário", "contrato de parceiro", "calculadora", "repasse",
+      "repasse fixo", "repasse por moto", "administração", "sublocação", "gestão de bens",
+    ],
     text: [
       "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
+      "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por moto\" (o proprietário recebe R$ X por moto por mês, proporcional aos dias em que ela ficou alugada, menos a taxa de manutenção em % e as despesas marcadas como dele — ex.: seguro; o que o locatário paga acima disso fica com a empresa).",
+      "Atalho com o assistente: cole no chat a conversa com o combinado (ex.: a mensagem do WhatsApp) e peça para montar o contrato do parceiro. Ele propõe os campos e o cenário da calculadora; \"Preencher na tela\" preenche campo a campo mostrando de onde veio cada valor. Cláusulas que não são campos (aviso prévio, sinistro, reavaliação…) vão para as observações e depois para o texto do contrato, no editor com IA.",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
     ].join("\n"),
   },

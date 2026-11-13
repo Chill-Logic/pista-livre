@@ -854,6 +854,20 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   ou "ignorar este pix" (`targetKey: "line"`); o par nunca volta. Idempotente. Staff.
 - Ferramenta da IA/MCP: `pix_para_conciliar` (leitura).
 
+### Contrato de parceiro — repasse fixo por moto (2026-11-13, backend 1.8.0)
+- Contrato de ADMINISTRAÇÃO ganhou `payoutMode` (`SHARE` = taxa da empresa, padrão / `FIXED` = repasse fixo),
+  `fixedPayout` (R$ por moto por mês, proporcional aos dias alugados) e `maintenanceFeePercent` (% do repasse
+  retido para manutenção). Em `FIXED` a taxa da empresa é zerada e `fixedPayout` é obrigatório (422
+  `fields.fixedPayout`). Valem em `POST /partners/:id/contracts`, `PATCH /partner-contracts/:id`, no DTO do
+  contrato e na área do parceiro (`/partner`, propostas). O retrato dos termos só inclui os campos em `FIXED`
+  (propostas antigas continuam iguais).
+- `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
+  `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
+  manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
+- Livrinho/MCP: `preparar_contrato_de_parceiro` (escrita, desligada por padrão — liberar em Permissões da IA):
+  monta o rascunho a partir da conversa colada, com o cenário da calculadora; "Preencher na tela" usa o form
+  kind `partnerContract` (rota `/gestao/parceiros/:id/contratos/novo`).
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.
