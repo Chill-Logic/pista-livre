@@ -6,6 +6,7 @@ import { env } from "./src/infra/config/env";
 import { setSocketServer } from "./src/infra/events/socket-registry";
 import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
+import { container } from "./src/infra/container";
 
 const dev = env.NODE_ENV !== "production";
 const app = next({ dev });
@@ -82,6 +83,24 @@ async function main() {
   // criptografia rodam juntos e são o pico de memória do container.
   setTimeout(runBilling, 30_000);
   setInterval(runBilling, 60 * 60 * 1000);
+
+  // Universal search (Ctrl+K): the index is a projection of the real tables,
+  // re-synced after every write (api/v1 + domain events). This timer catches
+  // what changed elsewhere (webhooks, jobs, MCP, the clock turning a charge
+  // overdue) and pulls the text of new PDF receipts/invoices first.
+  const runSearch = async () => {
+    try {
+      const pdfs = await container.documentTexts.run();
+      const r = await container.searchIndex.sync();
+      if (r.written || r.removed || pdfs) {
+        console.log(`[search] pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
+      }
+    } catch (error) {
+      console.error("[search] sync failed:", error);
+    }
+  };
+  setTimeout(runSearch, 45_000);
+  setInterval(runSearch, 5 * 60 * 1000);
 }
 
 main().catch((error) => {

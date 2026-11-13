@@ -1,5 +1,11 @@
 # Plano — Smart Search (busca universal, Ctrl+K, sem IA)
 
+> **Status (2026-11-12): as 3 fases foram feitas juntas** (pedido do dono: "faz tudo logo") — backend
+> 1.6.0 + webapp 1.3.0. Respostas às perguntas do fim: tudo de uma vez; só na gestão (portal fica de
+> fora); peso no ranking: locações › cobranças › clientes › veículos. Detalhes de como ficou em
+> `docs/api-v1.md` (seção "Busca universal") e no `CLAUDE.md`. Diferenças do plano: sem extensão
+> `unaccent` (o texto chega dobrado do app) e sem coluna `url` (o webapp monta a rota pelo `target`).
+
 Pedido do dono em 2026-11-12: "um motor de busca desse [command palette estilo DocSearch/Algolia]
 que seja capaz de achar qualquer coisa em qualquer lugar SEM IA". Este documento é o ponto de
 partida de uma sessão nova: o dono vai abrir e dizer **"vamos implementar o smart search"**.

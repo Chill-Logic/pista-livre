@@ -172,6 +172,12 @@ import { S3FileStorage } from "./storage/s3-storage.adapter";
 import { PdfLibGenerator } from "./pdf/pdf-lib.adapter";
 import { SocketEventBus } from "./events/socket-event-bus.adapter";
 import { fieldCipher } from "./crypto/field-cipher";
+import { SearchIndexService } from "@/core/search/search-index.service";
+import { SearchService } from "@/core/search/search.service";
+import { findGuideSections, renderGuide } from "@/lib/ai-tools/system-guide";
+import { DocumentTextExtractor } from "./search/document-text-extractor";
+import { PrismaSearchIndexStore } from "./search/prisma-search-index.store";
+import { PrismaSearchSource } from "./search/prisma-search-source";
 import { getSocketServer } from "./events/socket-registry";
 import { AsaasGateway } from "./payments/asaas.gateway";
 import { ClicksignProvider } from "./signatures/clicksign.provider";
@@ -254,6 +260,10 @@ export interface Container {
   bankProvider: BankProvider;
   bankReader: BankReadPort;
   eventBus: EventBus;
+  /** Universal search (Ctrl+K) and its index. */
+  search: SearchService;
+  searchIndex: SearchIndexService;
+  documentTexts: DocumentTextExtractor;
 }
 
 function build(): Container {
@@ -263,9 +273,13 @@ function build(): Container {
   // vehicle between "em contratação" and "reservado": the rentals service is
   // told after the event reaches the screens. Late-bound (rentals is built below).
   let onRentalMoney: ((rentalId: string) => void) | null = null;
+  // Something changed somewhere: the search index catches up (debounced).
+  const searchStore = new PrismaSearchIndexStore(prisma);
+  const searchIndex = new SearchIndexService(new PrismaSearchSource(prisma), searchStore);
   const eventBus: EventBus = {
     publish(event) {
       socketBus.publish(event);
+      searchIndex.schedule();
       if (
         (event.type === "payment.created" || event.type === "payment.updated" || event.type === "payment.deleted") &&
         event.payload.rentalId
@@ -787,6 +801,25 @@ function build(): Container {
     bankProvider,
     bankReader: inter,
     eventBus,
+    search: new SearchService(
+      searchStore,
+      async (cpf) =>
+        (
+          await prisma.customer.findMany({
+            where: { documentHash: fieldCipher.blindIndex(cpf) },
+            select: { id: true },
+          })
+        ).map((c) => c.id),
+      (query) => {
+        const urls = {
+          gestao: env.SPA_GESTAO_URL.replace(/\/$/, ""),
+          cliente: env.SPA_CLIENTE_URL.replace(/\/$/, ""),
+        };
+        return findGuideSections(query, 3).map((s) => ({ id: s.id, title: s.title, text: renderGuide(s, urls) }));
+      },
+    ),
+    searchIndex,
+    documentTexts: new DocumentTextExtractor(prisma, storage, fieldCipher),
   };
 }
 

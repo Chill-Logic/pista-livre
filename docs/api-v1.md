@@ -821,6 +821,25 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
 - `GET /projections/report?sim=` → `application/pdf` (inline): o relatório do contador, o mesmo de
   `/api/projections/report`.
 
+### Busca universal — Ctrl+K (2026-11-12, backend 1.6.0)
+Sem IA: índice `search_entries` no Postgres (pg_trgm + tsvector 'simple' sobre texto dobrado),
+projetado das tabelas reais por `SearchIndexService` (diff por hash; sincroniza ~1,5 s após qualquer
+escrita do v1 ou evento de domínio e a cada 5 min no `server.ts`). CPF/RG/CNH/endereço nunca entram.
+- `GET /search?q=&types=rental,payment&perGroup=5` → `{ query, patterns: string[], groups: [{ key, label,
+  items: [{ type, id, title, subtitle, snippet, target: {type, id}, details: [{label, value}],
+  occurredAt }], total }], guide: [{ id, title, text }] }`. `key` = `shortcut` (padrão reconhecido:
+  placa, `LOC-`, CPF completo via blind index, telefone, e-mail, valor `130,16`/`R$ 450`, data `22/07`,
+  E2E do pix) ou o tipo (`rental`, `payment`, `customer`, `vehicle`, `maintenance`, `customerDebt`,
+  `receipt`, `lead`, `proposal`, `document`, `inspection`, `debt`, `expense`, `supplier`, `partner`), na
+  ordem do dono (locações › cobranças › clientes › veículos › …). `target` = o que abrir (a cobrança abre a
+  locação; a conta do mês abre o mês `YYYY-MM`). `guide` = até 3 seções do manual (só sem `types`).
+  `types` desconhecidos são ignorados. Staff.
+- `POST /search/reindex` → `{ written, removed, total, ms, pdfs }`: sincroniza já (idempotente). Staff.
+  Mesmo efeito: `npm run db:search:rebuild`.
+- Texto de PDF (recibo/NF de manutenção, conta, cobrança, dívida, débito de cliente, custo fixo) é extraído
+  sem IA (`unpdf`, precisa Node 22) para `document_texts`; números com cara de CPF viram `[cpf]`.
+- Ferramenta da IA/MCP: `buscar_tudo` (mesmo serviço).
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.

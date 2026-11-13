@@ -14,6 +14,7 @@ import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { REGISTER_TOOLS } from "./tools/registers";
 import { REGISTRATION_WRITE_TOOLS } from "./tools/registration-write";
+import { SEARCH_TOOLS } from "./tools/search";
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 
 export type { AiTool } from "./shared";
@@ -39,6 +40,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
+  ["Busca", SEARCH_TOOLS],
   ["Sempre ligada", [...GUIDE_TOOLS, ...GAP_TOOLS]],
 ];
 

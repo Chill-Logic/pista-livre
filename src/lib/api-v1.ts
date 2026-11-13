@@ -156,6 +156,8 @@ export function withCors(req: Request, res: Response): Response {
   return res;
 }
 
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
 /**
  * Wraps a v1 route handler: maps thrown errors to the standard body and adds
  * CORS to every response (errors included, or the SPA can't read a 401).
@@ -170,6 +172,8 @@ export function apiRoute<Ctx = unknown>(
     } catch (error) {
       res = apiErrorResponse(error);
     }
+    // A write went through: the universal search catches up (debounced, never throws).
+    if (!READ_METHODS.has(req.method) && res.status < 400) container.searchIndex.schedule();
     return withCors(req, res);
   };
 }

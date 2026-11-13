@@ -1211,6 +1211,8 @@ model Document {
   createdAt   DateTime          @default(now())
 
   category DocumentCategory? @relation(fields: [categoryId], references: [id])
+  /// Text extracted from the PDF for the universal search (receipts/NF only).
+  searchText DocumentText?
 
   @@index([ownerType, ownerId])
   @@index([categoryId])
@@ -2323,3 +2325,50 @@ model LandingPageVersion {
   @@map("landing_page_versions")
 }
 
+
+// Smart search (Ctrl+K): one row per findable record, PROJECTED from the real
+// tables by SearchIndexService (never written by hand; diffed by `hash`).
+// Texts come folded from the app; `tsv` ('simple') and `searchText` (pg_trgm)
+// are written by the repository in raw SQL. No encrypted PII ever goes here.
+model SearchEntry {
+  id         String                   @id @default(cuid())
+  companyId  String?
+  entityType String
+  entityId   String
+  title      String
+  subtitle   String?
+  body       String?
+  keywords   String?
+  searchText String
+  tsv        Unsupported("tsvector")?
+  targetType String
+  targetId   String?
+  dates      DateTime[]               @default([]) @db.Date
+  amounts    Decimal[]                @default([]) @db.Decimal(12, 2)
+  boost      Int                      @default(0)
+  occurredAt DateTime?
+  details    Json                     @default("[]")
+  hash       String
+  updatedAt  DateTime                 @default(now()) @updatedAt
+
+  @@unique([entityType, entityId])
+  @@index([companyId])
+  @@index([tsv], type: Gin)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin, map: "search_entries_searchText_trgm_idx")
+  @@index([dates], type: Gin)
+  @@index([amounts], type: Gin)
+  @@map("search_entries")
+}
+
+// Text of a PDF document for the search (DocumentTextExtractor). `status`:
+// ok | empty | skipped | failed — a row means "already tried", never retried
+// in a loop.
+model DocumentText {
+  documentId  String   @id
+  text        String?
+  status      String
+  extractedAt DateTime @default(now())
+  document    Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@map("document_texts")
+}

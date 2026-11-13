@@ -17,6 +17,21 @@ export interface GuideSection {
 
 export const SYSTEM_GUIDE: GuideSection[] = [
   {
+    id: "busca-universal",
+    title: "Busca universal (Ctrl+K): achar qualquer coisa no sistema",
+    keywords: [
+      "busca", "buscar", "procurar", "pesquisar", "achar", "encontrar", "ctrl k", "ctrl+k", "atalho de busca",
+      "onde acho", "não acho", "lupa", "busca rápida", "procuro", "buscar placa", "procurar placa", "procurar pelo valor", "procurar pela data",
+    ],
+    text: [
+      "Em qualquer tela da gestão: aperte Ctrl+K (Cmd+K no Mac) ou / (fora de um campo de texto). No computador também há o botão \"Buscar\" no topo; no celular, a lupa na barra de cima abre a busca em tela cheia.",
+      "Uma caixa só acha: locações, cobranças, clientes, veículos, manutenções, débitos de clientes, pix recebidos, leads, propostas, documentos (inclusive o texto de recibos e notas em PDF), vistorias, dívidas da empresa, contas do mês, custos fixos e parceiros — além das telas do menu, das ações (\"Nova locação\", \"Novo cliente\", \"Registrar manutenção\"…) e deste manual.",
+      "Atalhos que ela reconhece sozinha: placa (TUJ4I72 ou tuj-4i72) → o veículo e a locação dele; código da locação (LOC-…); CPF completo → o cliente; telefone com DDD; e-mail; valor (\"130,16\" ou \"R$ 450\") → cobranças, débitos, manutenções e contas com esse valor; data (\"22/07\" ou \"22/07/2026\") → o que venceu, foi pago ou aconteceu no dia; id do pix (E2E).",
+      "Nome com erro de digitação também acha (\"mariana sousa\" acha \"Mariana Souza\"). Os resultados vêm em grupos (Locações, Cobranças, Clientes, Veículos…); setas ↑/↓ escolhem, Enter abre, Esc fecha. No computador, a coluna da direita mostra o resumo do item escolhido. \"Ver todos\" abre mais resultados de um grupo.",
+      "A caixa vazia mostra as últimas buscas e atalhos. O que foi cadastrado ou mudou aparece na busca em segundos.",
+    ].join("\n"),
+  },
+  {
     id: "pre-cadastro",
     title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",
     keywords: [
