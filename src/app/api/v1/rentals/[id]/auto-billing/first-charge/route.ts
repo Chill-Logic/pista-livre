@@ -10,9 +10,12 @@ export const OPTIONS = preflight;
 
 /**
  * GET /api/v1/rentals/:id/auto-billing/first-charge?firstDueDate=yyyy-mm-dd
- * → {full, prorated: {amount, from, through, days, cycleDays}|null}. What the
- * 1st rent charge would be, whole or only the days from the rental start to
- * the due date (post-paid, non-daily, when that piece is shorter than a cycle).
+ * → {full, prorated: {amount, from, through, days, cycleDays, extended,
+ * uncoveredThrough}|null}. What the 1st rent charge would be: one cycle, or
+ * every day from the rental start to the due date (post-paid, non-daily) —
+ * shorter than a cycle (a part of it) or longer (`extended`: the cycle AND
+ * the days before, which "one cycle" would leave uncharged up to
+ * `uncoveredThrough`).
  * Nothing is saved.
  */
 export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
@@ -26,7 +29,15 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     return NextResponse.json({
       full: rateOn(rental, new Date(due)),
       prorated: p
-        ? { amount: p.prorated, from: p.from, through: p.through, days: p.days, cycleDays: p.cycleDays }
+        ? {
+            amount: p.prorated,
+            from: p.from,
+            through: p.through,
+            days: p.days,
+            cycleDays: p.cycleDays,
+            extended: p.extended,
+            uncoveredThrough: p.uncoveredThrough,
+          }
         : null,
     });
   },

@@ -57,6 +57,37 @@ describe("firstChargeProration", () => {
     assert.equal(p?.days, 6);
   });
 
+  it("semanal maior que um ciclo: começou 13/11, vence 23/11 → semana + 4 dias", () => {
+    const r = rental({ startDate: day("2026-11-13"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
+    const p = firstChargeProration(r, day("2026-11-23"));
+    assert.ok(p);
+    assert.equal(p.extended, true);
+    assert.equal(p.days, 11);
+    assert.equal(p.full, 450);
+    // 13–19 (semana inteira) + 20–23 (4 de 7 dias)
+    assert.equal(p.prorated, 707.14);
+    assert.equal(p.from, "2026-11-13");
+    assert.equal(p.through, "2026-11-23");
+    // Só a semana (17–23): 13–16 ficariam sem cobrança.
+    assert.equal(p.uncoveredThrough, "2026-11-16");
+    assert.equal(p.segment.from, "2026-11-24");
+  });
+
+  it("pedaço curto continua igual (sem dias a descobrir)", () => {
+    const r = rental({ startDate: day("2026-11-13"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
+    const p = firstChargeProration(r, day("2026-11-16"));
+    assert.equal(p?.extended, false);
+    assert.equal(p?.prorated, 257.14);
+    assert.equal(p?.uncoveredThrough, null);
+  });
+
+  it("mensal maior que um ciclo: começou 11/11, vence 20/12 → mês + 10 dias", () => {
+    const p = firstChargeProration(rental(), day("2026-12-20"));
+    assert.equal(p?.extended, true);
+    assert.equal(p?.prorated, 1851.61);
+    assert.equal(p?.uncoveredThrough, "2026-11-20");
+  });
+
   it("não se aplica: ciclo inteiro, pré-pago ou diária", () => {
     assert.equal(firstChargeProration(rental(), day("2026-12-10")), null);
     assert.equal(firstChargeProration(rental({ rentBillingTiming: "CYCLE_START" } as Partial<Rental>), day("2026-12-05")), null);

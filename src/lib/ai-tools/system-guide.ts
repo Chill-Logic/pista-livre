@@ -154,10 +154,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "cobranca-automatica",
     area: "Cobrança e financeiro",
     title: "Cobrança automática do aluguel",
-    keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional"],
+    keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional", "dias de antes", "dias sem cobrança"],
     text: [
       "Na locação, card \"Cobrança automática\" › \"Habilitar\": escolha por onde cobrar (Asaas, com fatura e pix; ou fora do Asaas, no pix da empresa) e a data da 1ª cobrança.",
       "Se a locação começou no meio do ciclo (pós-pago), o diálogo oferece a 1ª cobrança proporcional (só os dias) ou inteira.",
+      "Se a 1ª cobrança fica a MAIS de um ciclo do início (começou 13/11, a 1ª semanal vence 23/11), o diálogo oferece \"Com os dias de antes\" (a semana e os dias desde o início, numa cobrança só) ou \"Só o ciclo\" — nesse caso avisa quais dias ficam sem cobrança, porque a automação não volta atrás.",
       "No mensal, o dia do vencimento é o da 1ª cobrança. Depois o sistema emite cada cobrança sozinho, alguns dias antes do vencimento.",
     ].join("\n"),
   },

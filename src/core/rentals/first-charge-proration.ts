@@ -13,14 +13,25 @@ import { isoDay, rateSegmentsOf, rentCycleAt, segmentOn, type RateSegment } from
  * que começa um ciclo novo no dia seguinte ao vencimento (`segment`) e a conta
  * da conciliação passa a contar do início da locação.
  *
+ * Pedaço MAIOR que um ciclo (começou 13/11, a 1ª semanal vence 23/11): sem
+ * isso, a 1ª cobrança cobria só a semana 17–23 e os dias 13–16 ficavam sem
+ * cobrança nenhuma (a automação não volta atrás). Então a 1ª cobrança pode
+ * levar tudo do início ao vencimento: os ciclos a partir do início, o último
+ * cortado no vencimento (`extended`, com `uncoveredThrough` = até onde ficaria
+ * sem cobrar se a pessoa escolher só o ciclo).
+ *
  * Só vale no pós-pago e fora da diária (na diária não há ciclo a quebrar; no
  * pré-pago a 1ª cobrança já cobre do vencimento em diante).
  */
 export interface FirstChargeProration {
   /** O ciclo inteiro (o que sai sem a escolha). */
   full: number;
-  /** Só os dias do pedaço. */
+  /** Os dias do pedaço (do início da locação ao vencimento). */
   prorated: number;
+  /** O pedaço passa de um ciclo: a 1ª cobrança leva o ciclo E os dias de antes. */
+  extended: boolean;
+  /** extended: escolhendo só o ciclo, do início até este dia fica sem cobrança. */
+  uncoveredThrough: string | null;
   /** yyyy-mm-dd: o pedaço vai do início da locação ao vencimento. */
   from: string;
   through: string;
@@ -64,7 +75,7 @@ function periodAfter(start: Date, period: RateSegment["ratePeriod"]): Date {
   }
 }
 
-/** null = não cabe proporcional (diária, pré-pago, ou o pedaço já é um ciclo inteiro ou mais). */
+/** null = não cabe proporcional (diária, pré-pago, ou o pedaço é exatamente um ciclo). */
 export function firstChargeProration(rental: Rental, firstDue: Date): FirstChargeProration | null {
   if (rental.rentBillingTiming !== "CYCLE_END") return null;
   const due = utcDay(firstDue);
@@ -72,7 +83,10 @@ export function firstChargeProration(rental: Rental, firstDue: Date): FirstCharg
   if (due < start) return null;
   const seg = segmentOn(rental, due);
   if (seg.ratePeriod === "DAILY") return null;
-  if (start <= naturalCycleStart(due, seg.ratePeriod)) return null;
+  const naturalStart = naturalCycleStart(due, seg.ratePeriod);
+  // Exatamente um ciclo: a cobrança inteira já é a conta certa.
+  if (start.getTime() === naturalStart.getTime()) return null;
+  const extended = start < naturalStart;
 
   const segments = rateSegmentsOf(rental);
   const next = addDays(due, 1);
@@ -80,15 +94,24 @@ export function firstChargeProration(rental: Rental, firstDue: Date): FirstCharg
   if (segments.some((s) => s.from >= isoDay(next))) return null;
   const segment: RateSegment = { ...seg, from: isoDay(next), restart: true };
   const planned = { ...rental, rateSegments: [...segments, segment] } as Rental;
-  const cycle = rentCycleAt(planned, start, "CYCLE_END");
-  const days = cycle.days.length;
+  // Do início ao vencimento: um ciclo cortado (pedaço curto) ou vários, o
+  // último cortado no vencimento (pedaço maior que um ciclo).
+  let amount = 0;
+  for (let d = start; d <= due; ) {
+    const cycle = rentCycleAt(planned, d, "CYCLE_END");
+    amount += cycle.amount;
+    d = addDays(utcDay(cycle.end), 1);
+  }
+  const days = Math.round((due.getTime() - start.getTime()) / DAY_MS) + 1;
   // O ciclo que começaria no início da locação: a conta é valor ÷ dias dele.
   const cycleDays = Math.round((periodAfter(start, seg.ratePeriod).getTime() - start.getTime()) / DAY_MS);
   return {
     full: seg.rate,
-    prorated: cycle.amount,
+    prorated: Math.round(amount * 100) / 100,
+    extended,
+    uncoveredThrough: extended ? isoDay(addDays(naturalStart, -1)) : null,
     from: isoDay(start),
-    through: isoDay(cycle.end),
+    through: isoDay(due),
     days,
     cycleDays,
     segment,

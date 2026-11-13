@@ -15,8 +15,10 @@ export const OPTIONS = preflight;
 const br = (iso: string) => iso.split("-").reverse().join("/");
 
 /** On the charge (Asaas prints it on the invoice): why the client pays less. */
-function prorationNote(p: { days: number; cycleDays: number; from: string; through: string }) {
-  return `Proporcional: ${p.days} de ${p.cycleDays} dias (${br(p.from)} a ${br(p.through)})`;
+function prorationNote(p: { days: number; cycleDays: number; from: string; through: string; extended: boolean }) {
+  return p.extended
+    ? `Inclui ${p.days} dias (${br(p.from)} a ${br(p.through)}): o ciclo e os dias desde o início da locação`
+    : `Proporcional: ${p.days} de ${p.cycleDays} dias (${br(p.from)} a ${br(p.through)})`;
 }
 
 /**
