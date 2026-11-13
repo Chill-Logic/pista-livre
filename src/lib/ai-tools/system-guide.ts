@@ -311,9 +311,10 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "documentos",
     area: "Primeiros passos",
     title: "Documentos",
-    keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta"],
+    keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta", "arrastar arquivo", "colar print", "ctrl+v", "comprovante"],
     text: [
       "Configurações › Documentos: todas as pastas (veículos, clientes, locações, empresa…). Cada tela também tem a sua seção de documentos para enviar e ver.",
+      "Em todo lugar de anexo (comprovante de recebimento, documentos, manutenção, dívidas, vistoria, CRLV, documentos do cliente…) dá para clicar no botão, ARRASTAR o arquivo para a área tracejada ou COLAR um print com Ctrl+V — o arquivo vai para o anexo do diálogo aberto (ou o que está sob o mouse).",
       "Pelo chat: mande a foto/PDF e diga de quem é (\"essa é a CNH do Fulano\") que o assistente guarda no cadastro.",
     ].join("\n"),
   },
