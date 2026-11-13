@@ -11,8 +11,7 @@ import {
   type PartnerContractInput,
   type PartnerInput,
   type PartnerVehicleInput,
-  type PartnerVehicleUpdateInput,
-} from "./partner.dto";
+  type PartnerVehicleUpdateInput, calculatorScenarioSchema } from "./partner.dto";
 import type { Partner, PartnerContract, PartnerContractVehicle } from "./partner.entity";
 import type { PartnerRepository } from "./partner.repository";
 import type { PartnerWindow } from "./partner-visibility";
@@ -158,6 +157,14 @@ export class PartnerService {
       throw new ValidationError("O contrato nasce como rascunho: inclua os veículos e depois ative.");
     }
     return this.repo.createContract(partnerId, genContractCode(), data);
+  }
+
+  /** Saves the calculator's scenario (a working note: any situation, never a term). */
+  async setCalculatorScenario(id: string, input: unknown): Promise<PartnerContract> {
+    await this.getContract(id);
+    const scenario = input === null ? null : calculatorScenarioSchema.parse(input);
+    await this.repo.setCalculatorScenario(id, scenario);
+    return this.getContract(id);
   }
 
   async updateContract(id: string, input: PartnerContractInput): Promise<PartnerContract> {

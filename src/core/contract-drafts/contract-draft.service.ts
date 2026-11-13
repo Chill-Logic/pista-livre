@@ -9,6 +9,10 @@ export type BuildContractBody = (rentalId: string, templateId: string) => Promis
 export type AssertContractable = (rentalId: string) => Promise<void>;
 /** Strips what the contract must never carry (scripts, styles…). */
 export type SanitizeHtml = (html: string) => string;
+/** A partner contract's text, from the base text and its terms. */
+export type BuildPartnerContractBody = (partnerContractId: string) => Promise<string>;
+/** Refuses changing a partner contract's text once it left the house (not a draft, or a proposal waiting). */
+export type AssertPartnerDraftEditable = (partnerContractId: string) => Promise<void>;
 
 /** Big enough for any contract; a wall against pasting a book. */
 export const CONTRACT_DRAFT_MAX_HTML = 60_000;
@@ -38,7 +42,38 @@ export class ContractDraftService {
     private readonly buildBody: BuildContractBody,
     private readonly assertContractable: AssertContractable,
     private readonly sanitize: SanitizeHtml,
+    private readonly buildPartnerBody?: BuildPartnerContractBody,
+    private readonly assertPartnerEditable?: AssertPartnerDraftEditable,
   ) {}
+
+  /**
+   * The partner contract's draft: the saved one, or a fresh one from the base
+   * text with its terms. Reading never fails on the contract's situation;
+   * changing does (assertPartnerEditable).
+   */
+  async openForPartnerContract(partnerContractId: string, actor: ContractDraftActor): Promise<ContractDraft> {
+    const existing = await this.repo.findByPartnerContract(partnerContractId);
+    if (existing) return existing;
+    if (!this.buildPartnerBody) throw new ValidationError("Rascunho de contrato de parceiro indisponível.");
+    const html = await this.buildPartnerBody(partnerContractId);
+    return this.repo.createOrGetForPartnerContract(partnerContractId, {
+      html,
+      via: "template",
+      userId: actor.userId,
+      history: [],
+    });
+  }
+
+  /** The partner contract's draft, when there is one (no creation). */
+  findForPartnerContract(partnerContractId: string): Promise<ContractDraft | null> {
+    return this.repo.findByPartnerContract(partnerContractId);
+  }
+
+  private async guard(draft: ContractDraft): Promise<void> {
+    if (draft.partnerContractId && this.assertPartnerEditable) {
+      await this.assertPartnerEditable(draft.partnerContractId);
+    }
+  }
 
   /** The rental's draft for this template: the saved one, or a fresh one from the template. */
   async open(rentalId: string, templateId: string, actor: ContractDraftActor): Promise<ContractDraft> {
@@ -63,6 +98,7 @@ export class ContractDraftService {
   /** Saves the whole text (the editor), if nobody saved since `expectedVersion`. */
   async save(id: string, html: string, expectedVersion: number, actor: ContractDraftActor): Promise<ContractDraft> {
     const current = await this.get(id);
+    await this.guard(current);
     if (current.version !== expectedVersion) throw this.conflict(current);
     const next = this.clean(html);
     if (next === current.html) return current;
@@ -77,6 +113,7 @@ export class ContractDraftService {
   async edit(id: string, transform: (html: string) => string, actor: ContractDraftActor): Promise<ContractDraft> {
     for (let attempt = 1; ; attempt++) {
       const current = await this.get(id);
+      if (attempt === 1) await this.guard(current);
       const next = this.clean(transform(current.html));
       if (next === current.html) return current;
       const saved = await this.repo.saveIfVersion(current.id, current.version, {
@@ -96,6 +133,7 @@ export class ContractDraftService {
   /** Back to the text before the last change (the change is dropped). */
   async undo(id: string, expectedVersion: number, actor: ContractDraftActor): Promise<ContractDraft> {
     const current = await this.get(id);
+    await this.guard(current);
     if (current.version !== expectedVersion) throw this.conflict(current);
     const previous = current.history.at(-1);
     if (!previous) throw new ValidationError("Não há alteração para desfazer.");
@@ -113,8 +151,11 @@ export class ContractDraftService {
   /** Starts over from the template (the current text stays in the history: undoable). */
   async reset(id: string, expectedVersion: number, actor: ContractDraftActor): Promise<ContractDraft> {
     const current = await this.get(id);
+    await this.guard(current);
     if (current.version !== expectedVersion) throw this.conflict(current);
-    const html = await this.buildBody(current.rentalId, current.templateId);
+    const html = current.partnerContractId
+      ? await this.buildPartnerBody!(current.partnerContractId)
+      : await this.buildBody(current.rentalId as string, current.templateId as string);
     if (html === current.html) return current;
     return this.write(current, html, actor);
   }
@@ -165,6 +206,7 @@ export class ContractDraftService {
         id: draft.id,
         rentalId: draft.rentalId,
         templateId: draft.templateId,
+        partnerContractId: draft.partnerContractId,
         version: draft.version,
         via: draft.updatedVia,
       },

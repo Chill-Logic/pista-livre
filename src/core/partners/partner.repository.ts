@@ -4,8 +4,7 @@ import type {
   PartnerContract,
   PartnerContractVehicle,
   PartnerContractVersion,
-  PartnerProposalStatus,
-} from "./partner.entity";
+  PartnerProposalStatus, PartnerCalculatorScenario } from "./partner.entity";
 
 export interface VehicleLinkData {
   acquisitionValue: number | null;
@@ -36,6 +35,7 @@ export interface PartnerRepository {
   updateContract(id: string, data: PartnerContractData): Promise<PartnerContract>;
   deleteContract(id: string): Promise<void>;
   setContractDocument(id: string, documentId: string): Promise<void>;
+  setCalculatorScenario(id: string, scenario: PartnerCalculatorScenario | null): Promise<void>;
   setAcceptedVersion(contractId: string, versionId: string | null): Promise<void>;
 
   // Proposal versions.

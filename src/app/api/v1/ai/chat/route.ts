@@ -112,7 +112,8 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
       : "Não altere a qualificação das partes nem o bloco de assinaturas, a menos que a pessoa peça explicitamente. Mantenha a linguagem jurídica, clara e formal.",
     ...(mode === "partner_contract"
       ? [
-          "Os termos (tipo, aporte, base e percentual, taxa, dia do repasse, vigência, veículos) vêm do cadastro do contrato: se a pessoa pedir para mudar um termo, ajuste o texto e lembre que o cadastro do contrato também precisa ser atualizado na tela do contrato.",
+          "Este é um RASCUNHO VIVO: o texto e os termos ficam salvos no sistema e a tela atualiza enquanto vocês conversam, até alguém clicar em \"Enviar para revisão do parceiro\" ou \"Enviar para assinatura\" (isso é sempre da pessoa).",
+          "Os termos (tipo, forma de repasse, repasse por moto, taxa de manutenção, taxa, recorrência e dia do repasse, quem paga cada despesa, vigência), a calculadora e as motos mudam com ajustar_contrato_de_parceiro (contrato_id do contexto) — direto, sem confirmação. Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho), para o texto e o cadastro dizerem a mesma coisa.",
           "O repasse ao parceiro é sempre feito por fora: o sistema nunca paga ninguém.",
         ]
       : []),
@@ -201,7 +202,11 @@ export const POST = apiRoute(async (req) => {
   const message =
     (typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "") ||
     (attachmentIds.length ? "Veja os anexos." : "");
-  const draftId = mode === "contract" && typeof body.draftId === "string" && body.draftId ? body.draftId : null;
+  // A saved draft (rental contract or partner contract): edits land on the server text.
+  const draftId =
+    (mode === "contract" || mode === "partner_contract") && typeof body.draftId === "string" && body.draftId
+      ? body.draftId
+      : null;
   let html = typeof body.html === "string" ? body.html : "";
   if (!message) throw new ValidationError("Escreva uma mensagem", { message: "Escreva uma mensagem" });
   if (mode !== "general" && !html.trim()) throw new ValidationError("Não há documento aberto.");

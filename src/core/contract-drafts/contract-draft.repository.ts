@@ -18,4 +18,7 @@ export interface ContractDraftRepository {
    */
   saveIfVersion(id: string, expectedVersion: number, data: ContractDraftWrite): Promise<ContractDraft | null>;
   deleteByRental(rentalId: string): Promise<void>;
+  findByPartnerContract(partnerContractId: string): Promise<ContractDraft | null>;
+  /** Same as createOrGet, owned by a partner contract (one per contract). */
+  createOrGetForPartnerContract(partnerContractId: string, data: ContractDraftWrite): Promise<ContractDraft>;
 }

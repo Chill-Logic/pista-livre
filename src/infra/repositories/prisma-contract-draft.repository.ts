@@ -13,6 +13,7 @@ function toEntity(row: Row): ContractDraft {
     id: row.id,
     rentalId: row.rentalId,
     templateId: row.templateId,
+    partnerContractId: row.partnerContractId,
     html: row.html,
     version: row.version,
     updatedVia: asDraftVia(row.updatedVia),
@@ -79,5 +80,30 @@ export class PrismaContractDraftRepository implements ContractDraftRepository {
 
   async deleteByRental(rentalId: string): Promise<void> {
     await this.db.contractDraft.deleteMany({ where: { rentalId } });
+  }
+
+  async findByPartnerContract(partnerContractId: string): Promise<ContractDraft | null> {
+    const row = await this.db.contractDraft.findUnique({ where: { partnerContractId } });
+    return row ? toEntity(row) : null;
+  }
+
+  async createOrGetForPartnerContract(partnerContractId: string, data: ContractDraftWrite): Promise<ContractDraft> {
+    try {
+      const row = await this.db.contractDraft.create({
+        data: {
+          partnerContractId,
+          html: data.html,
+          updatedVia: data.via,
+          updatedByUserId: data.userId,
+          history: history(data.history),
+        },
+      });
+      return toEntity(row);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return toEntity(await this.db.contractDraft.findUniqueOrThrow({ where: { partnerContractId } }));
+      }
+      throw error;
+    }
   }
 }

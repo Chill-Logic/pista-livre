@@ -639,7 +639,9 @@ function build(): Container {
     variableSchema,
     variableSource,
   );
-  // The contract text under review, shared by the editor, the chat and MCP.
+  const partnerProposals = new PartnerProposalService(partnerRepo, partnerDocuments, signatureRequests);
+  // The contract text under review, shared by the editor, the chat and MCP —
+  // a rental's, or a partner contract's (worked on until it is sent).
   const contractDrafts = new ContractDraftService(
     new PrismaContractDraftRepository(prisma),
     eventBus,
@@ -658,6 +660,8 @@ function build(): Container {
       }
     },
     sanitizeContractHtml,
+    (partnerContractId) => partnerDocuments.draft(partnerContractId),
+    (partnerContractId) => partnerProposals.assertWorkable(partnerContractId),
   );
 
   const statements = new StatementService(
@@ -740,7 +744,7 @@ function build(): Container {
     exchangeRates,
     partners: new PartnerService(partnerRepo, vehicleRepo, hasher),
     partnerDocuments,
-    partnerProposals: new PartnerProposalService(partnerRepo, partnerDocuments, signatureRequests),
+    partnerProposals,
     analytics,
     birthdays: new BirthdayService(customerRepo, userRepo),
     vehicleTypes: new VehicleTypeService(vehicleTypeRepo),

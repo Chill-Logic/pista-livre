@@ -6,7 +6,10 @@ import {
   PARTNER_PAYOUT_FREQUENCIES,
   PARTNER_PAYOUT_MODES,
   PARTNER_SHARE_BASES,
+  type PartnerCalculatorScenario,
+  type PartnerContract,
 } from "@/core/partners/partner.entity";
+import { simulatePartnerContract } from "@/core/partners/partner-simulation";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
@@ -19,28 +22,28 @@ import {
   WEEKDAY_LABELS,
 } from "@/lib/labels";
 import { type AiTool, parse } from "../shared";
+import { contractDraftLink } from "./draft";
 
 const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const day = (iso: string) => iso.split("-").reverse().join("/");
 const label = (map: Record<string, string>, key: string | null | undefined) => (key ? (map[key] ?? key) : null);
+const PERIOD_LABEL: Record<string, string> = { DAILY: "por dia", WEEKLY: "por semana", MONTHLY: "por mês" };
 
 const payer = z.enum(PARTNER_COST_PAYERS);
-const input = z.object({
-  parceiro_id: z.string().trim().min(1, "Informe o parceiro (busque com buscar_parceiros)"),
-  tipo: z.enum(PARTNER_CONTRACT_TYPES),
-  // Investment
+
+/** The terms a conversation can set (all optional in an adjustment). */
+const termFields = {
+  tipo: z.enum(PARTNER_CONTRACT_TYPES).optional(),
   aporte: z.enum(["ASSETS", "CASH"]).optional(),
   valor_do_aporte: z.number().min(0).optional(),
   data_do_aporte: z.string().optional(),
   base: z.enum(PARTNER_SHARE_BASES).optional(),
   percentual_do_parceiro: z.number().min(0).max(100).optional(),
-  // Management
   forma_de_repasse: z.enum(PARTNER_PAYOUT_MODES).optional(),
   taxa_percentual: z.number().min(0).max(100).optional(),
   taxa_fixa_por_moto: z.number().min(0).optional(),
   repasse_por_moto: z.number().min(0).optional(),
   taxa_de_manutencao_percentual: z.number().min(0).max(100).optional(),
-  // Both
   recorrencia: z.enum(PARTNER_PAYOUT_FREQUENCIES).optional(),
   dia_do_mes: z.number().int().min(1).max(31).optional(),
   dia_da_semana: z.number().int().min(0).max(6).optional(),
@@ -48,23 +51,52 @@ const input = z.object({
     .object({ manutencao: payer, seguro: payer, rastreador: payer, ipva: payer, multas: payer })
     .partial()
     .optional(),
-  inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Início em AAAA-MM-DD"),
+  inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Início em AAAA-MM-DD").optional(),
   fim: z.string().optional(),
   observacoes: z.string().max(4000).optional(),
-  calculadora: z
-    .object({
-      motos: z.number().int().min(0).max(1000).optional(),
-      aluguel: z.number().min(0).optional(),
-      cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
-      ocupacao_percentual: z.number().min(0).max(100).optional(),
-      manutencao_mes: z.number().min(0).optional(),
-      seguro_mes: z.number().min(0).optional(),
-      rastreador_mes: z.number().min(0).optional(),
-      ipva_ano: z.number().min(0).optional(),
-      multas_mes: z.number().min(0).optional(),
-    })
-    .optional(),
+};
+const scenarioField = z
+  .object({
+    motos: z.number().int().min(0).max(1000).optional(),
+    aluguel: z.number().min(0).optional(),
+    cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
+    ocupacao_percentual: z.number().min(0).max(100).optional(),
+    manutencao_mes: z.number().min(0).optional(),
+    seguro_mes: z.number().min(0).optional(),
+    rastreador_mes: z.number().min(0).optional(),
+    ipva_ano: z.number().min(0).optional(),
+    multas_mes: z.number().min(0).optional(),
+  })
+  .optional();
+
+type TermFields = z.infer<z.ZodObject<typeof termFields>>;
+type ScenarioField = z.infer<typeof scenarioField>;
+
+const prepareInput = z.object({
+  parceiro_id: z.string().trim().min(1, "Informe o parceiro (busque com buscar_parceiros)"),
+  ...termFields,
+  tipo: z.enum(PARTNER_CONTRACT_TYPES),
+  inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Início em AAAA-MM-DD"),
+  calculadora: scenarioField,
   origens: z.record(z.string()).optional(),
+});
+
+const adjustInput = z.object({
+  contrato_id: z.string().trim().min(1, "Informe o contrato (contrato_id)"),
+  ...termFields,
+  calculadora: scenarioField,
+  incluir_veiculos: z
+    .array(
+      z.object({
+        placa: z.string().trim().min(1),
+        aluguel_oferecido: z.number().positive(),
+        cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+        entrada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+  refazer_texto: z.boolean().optional(),
 });
 
 /** Tool field → the form's field (to show where each value came from on screen). */
@@ -90,25 +122,165 @@ const FORM_FIELD: Record<string, string> = {
   calculadora: "calculator",
 };
 
+/** The current terms of a contract, as the API takes them (the base of an adjustment). */
+function termsOf(c: PartnerContract) {
+  return {
+    type: c.type,
+    status: c.status,
+    contributionType: c.contributionType,
+    contributionAmount: c.contributionAmount,
+    contributionDate: c.contributionDate,
+    shareBase: c.shareBase,
+    sharePercent: c.sharePercent,
+    adminFeePercent: c.adminFeePercent,
+    adminFeeFixed: c.adminFeeFixed,
+    payoutMode: c.payoutMode,
+    fixedPayout: c.fixedPayout,
+    maintenanceFeePercent: c.maintenanceFeePercent,
+    payoutFrequency: c.payoutFrequency,
+    payoutDay: c.payoutDay,
+    payoutWeekday: c.payoutWeekday,
+    costs: { ...c.costs },
+    startDate: c.startDate,
+    endDate: c.endDate,
+    notes: c.notes,
+  };
+}
+
+/** What was said, over the base terms (only the fields said change). */
+function applyTerms(base: ReturnType<typeof termsOf> | null, d: TermFields) {
+  const q = d.quem_paga ?? {};
+  const set = <T>(said: T | undefined, current: T) => (said === undefined ? current : said);
+  const type = set(d.tipo, base?.type ?? "MANAGEMENT");
+  const mode =
+    type === "MANAGEMENT"
+      ? (d.forma_de_repasse ?? (d.repasse_por_moto != null ? "FIXED" : (base?.payoutMode ?? "SHARE")))
+      : "SHARE";
+  return {
+    type,
+    status: base?.status ?? "DRAFT",
+    contributionType: set(d.aporte, base?.contributionType ?? undefined),
+    contributionAmount: set(d.valor_do_aporte, base?.contributionAmount ?? undefined),
+    contributionDate: set(d.data_do_aporte, base?.contributionDate ?? undefined),
+    shareBase: set(d.base, base?.shareBase ?? undefined),
+    sharePercent: set(d.percentual_do_parceiro, base?.sharePercent ?? undefined),
+    adminFeePercent: set(d.taxa_percentual, base?.adminFeePercent ?? undefined),
+    adminFeeFixed: set(d.taxa_fixa_por_moto, base?.adminFeeFixed ?? undefined),
+    payoutMode: mode,
+    fixedPayout: set(d.repasse_por_moto, base?.fixedPayout ?? undefined),
+    maintenanceFeePercent: set(d.taxa_de_manutencao_percentual, base?.maintenanceFeePercent ?? undefined),
+    payoutFrequency: set(d.recorrencia, base?.payoutFrequency ?? "MONTHLY"),
+    payoutDay: set(d.dia_do_mes, base?.payoutDay ?? undefined),
+    payoutWeekday: set(d.dia_da_semana, base?.payoutWeekday ?? undefined),
+    costs: {
+      maintenance: q.manutencao ?? base?.costs.maintenance,
+      insurance: q.seguro ?? base?.costs.insurance,
+      tracker: q.rastreador ?? base?.costs.tracker,
+      taxes: q.ipva ?? base?.costs.taxes,
+      fines: q.multas ?? base?.costs.fines,
+    },
+    startDate: set(d.inicio, base?.startDate ?? ""),
+    endDate: set(d.fim, base?.endDate ?? undefined),
+    notes: set(d.observacoes, base?.notes ?? undefined),
+  };
+}
+
+/** The calculator's scenario after what was said (only the fields said change). */
+function applyScenario(base: PartnerCalculatorScenario | null, s: ScenarioField): PartnerCalculatorScenario | null {
+  if (!s) return base;
+  const keep = <T>(said: T | undefined, current: T | null | undefined) => (said === undefined ? (current ?? null) : said);
+  return {
+    count: keep(s.motos, base?.count),
+    rate: keep(s.aluguel, base?.rate),
+    period: keep(s.cobrado, base?.period),
+    occupancy: keep(s.ocupacao_percentual, base?.occupancy),
+    costs: {
+      maintenance: keep(s.manutencao_mes, base?.costs.maintenance),
+      insurance: keep(s.seguro_mes, base?.costs.insurance),
+      tracker: keep(s.rastreador_mes, base?.costs.tracker),
+      taxes: keep(s.ipva_ano, base?.costs.taxes),
+      fines: keep(s.multas_mes, base?.costs.fines),
+    },
+  };
+}
+
+/** "Quanto o parceiro recebe?" with the contract's terms and scenario (the server's math). */
+function monthOf(c: PartnerContract) {
+  const s = c.calculatorScenario;
+  const vehicles =
+    s?.rate != null
+      ? [{ count: s.count ?? 1, rate: s.rate, ratePeriod: s.period ?? "WEEKLY" }]
+      : c.vehicles
+          .filter((v) => !v.leftAt && v.offerRate != null)
+          .map((v) => ({ count: 1, rate: v.offerRate as number, ratePeriod: (v.offerRatePeriod ?? "WEEKLY") as "WEEKLY" }));
+  if (vehicles.length === 0) return null;
+  const sim = simulatePartnerContract({
+    ...c,
+    vehicles,
+    occupancyPercent: s?.occupancy ?? 100,
+    monthlyCosts: {
+      maintenance: s?.costs.maintenance ?? 0,
+      insurance: s?.costs.insurance ?? 0,
+      tracker: s?.costs.tracker ?? 0,
+      taxes: (s?.costs.taxes ?? 0) / 12,
+      fines: s?.costs.fines ?? 0,
+    },
+  });
+  return {
+    aluguel_recebido: sim.revenue,
+    taxa_de_manutencao: sim.maintenanceFee || undefined,
+    proprietario_recebe: sim.partnerNet,
+    fica_para_a_empresa: sim.companyNet,
+    por_mes: true,
+  };
+}
+
+function remunerationOf(c: Pick<PartnerContract, "type" | "sharePercent" | "shareBase" | "payoutMode" | "fixedPayout" | "maintenanceFeePercent" | "adminFeePercent" | "adminFeeFixed">) {
+  if (c.type !== "MANAGEMENT") return `${c.sharePercent ?? "?"}% ${label(PARTNER_SHARE_BASE_LABELS, c.shareBase) ?? ""}`.trim();
+  if (c.payoutMode === "FIXED") {
+    return `Repasse fixo de ${brl(c.fixedPayout ?? 0)} por moto/mês, proporcional aos dias alugados${c.maintenanceFeePercent ? `, menos ${c.maintenanceFeePercent}% de manutenção` : ""}`;
+  }
+  return [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por moto/mês` : null]
+    .filter(Boolean)
+    .join(" + ");
+}
+
+function scenarioText(s: PartnerCalculatorScenario | null) {
+  if (!s) return null;
+  return (
+    [
+      s.count != null ? `${s.count} moto(s)` : null,
+      s.rate != null ? `aluguel ${brl(s.rate)}${s.period ? ` ${PERIOD_LABEL[s.period]}` : ""}` : null,
+      s.occupancy != null ? `ocupação ${s.occupancy}%` : null,
+      s.costs.insurance != null ? `seguro ${brl(s.costs.insurance)}/mês` : null,
+      s.costs.maintenance != null ? `manutenção ${brl(s.costs.maintenance)}/mês` : null,
+    ]
+      .filter(Boolean)
+      .join(", ") || null
+  );
+}
+
+const announce = (c: PartnerContract, via: string) =>
+  container.eventBus.publish({ type: "partner_contract.updated", payload: { id: c.id, partnerId: c.partnerId, via } });
+
+const TERMS_HELP =
+  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_moto) e o proprietário recebe o resto; FIXED = o proprietário recebe repasse_por_moto (R$ por moto por mês) PROPORCIONAL aos dias em que a moto ficou alugada, menos a taxa_de_manutencao_percentual (% do repasse) e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor pago); o que o locatário paga acima do repasse fica com a empresa. \"Repasse fixo de 1k por moto\" é FIXED com repasse_por_moto 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (motos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por moto por mês; IPVA por ano).";
+
 /**
- * A partner contract (draft) from what the person said or pasted (a WhatsApp
- * thread with the deal, say): the terms that are fields, the calculator's
- * scenario (how many motorcycles, rent, occupancy, costs) and, in the notes,
- * what isn't a field — the clauses go to the contract text afterwards. The
- * form fills on screen ("Preencher na tela") or the draft is created here.
+ * A partner contract worked on by conversation, as a LIVING DRAFT (owner's
+ * decision, 2026-11-13): creating it is confirmed once; after that the
+ * assistant adjusts terms, calculator, vehicles and text directly, until a
+ * person clicks "Enviar para revisão do parceiro" or "Enviar para assinatura".
  */
 export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
   {
     name: "preparar_contrato_de_parceiro",
     title: "Preparar contrato de parceiro (rascunho)",
     description: [
-      "Monta o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado) e os números da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente; o que não estiver claro, pergunte antes.",
-      "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro).",
-      "Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_moto) e o proprietário recebe o resto; FIXED = o proprietário recebe repasse_por_moto (R$ por moto por mês), PROPORCIONAL aos dias em que a moto ficou alugada (moto parada recebe proporcional), menos a taxa_de_manutencao_percentual (% do repasse) e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor pago); o que o locatário paga acima do repasse fica com a empresa. \"Repasse fixo de 1k por moto\" é FIXED com repasse_por_moto 1000.",
-      "quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). \"A manutenção é com a gente\" = manutencao COMPANY (com a taxa de manutenção descontada do repasse, se houver); \"o parceiro paga IPVA e licenciamento\" = ipva PARTNER.",
-      "calculadora: o cenário para a conta da tela (motos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por moto: manutenção/seguro/rastreador/multas por mês e IPVA por ano). Use valores ditos; seguro \"o valor total que pagamos\" vai em seguro_mes se a pessoa disser quanto.",
-      "Cláusulas que NÃO são campos (aviso prévio, transferência das motos na rescisão, sinistro/seguro, rescisão por onerosidade, reavaliação a cada 3 meses…): resuma em observacoes, uma por linha, e diga à pessoa que entram no TEXTO do contrato — depois de criar o rascunho, em Contrato › gerar documento (editor com IA).",
-      "Não grava na hora: devolve uma prévia; a pessoa confere, pode preencher na tela (a calculadora acompanha) e só então o rascunho é criado.",
+      "Cria o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado), com o cenário da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente; o que não estiver claro, pergunte antes.",
+      TERMS_HELP,
+      "Cláusulas que NÃO são campos (aviso prévio, transferência das motos, sinistro/seguro, rescisão por onerosidade, reavaliação periódica…): resuma em observacoes, uma por linha; depois de criado, escreva-as no texto do contrato (rascunho_id que volta) com inserir_trecho/substituir_trecho.",
+      "Não grava na hora: a pessoa confirma (ou preenche na tela). Depois de criado, o contrato é um RASCUNHO VIVO: continue refinando com ajustar_contrato_de_parceiro e as ferramentas de texto, sem nova confirmação, até a pessoa enviar.",
     ].join(" "),
     kind: "write",
     channels: ["chat", "mcp"],
@@ -116,43 +288,8 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       type: "object",
       properties: {
         parceiro_id: { type: "string", description: "Id do parceiro (buscar_parceiros)" },
-        tipo: { type: "string", enum: [...PARTNER_CONTRACT_TYPES] },
-        aporte: { type: "string", enum: ["ASSETS", "CASH"], description: "Investimento: motos (ASSETS) ou dinheiro (CASH)" },
-        valor_do_aporte: { type: "number" },
-        data_do_aporte: { type: "string", description: "AAAA-MM-DD" },
-        base: { type: "string", enum: [...PARTNER_SHARE_BASES], description: "Investimento: % sobre a receita (REVENUE) ou o lucro (PROFIT)" },
-        percentual_do_parceiro: { type: "number" },
-        forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "Administração: SHARE (taxa da empresa) ou FIXED (repasse fixo por moto)" },
-        taxa_percentual: { type: "number", description: "SHARE: % da receita que fica com a empresa" },
-        taxa_fixa_por_moto: { type: "number", description: "SHARE: R$ por moto por mês que fica com a empresa" },
-        repasse_por_moto: { type: "number", description: "FIXED: R$ por moto por mês para o proprietário" },
-        taxa_de_manutencao_percentual: { type: "number", description: "FIXED: % do repasse descontado para manutenção" },
-        recorrencia: { type: "string", enum: [...PARTNER_PAYOUT_FREQUENCIES] },
-        dia_do_mes: { type: "integer", description: "Mensal: dia do repasse" },
-        dia_da_semana: { type: "integer", description: "Semanal/quinzenal: 0=domingo … 6=sábado" },
-        quem_paga: {
-          type: "object",
-          properties: Object.fromEntries(
-            ["manutencao", "seguro", "rastreador", "ipva", "multas"].map((k) => [k, { type: "string", enum: [...PARTNER_COST_PAYERS] }]),
-          ),
-        },
-        inicio: { type: "string", description: "AAAA-MM-DD" },
-        fim: { type: "string", description: "AAAA-MM-DD (opcional)" },
-        observacoes: { type: "string", description: "O que não é campo (cláusulas combinadas), uma por linha" },
-        calculadora: {
-          type: "object",
-          properties: {
-            motos: { type: "integer" },
-            aluguel: { type: "number", description: "Quanto o locatário paga por período" },
-            cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
-            ocupacao_percentual: { type: "number" },
-            manutencao_mes: { type: "number" },
-            seguro_mes: { type: "number" },
-            rastreador_mes: { type: "number" },
-            ipva_ano: { type: "number" },
-            multas_mes: { type: "number" },
-          },
-        },
+        ...termsSchemaProperties(),
+        calculadora: calculatorSchemaProperty(),
         origens: {
           type: "object",
           description: `De onde veio cada dado, para ensinar a pessoa quando ela preencher pela tela: chave = campo (${Object.keys(FORM_FIELD).join(", ")}), valor = a origem em poucas palavras ("da mensagem da Karina", "você disse no chat").`,
@@ -162,62 +299,20 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       required: ["parceiro_id", "tipo", "inicio"],
     },
     async prepare(raw) {
-      const d = parse(input, raw);
+      const d = parse(prepareInput, raw);
       const partner = await prisma.partner.findUnique({ where: { id: d.parceiro_id }, select: { id: true, name: true } });
       if (!partner) throw new ValidationError("Parceiro não encontrado. Busque com buscar_parceiros.");
-      const management = d.tipo === "MANAGEMENT";
-      const mode = management ? (d.forma_de_repasse ?? (d.repasse_por_moto != null ? "FIXED" : "SHARE")) : "SHARE";
-      const q = d.quem_paga ?? {};
-      const contract = partnerContractSchema.safeParse({
-        type: d.tipo,
-        status: "DRAFT",
-        contributionType: d.aporte,
-        contributionAmount: d.valor_do_aporte,
-        contributionDate: d.data_do_aporte,
-        shareBase: d.base,
-        sharePercent: d.percentual_do_parceiro,
-        adminFeePercent: d.taxa_percentual,
-        adminFeeFixed: d.taxa_fixa_por_moto,
-        payoutMode: mode,
-        fixedPayout: d.repasse_por_moto,
-        maintenanceFeePercent: d.taxa_de_manutencao_percentual,
-        payoutFrequency: d.recorrencia ?? "MONTHLY",
-        payoutDay: d.dia_do_mes,
-        payoutWeekday: d.dia_da_semana,
-        costs: { maintenance: q.manutencao, insurance: q.seguro, tracker: q.rastreador, taxes: q.ipva, fines: q.multas },
-        startDate: d.inicio,
-        endDate: d.fim,
-        notes: d.observacoes,
-      });
+      const contract = partnerContractSchema.safeParse(applyTerms(null, d));
       if (!contract.success) throw new ValidationError(contract.error.issues.map((i) => i.message).join("; "));
       const c = contract.data;
-
-      const remuneration = !management
-        ? `${c.sharePercent}% ${label(PARTNER_SHARE_BASE_LABELS, c.shareBase) ?? ""}`.trim()
-        : c.payoutMode === "FIXED"
-          ? `Repasse fixo de ${brl(c.fixedPayout ?? 0)} por moto/mês, proporcional aos dias alugados${c.maintenanceFeePercent ? `, menos ${c.maintenanceFeePercent}% de manutenção` : ""}`
-          : [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por moto/mês` : null]
-              .filter(Boolean)
-              .join(" + ");
-      const calc = d.calculadora;
-      const scenario = calc
-        ? [
-            calc.motos != null ? `${calc.motos} moto(s)` : null,
-            calc.aluguel != null ? `aluguel ${brl(calc.aluguel)}${calc.cobrado ? ` ${label({ DAILY: "por dia", WEEKLY: "por semana", MONTHLY: "por mês" }, calc.cobrado)}` : ""}` : null,
-            calc.ocupacao_percentual != null ? `ocupação ${calc.ocupacao_percentual}%` : null,
-            calc.seguro_mes != null ? `seguro ${brl(calc.seguro_mes)}/mês` : null,
-            calc.manutencao_mes != null ? `manutenção ${brl(calc.manutencao_mes)}/mês` : null,
-          ]
-            .filter(Boolean)
-            .join(", ")
-        : null;
+      const scenario = applyScenario(null, d.calculadora);
 
       return {
-        summary: `Criar o contrato (rascunho) de ${partner.name}: ${label(PARTNER_CONTRACT_TYPE_LABELS, c.type)} — ${remuneration}`,
+        summary: `Criar o contrato (rascunho) de ${partner.name}: ${label(PARTNER_CONTRACT_TYPE_LABELS, c.type)} — ${remunerationOf(c)}`,
         details: {
           Parceiro: partner.name,
           Tipo: label(PARTNER_CONTRACT_TYPE_LABELS, c.type),
-          Remuneração: remuneration,
+          Remuneração: remunerationOf(c),
           Repasse: [
             label(PARTNER_PAYOUT_FREQUENCY_LABELS, c.payoutFrequency),
             c.payoutDay ? `dia ${c.payoutDay}` : null,
@@ -230,10 +325,10 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
             .join("; "),
           Início: day(c.startDate),
           Fim: c.endDate ? day(c.endDate) : null,
-          "Na calculadora": scenario,
+          "Na calculadora": scenarioText(scenario),
           Observações: c.notes,
         },
-        payload: { partnerId: partner.id, contract: c },
+        payload: { partnerId: partner.id, contract: c, scenario },
         form: {
           kind: "partnerContract",
           values: {
@@ -256,21 +351,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
             startDate: c.startDate,
             endDate: c.endDate,
             notes: c.notes,
-            calculator: calc
-              ? {
-                  count: calc.motos ?? null,
-                  rate: calc.aluguel ?? null,
-                  period: calc.cobrado ?? null,
-                  occupancy: calc.ocupacao_percentual ?? null,
-                  costs: {
-                    maintenance: calc.manutencao_mes ?? null,
-                    insurance: calc.seguro_mes ?? null,
-                    tracker: calc.rastreador_mes ?? null,
-                    taxes: calc.ipva_ano ?? null,
-                    fines: calc.multas_mes ?? null,
-                  },
-                }
-              : null,
+            calculator: scenario,
           },
           origins: Object.fromEntries(
             Object.entries(d.origens ?? {}).flatMap(([k, v]) => (FORM_FIELD[k] && v ? [[FORM_FIELD[k], v]] : [])),
@@ -278,14 +359,164 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         },
       };
     },
-    async execute(raw) {
-      const { partnerId, contract } = raw as { partnerId: string; contract: z.input<typeof partnerContractSchema> };
+    async execute(raw, ctx) {
+      const { partnerId, contract, scenario } = raw as {
+        partnerId: string;
+        contract: z.input<typeof partnerContractSchema>;
+        scenario: PartnerCalculatorScenario | null;
+      };
       const created = await container.partners.createContract(partnerId, contract);
+      const withScenario = scenario ? await container.partners.setCalculatorScenario(created.id, scenario) : created;
+      const draft = await container.contractDrafts.openForPartnerContract(created.id, { via: ctx.channel, userId: ctx.userId });
+      announce(withScenario, ctx.channel);
       return {
-        mensagem: `Rascunho ${created.code} criado. Próximos passos: incluir as motos no contrato e montar o texto (cláusulas) em Contrato › gerar documento.`,
+        mensagem: `Rascunho ${created.code} criado. É um rascunho vivo: siga ajustando termos, calculadora e texto por aqui (ajustar_contrato_de_parceiro + ferramentas de texto com o rascunho_id), sem nova confirmação. Antes de enviar, inclua as motos. Quem envia (revisão do parceiro ou assinatura) é a pessoa, na tela do contrato.`,
         contrato_id: created.id,
         codigo: created.code,
+        rascunho_id: draft.id,
+        link: contractDraftLink(draft),
+        no_mes: monthOf(withScenario),
+      };
+    },
+  },
+  {
+    name: "ajustar_contrato_de_parceiro",
+    title: "Ajustar contrato de parceiro (rascunho vivo)",
+    description: [
+      "Ajusta um contrato de parceiro em RASCUNHO, direto (sem confirmação), enquanto nada foi enviado ao parceiro nem para assinatura: termos, cenário da calculadora, inclusão de motos e, se pedido, refazer o texto a partir dos termos. Passe só o que muda. Sem nenhum campo, só devolve o estado atual (termos, calculadora, rascunho_id do texto e quanto o parceiro recebe no mês).",
+      TERMS_HELP,
+      "incluir_veiculos: motos do contrato (placa, aluguel_oferecido, cobrado, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórias antes de enviar.",
+      "Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho com o rascunho_id), para texto e cadastro dizerem o mesmo; refazer_texto: true remonta o texto inteiro a partir dos termos (o anterior fica no histórico — perde ajustes feitos à mão).",
+      "Enviar para revisão do parceiro ou para assinatura é sempre da pessoa, na tela do contrato.",
+    ].join(" "),
+    kind: "draft",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        contrato_id: { type: "string", description: "Id do contrato de parceiro" },
+        ...termsSchemaProperties(),
+        calculadora: calculatorSchemaProperty(),
+        incluir_veiculos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              placa: { type: "string" },
+              aluguel_oferecido: { type: "number", description: "Por quanto a empresa aluga essa moto" },
+              cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+              entrada: { type: "string", description: "AAAA-MM-DD (padrão: início do contrato)" },
+            },
+            required: ["placa", "aluguel_oferecido", "cobrado"],
+          },
+        },
+        refazer_texto: { type: "boolean", description: "Remonta o texto a partir dos termos (o anterior fica no histórico)" },
+      },
+      required: ["contrato_id"],
+    },
+    async run(raw, ctx) {
+      const d = parse(adjustInput, raw);
+      const id = d.contrato_id;
+      let contract = await container.partners.getContract(id);
+      const said = Object.keys(termFields).some((k) => (d as Record<string, unknown>)[k] !== undefined);
+      const changesSomething = said || d.calculadora || d.incluir_veiculos?.length || d.refazer_texto;
+      if (changesSomething) await container.partnerProposals.assertWorkable(id);
+
+      if (said) contract = await container.partners.updateContract(id, applyTerms(termsOf(contract), d));
+      if (d.calculadora) {
+        contract = await container.partners.setCalculatorScenario(id, applyScenario(contract.calculatorScenario, d.calculadora));
+      }
+      const added: string[] = [];
+      for (const v of d.incluir_veiculos ?? []) {
+        const plate = v.placa.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        const vehicle = await prisma.vehicle.findFirst({ where: { plate }, select: { id: true, plate: true } });
+        if (!vehicle) throw new ValidationError(`Moto ${v.placa} não encontrada (busque com buscar_veiculos).`);
+        await container.partners.addVehicle(id, {
+          vehicleId: vehicle.id,
+          offerRate: v.aluguel_oferecido,
+          offerRatePeriod: v.cobrado,
+          joinedAt: v.entrada ?? contract.startDate,
+        });
+        added.push(vehicle.plate);
+      }
+      if (added.length) contract = await container.partners.getContract(id);
+
+      let draft = await container.contractDrafts.openForPartnerContract(id, { via: ctx.channel, userId: ctx.userId });
+      if (d.refazer_texto) draft = await container.contractDrafts.reset(draft.id, draft.version, { via: ctx.channel, userId: ctx.userId });
+      if (changesSomething) announce(contract, ctx.channel);
+
+      const locked = await container.partnerProposals.assertWorkable(id).then(
+        () => null,
+        (e: unknown) => (e instanceof Error ? e.message : "travado"),
+      );
+      return {
+        contrato_id: contract.id,
+        codigo: contract.code,
+        situacao: contract.status === "DRAFT" ? "Rascunho" : contract.status,
+        pode_ajustar: locked === null,
+        motivo_travado: locked ?? undefined,
+        remuneracao: remunerationOf(contract),
+        quem_paga: Object.fromEntries(
+          Object.entries(contract.costs).map(([k, v]) => [label(PARTNER_COST_LABELS, k), label(PARTNER_COST_PAYER_LABELS, v)]),
+        ),
+        repasse: label(PARTNER_PAYOUT_FREQUENCY_LABELS, contract.payoutFrequency),
+        inicio: contract.startDate,
+        motos: contract.vehicles.filter((v) => !v.leftAt).length,
+        motos_incluidas_agora: added.length ? added : undefined,
+        calculadora: scenarioText(contract.calculatorScenario),
+        no_mes: monthOf(contract),
+        rascunho_id: draft.id,
+        texto_refeito: d.refazer_texto || undefined,
+        lembrete: said && !d.refazer_texto ? "Termo mudou: ajuste a cláusula correspondente no texto (substituir_trecho com o rascunho_id)." : undefined,
+        link: contractDraftLink(draft),
       };
     },
   },
 ];
+
+/** JSON schema of the terms (shared by preparar and ajustar). */
+function termsSchemaProperties() {
+  return {
+    tipo: { type: "string", enum: [...PARTNER_CONTRACT_TYPES] },
+    aporte: { type: "string", enum: ["ASSETS", "CASH"], description: "Investimento: motos (ASSETS) ou dinheiro (CASH)" },
+    valor_do_aporte: { type: "number" },
+    data_do_aporte: { type: "string", description: "AAAA-MM-DD" },
+    base: { type: "string", enum: [...PARTNER_SHARE_BASES], description: "Investimento: % sobre a receita (REVENUE) ou o lucro (PROFIT)" },
+    percentual_do_parceiro: { type: "number" },
+    forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "Administração: SHARE (taxa da empresa) ou FIXED (repasse fixo por moto)" },
+    taxa_percentual: { type: "number", description: "SHARE: % da receita que fica com a empresa" },
+    taxa_fixa_por_moto: { type: "number", description: "SHARE: R$ por moto por mês que fica com a empresa" },
+    repasse_por_moto: { type: "number", description: "FIXED: R$ por moto por mês para o proprietário" },
+    taxa_de_manutencao_percentual: { type: "number", description: "FIXED: % do repasse descontado para manutenção" },
+    recorrencia: { type: "string", enum: [...PARTNER_PAYOUT_FREQUENCIES] },
+    dia_do_mes: { type: "integer", description: "Mensal: dia do repasse" },
+    dia_da_semana: { type: "integer", description: "Semanal/quinzenal: 0=domingo … 6=sábado" },
+    quem_paga: {
+      type: "object",
+      properties: Object.fromEntries(
+        ["manutencao", "seguro", "rastreador", "ipva", "multas"].map((k) => [k, { type: "string", enum: [...PARTNER_COST_PAYERS] }]),
+      ),
+    },
+    inicio: { type: "string", description: "AAAA-MM-DD" },
+    fim: { type: "string", description: "AAAA-MM-DD (opcional)" },
+    observacoes: { type: "string", description: "O que não é campo (cláusulas combinadas), uma por linha" },
+  };
+}
+
+function calculatorSchemaProperty() {
+  return {
+    type: "object",
+    description: "Cenário de \"Quanto o parceiro recebe?\" (só o que foi dito)",
+    properties: {
+      motos: { type: "integer" },
+      aluguel: { type: "number", description: "Quanto o locatário paga por período" },
+      cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+      ocupacao_percentual: { type: "number" },
+      manutencao_mes: { type: "number" },
+      seguro_mes: { type: "number" },
+      rastreador_mes: { type: "number" },
+      ipva_ano: { type: "number" },
+      multas_mes: { type: "number" },
+    },
+  };
+}

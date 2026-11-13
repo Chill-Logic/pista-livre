@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import type { PartnerContractData, PartnerData } from "@/core/partners/partner.dto";
 import type {
   Partner,
@@ -83,6 +83,10 @@ function toContract(row: ContractRow): PartnerContract {
     notes: row.notes,
     documentId: row.documentId,
     documentGeneratedAt: row.documentGeneratedAt,
+    calculatorScenario:
+      row.calculatorScenario && typeof row.calculatorScenario === "object"
+        ? (row.calculatorScenario as unknown as PartnerContract["calculatorScenario"])
+        : null,
     acceptedVersionId: row.acceptedVersionId,
     vehicles: row.vehicles.map(toLink).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)),
     createdAt: row.createdAt,
@@ -309,6 +313,13 @@ export class PrismaPartnerRepository implements PartnerRepository {
 
   async setVersionSignature(id: string, signatureRequestId: string): Promise<void> {
     await this.db.partnerContractVersion.update({ where: { id }, data: { signatureRequestId } });
+  }
+
+  async setCalculatorScenario(id: string, scenario: PartnerContract["calculatorScenario"]): Promise<void> {
+    await this.db.partnerContract.update({
+      where: { id },
+      data: { calculatorScenario: scenario ? (scenario as unknown as Prisma.InputJsonValue) : Prisma.DbNull },
+    });
   }
 
   async setContractDocument(id: string, documentId: string): Promise<void> {

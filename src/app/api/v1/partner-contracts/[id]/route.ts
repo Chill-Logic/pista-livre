@@ -23,7 +23,13 @@ export const PATCH = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
-  const [dto] = await contractsDto([await container.partners.updateContract(id, body)]);
+  const contract = await container.partners.updateContract(id, body);
+  // Other screens on this contract (another tab, the assistant's) follow.
+  container.eventBus.publish({
+    type: "partner_contract.updated",
+    payload: { id: contract.id, partnerId: contract.partnerId, via: "editor" },
+  });
+  const [dto] = await contractsDto([contract]);
   return NextResponse.json(dto);
 });
 

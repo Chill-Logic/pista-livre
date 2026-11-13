@@ -956,8 +956,10 @@ model Contract {
 model ContractDraft {
   companyId       String?
   id              String   @id @default(cuid())
-  rentalId        String
-  templateId      String
+  /// Owner: a rental's contract (rentalId + templateId) OR a partner contract (partnerContractId).
+  rentalId          String?
+  templateId        String?
+  partnerContractId String?  @unique
   html            String
   version         Int      @default(1)
   /// editor | chat | mcp | template (quem fez a última alteração)
@@ -968,7 +970,8 @@ model ContractDraft {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  rental          Rental?          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  partnerContract PartnerContract? @relation(fields: [partnerContractId], references: [id], onDelete: Cascade)
 
   @@unique([rentalId, templateId])
   @@index([companyId])
@@ -2166,6 +2169,10 @@ model PartnerContract {
   fixedPayout           Decimal?              @db.Decimal(10, 2)
   /// FIXED: % of the payout withheld for maintenance.
   maintenanceFeePercent Decimal?              @db.Decimal(5, 2)
+  /// The calculator's scenario (motos, aluguel, ocupação, despesas por moto): a working note, not a term.
+  calculatorScenario    Json?
+  /// The text under review (living draft shared by the editor, the chat and MCP).
+  textDraft             ContractDraft?
   /// Repasse (sempre por fora): recorrência, dia do mês (mensal) ou da semana (semanal/quinzenal, 0 = domingo).
   payoutFrequency    PartnerPayoutFrequency   @default(MONTHLY)
   payoutDay          Int?

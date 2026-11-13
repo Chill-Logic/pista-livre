@@ -41,9 +41,10 @@ function locate(html: string, snippet: string): number {
 }
 
 /** Where a person sees (and generates) the draft in the management app. */
-export function contractDraftLink(draft: Pick<ContractDraft, "rentalId" | "templateId">): string {
+export function contractDraftLink(draft: Pick<ContractDraft, "rentalId" | "templateId" | "partnerContractId">): string {
   const base = env.SPA_GESTAO_URL.replace(/\/$/, "");
-  return `${base}/gestao/locacoes/${draft.rentalId}/contrato/novo?modelo=${encodeURIComponent(draft.templateId)}`;
+  if (draft.partnerContractId) return `${base}/gestao/parceiros/contratos/${draft.partnerContractId}`;
+  return `${base}/gestao/locacoes/${draft.rentalId}/contrato/novo?modelo=${encodeURIComponent(draft.templateId ?? "")}`;
 }
 
 const savedDraft = (draft: ContractDraft) => ({

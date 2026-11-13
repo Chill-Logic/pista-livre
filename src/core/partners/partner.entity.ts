@@ -80,6 +80,20 @@ export interface PartnerContractVehicle {
   leftAt: string | null;
 }
 
+/**
+ * The calculator's scenario of a contract ("Quanto o parceiro recebe?"): how
+ * many vehicles, at what rent, how much rented and what each costs. A working
+ * note the screen and the assistant share — not a term (never in a proposal).
+ */
+export interface PartnerCalculatorScenario {
+  count: number | null;
+  rate: number | null;
+  period: "DAILY" | "WEEKLY" | "MONTHLY" | null;
+  occupancy: number | null;
+  /** Per vehicle per month (taxes: per YEAR, as the screen asks). */
+  costs: Partial<Record<PartnerCost, number | null>>;
+}
+
 export interface PartnerContract {
   id: string;
   code: string;
@@ -109,6 +123,7 @@ export interface PartnerContract {
   startDate: string;
   endDate: string | null;
   notes: string | null;
+  calculatorScenario: PartnerCalculatorScenario | null;
   /** The contract's PDF (the last one generated), if any. */
   documentId: string | null;
   documentGeneratedAt: Date | null;

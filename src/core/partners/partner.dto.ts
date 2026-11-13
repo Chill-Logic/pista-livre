@@ -186,3 +186,23 @@ export const partnerProfileSchema = z.object({
   phone: optionalText(20).transform((v) => (v ? onlyDigits(v) || null : null)),
   pixKey: optionalText(140),
 });
+
+const scenarioMoney = z.coerce.number().min(0).max(1_000_000).nullable().optional().default(null);
+/** The calculator's scenario (a working note, not a term). */
+export const calculatorScenarioSchema = z.object({
+  count: z.coerce.number().int().min(0).max(1000).nullable().optional().default(null),
+  rate: scenarioMoney,
+  period: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).nullable().optional().default(null),
+  occupancy: z.coerce.number().min(0).max(100).nullable().optional().default(null),
+  costs: z
+    .object({
+      maintenance: scenarioMoney,
+      insurance: scenarioMoney,
+      tracker: scenarioMoney,
+      taxes: scenarioMoney,
+      fines: scenarioMoney,
+    })
+    .partial()
+    .default({}),
+});
+

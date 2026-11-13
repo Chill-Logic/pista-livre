@@ -7,7 +7,7 @@ const contract = (patch: Partial<PartnerContract> = {}): PartnerContract => ({
   id: "c1", code: "PAR-1", partnerId: "p1", type: "INVESTMENT", status: "DRAFT",
   contributionType: "ASSETS", contributionAmount: null, contributionDate: null,
   shareBase: "REVENUE", sharePercent: 50, adminFeePercent: null, adminFeeFixed: null,
-  payoutMode: "SHARE", fixedPayout: null, maintenanceFeePercent: null,
+  payoutMode: "SHARE", fixedPayout: null, maintenanceFeePercent: null, calculatorScenario: null,
   payoutFrequency: "MONTHLY", payoutDay: 10, payoutWeekday: null,
   costs: { maintenance: "PARTNER", insurance: "COMPANY", tracker: "COMPANY", taxes: "COMPANY", fines: "RENTER" },
   startDate: "2026-11-01", endDate: null, notes: null, documentId: null, documentGeneratedAt: null,

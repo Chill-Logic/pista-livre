@@ -12,15 +12,17 @@ export interface ContractDraftRevision {
 }
 
 /**
- * The text of a rental's contract while it is being reviewed, kept on the
- * server so the editor, the chat and MCP clients all work on the SAME text.
+ * The text of a contract while it is being reviewed — a rental's (rentalId +
+ * templateId) or a partner's (partnerContractId) — kept on the server so the
+ * editor, the chat and MCP clients all work on the SAME text.
  * `version` goes up on every save: a save that read an older version is
  * refused (optimistic concurrency), never silently overwrites.
  */
 export interface ContractDraft {
   id: string;
-  rentalId: string;
-  templateId: string;
+  rentalId: string | null;
+  templateId: string | null;
+  partnerContractId: string | null;
   html: string;
   version: number;
   updatedVia: ContractDraftVia;

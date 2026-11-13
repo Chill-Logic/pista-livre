@@ -91,7 +91,19 @@ export type DomainEvent =
   | {
       /** Staff only: the contract text under review changed (editor, chat or MCP). */
       type: "contract_draft.updated";
-      payload: { id: string; rentalId: string; templateId: string; version: number; via: string };
+      payload: {
+        id: string;
+        rentalId: string | null;
+        templateId: string | null;
+        partnerContractId: string | null;
+        version: number;
+        via: string;
+      };
+    }
+  | {
+      /** Staff only: a partner contract's terms or calculator changed (screen, chat or MCP). */
+      type: "partner_contract.updated";
+      payload: { id: string; partnerId: string; via: string };
     };
 
 export type DomainEventType = DomainEvent["type"];

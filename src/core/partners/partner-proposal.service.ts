@@ -48,6 +48,48 @@ export class PartnerProposalService {
     });
   }
 
+  /**
+   * "Enviar para assinatura" without the partner's review in app.parceiro
+   * (the deal was closed outside, e.g. on WhatsApp): the version is frozen
+   * the same way, recorded as ACCEPTED by the company (with that note), and
+   * the signature request is opened from it. The partner still signs.
+   */
+  async sendToSignature(
+    contractId: string,
+    bodyHtml: string,
+    userId: string,
+  ): Promise<{ version: PartnerContractVersion; signatureRequestId: string }> {
+    const proposed = await this.propose(contractId, bodyHtml, userId);
+    const ok = await this.repo.decideVersion(proposed.id, "PROPOSED", {
+      status: "ACCEPTED",
+      decisionNote: "Aceita pela locadora: combinado fechado por fora, enviado direto para assinatura.",
+    });
+    if (!ok) throw new ConflictError("Esta versão já foi decidida.");
+    await this.repo.supersedeAccepted(contractId, proposed.id);
+    await this.repo.setAcceptedVersion(contractId, proposed.id);
+    const signatureRequestId = await this.requestSignature(contractId, proposed.id, userId);
+    return { version: (await this.repo.findVersion(proposed.id)) as PartnerContractVersion, signatureRequestId };
+  }
+
+  /**
+   * Can the contract's text and terms still be worked on (by the screen or
+   * the assistant)? Only a draft with nothing out: no proposal waiting for
+   * the partner and no version already sent to signature.
+   */
+  async assertWorkable(contractId: string): Promise<void> {
+    const contract = await this.contract(contractId);
+    if (contract.status !== "DRAFT") {
+      throw new ConflictError("Contrato ativo ou encerrado: o texto e os termos não mudam mais.");
+    }
+    const versions = await this.repo.listVersions(contractId);
+    if (versions.some((v) => v.status === "PROPOSED")) {
+      throw new ConflictError("Há uma proposta aguardando o parceiro: retire-a para continuar ajustando.");
+    }
+    if (versions.some((v) => v.status === "ACCEPTED" && v.signatureRequestId && v.id === contract.acceptedVersionId)) {
+      throw new ConflictError("Este contrato já foi enviado para assinatura: o texto não muda mais.");
+    }
+  }
+
   /** The staff takes back a pending proposal. */
   async withdraw(contractId: string, versionId: string): Promise<void> {
     const version = await this.version(contractId, versionId);

@@ -4,6 +4,7 @@ import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requirePartnerStaff } from "../../../partners/partner-admin";
 import { versionsDto } from "../../../partners/partner-proposal-dto";
+import { contractBodyHtml } from "./proposal-body";
 
 export const OPTIONS = preflight;
 type Ctx = { params: Promise<{ id: string }> };
@@ -31,7 +32,8 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 });
 
 /**
- * POST /api/v1/partner-contracts/:id/proposals {html} → 201 version. Sends the
+ * POST /api/v1/partner-contracts/:id/proposals {html?} → 201 version (no
+ * `html` = the contract's living draft). Sends the
  * proposal to the partner: freezes the terms, the vehicles and the PDF of the
  * edited text as the next version (a pending one is withdrawn). Only a draft;
  * every vehicle needs its offered rent.
@@ -40,7 +42,8 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const staff = await requirePartnerStaff(req);
   const { id } = await params;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  const version = await container.partnerProposals.propose(id, String(body.html ?? ""), staff.id);
+  // No `html` = the contract's living draft (what the editor, the chat and MCP built).
+  const version = await container.partnerProposals.propose(id, await contractBodyHtml(id, body), staff.id);
   const [dto] = await versionsDto([version]);
   return NextResponse.json(dto, { status: 201 });
 });

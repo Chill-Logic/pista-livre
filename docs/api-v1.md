@@ -864,6 +864,17 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
 - `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
   `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
   manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
+- **Rascunho vivo** (2026-11-13, backend 1.9.0): `ContractDraft` também tem dono `partnerContractId`.
+  `GET /partner-contracts/:id/text-draft` → `{draft, aiEnabled, workable, lockedReason}` (cria do texto-base na 1ª
+  vez; salvar/desfazer/recomeçar pelas rotas `/contract-drafts/:id` de sempre; travado — 409 — quando o contrato não
+  é rascunho, há proposta aguardando o parceiro ou a versão aceita já foi para assinatura).
+  `PUT /partner-contracts/:id/calculator` `{count, rate, period, occupancy, costs}` guarda o cenário da calculadora
+  (`calculatorScenario` no DTO; nota de trabalho, não é termo). `POST /partner-contracts/:id/proposals` aceita sem
+  `html` (usa o texto do rascunho vivo). **`POST /partner-contracts/:id/send-to-signature`** → 201 `{version,
+  signatureRequestId}`: congela a versão como ACEITA pela locadora (combinado por fora) e abre o pedido de
+  assinatura. Evento `partner_contract.updated` (staff) quando termos/calculadora mudam (chat, MCP ou tela).
+  Ferramenta `ajustar_contrato_de_parceiro` (kind draft: SEM confirmação, só enquanto `workable`): termos,
+  calculadora, `incluir_veiculos`, `refazer_texto`; devolve o estado e "quanto o parceiro recebe" no mês.
 - Livrinho/MCP: `preparar_contrato_de_parceiro` (escrita, desligada por padrão — liberar em Permissões da IA):
   monta o rascunho a partir da conversa colada, com o cenário da calculadora; "Preencher na tela" usa o form
   kind `partnerContract` (rota `/gestao/parceiros/:id/contratos/novo`).

@@ -22,7 +22,7 @@ class MemoryRepo implements ContractDraftRepository {
     const id = `d${this.rows.size + 1}`;
     const now = new Date();
     this.rows.set(id, {
-      id, rentalId, templateId, html: data.html, version: 1, updatedVia: data.via,
+      id, rentalId, templateId, partnerContractId: null, html: data.html, version: 1, updatedVia: data.via,
       updatedByUserId: data.userId, history: data.history, createdAt: now, updatedAt: now,
     });
     return (await this.findById(id))!;
@@ -41,6 +41,19 @@ class MemoryRepo implements ContractDraftRepository {
   }
   async deleteByRental(rentalId: string) {
     for (const [id, row] of this.rows) if (row.rentalId === rentalId) this.rows.delete(id);
+  }
+  async findByPartnerContract(partnerContractId: string) {
+    const row = [...this.rows.values()].find((r) => r.partnerContractId === partnerContractId);
+    return row ? this.findById(row.id) : null;
+  }
+  async createOrGetForPartnerContract(partnerContractId: string, data: ContractDraftWrite) {
+    const id = `p${this.rows.size + 1}`;
+    const now = new Date();
+    this.rows.set(id, {
+      id, rentalId: null, templateId: null, partnerContractId, html: data.html, version: 1, updatedVia: data.via,
+      updatedByUserId: data.userId, history: data.history, createdAt: now, updatedAt: now,
+    });
+    return (await this.findById(id))!;
   }
 }
 
@@ -115,5 +128,50 @@ describe("ContractDraftService", () => {
     const { service } = setup();
     const d = await service.open("r1", "t1", editor);
     await assert.rejects(service.edit(d.id, () => "   ", ai), { code: "VALIDATION_ERROR" });
+  });
+});
+
+describe("rascunho do contrato de parceiro", () => {
+  function partnerSetup() {
+    const repo = new MemoryRepo();
+    let locked = false;
+    const service = new ContractDraftService(
+      repo,
+      { publish: () => {} },
+      async () => "<p>locação</p>",
+      async () => {},
+      (html) => html.trim(),
+      async (id) => `<p>Contrato ${id}: repasse de R$ 1.000</p>`,
+      async () => {
+        if (locked) throw new Error("enviado ao parceiro");
+      },
+    );
+    return { repo, service, lock: () => (locked = true) };
+  }
+
+  it("abre do texto-base com os termos e devolve o mesmo nas próximas vezes", async () => {
+    const { service } = partnerSetup();
+    const a = await service.openForPartnerContract("c1", ai);
+    const b = await service.openForPartnerContract("c1", ai);
+    assert.equal(a.id, b.id);
+    assert.equal(a.partnerContractId, "c1");
+    assert.equal(a.html, "<p>Contrato c1: repasse de R$ 1.000</p>");
+  });
+
+  it("a IA edita direto enquanto é rascunho; depois de enviado, trava", async () => {
+    const { service, lock } = partnerSetup();
+    const draft = await service.openForPartnerContract("c1", ai);
+    const edited = await service.edit(draft.id, (h) => h.replace("1.000", "1.200"), ai);
+    assert.match(edited.html, /1\.200/);
+    lock();
+    await assert.rejects(() => service.edit(draft.id, (h) => h.replace("1.200", "900"), ai), /enviado/);
+  });
+
+  it("recomeçar volta ao texto-base do contrato de parceiro", async () => {
+    const { service } = partnerSetup();
+    const draft = await service.openForPartnerContract("c1", ai);
+    const edited = await service.edit(draft.id, (h) => `${h}<p>extra</p>`, ai);
+    const reset = await service.reset(edited.id, edited.version, ai);
+    assert.equal(reset.html, "<p>Contrato c1: repasse de R$ 1.000</p>");
   });
 });
