@@ -14,6 +14,7 @@ import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { REGISTER_TOOLS } from "./tools/registers";
 import { REGISTRATION_WRITE_TOOLS } from "./tools/registration-write";
+import { RECONCILIATION_TOOLS } from "./tools/reconciliation";
 import { SEARCH_TOOLS } from "./tools/search";
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 
@@ -31,7 +32,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastros", REGISTER_TOOLS],
   ["Empresa", COMPANY_TOOLS],
   ["Contratos", CONTRACT_TOOLS],
-  ["Financeiro", FINANCE_TOOLS],
+  ["Financeiro", [...FINANCE_TOOLS, ...RECONCILIATION_TOOLS]],
   ["Operação", OPERATIONS_TOOLS],
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],

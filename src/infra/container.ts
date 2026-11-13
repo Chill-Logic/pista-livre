@@ -172,7 +172,9 @@ import { S3FileStorage } from "./storage/s3-storage.adapter";
 import { PdfLibGenerator } from "./pdf/pdf-lib.adapter";
 import { SocketEventBus } from "./events/socket-event-bus.adapter";
 import { fieldCipher } from "./crypto/field-cipher";
+import { ReconciliationService } from "@/core/reconciliation/reconciliation.service";
 import { SearchIndexService } from "@/core/search/search-index.service";
+import { PrismaReconciliationData, PrismaReconciliationDismissals } from "./reconciliation/prisma-reconciliation";
 import { SearchService } from "@/core/search/search.service";
 import { findGuideSections, renderGuide } from "@/lib/ai-tools/system-guide";
 import { DocumentTextExtractor } from "./search/document-text-extractor";
@@ -260,6 +262,8 @@ export interface Container {
   bankProvider: BankProvider;
   bankReader: BankReadPort;
   eventBus: EventBus;
+  /** Pix in the bank → our charges, as suggestions (never automatic). */
+  reconciliation: ReconciliationService;
   /** Universal search (Ctrl+K) and its index. */
   search: SearchService;
   searchIndex: SearchIndexService;
@@ -656,6 +660,17 @@ function build(): Container {
     sanitizeContractHtml,
   );
 
+  const statements = new StatementService(
+    new PrismaStatementRepository(prisma),
+    paymentReader,
+    inter,
+    storage,
+    new ExcelJsSpreadsheet(),
+    listEmittedPix,
+    () => companyRepo.getCurrent(),
+    transactionTypeLabel,
+  );
+
   return {
     customerDocuments: new CustomerDocumentService(
       new AnthropicCustomerDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
@@ -783,15 +798,11 @@ function build(): Container {
       customerDebts,
       htmlPdf,
     ),
-    statements: new StatementService(
-      new PrismaStatementRepository(prisma),
-      paymentReader,
-      inter,
-      storage,
-      new ExcelJsSpreadsheet(),
-      listEmittedPix,
-      () => companyRepo.getCurrent(),
-      transactionTypeLabel,
+    statements,
+    reconciliation: new ReconciliationService(
+      statements,
+      new PrismaReconciliationData(prisma),
+      new PrismaReconciliationDismissals(prisma),
     ),
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,

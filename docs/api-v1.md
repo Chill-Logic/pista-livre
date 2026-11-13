@@ -840,6 +840,20 @@ escrita do v1 ou evento de domínio e a cada 5 min no `server.ts`). CPF/RG/CNH/e
   sem IA (`unpdf`, precisa Node 22) para `document_texts`; números com cara de CPF viram `[cpf]`.
 - Ferramenta da IA/MCP: `buscar_tudo` (mesmo serviço).
 
+### Conciliação do pix — sugestões (2026-11-13, backend 1.7.0)
+Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
+- `GET /reconciliation/suggestions?de=&ate=` (padrão: últimos 15 dias) → `{ period: {start, end}, error,
+  suggestions: [{ credit: {key, date, amount, payerName}, customer: {id, name}, confidence: high|medium,
+  targets: [ {kind: "receipt", key, rentalId, rentalCode, plate} | {kind: "settle", key, paymentId, rentalId,
+  rentalCode, chargeAmount, dueDate, label, channel, exact} ] }] }`. Pix de entrada do Inter (fora os
+  internos/da própria empresa) casados pelo NOME do pagador (o Inter mascara o CPF): diária viva → pix
+  recebido; senão cobrança em aberto de mesmo valor (mais antiga primeiro) ou, sem valor igual, a mais
+  antiga (`exact: false`). Pix já registrado (pix recebido ou baixa no mesmo dia e valor) some. Banco fora
+  → `error`. Aceitar = `POST /rentals/:id/rent-receipts` ou `POST /charges/:id/settle`.
+- `POST /reconciliation/dismissals {bankKey, targetKey}` → 204: "não é este" (`targetKey` = a `key` do alvo)
+  ou "ignorar este pix" (`targetKey: "line"`); o par nunca volta. Idempotente. Staff.
+- Ferramenta da IA/MCP: `pix_para_conciliar` (leitura).
+
 ## Portal (Bearer de cliente)
 
 Recurso de outro cliente responde **404**, igual a inexistente.

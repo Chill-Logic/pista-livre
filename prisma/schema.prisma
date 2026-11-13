@@ -2372,3 +2372,17 @@ model DocumentText {
 
   @@map("document_texts")
 }
+
+// Conciliação do pix (sugestão, nunca automática): o par (linha do extrato do
+// banco, alvo sugerido) que alguém dispensou não volta a ser sugerido.
+// targetKey: `receipt:<rentalId>` | `settle:<paymentId>` | `line` (a linha inteira).
+model ReconciliationDismissal {
+  id              String   @id @default(cuid())
+  bankKey         String
+  targetKey       String
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+
+  @@unique([bankKey, targetKey])
+  @@map("reconciliation_dismissals")
+}

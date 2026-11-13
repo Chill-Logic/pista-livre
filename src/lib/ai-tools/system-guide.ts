@@ -32,6 +32,20 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "conciliar-pix",
+    title: "Conciliar pix: o sistema sugere qual cobrança cada pix paga",
+    keywords: [
+      "conciliar", "concilio", "conciliar pix", "conciliação", "conciliacao", "conciliação bancária",
+      "quem pagou esse pix", "pix para conciliar", "sugestão de baixa", "casar pix com cobrança",
+    ],
+    text: [
+      "Financeiro › Visão geral › card \"Pix para conciliar\" (só aparece quando há sugestão): o sistema lê os pix que caíram no Inter nos últimos 15 dias e, pelo nome de quem pagou, sugere o que cada um paga.",
+      "Locação diária → \"Registrar pix\" (vira pix recebido da locação e abate as diárias mais antigas). Semanal/mensal → \"Dar baixa\" na cobrança em aberto (de mesmo valor quando existe; \"valor diferente\" quando não). Os dois já vêm com o valor e o dia do pix; você confere e confirma — nada é baixado sozinho.",
+      "\"Não é este\" descarta aquela sugestão (ela não volta, e aparece a próxima opção se houver). \"Ignorar pix\" tira o pix da lista para sempre (ex.: não é pagamento de aluguel).",
+      "Pix entre as nossas contas e de quem não é cliente ficam de fora. Pix que já foi registrado (pix recebido ou baixa no mesmo dia e valor) some sozinho.",
+    ].join("\n"),
+  },
+  {
     id: "pre-cadastro",
     title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",
     keywords: [
@@ -131,6 +145,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     text: [
       "Cobrança que existe e foi paga por fora: na linha da cobrança › Opções › \"Dar baixa\" (no Asaas vira \"recebida em dinheiro\").",
       "Pagamento que não tinha cobrança: na locação, \"Registrar recebimento\".",
+      "Pix que caiu no Inter: o card \"Pix para conciliar\" (Financeiro › Visão geral) já sugere a baixa ou o pix recebido certo, com valor e dia preenchidos — é só conferir e confirmar.",
       "Na diária, pix que o cliente mandou: \"Registrar pix recebido\" (valor + dia) — abate da diária mais antiga.",
       "A fila do que venceu e segue em aberto: Financeiro › Visão geral › A receber.",
     ].join("\n"),
