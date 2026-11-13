@@ -225,6 +225,11 @@ removidas nem refeitas.
 - **Brevo** (e-mail/notificações — ex.: lembretes de vistoria/cobrança).
 - Categorizar NF por caução/aluguel exigiria tabela local (deferido — hoje o read-through mostra tudo do cliente).
 
+**Cobrança — caução junto do aluguel (ANOTADO em 2026-11-13, sem ação até novo pedido do dono):** a automação só
+gera o aluguel; a caução parcelada sai à parte ("Emitir caução", uma cobrança por parcela). Com parcelas "junto com a
+semanal" o cliente recebe duas faturas no mesmo dia. Ideia: a automação somar a parcela do dia na cobrança do aluguel
+("Aluguel semanal + caução 2/4"), com a divisão aluguel × caução guardada para extrato/conciliação/inadimplência.
+
 **Área do parceiro — follow-ups (fase 2 em diante; anotado em 2026-11-09):**
 - **Conta corrente do contrato:** apurar no servidor quanto o parceiro tem a receber por período (faturamento ou lucro,
   taxa, despesas a cargo dele) e **registrar o repasse feito por fora** (dia, valor, comprovante — o sistema nunca paga).
