@@ -6,8 +6,21 @@ import { similarity, soundOf } from "@/core/shared/fuzzy";
  * the menu as it is on screen. Keep it in step with the webapp when a flow
  * changes — a wrong how-to is worse than none.
  */
+/** The manual's chapters, in the order the screen shows them. */
+export const GUIDE_AREAS = [
+  "Primeiros passos",
+  "Comercial",
+  "Locação e contrato",
+  "Cobrança e financeiro",
+  "Parceiros",
+  "Configurações",
+] as const;
+export type GuideArea = (typeof GUIDE_AREAS)[number];
+
 export interface GuideSection {
   id: string;
+  /** The chapter on the Manual screen. */
+  area: GuideArea;
   title: string;
   /** Words people use for it (search). */
   keywords: string[];
@@ -18,6 +31,7 @@ export interface GuideSection {
 export const SYSTEM_GUIDE: GuideSection[] = [
   {
     id: "busca-universal",
+    area: "Primeiros passos",
     title: "Busca universal (Ctrl+K): achar qualquer coisa no sistema",
     keywords: [
       "busca", "buscar", "procurar", "pesquisar", "achar", "encontrar", "ctrl k", "ctrl+k", "atalho de busca",
@@ -32,7 +46,18 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "manual",
+    area: "Primeiros passos",
+    title: "Manual do sistema: onde consultar",
+    keywords: ["manual", "ajuda", "documentação", "tutorial", "passo a passo", "onde aprendo", "guia do sistema"],
+    text: [
+      "Configurações › Manual: todas as seções deste manual, por assunto, com uma busca no topo. Cada seção tem um endereço próprio para mandar a um colega (botão \"Copiar link\").",
+      "Também dá para perguntar direto: Ctrl+K e escreva a dúvida (\"como gero o contrato?\") ou pergunte ao Livrinho, que consulta o mesmo manual.",
+    ].join("\n"),
+  },
+  {
     id: "conciliar-pix",
+    area: "Cobrança e financeiro",
     title: "Conciliar pix: o sistema sugere qual cobrança cada pix paga",
     keywords: [
       "conciliar", "concilio", "conciliar pix", "conciliação", "conciliacao", "conciliação bancária",
@@ -47,6 +72,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "pre-cadastro",
+    area: "Comercial",
     title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",
     keywords: [
       "pré-cadastro", "pre-cadastro", "precadastro", "link para gerar o contrato", "link do contrato",
@@ -63,6 +89,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "questionario",
+    area: "Comercial",
     title: "Link que o cliente preenche (quero alugar / questionário)",
     keywords: [
       "link que o cliente preenche", "quero alugar", "formulário", "questionário", "cadastro pelo cliente",
@@ -79,6 +106,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "link-do-cliente",
+    area: "Locação e contrato",
     title: "Link do cliente (portal da locação)",
     keywords: ["link do cliente", "portal", "área do cliente", "acesso do cliente", "cliente ver cobranças", "pix do cliente"],
     text: [
@@ -90,6 +118,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "gerar-contrato",
+    area: "Locação e contrato",
     title: "Gerar o contrato da locação",
     keywords: ["gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato"],
     text: [
@@ -101,6 +130,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "assinatura",
+    area: "Locação e contrato",
     title: "Mandar o contrato para assinatura",
     keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários"],
     text: [
@@ -111,6 +141,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "nova-locacao",
+    area: "Locação e contrato",
     title: "Criar uma locação",
     keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa"],
     text: [
@@ -121,6 +152,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "cobranca-automatica",
+    area: "Cobrança e financeiro",
     title: "Cobrança automática do aluguel",
     keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional"],
     text: [
@@ -131,6 +163,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "nova-cobranca",
+    area: "Cobrança e financeiro",
     title: "Cobrança avulsa ou parcelada",
     keywords: ["nova cobrança", "cobrança avulsa", "parcelar", "caução", "cobrar multa", "boleto", "pix"],
     text: [
@@ -140,6 +173,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "recebimento",
+    area: "Cobrança e financeiro",
     title: "Registrar pagamento feito fora do Asaas / dar baixa",
     keywords: ["dar baixa", "dou baixa", "baixa no pix", "pix caiu", "pagou no pix", "registrar recebimento", "pagamento por fora", "recebi em dinheiro", "pix recebido", "baixa"],
     text: [
@@ -152,6 +186,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "regras-do-aluguel",
+    area: "Cobrança e financeiro",
     title: "Abonos, descontos, dias sem cobrança, trocar vencimento, valores no tempo",
     keywords: ["abonar", "abono", "desconto", "domingo", "dias sem cobrança", "trocar vencimento", "mudar valor", "reajuste", "contar a partir de"],
     text: [
@@ -166,6 +201,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "extrato",
+    area: "Cobrança e financeiro",
     title: "Extrato do aluguel para o cliente",
     keywords: ["extrato", "quanto o cliente deve", "saldo devedor", "conciliação", "pdf do extrato", "falta pagar"],
     text: [
@@ -175,6 +211,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "reembolso",
+    area: "Cobrança e financeiro",
     title: "Reembolsos",
     keywords: ["reembolso", "devolver dinheiro", "manutenção paga pelo cliente", "recusar reembolso"],
     text: [
@@ -183,6 +220,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "vistoria-manutencao",
+    area: "Locação e contrato",
     title: "Vistorias e manutenções",
     keywords: ["vistoria", "fotos da moto", "fotos da vistoria", "quilometragem", "km", "km da moto", "manutenção", "oficina", "troca de óleo"],
     text: [
@@ -193,6 +231,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "crm",
+    area: "Comercial",
     title: "CRM: leads, funil e links de campanha",
     keywords: ["lead", "crm", "funil", "campanha", "link de campanha", "utm", "captação", "interessado"],
     text: [
@@ -203,21 +242,40 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "parceiros",
+    area: "Parceiros",
     title: "Parceiros (investidores e proprietários)",
     keywords: [
-      "parceiro", "investidor", "proprietário", "contrato de parceiro", "calculadora", "repasse",
+      "parceiro", "investidor", "proprietário", "cadastro do parceiro", "calculadora", "repasse",
       "repasse fixo", "repasse por moto", "administração", "sublocação", "gestão de bens",
     ],
     text: [
       "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
       "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por moto\" (o proprietário recebe R$ X por moto por mês, proporcional aos dias em que ela ficou alugada, menos a taxa de manutenção em % e as despesas marcadas como dele — ex.: seguro; o que o locatário paga acima disso fica com a empresa).",
-      "Com o assistente: cole no chat a conversa com o combinado (ex.: a mensagem do WhatsApp) e peça para montar o contrato do parceiro. Ele propõe o contrato (confirme uma vez, ou \"Preencher na tela\") e daí em diante é um RASCUNHO VIVO: no contrato › \"Montar contrato\", o texto, os termos e a calculadora \"Quanto o parceiro recebe?\" mudam enquanto vocês conversam (\"põe a reavaliação a cada 3 meses\", \"o seguro é R$ 140\"), tudo salvo e com \"Desfazer\".",
-      "O rascunho só sai quando alguém clica: \"Enviar para revisão do parceiro\" (vira proposta; ele aceita ou recusa na área dele) ou \"Enviar para assinatura\" (quando o combinado já foi fechado por fora: fica registrado como aceito pela locadora e o pedido de assinatura abre com o parceiro). Depois de enviado, texto e termos travam. Antes de enviar, inclua as motos (o assistente também inclui).",
+      "Para montar o texto do contrato com o assistente, veja \"Montar o contrato do parceiro com o Livrinho\".",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
     ].join("\n"),
   },
   {
+    id: "contrato-de-parceiro",
+    area: "Parceiros",
+    title: "Montar o contrato do parceiro com o Livrinho (rascunho vivo)",
+    keywords: [
+      "contrato de parceiro", "contrato do parceiro", "montar contrato", "montar contrato do parceiro", "monto o contrato do parceiro", "fazer o contrato do parceiro", "rascunho do contrato do parceiro", "rascunho vivo",
+      "texto do contrato do parceiro", "contrato do proprietário", "contrato do investidor", "revisão do parceiro",
+      "enviar para revisão", "proposta para o parceiro", "contrato do parceiro para assinatura",
+      "anexar contrato antigo", "livrinho contrato parceiro", "combinado do whatsapp",
+    ],
+    text: [
+      "Comece pelo chat do assistente: cole a conversa com o combinado (ex.: a mensagem do WhatsApp) e peça para montar o contrato do parceiro. Ele propõe o contrato com os termos e a calculadora; confirme uma vez (ou use \"Preencher na tela\" para conferir campo a campo).",
+      "Daí em diante é um RASCUNHO VIVO: Operação › Parceiros › o contrato › \"Montar contrato\". O texto fica à esquerda, o chat à direita e, embaixo dele, a calculadora \"Quanto o parceiro recebe?\". Peça os ajustes conversando (\"põe a reavaliação a cada 3 meses\", \"o seguro é R$ 140\", \"inclui a moto ABC1D23\") e o assistente muda o texto, os termos, as motos e a calculadora na hora, sem pedir confirmação a cada mudança. Tudo fica salvo e dá para \"Desfazer\". Se outra pessoa mexer, a tela atualiza sozinha.",
+      "Anexos: mande no chat fotos ou PDFs (um contrato antigo, um acordo assinado, o print da conversa, o CRLV) que ele usa como fonte para os termos e as cláusulas, e diz o que veio de qual anexo. Se o anexo contradiz o rascunho, ele pergunta qual vale. Até 5 arquivos por mensagem (imagem até 5 MB, PDF até 15 MB).",
+      "O rascunho só sai quando alguém clica: \"Enviar para revisão do parceiro\" (vira proposta; ele aceita ou recusa na área dele) ou \"Enviar para assinatura\" (quando o combinado já foi fechado por fora: fica registrado como aceito pela locadora e o pedido de assinatura abre com o parceiro). Depois de enviado, texto e termos travam. Antes de enviar, inclua as motos.",
+      "Criar o contrato pelo assistente precisa da ferramenta liberada em Configurações › Integrações › Permissões (\"preparar contrato de parceiro\"); os ajustes do rascunho já vêm liberados.",
+    ].join("\n"),
+  },
+  {
     id: "financeiro",
+    area: "Cobrança e financeiro",
     title: "Financeiro",
     keywords: ["financeiro", "saldo", "caixa", "contas do mês", "custos fixos", "dívidas", "débitos", "projeção", "inadimplência"],
     text: [
@@ -226,6 +284,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "empresa",
+    area: "Configurações",
     title: "Dados e documentos da empresa",
     keywords: ["empresa", "cnpj", "cartão cnpj", "contrato social", "endereço da empresa", "telefone da empresa", "e-mail da empresa"],
     text: [
@@ -234,6 +293,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "usuarios-ia",
+    area: "Configurações",
     title: "Usuários, permissões da IA e uso da IA",
     keywords: ["usuário", "senha", "permissão", "permissões da ia", "liberar ferramenta", "uso da ia", "custo da ia", "agente"],
     text: [
@@ -244,6 +304,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   },
   {
     id: "documentos",
+    area: "Primeiros passos",
     title: "Documentos",
     keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta"],
     text: [

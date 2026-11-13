@@ -864,6 +864,9 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
 - `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
   `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
   manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
+- **Manual** (2026-11-13, backend 1.10.0): `GET /guide` (staff) → `{areas, sections: [{id, area, title, keywords, text}]}`
+  — o mesmo `SYSTEM_GUIDE` que o Livrinho (`como_usar_o_sistema`) e o Ctrl+K leem, na ordem dos capítulos
+  (`GUIDE_AREAS`), com os endereços já preenchidos; `text` = um passo por linha. Tela "Manual" do webapp.
 - **Rascunho vivo** (2026-11-13, backend 1.9.0): `ContractDraft` também tem dono `partnerContractId`.
   `GET /partner-contracts/:id/text-draft` → `{draft, aiEnabled, workable, lockedReason}` (cria do texto-base na 1ª
   vez; salvar/desfazer/recomeçar pelas rotas `/contract-drafts/:id` de sempre; travado — 409 — quando o contrato não

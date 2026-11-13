@@ -23,3 +23,15 @@ describe("manual do sistema", () => {
     assert.equal(new Set(SYSTEM_GUIDE.map((s) => s.id)).size, SYSTEM_GUIDE.length);
   });
 });
+
+describe("manual: novas seções", () => {
+  it("acha o contrato de parceiro e o próprio manual", () => {
+    assert.equal(first("montar contrato do parceiro"), "contrato-de-parceiro");
+    assert.equal(first("rascunho vivo"), "contrato-de-parceiro");
+    assert.equal(first("enviar para revisão do parceiro"), "contrato-de-parceiro");
+    assert.equal(first("onde fica o manual"), "manual");
+  });
+  it("toda seção tem capítulo", () => {
+    for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
+  });
+});
