@@ -116,7 +116,17 @@ async function loop(
         .stream({
           model,
           max_tokens: AGENT_MAX_TOKENS,
-          system: input.system,
+          // Prompt caching (Anthropic only caches what is marked): the tools
+          // (~18k tokens) + the stable instructions are one prefix, read at
+          // ~10% of the price by every request with the same tools within
+          // 5 min; the per-request context goes after the marker. The
+          // top-level marker caches the conversation so far: each loop round
+          // reads the previous one instead of paying the history again.
+          system: [
+            { type: "text", text: input.system, cache_control: { type: "ephemeral" } },
+            ...(input.systemContext ? [{ type: "text" as const, text: input.systemContext }] : []),
+          ],
+          cache_control: { type: "ephemeral" },
           tools,
           messages,
           ...anthropicFallback(model),

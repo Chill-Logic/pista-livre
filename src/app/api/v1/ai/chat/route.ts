@@ -287,7 +287,8 @@ export const POST = apiRoute(async (req) => {
     }),
   );
   const result = await runAgent(config, {
-    system: (mode === "general" ? generalPrompt() : systemPrompt(mode)) + (context ? `\n${context}` : ""),
+    system: mode === "general" ? generalPrompt() : systemPrompt(mode),
+    systemContext: context || undefined,
     history: conversation.history,
     message,
     attachments: conversation.attachments,

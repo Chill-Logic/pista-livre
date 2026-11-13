@@ -6,8 +6,7 @@ import {
   type AgentAttachment,
   type AgentRunInput,
   type AgentRunResult,
-  type AgentStep,
-} from "./agent";
+  type AgentStep, fullSystem } from "./agent";
 
 type Part = {
   text?: string;
@@ -55,7 +54,7 @@ export async function runGeminiAgent(model: string, apiKey: string, input: Agent
 
   for (let round = 0; round <= maxSteps; round++) {
     const data = (await postJson(url, {}, {
-      systemInstruction: { parts: [{ text: input.system }] },
+      systemInstruction: { parts: [{ text: fullSystem(input) }] },
       contents,
       tools: [{ functionDeclarations }],
     })) as (GeminiUsageMeta & {

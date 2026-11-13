@@ -6,8 +6,7 @@ import {
   type AgentAttachment,
   type AgentRunInput,
   type AgentRunResult,
-  type AgentStep,
-} from "./agent";
+  type AgentStep, fullSystem } from "./agent";
 
 type UserPart =
   | { type: "text"; text: string }
@@ -40,7 +39,7 @@ export async function runOpenAiAgent(model: string, apiKey: string, input: Agent
     function: { name: t.name, description: t.description, parameters: t.inputSchema },
   }));
   const messages: ChatMessage[] = [
-    { role: "system", content: input.system },
+    { role: "system", content: fullSystem(input) },
     ...input.history.map(
       (h) =>
         (h.role === "user"

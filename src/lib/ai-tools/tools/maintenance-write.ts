@@ -89,6 +89,19 @@ const registerSchema = z.object({
   mesmo_que_pareca_repetida: z.boolean().optional(),
 });
 
+const adjustSchema = z.object({
+  manutencao_id: z.string().trim().min(1).max(60),
+  data: isoDay.optional(),
+  tipo: maintenanceType.optional(),
+  servicos: z.array(z.enum(MAINTENANCE_SERVICES)).min(1, "informe ao menos um serviço").max(9).optional(),
+  especificacoes: z.record(z.string().trim().max(120)).optional(),
+  km: z.number().int().min(0).max(2_000_000).optional(),
+  custo: z.number().min(0).max(1_000_000).optional(),
+  oficina: z.string().trim().max(160).optional(),
+  descricao: z.string().trim().max(2000).optional(),
+  anexos: fileList(MAINTENANCE_FILE_KINDS),
+});
+
 const debtSchema = z.object({
   cliente_id: z.string().trim().min(1).max(60),
   origem: z.enum(CUSTOMER_DEBT_ORIGINS),
@@ -234,6 +247,107 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
       } as Parameters<typeof container.maintenances.create>[0]);
       const filed = await fileUnder("MAINTENANCE", created.id, files);
       return { manutencao_id: created.id, anexos_guardados: filed, link: gestao(`manutencoes/${created.id}`) };
+    },
+  },
+  {
+    name: "ajustar_manutencao",
+    title: "Ajustar manutenção já registrada",
+    description: `Corrige ou completa uma manutenção JÁ registrada (a que você acabou de registrar, ou achada com buscar_manutencoes): manutencao_id + só os campos que mudam — data AAAA-MM-DD, tipo, serviços (substitui a lista), especificações, km (ex.: o do painel na foto), custo, oficina, descrição — e anexos novos para guardar nela (anexo_id + tipo: recibo, nota-fiscal, painel-hodometro, foto…). Não troca o veículo nem a locação (isso é excluir e registrar de novo, na tela). Use em vez de dizer que não dá para alterar. ${CONFIRM_NOTE}`,
+    kind: "write",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        manutencao_id: { type: "string", description: "Id da manutenção (veio de registrar_manutencao ou buscar_manutencoes)" },
+        data: { type: "string", description: "AAAA-MM-DD" },
+        tipo: { type: "string", enum: ["Preventiva", "Corretiva", "Revisão", "Outra"] },
+        servicos: { type: "array", items: { type: "string", enum: [...MAINTENANCE_SERVICES] }, description: "A lista nova inteira" },
+        especificacoes: { type: "object", description: "Por código de serviço: {\"FLUIDS\": \"Óleo 10W40\"}", additionalProperties: { type: "string" } },
+        km: { type: "integer" },
+        custo: { type: "number", description: "Em reais" },
+        oficina: { type: "string" },
+        descricao: { type: "string" },
+        anexos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { anexo_id: { type: "string" }, tipo: { type: "string", enum: [...MAINTENANCE_FILE_KINDS] } },
+            required: ["anexo_id", "tipo"],
+          },
+        },
+      },
+      required: ["manutencao_id"],
+    },
+    async prepare(input) {
+      const data = parse(adjustSchema, input);
+      const current = await prisma.maintenance.findUnique({
+        where: { id: data.manutencao_id },
+        include: { vehicle: { include: VEHICLE_INCLUDE } },
+      });
+      if (!current) throw new ValidationError("Manutenção não encontrada. Busque com buscar_manutencoes.");
+      const performedAt = data.data ? new Date(`${data.data}T00:00:00Z`) : current.performedAt;
+      if (performedAt > todayCalendarInBrasilia()) throw new ValidationError("A data da manutenção está no futuro.");
+      const services = data.servicos ?? current.services;
+      const currentDetails = (current.serviceDetails ?? {}) as Record<string, string>;
+      const details = Object.fromEntries(
+        Object.entries({ ...currentDetails, ...(data.especificacoes ?? {}) }).filter(
+          ([code, v]) => services.includes(code as never) && v,
+        ),
+      );
+      const files = await checkFiles(data.anexos);
+      const next = {
+        type: data.tipo ?? current.type,
+        performedAt: performedAt.toISOString().slice(0, 10),
+        services,
+        serviceDetails: Object.keys(details).length ? details : null,
+        mileage: data.km ?? current.mileage,
+        cost: data.custo ?? money(current.cost),
+        provider: data.oficina ?? current.provider ?? "",
+        description: data.descricao ?? current.description ?? "",
+      };
+      const servicesText = (list: string[], spec: Record<string, string>) =>
+        list.map((s) => `${MAINTENANCE_SERVICE_LABELS[s] ?? s}${spec[s] ? ` (${spec[s]})` : ""}`).join(", ");
+      const show = (v: unknown) => (v === null || v === undefined || v === "" ? "—" : String(v));
+      const changes: [string, string, string][] = [
+        ["Data", show(day(current.performedAt)), show(day(performedAt))],
+        ["Tipo", MAINTENANCE_TYPE_LABELS[current.type] ?? current.type, MAINTENANCE_TYPE_LABELS[next.type] ?? next.type],
+        ["Serviços", servicesText(current.services, currentDetails), servicesText(services, details)],
+        ["Km", show(current.mileage), show(next.mileage)],
+        [
+          "Custo",
+          money(current.cost) != null ? brl(money(current.cost)!) : "—",
+          next.cost != null ? brl(next.cost) : "—",
+        ],
+        ["Oficina", show(current.provider), show(next.provider)],
+        ["Descrição", show(current.description), show(next.description)],
+      ];
+      const changed = changes.filter(([, before, after]) => before !== after);
+      if (!changed.length && !files.length) throw new ValidationError("Nada muda nessa manutenção com esses dados.");
+      return {
+        summary: `Ajustar a manutenção de ${day(current.performedAt)} na ${current.vehicle.plate}: ${[
+          ...changed.map(([field, , after]) => `${field.toLowerCase()} ${after}`),
+          ...(files.length ? [`${files.length} anexo(s) novo(s)`] : []),
+        ].join(", ")}`,
+        details: {
+          Veículo: vehicleLabel(current.vehicle),
+          ...Object.fromEntries(changed.map(([field, before, after]) => [field, `${before} → ${after}`])),
+          "Anexos novos": files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
+        },
+        payload: { id: current.id, maintenance: next, files },
+      };
+    },
+    async execute(payload) {
+      const { id, maintenance, files } = payload as {
+        id: string;
+        maintenance: Record<string, unknown> & { performedAt: string };
+        files: { id: string; kind: string }[];
+      };
+      await container.maintenances.update(id, {
+        ...(maintenance as object),
+        performedAt: new Date(`${maintenance.performedAt}T00:00:00Z`),
+      } as Parameters<typeof container.maintenances.update>[1]);
+      const filed = await fileUnder("MAINTENANCE", id, files);
+      return { manutencao_id: id, anexos_guardados: filed, link: gestao(`manutencoes/${id}`) };
     },
   },
   {

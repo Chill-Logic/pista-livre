@@ -35,7 +35,10 @@ export function attachmentCaption(files: AgentAttachment[]): string {
 }
 
 export interface AgentRunInput {
+  /** The STABLE instructions (same for every request of this kind): cached by the providers that cache. */
   system: string;
+  /** What changes per request (today, the screen, the ids open): after the stable part, outside the cache marker. */
+  systemContext?: string;
   history: AgentHistoryItem[];
   message: string;
   /** Files sent with this message. */
@@ -60,6 +63,11 @@ export interface AgentRunResult {
 }
 
 export const DEFAULT_MAX_STEPS = 10;
+
+/** The whole system text, for providers with automatic prefix caching (stable part first). */
+export function fullSystem(input: Pick<AgentRunInput, "system" | "systemContext">): string {
+  return input.systemContext ? `${input.system}\n${input.systemContext}` : input.system;
+}
 
 /** Room for a tool call that carries a whole contract. */
 export const AGENT_MAX_TOKENS = 16000;
