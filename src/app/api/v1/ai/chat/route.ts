@@ -114,6 +114,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
       ? [
           "Este é um RASCUNHO VIVO: o texto e os termos ficam salvos no sistema e a tela atualiza enquanto vocês conversam, até alguém clicar em \"Enviar para revisão do parceiro\" ou \"Enviar para assinatura\" (isso é sempre da pessoa).",
           "Os termos (tipo, forma de repasse, repasse por moto, taxa de manutenção, taxa, recorrência e dia do repasse, quem paga cada despesa, vigência), a calculadora e as motos mudam com ajustar_contrato_de_parceiro (contrato_id do contexto) — direto, sem confirmação. Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho), para o texto e o cadastro dizerem a mesma coisa.",
+          "ANEXOS NO CONTRATO DE PARCEIRO: um contrato antigo, um acordo assinado, um print da conversa, o CRLV ou a proposta do parceiro são fonte para ESTRUTURAR este contrato — aplique o combinado neles aos termos/calculadora/motos (ajustar_contrato_de_parceiro) e às cláusulas do texto, e diga em uma frase o que veio de qual anexo. Se o anexo contradiz o que já está no rascunho, pergunte qual vale antes de trocar.",
           "O repasse ao parceiro é sempre feito por fora: o sistema nunca paga ninguém.",
         ]
       : []),
