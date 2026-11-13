@@ -83,6 +83,13 @@ export async function confirmAction(
   ref: { id: string } | { token: string },
   caller: AiActionCaller,
   meta: AiToolRequestMeta,
+  /**
+   * The person, logged in to the system as themselves, confirms on the
+   * "Ações da IA" screen an action they asked for through ANOTHER channel
+   * (e.g. the MCP): the channel/authorization match is replaced by the login.
+   * Still only who asked, once, unexpired, tool still granted on that channel.
+   */
+  opts: { fromScreen?: boolean } = {},
 ): Promise<{ id: string; tool: string; summary: string; result: unknown }> {
   const started = Date.now();
   const where = "id" in ref ? { id: ref.id } : { tokenHash: hashToken(ref.token) };
@@ -100,7 +107,7 @@ export async function confirmAction(
     !row ||
     row.userId !== caller.userId ||
     row.channel !== caller.channel ||
-    (caller.channel === "mcp" && row.grantId !== (meta.grantId ?? null))
+    (caller.channel === "mcp" && !opts.fromScreen && row.grantId !== (meta.grantId ?? null))
   ) {
     return fail("Ação não encontrada.", null);
   }
@@ -135,7 +142,8 @@ export async function confirmAction(
   await container.aiPermissions.audit({
     channel: caller.channel, method: "action.confirm", tool: row.tool, userId: caller.userId,
     clientId: caller.clientId, grantId: meta.grantId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
-    input: { actionId: row.id, summary: row.summary, payload: row.payload }, output: error ? null : result,
+    input: { actionId: row.id, summary: row.summary, payload: row.payload, ...(opts.fromScreen ? { confirmadaNaTela: true } : {}) },
+    output: error ? null : result,
     ok: !error, error, durationMs: Date.now() - started,
   });
   if (error) throw new ValidationError(error);
