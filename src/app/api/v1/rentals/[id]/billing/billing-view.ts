@@ -97,6 +97,8 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
     /** yyyy-mm-dd in Brasília — "today" for every rule here. */
     today: todayISO,
     ratePeriod: rental.ratePeriod,
+    /** The weekday agreed for the payment (0 = Sunday), null when not set. */
+    paymentWeekday: rental.paymentWeekday ?? null,
     autoBilling: {
       enabled: rental.autoBillingEnabled,
       channel: rental.billingChannel,
