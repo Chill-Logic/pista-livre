@@ -56,6 +56,36 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "painel-hoje",
+    area: "Primeiros passos",
+    title: "Painel › Hoje: quem cobrar, veículos parados e leads novos",
+    keywords: [
+      "hoje", "o que fazer hoje", "pendências", "pendencias", "pendências do dia", "quem cobrar", "quem cobrar hoje",
+      "quem está devendo", "veículos parados", "motos paradas", "moto parada", "veículo disponível", "lead novo", "painel",
+    ],
+    text: [
+      "Painel (a primeira tela da gestão) › bloco \"Hoje\", no topo: o que fazer agora, antes dos números e gráficos.",
+      "\"Para cobrar\": as cobranças que vencem hoje e as já vencidas, do vencimento de hoje para as mais atrasadas, com o valor de hoje (multa e juros incluídos) e quantos dias de atraso. O nome abre a locação; \"Ver todas no Financeiro\" abre a fila inteira (Financeiro › Visão geral › A receber).",
+      "\"Veículos parados\": os disponíveis, sem locação, que estão perdendo dinheiro. A placa abre o veículo.",
+      "Embaixo, os leads novos que ainda esperam o primeiro contato (abre o CRM).",
+    ].join("\n"),
+  },
+  {
+    id: "situacao-da-locacao",
+    area: "Locação e contrato",
+    title: "Situação da locação: falta pagar, próximo vencimento e total pago",
+    keywords: [
+      "quanto falta pagar", "falta pagar", "saldo devedor", "quanto ele deve", "está em dia", "em dia",
+      "próximo vencimento", "proximo vencimento", "total pago", "quanto já pagou", "situação da locação",
+    ],
+    text: [
+      "Abra a locação: logo abaixo do resumo aparecem três números, os mesmos do extrato do aluguel.",
+      "\"Falta pagar\" (em vermelho, com \"em aberto desde\") quando há aluguel vencido sem pagamento; \"Em dia\" com \"pago até\" quando não há. Só conta o que já venceu.",
+      "\"Próximo vencimento\": o valor e o dia do ciclo em curso. \"Total pago\": tudo o que entrou de aluguel (com o crédito, se sobrou adiantamento).",
+      "Para ver dia a dia ou mês a mês, \"Ver extrato\" (ou o botão Extrato no topo da locação).",
+    ].join("\n"),
+  },
+  {
     id: "conciliar-pix",
     area: "Cobrança e financeiro",
     title: "Conciliar pix: o sistema sugere qual cobrança cada pix paga",

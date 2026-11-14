@@ -31,6 +31,13 @@ describe("manual: novas seções", () => {
     assert.equal(first("enviar para revisão do parceiro"), "contrato-de-parceiro");
     assert.equal(first("onde fica o manual"), "manual");
   });
+  it("acha o Painel › Hoje e a situação da locação", () => {
+    assert.equal(first("o que fazer hoje"), "painel-hoje");
+    assert.equal(first("quem cobrar hoje"), "painel-hoje");
+    assert.equal(first("motos paradas"), "painel-hoje");
+    assert.equal(first("quanto falta pagar"), "situacao-da-locacao");
+    assert.equal(first("próximo vencimento"), "situacao-da-locacao");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });
