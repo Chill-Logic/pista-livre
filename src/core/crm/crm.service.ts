@@ -1,4 +1,5 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
+import type { EventBus } from "../ports/event-bus.port";
 import { slugify } from "../shared/slug";
 import type { CompanyRepository } from "../companies/company.repository";
 import type { DocumentService } from "../documents/document.service";
@@ -35,6 +36,8 @@ export class CrmService {
     private readonly activities: LeadActivityRepository,
     private readonly companies: CompanyRepository,
     private readonly documents: DocumentService,
+    /** Lead arrivals reach the bell (optional: scripts build the service without it). */
+    private readonly events?: EventBus,
   ) {}
 
   private async companyId(): Promise<string | null> {
@@ -108,7 +111,7 @@ export class CrmService {
       const link = await this.links.findById(input.campaignLinkId);
       if (link?.isTest) isTest = true;
     }
-    return this.leads.create({
+    const lead = await this.leads.create({
       ...input,
       name,
       phone,
@@ -117,6 +120,8 @@ export class CrmService {
       isTest,
       companyId: await this.companyId(),
     });
+    this.events?.publish({ type: "lead.created", payload: { id: lead.id, name: lead.name, isTest: lead.isTest } });
+    return lead;
   }
 
   /**
@@ -342,6 +347,10 @@ export class CrmService {
   /** Cadastro enviado pelo lead: registra na trilha e move pra DOCUMENTS. */
   async markDocumentsSubmitted(leadId: string, note: string): Promise<void> {
     const lead = await this.getLead(leadId);
+    this.events?.publish({
+      type: "lead.documents_submitted",
+      payload: { id: lead.id, name: lead.name, isTest: lead.isTest },
+    });
     if (!isTerminalLeadStatus(lead.status) && lead.status !== "CONTRACT") {
       await this.leads.updateStatus(leadId, "DOCUMENTS");
       await this.activities.create({

@@ -98,6 +98,11 @@ import type { UserRepository } from "@/core/users/user.repository";
 import type { PasswordHasher } from "@/core/ports/password-hasher.port";
 
 import { env } from "./config/env";
+import { NotificationService } from "@/core/notifications/notification.service";
+import { paymentAmounts } from "@/core/payments/payment.entity";
+import { PrismaNotificationRepository } from "./repositories/prisma-notification.repository";
+import { WebPushSender } from "./notifications/web-push.sender";
+import { NotificationRouter } from "./notifications/notification-router";
 import { prisma } from "./db/prisma";
 import { PrismaVehicleRepository } from "./repositories/prisma-vehicle.repository";
 import { PrismaCompanyRepository } from "./repositories/prisma-company.repository";
@@ -264,6 +269,10 @@ export interface Container {
   eventBus: EventBus;
   /** Pix in the bank → our charges, as suggestions (never automatic). */
   reconciliation: ReconciliationService;
+  /** Bell + push (`notify` is the only way in). */
+  notifications: NotificationService;
+  /** Domain events → notices, plus the periodic checks (digest, pix to reconcile). */
+  notificationRouter: NotificationRouter;
   /** Universal search (Ctrl+K) and its index. */
   search: SearchService;
   searchIndex: SearchIndexService;
@@ -277,6 +286,8 @@ function build(): Container {
   // vehicle between "em contratação" and "reservado": the rentals service is
   // told after the event reaches the screens. Late-bound (rentals is built below).
   let onRentalMoney: ((rentalId: string) => void) | null = null;
+  // Events become bell/push notices (late-bound: the router is built below).
+  let onNotify: ((event: Parameters<EventBus["publish"]>[0]) => void) | null = null;
   // Something changed somewhere: the search index catches up (debounced).
   const searchStore = new PrismaSearchIndexStore(prisma);
   const searchIndex = new SearchIndexService(new PrismaSearchSource(prisma), searchStore);
@@ -284,6 +295,7 @@ function build(): Container {
     publish(event) {
       socketBus.publish(event);
       searchIndex.schedule();
+      onNotify?.(event);
       if (
         (event.type === "payment.created" || event.type === "payment.updated" || event.type === "payment.deleted") &&
         event.payload.rentalId
@@ -486,6 +498,7 @@ function build(): Container {
     leadActivityRepo,
     companyRepo,
     documentService,
+    eventBus,
   );
   const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
   const catalogRepo = new PrismaCatalogRepository(prisma);
@@ -675,7 +688,43 @@ function build(): Container {
     transactionTypeLabel,
   );
 
+  const billing = new BillingService(
+    paymentGateway,
+    customerRepo,
+    paymentRepo,
+    paymentReader,
+    eventBus,
+    rentalRepo,
+    (rentalId) => rentReceipts.reallocate(rentalId),
+  );
+  const reconciliation = new ReconciliationService(
+    statements,
+    new PrismaReconciliationData(prisma),
+    new PrismaReconciliationDismissals(prisma),
+  );
+  // Bell + push. No VAPID keys = push off, the bell still works.
+  const notifications = new NotificationService(
+    new PrismaNotificationRepository(prisma),
+    env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
+      ? new WebPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT)
+      : null,
+    (userId, notification) => getSocketServer()?.to(`user:${userId}`).emit("notification.created", notification),
+  );
+  const notificationRouter = new NotificationRouter(
+    notifications,
+    prisma,
+    () => reconciliation,
+    async () => {
+      const charges = await billing.listChargesToCollect();
+      const total = charges.reduce((sum, c) => sum + paymentAmounts(c.payment).amount, 0);
+      return { count: charges.length, total: Math.round(total * 100) / 100 };
+    },
+  );
+  onNotify = (event) => notificationRouter.handle(event);
+
   return {
+    notifications,
+    notificationRouter,
     customerDocuments: new CustomerDocumentService(
       new AnthropicCustomerDocumentReader(resolveAiConfig, (params) => aiUsage.record(params)),
       customerRepo,
@@ -756,15 +805,7 @@ function build(): Container {
     users: new UserService(userRepo, hasher),
     webhooks: new WebhookService(webhookRepo),
     payments: new PaymentService(paymentRepo, eventBus),
-    billing: new BillingService(
-      paymentGateway,
-      customerRepo,
-      paymentRepo,
-      paymentReader,
-      eventBus,
-      rentalRepo,
-      (rentalId) => rentReceipts.reallocate(rentalId),
-    ),
+    billing,
     rentReceipts,
     customerDebts,
     reimbursements,
@@ -803,11 +844,7 @@ function build(): Container {
       htmlPdf,
     ),
     statements,
-    reconciliation: new ReconciliationService(
-      statements,
-      new PrismaReconciliationData(prisma),
-      new PrismaReconciliationDismissals(prisma),
-    ),
+    reconciliation,
     wallet: new WalletService(walletMethodRepo, paymentReader),
     paymentGateway,
     signatureProvider,

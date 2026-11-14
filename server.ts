@@ -6,6 +6,7 @@ import { env } from "./src/infra/config/env";
 import { setSocketServer } from "./src/infra/events/socket-registry";
 import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
+import { runNotificationsJob } from "./src/infra/jobs/notifications.job";
 import { container } from "./src/infra/container";
 
 const dev = env.NODE_ENV !== "production";
@@ -49,6 +50,8 @@ async function main() {
     // room so they only receive events scoped to them.
     if (identity?.kind === "user") {
       socket.join("staff");
+      // The person's own bell (notification.created goes only to them).
+      socket.join(`user:${identity.id}`);
     } else if (identity?.kind === "customer") {
       socket.join(`customer:${identity.id}`);
     }
@@ -101,6 +104,17 @@ async function main() {
   };
   setTimeout(runSearch, 45_000);
   setInterval(runSearch, 5 * 60 * 1000);
+
+  // Notifications: the daily digest (once a day, at the admin's hour in
+  // Brasília) and new "Pix para conciliar" suggestions. Every 10 minutes.
+  const runNotifications = () =>
+    runNotificationsJob()
+      .then((r) => {
+        if (r.digest || r.pix) console.log(`[notifications] digest=${r.digest} pix=${r.pix}`);
+      })
+      .catch((error) => console.error("[notifications] failed:", error));
+  setTimeout(runNotifications, 60_000);
+  setInterval(runNotifications, 10 * 60 * 1000);
 }
 
 main().catch((error) => {

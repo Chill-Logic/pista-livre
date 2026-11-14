@@ -56,6 +56,22 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "notificacoes",
+    area: "Primeiros passos",
+    title: "Notificações: o sininho, o push no celular e o que cada um recebe",
+    keywords: [
+      "notificação", "notificações", "notificacoes", "sininho", "sino", "push", "aviso", "avisos", "alerta",
+      "ativar notificações", "receber no celular", "não recebo aviso", "resumo do dia", "bom dia", "desligar aviso",
+    ],
+    text: [
+      "O sininho no topo da tela guarda todos os avisos (pix para conciliar, reembolso pedido, lead novo, cadastro enviado, documento assinado, cobrança automática que falhou e o resumo do dia). O número em vermelho são os não lidos; tocar no aviso abre a tela que resolve.",
+      "Para receber também com o sistema fechado: Configurações › Notificações › \"Ativar push neste aparelho\" (faça em cada celular ou computador). \"Enviar teste\" confere se chegou.",
+      "No iPhone o push só funciona com o app instalado na tela inicial (Compartilhar › Adicionar à Tela de Início) e aberto por lá. Quem não ativa o push não perde nada: tudo fica no sininho.",
+      "Em \"O que você quer receber\" cada pessoa liga ou desliga cada aviso e escolhe se ele vem também por push. Vem tudo ligado.",
+      "O administrador decide, em \"Por grupo\", o que administradores e agentes podem receber, e o horário do resumo do dia (padrão 8h): um aviso só, de manhã, com quem cobrar, veículos parados e leads novos.",
+    ].join("\n"),
+  },
+  {
     id: "painel-hoje",
     area: "Primeiros passos",
     title: "Painel › Hoje: quem cobrar, veículos parados e leads novos",

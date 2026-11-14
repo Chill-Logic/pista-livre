@@ -39,9 +39,26 @@ export async function runRentBillingJob(
   let created = 0;
   let skipped = 0;
   for (const rental of rentals) {
-    const issued = await billRental(rental, now);
-    created += issued;
-    if (issued === 0) skipped++;
+    // One rental failing (gateway down, customer without CPF in the Asaas)
+    // must not stop the others; the team hears about it once a day.
+    try {
+      const issued = await billRental(rental, now);
+      created += issued;
+      if (issued === 0) skipped++;
+    } catch (error) {
+      skipped++;
+      const reason = String((error as Error).message ?? error);
+      console.error(`[rent-billing] ${rental.code}: ${reason}`);
+      await container.notifications
+        .notify({
+          type: "billing.failed",
+          title: "Cobrança automática falhou",
+          body: `${rental.code} (${rental.customer.name}): ${reason}`,
+          url: `/gestao/locacoes/${rental.id}`,
+          dedupKey: `billing-failed:${rental.id}:${today.toISOString().slice(0, 10)}`,
+        })
+        .catch(() => undefined);
+    }
   }
 
   return { created, skipped };

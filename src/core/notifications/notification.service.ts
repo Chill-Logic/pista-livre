@@ -1,0 +1,225 @@
+import type { PushSender } from "../ports/push-sender.port";
+import { ValidationError } from "../shared/errors";
+import {
+  NOTIFICATION_STAFF_ROLES,
+  NOTIFICATION_TYPES,
+  TEST_NOTIFICATION_TYPE,
+  type NotificationInput,
+  type NotificationPreference,
+  type NotificationRecord,
+  type NotificationTypeInfo,
+  type PushSubscriptionInput,
+} from "./notification.entity";
+import type { NotificationRepository } from "./notification.repository";
+
+/** A person's settings screen: the catalog, what their group allows and their choices. */
+export interface MyNotificationSettings {
+  types: (NotificationTypeInfo & NotificationPreference & { allowed: boolean })[];
+  /** null = push not configured on the server (no VAPID keys). */
+  pushPublicKey: string | null;
+  digestHour: number;
+  /** Devices with push on for this person. */
+  devices: number;
+}
+
+/** The admin screen: the catalog, each group's allowed types and the digest hour. */
+export interface NotificationAdminOverview {
+  types: NotificationTypeInfo[];
+  roles: Record<string, string[]>;
+  digestHour: number;
+}
+
+/** Live delivery to the person's open screens (socket room `user:<id>`). */
+export type NotificationRealtime = (userId: string, notification: NotificationRecord) => void;
+
+/**
+ * The bell and the push. `notify` is the ONLY way in: it resolves who gets it
+ * (the admin's group layer ∩ the person's own choice), writes the bell record
+ * (deduplicated per person) and, on top, pushes to the person's devices when
+ * they want push for that type. A failure to push never loses the bell record.
+ */
+export class NotificationService {
+  constructor(
+    private readonly repo: NotificationRepository,
+    private readonly push: PushSender | null,
+    private readonly realtime: NotificationRealtime,
+  ) {}
+
+  catalog(): NotificationTypeInfo[] {
+    return NOTIFICATION_TYPES;
+  }
+
+  /** Who gets it, then bell for each, then push where wanted. Returns how many got it. */
+  async notify(input: NotificationInput): Promise<number> {
+    const isTest = input.type === TEST_NOTIFICATION_TYPE;
+    if (!isTest && !NOTIFICATION_TYPES.some((t) => t.type === input.type)) {
+      throw new ValidationError(`Tipo de notificação desconhecido: ${input.type}`);
+    }
+    const [staff, roles, prefs] = await Promise.all([
+      this.repo.staff(),
+      this.repo.roleSettings(),
+      this.repo.settingsForType(input.type),
+    ]);
+    const only = input.userIds ? new Set(input.userIds) : null;
+    const recipients = staff.filter((member) => {
+      if (only && !only.has(member.id)) return false;
+      if (isTest) return true;
+      return this.allowedFor(roles, member.role, input.type) && (prefs.get(member.id)?.enabled ?? true);
+    });
+
+    let delivered = 0;
+    for (const member of recipients) {
+      const record = await this.repo.create({
+        userId: member.id,
+        type: input.type,
+        title: input.title,
+        body: input.body ?? null,
+        url: input.url ?? null,
+        dedupKey: input.dedupKey ?? null,
+      });
+      if (!record) continue; // already told (same dedup key)
+      delivered += 1;
+      this.realtime(member.id, record);
+      if (isTest || (prefs.get(member.id)?.push ?? true)) {
+        await this.pushTo(member.id, record);
+      }
+    }
+    return delivered;
+  }
+
+  list(userId: string, limit = 30, before: Date | null = null): Promise<NotificationRecord[]> {
+    return this.repo.list(userId, Math.min(Math.max(limit, 1), 100), before);
+  }
+
+  unreadCount(userId: string): Promise<number> {
+    return this.repo.unreadCount(userId);
+  }
+
+  markRead(userId: string, ids: string[] | null): Promise<void> {
+    return this.repo.markRead(userId, ids && ids.length ? ids : null);
+  }
+
+  async mySettings(userId: string, role: string): Promise<MyNotificationSettings> {
+    const [roles, mine, subscriptions, digestHour] = await Promise.all([
+      this.repo.roleSettings(),
+      this.repo.userSettings(userId),
+      this.repo.subscriptions(userId),
+      this.repo.digestHour(),
+    ]);
+    return {
+      types: NOTIFICATION_TYPES.map((t) => ({
+        ...t,
+        allowed: this.allowedFor(roles, role, t.type),
+        enabled: mine.get(t.type)?.enabled ?? true,
+        push: mine.get(t.type)?.push ?? true,
+      })),
+      pushPublicKey: this.push?.publicKey ?? null,
+      digestHour,
+      devices: subscriptions.length,
+    };
+  }
+
+  /** The person's choices (only known types; the group layer still applies on delivery). */
+  async setMySettings(userId: string, settings: Record<string, Partial<NotificationPreference>>): Promise<void> {
+    const known = new Set(NOTIFICATION_TYPES.map((t) => t.type));
+    const current = await this.repo.userSettings(userId);
+    const next: Record<string, NotificationPreference> = {};
+    for (const [type, value] of Object.entries(settings)) {
+      if (!known.has(type)) throw new ValidationError(`Tipo de notificação desconhecido: ${type}`);
+      const before = current.get(type) ?? { enabled: true, push: true };
+      next[type] = {
+        enabled: value.enabled ?? before.enabled,
+        push: value.push ?? before.push,
+      };
+    }
+    await this.repo.setUserSettings(userId, next);
+  }
+
+  async adminOverview(): Promise<NotificationAdminOverview> {
+    const [roles, digestHour] = await Promise.all([this.repo.roleSettings(), this.repo.digestHour()]);
+    return {
+      types: NOTIFICATION_TYPES,
+      roles: Object.fromEntries(
+        NOTIFICATION_STAFF_ROLES.map((role) => [
+          role,
+          NOTIFICATION_TYPES.filter((t) => this.allowedFor(roles, role, t.type)).map((t) => t.type),
+        ]),
+      ),
+      digestHour,
+    };
+  }
+
+  /** Every type explicit for the group: what the admin saw is what stays. */
+  async setRoleTypes(role: string, allowed: string[]): Promise<void> {
+    if (!(NOTIFICATION_STAFF_ROLES as readonly string[]).includes(role)) {
+      throw new ValidationError("Dados inválidos", { role: "Grupo inválido" });
+    }
+    const on = new Set(allowed);
+    await this.repo.setRoleSettings(
+      role,
+      Object.fromEntries(NOTIFICATION_TYPES.map((t) => [t.type, on.has(t.type)])),
+    );
+  }
+
+  async setDigestHour(hour: number): Promise<void> {
+    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+      throw new ValidationError("Dados inválidos", { digestHour: "Escolha uma hora de 0 a 23" });
+    }
+    await this.repo.setDigestHour(hour);
+  }
+
+  digestHour(): Promise<number> {
+    return this.repo.digestHour();
+  }
+
+  claimDigest(day: string): Promise<boolean> {
+    return this.repo.claimDigest(day);
+  }
+
+  async subscribe(userId: string, input: PushSubscriptionInput): Promise<void> {
+    if (!input.endpoint?.startsWith("https://") || !input.p256dh || !input.auth) {
+      throw new ValidationError("Assinatura de push inválida");
+    }
+    await this.repo.saveSubscription(userId, input);
+  }
+
+  unsubscribe(endpoint: string): Promise<void> {
+    return this.repo.removeSubscription(endpoint);
+  }
+
+  /** "Enviar teste": a bell record + push to the person's own devices. */
+  async sendTest(userId: string): Promise<{ devices: number }> {
+    const devices = (await this.repo.subscriptions(userId)).length;
+    await this.notify({
+      type: TEST_NOTIFICATION_TYPE,
+      title: "Notificações funcionando",
+      body: devices
+        ? "Se este aviso chegou no celular ou no computador, o push está ativo."
+        : "O sininho está funcionando. Ative o push para receber também fora do sistema.",
+      url: null,
+      userIds: [userId],
+    });
+    return { devices };
+  }
+
+  private allowedFor(roles: Map<string, Map<string, boolean>>, role: string, type: string): boolean {
+    return roles.get(role)?.get(type) ?? true;
+  }
+
+  private async pushTo(userId: string, record: NotificationRecord): Promise<void> {
+    if (!this.push) return;
+    const subscriptions = await this.repo.subscriptions(userId);
+    await Promise.all(
+      subscriptions.map(async (subscription) => {
+        const result = await this.push!.send(subscription, {
+          title: record.title,
+          body: record.body ?? "",
+          url: record.url,
+          tag: record.id,
+        });
+        if (result === "gone") await this.repo.removeSubscription(subscription.endpoint);
+        else if (result === "ok") await this.repo.touchSubscription(subscription.id);
+      }),
+    );
+  }
+}

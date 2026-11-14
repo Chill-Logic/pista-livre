@@ -1070,3 +1070,26 @@ objeto com `content` array). Uma página por `slug` (`home`), com rascunho, publ
   `maskable-icon-512x512.png`, `manifest*.webmanifest`); `/sw.js` não (a landing não registra service worker). O
   redirecionamento antigo de `/` para a gestão saiu; `/api`, `/l/<code>`, webhooks, `/quero-alugar` e `/questionario`
   não mudam. O SPA reconhece o domínio raiz (`IS_LANDING_HOST`) e abre só a landing em `/`, sem service worker.
+
+### Notificações (sininho + push, só gestão — desde 2026-11-14, 1.14.0)
+
+Duas camadas decidem quem recebe: o **ADMIN** define o que cada grupo (ADMIN/AGENT) **pode** receber; cada pessoa
+escolhe o que **quer** (tudo ligado por padrão) e se também por push. **Todo push tem registro no sininho** (o
+push é só o toque a mais). Tipos: `reconciliation.suggestion`, `billing.failed`, `reimbursement.requested`,
+`contract.signed`, `lead.created`, `lead.documents`, `daily.digest` (+ `system.test`, do "Enviar teste").
+
+- `GET /notifications?limit=30&before=<iso>` → `{items[{id, type, title, body, url, readAt, createdAt}], unread}`
+  (`url` = caminho da tela com o prefixo da área, ex.: `/gestao/reembolsos`; o SPA tira o prefixo no domínio da área).
+- `POST /notifications/read {ids?[]}` → `{unread}` (sem ids = todas).
+- `GET /notifications/settings` → `{types[{type, group, title, description, allowed, enabled, push}],
+  pushPublicKey|null, digestHour, devices}`; `PUT /notifications/settings {types: {<type>: {enabled?, push?}}}`.
+- Só ADMIN: `GET /notifications/admin` → `{types[], roles{ADMIN[], AGENT[]}, digestHour}`;
+  `PUT /notifications/admin/roles/:role {types[]}`; `PUT /notifications/admin/config {digestHour 0–23}` (Brasília).
+- `POST /notifications/push {endpoint, keys{p256dh, auth}}` → 204 (este aparelho recebe push);
+  `DELETE /notifications/push {endpoint}` → 204. `POST /notifications/test` → `{devices}`.
+- Tempo real: o socket da pessoa entra na sala `user:<id>` e recebe `notification.created` (mesmo formato do item).
+- Origem: eventos de domínio (`NotificationRouter`: `reimbursement.created`, `document.signed`, `lead.created`,
+  `lead.documents_submitted`, `bank.updated`), o job de aluguel (falha por locação) e o job de 10 em 10 min
+  (`notifications.job.ts`: resumo do dia na janela de 4 h após o horário, uma vez por dia; pix para conciliar a cada 30 min).
+- Push: Web Push com VAPID (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`); sem as chaves, `pushPublicKey` = null
+  e só o sininho funciona. Assinatura que o serviço de push devolve 404/410 é apagada sozinha.

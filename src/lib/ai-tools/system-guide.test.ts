@@ -31,6 +31,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("enviar para revisão do parceiro"), "contrato-de-parceiro");
     assert.equal(first("onde fica o manual"), "manual");
   });
+  it("acha as notificações", () => {
+    assert.equal(first("ativar notificações"), "notificacoes");
+    assert.equal(first("sininho"), "notificacoes");
+    assert.equal(first("receber no celular"), "notificacoes");
+  });
   it("acha o Painel › Hoje e a situação da locação", () => {
     assert.equal(first("o que fazer hoje"), "painel-hoje");
     assert.equal(first("quem cobrar hoje"), "painel-hoje");

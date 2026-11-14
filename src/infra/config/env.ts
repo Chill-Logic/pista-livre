@@ -44,6 +44,12 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   PORT: z.coerce.number().int().default(3000),
+  // Web Push (notificações fora do sistema). Sem as duas chaves o push fica
+  // desligado e o sininho segue funcionando. Gerar com `npx web-push
+  // generate-vapid-keys`; o subject é um contato do remetente (mailto:/https:).
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default("https://pistalivrelocacoes.com.br"),
   APP_URL: z.string().url().default("http://localhost:3000"),
   // The gestão SPA (the OAuth consent screen of the MCP lives there). Same
   // default as next.config's redirects.

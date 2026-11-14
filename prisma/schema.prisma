@@ -2401,3 +2401,80 @@ model ReconciliationDismissal {
   @@unique([bankKey, targetKey])
   @@map("reconciliation_dismissals")
 }
+
+// ---- Notificações (sininho + push) ----
+// Uma linha por pessoa e aviso: o sininho é o registro oficial; o push é só um
+// toque a mais em cima dele (quem não ativou o push não perde nada).
+model Notification {
+  id        String    @id @default(cuid())
+  companyId String?
+  userId    String
+  type      String
+  title     String
+  body      String?
+  /// Caminho da tela que resolve o aviso (com o prefixo da área, ex.: /gestao/reembolsos).
+  url       String?
+  /// Mesma coisa não avisa duas vezes a mesma pessoa (ex.: "recon:<pix>").
+  dedupKey  String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, dedupKey])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// Camada do admin: quais avisos cada grupo (ADMIN/AGENT) PODE receber. Tipo
+// sem linha segue o padrão dele (liberado), então um aviso novo já chega.
+model NotificationRoleSetting {
+  id        String   @id @default(cuid())
+  role      String
+  type      String
+  allowed   Boolean
+  updatedAt DateTime @updatedAt
+
+  @@unique([role, type])
+  @@map("notification_role_settings")
+}
+
+// Camada da pessoa: quais ela QUER receber e se também por push. Sem linha =
+// ligado (tudo vem habilitado). Sem FK no usuário, como as permissões da IA.
+model NotificationUserSetting {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  enabled   Boolean  @default(true)
+  push      Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, type])
+  @@index([userId])
+  @@map("notification_user_settings")
+}
+
+// Um aparelho/navegador com push ativado (Web Push). Some sozinho quando o
+// serviço de push responde que a assinatura expirou.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+// Configuração da empresa: hora do resumo diário (Brasília) e o último dia em
+// que ele saiu (garante um por dia mesmo com o job rodando a cada 10 min).
+model NotificationConfig {
+  id           String   @id @default("default")
+  digestHour   Int      @default(8)
+  lastDigestOn String?
+  updatedAt    DateTime @updatedAt
+
+  @@map("notification_config")
+}

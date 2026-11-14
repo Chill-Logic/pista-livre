@@ -1,0 +1,45 @@
+import { todayCalendarInBrasilia } from "@/core/shared/date";
+import { container } from "@/infra/container";
+
+/** The pix check reads the Inter statement: every 30 min is plenty (the webhook covers the rest). */
+const RECONCILIATION_EVERY_TICKS = 3;
+let ticks = 0;
+/** How long after the digest hour it may still go out (a deploy or restart at 8h). */
+const DIGEST_WINDOW_HOURS = 4;
+
+/** The hour in Brasília (the server clock is UTC). */
+const hourInBrasilia = (now: Date) =>
+  Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "2-digit", hour12: false }).format(now),
+  ) % 24;
+
+/**
+ * Every 10 minutes: the daily digest once the digest hour arrives (Brasília;
+ * claimed atomically, so it goes out once a day even with restarts) and, every
+ * third tick, new "Pix para conciliar" suggestions. Each part fails alone.
+ */
+export async function runNotificationsJob(now = new Date()): Promise<{ digest: number; pix: number }> {
+  let digest = 0;
+  let pix = 0;
+  try {
+    const hour = hourInBrasilia(now);
+    const digestHour = await container.notifications.digestHour();
+    // A window, not "any time after": a server that boots at night must not send "Bom dia".
+    if (hour >= digestHour && hour < digestHour + DIGEST_WINDOW_HOURS) {
+      const today = todayCalendarInBrasilia(now);
+      if (await container.notifications.claimDigest(today.toISOString().slice(0, 10))) {
+        digest = await container.notificationRouter.sendDailyDigest(today);
+      }
+    }
+  } catch (error) {
+    console.error("[notifications] resumo do dia falhou:", error);
+  }
+  if (ticks++ % RECONCILIATION_EVERY_TICKS === 0) {
+    try {
+      pix = await container.notificationRouter.checkReconciliation();
+    } catch (error) {
+      console.warn(`[notifications] pix para conciliar: ${String((error as Error).message ?? error)}`);
+    }
+  }
+  return { digest, pix };
+}

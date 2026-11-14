@@ -101,6 +101,16 @@ export type DomainEvent =
       };
     }
   | {
+      /** Staff only: a lead came in from outside (site, campaign link, questionnaire, proposal). */
+      type: "lead.created";
+      payload: { id: string; name: string; isTest: boolean };
+    }
+  | {
+      /** Staff only: a lead sent their data and documents (questionnaire or pre-registration). */
+      type: "lead.documents_submitted";
+      payload: { id: string; name: string; isTest: boolean };
+    }
+  | {
       /** Staff only: a partner contract's terms or calculator changed (screen, chat or MCP). */
       type: "partner_contract.updated";
       payload: { id: string; partnerId: string; via: string };
