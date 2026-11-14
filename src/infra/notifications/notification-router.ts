@@ -2,6 +2,13 @@ import type { PrismaClient } from "@prisma/client";
 import type { NotificationService } from "@/core/notifications/notification.service";
 import type { ReconciliationService } from "@/core/reconciliation/reconciliation.service";
 import type { DomainEvent } from "@/core/shared/domain-events";
+import {
+  invoiceStatusLabel,
+  paymentPurposeLabel,
+  reimbursementStatusLabel,
+  rentalStatusLabel,
+  vehicleStatusLabel,
+} from "@/lib/labels";
 
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -14,7 +21,20 @@ const GESTAO = {
   rental: (id: string) => `/gestao/locacoes/${id}`,
   lead: (id: string) => `/gestao/crm/${id}`,
   signatures: "/gestao/assinaturas",
+  vehicle: (id: string) => `/gestao/veiculos/${id}`,
+  customer: (id: string) => `/gestao/clientes/${id}`,
 };
+
+const calendar = (value: Date | null) =>
+  value ? value.toLocaleDateString("pt-BR", { timeZone: "UTC" }) : null;
+
+/** Paid by the gateway or settled here: the charge is paid. */
+const PAID = new Set(["RECEIVED", "CONFIRMED"]);
+/** Days late that are worth a nudge (each one once per charge). */
+export const OVERDUE_MILESTONES = [1, 3, 7, 15];
+
+/** Status changes can go back and forth: the same status again later is news, a burst in the same minute is not. */
+const minuteKey = () => new Date().toISOString().slice(0, 16);
 
 /**
  * Domain events → notices. Runs after the event reached the screens and never
@@ -102,6 +122,91 @@ export class NotificationRouter {
       case "bank.updated":
         await this.checkReconciliation();
         return;
+      case "payment.created":
+        await this.payment("payment.created", event.payload.paymentId, null);
+        return;
+      case "payment.updated":
+        await this.payment("payment.updated", event.payload.paymentId, event.payload.status);
+        return;
+      case "invoice.updated": {
+        if (!["AUTHORIZED", "CANCELED", "ERROR", "CANCELLATION_DENIED"].includes(event.payload.status)) return;
+        const who = event.payload.customerId ? await this.customerName(event.payload.customerId) : null;
+        await this.notifications.notify({
+          type: "invoice.updated",
+          title: `Nota fiscal ${invoiceStatusLabel(event.payload.status).toLowerCase()}`,
+          body: who ? `Nota fiscal de ${who}.` : null,
+          url: event.payload.rentalId
+            ? GESTAO.rental(event.payload.rentalId)
+            : event.payload.customerId
+              ? GESTAO.customer(event.payload.customerId)
+              : GESTAO.finance,
+          dedupKey: `nf:${event.payload.invoiceId}:${event.payload.status}`,
+        });
+        return;
+      }
+      case "rental.created": {
+        const rental = await this.rental(event.payload.id);
+        await this.notifications.notify({
+          type: "rental.created",
+          title: "Locação nova",
+          body: rental ? `${event.payload.code}: ${rental.customer} com ${rental.vehicle}.` : event.payload.code,
+          url: GESTAO.rental(event.payload.id),
+          dedupKey: `rental:${event.payload.id}`,
+        });
+        return;
+      }
+      case "rental.status_changed": {
+        if (event.payload.status === "DRAFT") return;
+        const rental = await this.rental(event.payload.id);
+        await this.notifications.notify({
+          type: "rental.status",
+          title: `Locação ${rentalStatusLabel(event.payload.status).toLowerCase()}`,
+          body: rental ? `${event.payload.code}: ${rental.customer} com ${rental.vehicle}.` : event.payload.code,
+          url: GESTAO.rental(event.payload.id),
+          dedupKey: `rental-status:${event.payload.id}:${event.payload.status}:${minuteKey()}`,
+        });
+        return;
+      }
+      case "vehicle.status_changed": {
+        const vehicle = await this.db.vehicle.findUnique({
+          where: { id: event.payload.id },
+          select: { model: { select: { name: true, brand: { select: { name: true } } } } },
+        });
+        await this.notifications.notify({
+          type: "vehicle.status",
+          title: `Veículo: ${vehicleStatusLabel(event.payload.status)}`,
+          body: vehicle?.model
+            ? `${event.payload.plate} · ${vehicle.model.brand.name} ${vehicle.model.name}`
+            : event.payload.plate,
+          url: GESTAO.vehicle(event.payload.id),
+          dedupKey: `vehicle-status:${event.payload.id}:${event.payload.status}:${minuteKey()}`,
+        });
+        return;
+      }
+      case "customer.created":
+        await this.notifications.notify({
+          type: "customer.created",
+          title: "Cliente novo",
+          body: `${event.payload.name} foi cadastrado.`,
+          url: GESTAO.customer(event.payload.id),
+          dedupKey: `customer:${event.payload.id}`,
+        });
+        return;
+      case "signature.updated":
+        await this.signature(event.payload.requestId, event.payload.documentId, event.payload.status);
+        return;
+      case "reimbursement.updated": {
+        if (event.payload.status === "PENDING") return;
+        const who = await this.customerName(event.payload.customerId);
+        await this.notifications.notify({
+          type: "reimbursement.updated",
+          title: `Reembolso ${reimbursementStatusLabel(event.payload.status).toLowerCase()}`,
+          body: who ? `Pedido de ${who}.` : null,
+          url: GESTAO.reimbursements,
+          dedupKey: `reimbursement:${event.payload.id}:${event.payload.status}`,
+        });
+        return;
+      }
       default:
         return;
     }
@@ -150,5 +255,132 @@ export class NotificationRouter {
       url: GESTAO.dashboard,
       dedupKey: `digest:${day}`,
     });
+  }
+
+  /** "Cobrança emitida" / "Pagamento recebido" (each once per charge). */
+  private async payment(kind: "payment.created" | "payment.updated", paymentId: string, status: string | null) {
+    if (kind === "payment.updated" && (!status || !PAID.has(status))) return;
+    const p = await this.db.payment.findUnique({
+      where: { id: paymentId },
+      select: {
+        amount: true,
+        paidValue: true,
+        purpose: true,
+        dueDate: true,
+        provider: true,
+        customerId: true,
+        rental: { select: { id: true, code: true, customerId: true } },
+      },
+    });
+    if (!p) return;
+    const who = await this.customerName(p.customerId ?? p.rental?.customerId ?? null);
+    const what = [paymentPurposeLabel(p.purpose), p.rental?.code].filter(Boolean).join(" · ");
+    const url = p.rental ? GESTAO.rental(p.rental.id) : p.customerId ? GESTAO.customer(p.customerId) : GESTAO.finance;
+    if (kind === "payment.created") {
+      await this.notifications.notify({
+        type: "payment.created",
+        title: "Cobrança emitida",
+        body: `${who ?? "Cliente"}: ${money(Number(p.amount))} (${what})${p.dueDate ? `, vence ${calendar(p.dueDate)}` : ""}.`,
+        url,
+        dedupKey: `charge:${paymentId}`,
+      });
+      return;
+    }
+    const value = Number(p.paidValue ?? p.amount);
+    await this.notifications.notify({
+      type: "payment.received",
+      title: "Pagamento recebido",
+      body: `${who ?? "Cliente"} pagou ${money(value)} (${what})${p.provider === "manual" ? ", baixa no sistema" : ""}.`,
+      url,
+      dedupKey: `paid:${paymentId}`,
+    });
+  }
+
+  /** Sent to the provider, canceled or refused, or signed by everyone (same notice as document.signed). */
+  private async signature(requestId: string, documentId: string, status: string) {
+    if (!["SENT", "SIGNED", "CANCELED", "REFUSED"].includes(status)) return;
+    const [request, doc] = await Promise.all([
+      this.db.signatureRequest.findUnique({ where: { id: requestId }, select: { name: true } }),
+      this.db.document.findUnique({
+        where: { id: documentId },
+        select: { filename: true, ownerType: true, ownerId: true },
+      }),
+    ]);
+    const rental =
+      doc?.ownerType === "RENTAL"
+        ? await this.db.rental.findUnique({ where: { id: doc.ownerId }, select: { id: true, code: true } })
+        : null;
+    const label = request?.name ?? doc?.filename ?? "Documento";
+    const where = rental ? ` (${rental.code})` : "";
+    const url = rental ? GESTAO.rental(rental.id) : GESTAO.signatures;
+    if (status === "SIGNED") {
+      await this.notifications.notify({
+        type: "contract.signed",
+        title: "Documento assinado",
+        body: `Todos assinaram ${label}${where}.`,
+        url,
+        dedupKey: `signed:${documentId}`,
+      });
+      return;
+    }
+    await this.notifications.notify({
+      type: status === "SENT" ? "signature.sent" : "signature.canceled",
+      title:
+        status === "SENT"
+          ? "Enviado para assinatura"
+          : status === "REFUSED"
+            ? "Assinatura recusada"
+            : "Assinatura cancelada",
+      body: `${label}${where}.`,
+      url,
+      dedupKey: `sig:${requestId}:${status}`,
+    });
+  }
+
+  /**
+   * Charges that reached 1, 3, 7 or 15 days late (once per charge and mark).
+   * Only on the day it crosses the mark (or the next, if the server was down),
+   * so the first run does not flood the team with every old debt.
+   */
+  async checkOverdue(
+    charges: {
+      id: string;
+      dueDate: Date | null;
+      amount: number;
+      customer: string | null;
+      rentalId: string | null;
+      rentalCode: string | null;
+    }[],
+    today: Date,
+  ): Promise<number> {
+    let delivered = 0;
+    for (const c of charges) {
+      if (!c.dueDate) continue;
+      const days = Math.round((today.getTime() - c.dueDate.getTime()) / 86_400_000);
+      const mark = [...OVERDUE_MILESTONES].reverse().find((m) => days >= m && days - m <= 1);
+      if (!mark) continue;
+      delivered += await this.notifications.notify({
+        type: "payment.overdue",
+        title: `Cobrança com ${mark} ${mark === 1 ? "dia" : "dias"} de atraso`,
+        body: `${c.customer ?? "Cliente"}: ${money(c.amount)}${c.rentalCode ? ` (${c.rentalCode})` : ""}, venceu ${calendar(c.dueDate)}.`,
+        url: c.rentalId ? GESTAO.rental(c.rentalId) : GESTAO.finance,
+        dedupKey: `late:${c.id}:${mark}`,
+      });
+    }
+    return delivered;
+  }
+
+  private async customerName(id: string | null): Promise<string | null> {
+    if (!id) return null;
+    const c = await this.db.customer.findUnique({ where: { id }, select: { name: true } });
+    return c?.name ?? null;
+  }
+
+  private async rental(id: string): Promise<{ customer: string; vehicle: string } | null> {
+    const r = await this.db.rental.findUnique({
+      where: { id },
+      select: { customer: { select: { name: true } }, vehicle: { select: { plate: true } } },
+    });
+    return r ? { customer: r.customer?.name ?? "cliente", vehicle: r.vehicle?.plate ?? "veículo" } : null;
   }
 }

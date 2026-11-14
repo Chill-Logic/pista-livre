@@ -24,6 +24,24 @@ export interface NotificationTypeInfo {
 /** The catalog. A type added here is allowed for every group until the admin says otherwise. */
 export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
   {
+    type: "payment.received",
+    group: "Dinheiro",
+    title: "Pagamento recebido",
+    description: "Uma cobrança foi paga: pelo Asaas (pix, boleto, cartão) ou com baixa no sistema.",
+  },
+  {
+    type: "payment.created",
+    group: "Dinheiro",
+    title: "Cobrança emitida",
+    description: "Saiu uma cobrança nova, avulsa ou pela cobrança automática.",
+  },
+  {
+    type: "payment.overdue",
+    group: "Dinheiro",
+    title: "Cobrança em atraso",
+    description: "Uma cobrança chegou a 1, 3, 7 ou 15 dias de atraso sem pagamento.",
+  },
+  {
     type: "reconciliation.suggestion",
     group: "Dinheiro",
     title: "Pix para conciliar",
@@ -36,16 +54,64 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     description: "O sistema tentou emitir a cobrança do aluguel e não conseguiu.",
   },
   {
-    type: "reimbursement.requested",
+    type: "invoice.updated",
+    group: "Dinheiro",
+    title: "Nota fiscal",
+    description: "Uma nota fiscal foi autorizada, cancelada ou deu erro.",
+  },
+  {
+    type: "rental.created",
     group: "Operação",
-    title: "Reembolso pedido",
-    description: "Um cliente pediu reembolso pelo portal.",
+    title: "Locação nova",
+    description: "Uma locação foi cadastrada.",
+  },
+  {
+    type: "rental.status",
+    group: "Operação",
+    title: "Locação mudou de situação",
+    description: "Uma locação foi ativada, encerrada, cancelada ou mudou de etapa.",
+  },
+  {
+    type: "vehicle.status",
+    group: "Operação",
+    title: "Veículo mudou de situação",
+    description: "Um veículo ficou disponível, alugado, reservado, em manutenção ou inativo.",
+  },
+  {
+    type: "customer.created",
+    group: "Operação",
+    title: "Cliente novo",
+    description: "Um cliente foi cadastrado (pela equipe, questionário ou pré-cadastro).",
+  },
+  {
+    type: "signature.sent",
+    group: "Operação",
+    title: "Enviado para assinatura",
+    description: "Um contrato ou documento foi enviado para assinatura no Clicksign.",
   },
   {
     type: "contract.signed",
     group: "Operação",
     title: "Documento assinado",
     description: "Todos assinaram um documento enviado para assinatura.",
+  },
+  {
+    type: "signature.canceled",
+    group: "Operação",
+    title: "Assinatura cancelada ou recusada",
+    description: "Um envio para assinatura foi cancelado ou alguém recusou assinar.",
+  },
+  {
+    type: "reimbursement.requested",
+    group: "Operação",
+    title: "Reembolso pedido",
+    description: "Um cliente pediu reembolso pelo portal.",
+  },
+  {
+    type: "reimbursement.updated",
+    group: "Operação",
+    title: "Reembolso respondido",
+    description: "Um reembolso foi recusado, aprovado, pago ou falhou.",
   },
   {
     type: "lead.created",

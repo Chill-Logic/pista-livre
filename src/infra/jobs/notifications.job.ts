@@ -1,3 +1,4 @@
+import { paymentAmounts } from "@/core/payments/payment.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 
@@ -18,9 +19,12 @@ const hourInBrasilia = (now: Date) =>
  * claimed atomically, so it goes out once a day even with restarts) and, every
  * third tick, new "Pix para conciliar" suggestions. Each part fails alone.
  */
-export async function runNotificationsJob(now = new Date()): Promise<{ digest: number; pix: number }> {
+export async function runNotificationsJob(
+  now = new Date(),
+): Promise<{ digest: number; pix: number; overdue: number }> {
   let digest = 0;
   let pix = 0;
+  let overdue = 0;
   try {
     const hour = hourInBrasilia(now);
     const digestHour = await container.notifications.digestHour();
@@ -41,5 +45,22 @@ export async function runNotificationsJob(now = new Date()): Promise<{ digest: n
       console.warn(`[notifications] pix para conciliar: ${String((error as Error).message ?? error)}`);
     }
   }
-  return { digest, pix };
+  // Charges crossing 1, 3, 7 or 15 days late (deduplicated per charge and mark).
+  try {
+    const charges = await container.billing.listChargesToCollect();
+    overdue = await container.notificationRouter.checkOverdue(
+      charges.map((c) => ({
+        id: c.payment.id,
+        dueDate: c.payment.dueDate,
+        amount: paymentAmounts(c.payment).amount,
+        customer: c.customerName,
+        rentalId: c.payment.rentalId,
+        rentalCode: c.rentalCode,
+      })),
+      todayCalendarInBrasilia(now),
+    );
+  } catch (error) {
+    console.warn(`[notifications] cobranças em atraso: ${String((error as Error).message ?? error)}`);
+  }
+  return { digest, pix, overdue };
 }

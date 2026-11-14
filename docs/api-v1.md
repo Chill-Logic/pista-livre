@@ -1075,8 +1075,11 @@ objeto com `content` array). Uma página por `slug` (`home`), com rascunho, publ
 
 Duas camadas decidem quem recebe: o **ADMIN** define o que cada grupo (ADMIN/AGENT) **pode** receber; cada pessoa
 escolhe o que **quer** (tudo ligado por padrão) e se também por push. **Todo push tem registro no sininho** (o
-push é só o toque a mais). Tipos: `reconciliation.suggestion`, `billing.failed`, `reimbursement.requested`,
-`contract.signed`, `lead.created`, `lead.documents`, `daily.digest` (+ `system.test`, do "Enviar teste").
+push é só o toque a mais). Tipos (1.15.0: tudo que mexe na operação): dinheiro — `payment.received`, `payment.created`,
+`payment.overdue` (1, 3, 7 e 15 dias, uma vez por marco), `reconciliation.suggestion`, `billing.failed`, `invoice.updated`;
+operação — `rental.created`, `rental.status`, `vehicle.status`, `customer.created`, `signature.sent`, `contract.signed`,
+`signature.canceled`, `reimbursement.requested`, `reimbursement.updated`; comercial — `lead.created`, `lead.documents`;
+`daily.digest` (+ `system.test`, do "Enviar teste"). Todos com sininho e push ligados por padrão.
 
 - `GET /notifications?limit=30&before=<iso>` → `{items[{id, type, title, body, url, readAt, createdAt}], unread}`
   (`url` = caminho da tela com o prefixo da área, ex.: `/gestao/reembolsos`; o SPA tira o prefixo no domínio da área).

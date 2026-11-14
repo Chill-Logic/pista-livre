@@ -110,7 +110,7 @@ async function main() {
   const runNotifications = () =>
     runNotificationsJob()
       .then((r) => {
-        if (r.digest || r.pix) console.log(`[notifications] digest=${r.digest} pix=${r.pix}`);
+        if (r.digest || r.pix || r.overdue) console.log(`[notifications] digest=${r.digest} pix=${r.pix} overdue=${r.overdue}`);
       })
       .catch((error) => console.error("[notifications] failed:", error));
   setTimeout(runNotifications, 60_000);
