@@ -1,3 +1,4 @@
+import { AsaasCustomerAutolink } from "@/infra/payments/asaas-customer-autolink";
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { VehicleDocumentService } from "@/core/vehicles/vehicle-document.service";
 import { CompanyService } from "@/core/companies/company.service";
@@ -720,7 +721,13 @@ function build(): Container {
       return { count: charges.length, total: Math.round(total * 100) / 100 };
     },
   );
-  onNotify = (event) => notificationRouter.handle(event);
+  // A rental that becomes real or a signature that goes out links the customer
+  // to Asaas (who self-registered publicly is not there yet, by design).
+  const asaasAutolink = new AsaasCustomerAutolink(prisma, (id) => billing.pushCustomerToAsaas(id));
+  onNotify = (event) => {
+    notificationRouter.handle(event);
+    asaasAutolink.handle(event);
+  };
 
   return {
     notifications,

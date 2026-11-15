@@ -123,7 +123,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     area: "Comercial",
     title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",
     keywords: [
-      "pré-cadastro", "pre-cadastro", "precadastro", "link para gerar o contrato", "link do contrato",
+      "pré-cadastro", "pre-cadastro", "vincular ao asaas", "cliente no asaas", "não vinculado", "precadastro", "link para gerar o contrato", "link do contrato",
       "mandar documentos", "enviar documentos", "cnh e comprovante", "comprovante de residência",
       "dados para o contrato", "link para o cliente se cadastrar", "ficha do cliente",
     ],
@@ -131,6 +131,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Link do pré-cadastro: {cliente}/pre-cadastro — mande para quem já vai fechar (substitui a lista \"Dados para o Contrato\" do WhatsApp).",
       "Numa página só, a pessoa preenche os dados que o contrato usa (nome, CPF, nascimento, RG, estado civil, profissão, e-mail, telefone, endereço com CEP e o número, emissão e validade da CNH) e anexa a CNH (foto ou PDF da CNH digital) e o comprovante de residência — os dois obrigatórios —, mais até 3 documentos extras. CNH vencida é recusada na hora.",
       "Ao enviar: o cliente aparece em Operação › Clientes, com os documentos na ficha, e um lead entra no Comercial › CRM com a anotação do pré-cadastro. Se o CPF já era cliente, os dados não são sobrescritos (os documentos são anexados). Nada vai para o Asaas nesse momento.",
+      "O cliente entra no Asaas sozinho quando a operação se compromete com ele: ao criar a locação (ou tirá-la do rascunho) e ao enviar um contrato para assinatura em que ele assina. Para vincular antes, na ficha do cliente, campo Asaas › \"Vincular ao Asaas\" (procura pelo CPF e, se não achar, cria lá com os dados daqui).",
       "Depois: crie a locação para o cliente e gere o contrato nela (a CNH já está no cadastro). Se a empresa tiver WhatsApp configurado, a pessoa termina mandando uma mensagem pronta para vocês.",
       "Link com campanha rastreada: acrescente ?ref=<código do link de campanha>.",
     ].join("\n"),
