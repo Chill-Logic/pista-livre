@@ -371,6 +371,11 @@ export class InterBankProvider
       path: `/pix/v2/webhook/${encodeURIComponent(chave)}`,
       body: { webhookUrl: callbackUrl },
     });
+    if (res.status === 401 || res.status === 403) {
+      throw new ValidationError(
+        `O Inter recusou o registro (${res.status}): o token não tem o escopo webhook.write. Na aplicação do Internet Banking, habilite a permissão de webhook do Pix e acrescente "webhook.read webhook.write" nos escopos salvos aqui.`,
+      );
+    }
     if (res.status < 200 || res.status >= 300) {
       // O corpo da recusa vai junto: um 403 seco não diz se o problema é a
       // chave, a conta ou o produto — e sem isso a investigação vira adivinhação.
@@ -380,6 +385,38 @@ export class InterBankProvider
       );
     }
     return { url: callbackUrl };
+  }
+
+  /**
+   * The pix-RECEIVED callback registered for the receiving key (Pix API
+   * `GET /pix/v2/webhook/{chave}`, scope `webhook.read`). 404 = none.
+   */
+  async getPixInWebhook(): Promise<{ url: string | null; hasKey: boolean }> {
+    const config = await this.requireConfig();
+    const chave = normalizeReceivingKey(config.pixReceivingKey);
+    if (!chave) return { url: null, hasKey: false };
+    const res = await this.authedGetRetry(
+      config,
+      `/pix/v2/webhook/${encodeURIComponent(chave)}`,
+    );
+    if (res.status === 404) return { url: null, hasKey: true };
+    if (res.status === 401 || res.status === 403) {
+      throw new ValidationError(
+        `O Inter recusou a consulta (${res.status}): o token não tem o escopo webhook.read. Na aplicação do Internet Banking, habilite a permissão de webhook do Pix e acrescente "webhook.read webhook.write" nos escopos salvos aqui.`,
+      );
+    }
+    if (res.status < 200 || res.status >= 300) {
+      throw new ValidationError(
+        parseInterError(res.body) ??
+          `Falha ao consultar o webhook de pix recebido (${res.status}).`,
+      );
+    }
+    try {
+      const b = JSON.parse(res.body) as { webhookUrl?: string };
+      return { url: b.webhookUrl ?? null, hasKey: true };
+    } catch {
+      return { url: null, hasKey: true };
+    }
   }
 
   /**

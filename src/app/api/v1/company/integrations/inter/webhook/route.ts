@@ -7,19 +7,25 @@ export const OPTIONS = preflight;
 
 const WEBHOOK_PATH = "/api/webhooks/inter";
 
-/** GET /api/v1/company/integrations/inter/webhook → {url|null}: the callback currently registered at the Inter. */
+/**
+ * GET /api/v1/company/integrations/inter/webhook → {url|null, hasKey}: the
+ * pix-RECEIVED callback registered at the Inter for the receiving key (the one
+ * that matters — the system never sends pix, so the banking "pix-pagamento"
+ * webhook is not asked anymore). hasKey false = no receiving key configured.
+ */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const { url } = await container.bankProvider.getRegisteredWebhook();
-  return NextResponse.json({ url: url ?? null });
+  const { url, hasKey } = await container.bankProvider.getPixInWebhook();
+  return NextResponse.json({ url: url ?? null, hasKey });
 });
 
 /**
  * POST /api/v1/company/integrations/inter/webhook {url (https, public)} →
- * {transferUrl, pixInUrl|null}. Registers OUR callbacks at the Inter (inbound
- * notifications only — nothing moves money). The route path is appended when
- * only the domain is given; pix-in registers `<url>/pix` and is skipped (null)
- * without a receiving pix key or the webhook.write scope. Not https → 422.
+ * {pixInUrl, transferUrl: null}. Registers the pix-RECEIVED callback
+ * (`<url>/pix`) for the receiving key. The route path is appended when only the
+ * domain is given. Not https or no receiving key → 422. The banking
+ * "pix-pagamento" webhook is no longer registered: nothing leaves through the
+ * system, and its failure used to stop the pix one from being registered.
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -31,7 +37,11 @@ export const POST = apiRoute(async (req) => {
   }
   const base = raw.replace(/\/+$/, "");
   const url = base.endsWith(WEBHOOK_PATH) ? base : `${base}${WEBHOOK_PATH}`;
-  const out = await container.bankProvider.registerTransferWebhook(url);
   const pixIn = await container.bankProvider.registerPixInWebhook(`${url}/pix`);
-  return NextResponse.json({ transferUrl: out.url, pixInUrl: pixIn.url ?? null });
+  if (!pixIn.url) {
+    throw new ValidationError(
+      "Falta a chave pix de recebimento nas configurações do Inter: o webhook de pix recebido é por chave.",
+    );
+  }
+  return NextResponse.json({ pixInUrl: pixIn.url, transferUrl: null });
 });

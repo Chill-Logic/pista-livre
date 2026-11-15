@@ -155,6 +155,10 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
             value: "webhook.write",
             label: "Webhook pix — configurar (webhook.write)",
           },
+          {
+            value: "webhook.read",
+            label: "Webhook pix — consultar (webhook.read)",
+          },
         ],
       },
       {
