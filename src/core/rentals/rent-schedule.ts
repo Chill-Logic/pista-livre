@@ -1,4 +1,5 @@
 import type { Rental, WaivedDay } from "./rental.entity";
+import { billingStartOf } from "./rental.entity";
 import {
   coverageEnd,
   periodOn,
@@ -64,7 +65,7 @@ export function skippedWeekdaysToWaive(
   reasonFor: (weekday: number) => string,
 ): WaivedDay[] {
   if (!rental.billingSkipWeekdays.length) return [];
-  const start = new Date(rental.startDate);
+  const start = billingStartOf(rental);
   let d = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()),
   );

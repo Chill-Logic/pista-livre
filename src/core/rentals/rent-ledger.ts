@@ -7,6 +7,7 @@ import {
   type CycleDay,
 } from "./rate-segments";
 import type { Rental } from "./rental.entity";
+import { billingStartOf } from "./rental.entity";
 
 const DAY_MS = 86_400_000;
 const utcDay = (d: Date) =>
@@ -55,7 +56,7 @@ export interface RentLedger {
 /**
  * Onde a contagem começa: o "contar a partir de" do staff, senão o começo do
  * ciclo da 1ª cobrança de aluguel (pós-pago: o ciclo que termina nela;
- * pré-pago: o que começa nela), senão o início da locação.
+ * pré-pago: o que começa nela), senão a retirada do veículo (ou o início).
  */
 function anchorOf(rental: Rental, charges: Payment[]): Date {
   if (rental.rentReconcileFrom) return utcDay(new Date(rental.rentReconcileFrom));
@@ -63,7 +64,7 @@ function anchorOf(rental: Rental, charges: Payment[]): Date {
     .filter((c) => c.purpose === "RENT" && c.dueDate != null)
     .map((c) => utcDay(new Date(c.dueDate as Date)))
     .sort((a, b) => a.getTime() - b.getTime())[0];
-  if (!first) return utcDay(new Date(rental.startDate));
+  if (!first) return utcDay(billingStartOf(rental));
   if (rental.rentBillingTiming === "CYCLE_START") return first;
   switch (periodOn(rental, first)) {
     case "WEEKLY":

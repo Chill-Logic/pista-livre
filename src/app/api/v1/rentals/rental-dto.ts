@@ -27,6 +27,8 @@ export function toRentalDetailDto(r: Rental) {
     ...toRentalListDto(r),
     source: r.source,
     notes: r.notes,
+    /** Vehicle handover (calendar date): rent counts from it. */
+    handoverAt: r.handoverAt,
     paymentMethod: r.paymentMethod,
     paymentWeekday: r.paymentWeekday,
     billingChannel: r.billingChannel,

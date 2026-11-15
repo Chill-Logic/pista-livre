@@ -1,3 +1,4 @@
+import { todayCalendarInBrasilia } from "../shared/date";
 import { randomUUID } from "node:crypto";
 import {
   debtProportion,
@@ -499,7 +500,17 @@ export class RentalService {
     if (rental.status === "DRAFT") {
       await this.assertVehicleFree(rental.vehicle.id, status, rental.source, rental.id);
     }
-    const updated = await this.repo.updateStatus(id, status);
+    let updated = await this.repo.updateStatus(id, status);
+    // Activated without "Registrar retirada" (an older screen, the assistant):
+    // the handover is today, so the rent never counts from an empty date.
+    if (status === "ACTIVE" && !updated.handoverAt) {
+      updated = await this.repo.setHandover(id, {
+        handoverAt: todayCalendarInBrasilia(),
+        handoverByUserId: null,
+        handoverInspectionId: null,
+        handoverWithoutInspection: null,
+      });
+    }
 
     this.events.publish({
       type: "rental.status_changed",
@@ -514,6 +525,43 @@ export class RentalService {
     await this.syncVehicle(updated);
 
     return updated;
+  }
+
+  /**
+   * "Registrar retirada": the customer picked the vehicle up on `date` (calendar
+   * day, not in the future). Rent counts from it. Records who and the exit
+   * inspection (`inspectionId`, resolved by the caller; null = registered
+   * without one — kept for the record, never shown to the agent). A rental not
+   * active yet becomes ACTIVE (vehicle "Alugado"); an active one just has the
+   * date corrected.
+   */
+  async registerHandover(
+    id: string,
+    input: { date: string; byUserId: string | null; inspectionId: string | null; today: Date },
+  ): Promise<Rental> {
+    const rental = await this.getById(id);
+    const field = (name: string, message: string) =>
+      new ValidationError(message, { [name]: message });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+      throw field("date", "Informe a data da retirada");
+    }
+    const date = new Date(`${input.date}T00:00:00.000Z`);
+    if (date > input.today) throw field("date", "A retirada não pode ser no futuro");
+    if (rental.status !== "ACTIVE" && (rental.status === "DRAFT" || !canTransition(rental.status, "ACTIVE"))) {
+      throw new ConflictError(
+        rental.status === "DRAFT"
+          ? "Tire a locação do rascunho antes de registrar a retirada"
+          : "Esta locação já terminou: a retirada não muda mais",
+      );
+    }
+    await this.repo.setHandover(id, {
+      handoverAt: date,
+      handoverByUserId: input.byUserId,
+      handoverInspectionId: input.inspectionId,
+      handoverWithoutInspection: input.inspectionId == null,
+    });
+    if (rental.status !== "ACTIVE") return this.changeStatus(id, { status: "ACTIVE" });
+    return this.getById(id);
   }
 
   /**

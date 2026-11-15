@@ -24,6 +24,7 @@ import type {
   RentalRepository,
   TerminateRentalData,
   UpdateRentalData,
+  RentalHandoverData,
 } from "@/core/rentals/rental.repository";
 
 const rentalInclude = {
@@ -65,6 +66,7 @@ function toEntity(row: RentalRow): Rental {
     rentCredits: (row.rentCredits as RentCredit[] | null) ?? [],
     rateSegments: (row.rateSegments as RateSegment[] | null) ?? [],
     rentReconcileFrom: row.rentReconcileFrom,
+    handoverAt: row.handoverAt,
     cautionType: (row.cautionType as CautionType | null) ?? null,
     cautionTotal: row.cautionTotal ? row.cautionTotal.toNumber() : null,
     cautionInstallmentValue: row.cautionInstallmentValue
@@ -349,6 +351,15 @@ export class PrismaRentalRepository implements RentalRepository {
     const row = await this.db.rental.update({
       where: { id },
       data: { billingWaivedDays: days as unknown as Prisma.InputJsonValue },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setHandover(id: string, data: RentalHandoverData): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data,
       include: rentalInclude,
     });
     return toEntity(row);

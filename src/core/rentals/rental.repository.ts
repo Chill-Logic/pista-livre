@@ -49,6 +49,14 @@ export interface ListRentalsFilter extends PageQuery {
   search?: string;
 }
 
+export interface RentalHandoverData {
+  handoverAt: Date;
+  handoverByUserId: string | null;
+  handoverInspectionId: string | null;
+  /** true = registered without an exit inspection; null = unknown (automatic). */
+  handoverWithoutInspection: boolean | null;
+}
+
 export interface RentalRepository {
   create(data: CreateRentalData): Promise<Rental>;
   findById(id: string): Promise<Rental | null>;
@@ -88,6 +96,8 @@ export interface RentalRepository {
   ): Promise<Rental>;
   /** De quando a conciliação da diária conta (null = 1ª cobrança). */
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
+  /** Records the vehicle handover (date, who, the exit inspection or none). */
+  setHandover(id: string, data: RentalHandoverData): Promise<Rental>;
   /** RETURNED + endDate + termination record + auto-billing off, in one write. */
   terminate(id: string, data: TerminateRentalData): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */

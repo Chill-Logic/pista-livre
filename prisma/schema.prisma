@@ -872,6 +872,14 @@ model Rental {
   // De quando a conciliação da diária começa a contar (data de calendário).
   // Null = a partir da 1ª cobrança de aluguel.
   rentReconcileFrom   DateTime?
+  // Retirada do veículo (data de calendário): é dela que o aluguel conta, não
+  // da assinatura nem do início do contrato. Quem registrou e a vistoria de
+  // saída ligada; `handoverWithoutInspection` = registrou sem vistoria (só
+  // para registro, a tela não mostra). Null = ainda não retirou.
+  handoverAt                DateTime?
+  handoverByUserId          String?
+  handoverInspectionId      String?
+  handoverWithoutInspection Boolean?
   cautionType             CautionType?
   cautionTotal            Decimal?       @db.Decimal(10, 2)
   cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal

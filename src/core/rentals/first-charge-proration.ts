@@ -1,4 +1,5 @@
 import type { Rental } from "./rental.entity";
+import { billingStartOf } from "./rental.entity";
 import { isoDay, rateSegmentsOf, rentCycleAt, segmentOn, type RateSegment } from "./rate-segments";
 
 /**
@@ -79,7 +80,7 @@ function periodAfter(start: Date, period: RateSegment["ratePeriod"]): Date {
 export function firstChargeProration(rental: Rental, firstDue: Date): FirstChargeProration | null {
   if (rental.rentBillingTiming !== "CYCLE_END") return null;
   const due = utcDay(firstDue);
-  const start = utcDay(new Date(rental.startDate));
+  const start = utcDay(billingStartOf(rental));
   if (due < start) return null;
   const seg = segmentOn(rental, due);
   if (seg.ratePeriod === "DAILY") return null;

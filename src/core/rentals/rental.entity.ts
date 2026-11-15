@@ -100,6 +100,8 @@ export interface Rental {
    * UTC). Null = a partir da 1ª cobrança de aluguel.
    */
   rentReconcileFrom: Date | null;
+  /** Vehicle handover (calendar date): rent counts from it. Null = not yet. */
+  handoverAt: Date | null;
   cautionType: CautionType | null;
   cautionTotal: number | null;
   /** Weekly caução: installment value + weekday. */
@@ -275,4 +277,13 @@ export function toWeeklyRate(rate: number, period: RatePeriod): number {
     case "YEARLY":
       return rate / 12 / WEEKS_PER_MONTH;
   }
+}
+
+/**
+ * Where the rent starts counting: the vehicle handover. The customer may sign
+ * today and pick the vehicle up days later — those days are not rent. Without
+ * a handover (old rentals, drafts) it falls back to the contract start.
+ */
+export function billingStartOf(rental: Pick<Rental, "handoverAt" | "startDate">): Date {
+  return new Date(rental.handoverAt ?? rental.startDate);
 }

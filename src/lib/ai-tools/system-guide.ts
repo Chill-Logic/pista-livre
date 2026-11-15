@@ -89,6 +89,21 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "retirada-do-veiculo",
+    area: "Locação e contrato",
+    title: "Registrar a retirada do veículo (o aluguel conta dela)",
+    keywords: [
+      "retirada", "registrar retirada", "entrega da moto", "cliente pegou a moto", "data da retirada",
+      "ativar locação", "quando começa a cobrança", "cobrança começa", "assinou e não pegou",
+    ],
+    text: [
+      "O aluguel conta a partir da RETIRADA do veículo, não da assinatura nem do início do contrato: quem assina hoje e pega a moto daqui a dois dias não paga esses dois dias.",
+      "Na locação, card Situação › \"Registrar retirada\": informe o dia em que o cliente levou o veículo (vem hoje). A locação fica Ativa e o veículo passa a Alugado. Depois de assinado e antes da retirada, o veículo fica Reservado.",
+      "A vistoria de saída é opcional: o botão \"Fazer vistoria de saída\" abre a vistoria da locação; se ela já foi feita, fica ligada à retirada sozinha.",
+      "Errou a data? Com a locação ativa, o mesmo card tem \"Corrigir retirada\". A 1ª cobrança proporcional e o acerto do aluguel usam essa data.",
+    ].join("\n"),
+  },
+  {
     id: "situacao-da-locacao",
     area: "Locação e contrato",
     title: "Situação da locação: falta pagar, próximo vencimento e total pago",

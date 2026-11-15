@@ -14,10 +14,13 @@ describe("vehicleStatusForRental", () => {
   it("is reserved before the signature once something was paid", () => {
     assert.equal(vehicleStatusForRental("CONTRACT_PENDING", true), "RESERVED");
   });
-  it("is rented from the signature on", () => {
-    for (const s of ["SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] as const) {
-      assert.equal(vehicleStatusForRental(s, false), "RENTED");
+  it("is reserved after the signature until the vehicle is picked up", () => {
+    for (const s of ["SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY"] as const) {
+      assert.equal(vehicleStatusForRental(s, false), "RESERVED");
     }
+  });
+  it("is rented from the handover (active) on", () => {
+    assert.equal(vehicleStatusForRental("ACTIVE", false), "RENTED");
   });
   it("frees the vehicle when the rental is over", () => {
     for (const s of ["RETURNED", "CANCELLED", "WITHDRAWN"] as const) {
