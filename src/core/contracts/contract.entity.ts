@@ -31,6 +31,12 @@ export interface Contract {
   externalId: string | null;
   signUrl: string | null;
   signedAt: Date | null;
+  /** Who generated the PDF and who confirmed "revisei os termos" (and when). */
+  generatedByUserId: string | null;
+  reviewedByUserId: string | null;
+  reviewedAt: Date | null;
+  /** The automatic review's warnings on screen when the person confirmed. */
+  reviewWarnings: string[];
   createdAt: Date;
   updatedAt: Date;
 }

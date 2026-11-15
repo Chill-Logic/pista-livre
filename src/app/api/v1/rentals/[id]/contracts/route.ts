@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { idempotent } from "@/lib/api-idempotency";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
-import { contractableRental, toContractDto } from "@/app/api/v1/contracts/contract-dto";
+import { contractAuthorNames, contractableRental, toContractDto } from "@/app/api/v1/contracts/contract-dto";
+import { ValidationError } from "@/core/shared/errors";
 
 export const OPTIONS = preflight;
 
@@ -20,8 +21,9 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       contracts.map((c) => c.documentId).filter((v): v is string => Boolean(v)),
     );
     const byId = new Map(docs.map((d) => [d.id, d]));
+    const names = await contractAuthorNames(contracts, async (userId) => (await container.users.getById(userId)).name);
     return NextResponse.json({
-      items: contracts.map((c) => toContractDto(c, c.documentId ? byId.get(c.documentId) : undefined)),
+      items: contracts.map((c) => toContractDto(c, c.documentId ? byId.get(c.documentId) : undefined, names)),
     });
   },
 );
@@ -40,11 +42,19 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     return idempotent(req, staff.id, async () => {
       const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      // The review is part of the flow, not a good intention: no "revisei os
+      // termos", no contract (LOC-C59FGOHL went out monthly-as-weekly).
+      if (body.reviewed !== true) {
+        throw new ValidationError("Revise o resumo e confirme \"Revisei os termos\" antes de gerar o contrato.", {
+          reviewed: "Confirme que revisou os termos",
+        });
+      }
       await contractableRental(id);
       const contract = await container.contracts.finalize({
         rentalId: id,
         templateId: String(body.templateId ?? ""),
         editedHtml: String(body.html ?? ""),
+        byUserId: staff.id,
       });
       // The text is frozen in the contract now: the draft is done.
       await container.contractDrafts.discardForRental(id).catch((error) => {
@@ -53,7 +63,10 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       const doc = contract.documentId
         ? await container.documents.findById(contract.documentId)
         : null;
-      return NextResponse.json(toContractDto(contract, doc ?? undefined), { status: 201 });
+      return NextResponse.json(
+        toContractDto(contract, doc ?? undefined, new Map([[staff.id, staff.name]])),
+        { status: 201 },
+      );
     }, apiErrorResponse);
   },
 );

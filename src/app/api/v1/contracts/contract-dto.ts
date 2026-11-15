@@ -6,7 +6,12 @@ import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 
 /** A generated contract as the SPA sees it (the frozen HTML stays server-side). */
-export function toContractDto(c: Contract, doc: Document | undefined) {
+export function toContractDto(
+  c: Contract,
+  doc: Document | undefined,
+  /** userId → name, for "gerado e revisado por". */
+  names: Map<string, string> = new Map(),
+) {
   return {
     id: c.id,
     rentalId: c.rentalId,
@@ -16,7 +21,27 @@ export function toContractDto(c: Contract, doc: Document | undefined) {
     signedAt: c.signedAt,
     createdAt: c.createdAt,
     document: doc ? toDocumentDto(doc) : null,
+    generatedBy: c.generatedByUserId ? (names.get(c.generatedByUserId) ?? null) : null,
+    reviewedBy: c.reviewedByUserId ? (names.get(c.reviewedByUserId) ?? null) : null,
+    reviewedAt: c.reviewedAt,
+    reviewWarnings: c.reviewWarnings,
   };
+}
+
+/** Names of the people who generated/reviewed these contracts (missing user = skipped). */
+export async function contractAuthorNames(
+  contracts: Contract[],
+  getName: (id: string) => Promise<string>,
+): Promise<Map<string, string>> {
+  const ids = [
+    ...new Set(
+      contracts.flatMap((c) => [c.generatedByUserId, c.reviewedByUserId]).filter((v): v is string => Boolean(v)),
+    ),
+  ];
+  const entries = await Promise.all(
+    ids.map(async (id) => [id, await getName(id).catch(() => "")] as const),
+  );
+  return new Map(entries.filter(([, name]) => name));
 }
 
 export function cnhDto(c: Customer) {

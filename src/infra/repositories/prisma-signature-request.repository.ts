@@ -200,6 +200,14 @@ export class PrismaSignatureRequestRepository
     return toEntity(row);
   }
 
+  async setReviewed(id: string, userId: string, at: Date): Promise<void> {
+    await this.db.signatureRequest.update({ where: { id }, data: { reviewedByUserId: userId, reviewedAt: at } });
+  }
+
+  async setSentBy(id: string, userId: string): Promise<void> {
+    await this.db.signatureRequest.update({ where: { id }, data: { sentByUserId: userId } });
+  }
+
   async markSent(
     id: string,
     data: {

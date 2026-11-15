@@ -18,6 +18,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     return idempotent(req, staff.id, async () => {
       await container.signatureRequests.send(id);
+      await container.signatureRequests.recordSender(id, staff.id);
       return NextResponse.json(await signatureDetailById(id));
     }, apiErrorResponse);
   },

@@ -21,6 +21,10 @@ function toEntity(row: Row): Contract {
     externalId: row.externalId,
     signUrl: row.signUrl,
     signedAt: row.signedAt,
+    generatedByUserId: row.generatedByUserId,
+    reviewedByUserId: row.reviewedByUserId,
+    reviewedAt: row.reviewedAt,
+    reviewWarnings: Array.isArray(row.reviewWarnings) ? (row.reviewWarnings as string[]) : [],
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -34,6 +38,7 @@ export class PrismaContractRepository implements ContractRepository {
       data: {
         ...data,
         variables: data.variables as unknown as Prisma.InputJsonValue,
+        reviewWarnings: (data.reviewWarnings ?? []) as unknown as Prisma.InputJsonValue,
       },
     });
     return toEntity(row);

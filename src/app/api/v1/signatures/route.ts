@@ -74,5 +74,7 @@ export const POST = apiRoute(async (req) => {
     name: String(body.name ?? ""),
     createdByUserId: staff.id,
   });
+  // "Revisei os termos" on the send dialog: who and when.
+  if (body.reviewed === true) await container.signatureRequests.markReviewed(request.id, staff.id);
   return NextResponse.json(await signatureDetailById(request.id), { status: 201 });
 });

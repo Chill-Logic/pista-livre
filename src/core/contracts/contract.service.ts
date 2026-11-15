@@ -15,6 +15,14 @@ import type { ContractRepository } from "./contract.repository";
 import type { ContractTemplateRepository } from "./contract-template.repository";
 import type { CompanyVars } from "./company-vars";
 import { CONTRACT_CATALOG } from "./contract-variables";
+import {
+  checkContractText,
+  contractSummary,
+  contractText,
+  type ContractIssue,
+  type ContractReviewFacts,
+  type ContractReviewItem,
+} from "./contract-review";
 import { describeCatalog, resolveVariables } from "./variable-catalog";
 import type { VariableCatalogDto } from "./variable-catalog.types";
 import type { DocumentVariableSource } from "./variable-source.port";
@@ -53,6 +61,40 @@ export class ContractService {
     private readonly schema: VariableSchemaProvider,
     private readonly varSource: DocumentVariableSource,
   ) {}
+
+  /**
+   * The review before generating or sending: the rental's main terms (what
+   * was agreed) and where the text says otherwise (contract-review.ts).
+   */
+  async review(
+    rentalId: string,
+    html: string,
+  ): Promise<{ summary: ContractReviewItem[]; issues: ContractIssue[] }> {
+    const rental = await this.rentals.findById(rentalId);
+    if (!rental) throw new NotFoundError("Rental", rentalId);
+    const facts: ContractReviewFacts = {
+      rate: rental.rate,
+      ratePeriod: rental.ratePeriod,
+      paymentMethod: rental.paymentMethod,
+      rentBillingTiming: rental.rentBillingTiming,
+      startDate: rental.startDate,
+      endDate: rental.endDate,
+      cautionTotal: rental.cautionTotal ?? null,
+      customerName: rental.customer.name,
+      vehicleLabel: `${rental.vehicle.plate} · ${rental.vehicle.brand} ${rental.vehicle.model}`,
+    };
+    return {
+      summary: contractSummary(facts),
+      issues: checkContractText(contractText(html), facts),
+    };
+  }
+
+  /** The review of a contract already generated (its frozen text), found by its PDF. */
+  async reviewDocument(rentalId: string, documentId: string) {
+    const contract = await this.contracts.findByDocumentId(documentId);
+    if (!contract || contract.rentalId !== rentalId) throw new NotFoundError("Contract", documentId);
+    return this.review(rentalId, contract.renderedHtml);
+  }
 
   listByRental(rentalId: string): Promise<Contract[]> {
     return this.contracts.findByRentalId(rentalId);
@@ -175,6 +217,8 @@ export class ContractService {
     rentalId: string;
     templateId: string;
     editedHtml: string;
+    /** Who generates; they confirmed the review ("revisei os termos"). */
+    byUserId?: string | null;
   }): Promise<Contract> {
     const body = input.editedHtml.trim();
     if (!body) throw new ValidationError("O conteúdo do contrato está vazio");
@@ -206,6 +250,9 @@ export class ContractService {
       body: pdf,
     });
 
+    // What the automatic review says about THIS text (recomputed here, never
+    // taken from the screen), recorded with who confirmed it.
+    const { issues } = await this.review(input.rentalId, body);
     return this.contracts.create({
       rentalId: input.rentalId,
       templateId: template?.id ?? null,
@@ -214,6 +261,10 @@ export class ContractService {
       variables,
       documentId: document.id,
       status: "DRAFT",
+      generatedByUserId: input.byUserId ?? null,
+      reviewedByUserId: input.byUserId ?? null,
+      reviewedAt: input.byUserId ? new Date() : null,
+      reviewWarnings: issues.map((issue) => issue.message),
     });
   }
 

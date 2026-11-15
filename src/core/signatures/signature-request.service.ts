@@ -195,6 +195,16 @@ export class SignatureRequestService {
    * Cria o envelope no provedor e ativa. É o ÚNICO ponto que fala com o
    * provedor no fluxo de emissão — e só roda depois de o emissor confirmar.
    */
+  /** "Revisei os termos" before creating the request (who and when). */
+  markReviewed(id: string, userId: string): Promise<void> {
+    return this.repo.setReviewed(id, userId, new Date());
+  }
+
+  /** Who sent it to the provider (kept beside `sentAt`). */
+  recordSender(id: string, userId: string): Promise<void> {
+    return this.repo.setSentBy(id, userId);
+  }
+
   async send(id: string): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
     if (request.status !== "DRAFT") {

@@ -50,6 +50,10 @@ export interface SignatureRequestRepository {
   ): Promise<SignatureRequest>;
   /** Troca a lista inteira de signatários (só faz sentido em rascunho). */
   replaceSigners(id: string, signers: SignerInput[]): Promise<SignatureRequest>;
+  /** Records who confirmed the review summary before creating the request. */
+  setReviewed(id: string, userId: string, at: Date): Promise<void>;
+  /** Records who sent the request to the provider. */
+  setSentBy(id: string, userId: string): Promise<void>;
   markSent(
     id: string,
     data: {

@@ -938,6 +938,14 @@ model Contract {
   externalId      String? // signature-provider document id
   signUrl         String?
   signedAt        DateTime?
+  /// Quem gerou o PDF e quem confirmou "revisei os termos" (a mesma pessoa no
+  /// fluxo de hoje) e quando; sem FK no usuário, como a auditoria.
+  generatedByUserId String?
+  reviewedByUserId  String?
+  reviewedAt        DateTime?
+  /// Os avisos da revisão automática que estavam na tela quando a pessoa
+  /// confirmou (ex.: "por semana" numa locação mensal) — vazio = nenhum.
+  reviewWarnings    Json?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -1798,6 +1806,10 @@ model SignatureRequest {
   sentAt     DateTime?
   signedAt   DateTime?
 
+  /// Quem revisou o resumo antes de criar o pedido, e quem enviou ao provedor.
+  reviewedByUserId String?
+  reviewedAt       DateTime?
+  sentByUserId     String?
   createdByUserId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

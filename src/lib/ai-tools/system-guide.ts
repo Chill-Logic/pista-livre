@@ -168,9 +168,10 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "gerar-contrato",
     area: "Locação e contrato",
     title: "Gerar o contrato da locação",
-    keywords: ["gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato"],
+    keywords: ["gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato", "revisar contrato", "revisei os termos"],
     text: [
       "Operação › Locações › abra a locação › seção Contratos › \"Gerar contrato\" → escolha o modelo → o texto abre no editor (dá para ajustar à mão ou pedindo ao assistente) → gere o PDF.",
+      "Antes do PDF abre a revisão: o resumo do combinado na locação (valor e periodicidade, forma de pagamento, prazo, caução) e os pontos em que o texto diz outra coisa (ex.: \"por semana\" numa locação mensal, data de fim que não aparece). Só gera depois de marcar \"Revisei os termos\"; fica registrado quem revisou, quando e se havia aviso.",
       "Precisa da CNH válida do cliente (número, emissão e validade): o fluxo pede se faltar.",
       "Locação retroativa (lançada como histórico) não gera contrato.",
       "Modelos de contrato: Configurações › Modelos.",
@@ -182,7 +183,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Mandar o contrato para assinatura",
     keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários"],
     text: [
-      "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato; defina os signatários e envie.",
+      "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato. Abre a revisão (o combinado e o que o texto diz de diferente), a escolha de como o cliente recebe (WhatsApp por padrão quando tem telefone, ou e-mail) e \"Revisei os termos\"; depois, no pedido, inclua quem mais assina e solicite. Fica registrado quem revisou e quem enviou.",
       "O acompanhamento de todos os pedidos fica em Operação › Assinaturas (reenviar, cancelar, ver quem já assinou).",
       "Quando todos assinam, o contrato fica \"Assinado\" na locação e o veículo passa a \"Alugado\".",
     ].join("\n"),

@@ -8,6 +8,10 @@ export interface CreateContractData {
   variables: Record<string, unknown>;
   documentId: string | null;
   status: ContractStatus;
+  generatedByUserId?: string | null;
+  reviewedByUserId?: string | null;
+  reviewedAt?: Date | null;
+  reviewWarnings?: string[];
 }
 
 export interface ContractRepository {
