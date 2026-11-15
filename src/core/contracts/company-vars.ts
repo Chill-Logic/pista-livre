@@ -35,6 +35,8 @@ export function toCompanyVars(
       ? `${company.city} - ${company.state}`
       : company.city,
   ]
+    // A field typed with a trailing comma ("Rua Projetada,") would print ",,".
+    .map((part) => (part ?? "").trim().replace(/[\s,;]+$/, ""))
     .filter(Boolean)
     .join(", ");
 

@@ -32,6 +32,39 @@ interface FormattedInstallment {
   description: string;
 }
 
+/** The rate's period, in the contract's words. */
+const RATE_PERIOD_TEXT: Record<string, string> = {
+  DAILY: "por dia",
+  WEEKLY: "por semana",
+  MONTHLY: "por mês",
+  YEARLY: "por ano",
+};
+
+const CYCLE_ADJECTIVE: Record<string, string> = {
+  DAILY: "diário",
+  WEEKLY: "semanal",
+  MONTHLY: "mensal",
+  YEARLY: "anual",
+};
+
+/** "com vencimento mensal" / "com vencimento semanal, toda segunda-feira". */
+export function dueText(rental: Pick<Rental, "ratePeriod" | "paymentWeekday">): string {
+  const adjective = CYCLE_ADJECTIVE[rental.ratePeriod] ?? "";
+  const day = rental.ratePeriod === "WEEKLY" ? weekday(rental.paymentWeekday) : "";
+  if (!day) return `com vencimento ${adjective}`.trim();
+  // Saturday and Sunday are masculine in Portuguese.
+  const every = /^(sábado|domingo)/i.test(day) ? "todo" : "toda";
+  return `com vencimento ${adjective}, ${every} ${day}`;
+}
+
+/** Clause 2.1: a fixed term when the rental has an end date, open-ended otherwise. */
+export function termClause(rental: Pick<Rental, "startDate" | "endDate">): string {
+  if (rental.endDate) {
+    return `O prazo da locação é de ${short(rental.startDate)} a ${short(rental.endDate)}.`;
+  }
+  return "O prazo é de no mínimo 30 (trinta) dias, renovando-se automaticamente por períodos iguais enquanto nenhuma das partes se manifestar em contrário.";
+}
+
 /** Caução installments, pre-formatted for `{{#each caution.installments}}`. */
 function installments(rental: Rental): FormattedInstallment[] {
   return (rental.cautionInstallments ?? []).map((it) => ({
@@ -245,13 +278,48 @@ export const CONTRACT_CATALOG: CatalogDef<ContractVariableContext> = {
           resolve: (c) => short(c.rental.startDate),
         },
         {
+          // The key keeps its old name (saved templates use it); the value is
+          // the rental's rate in WHATEVER period it has — pair it with
+          // ratePeriodText, never with a hand-written "por semana".
           key: "weeklyRate",
           label: "Valor do aluguel",
-          description: "Valor da locação já em reais (a periodicidade é a da locação).",
+          description: "Valor da locação em reais. Use junto com \"Período do valor\" (por semana, por mês…).",
           example: "R$ 250,00",
           kind: "money",
           replaces: ["rate"],
           resolve: (c) => money(c.rental.rate),
+        },
+        {
+          key: "ratePeriodText",
+          label: "Período do valor",
+          description: "\"por dia\", \"por semana\", \"por mês\" ou \"por ano\", conforme a periodicidade da locação.",
+          example: "por mês",
+          kind: "text",
+          replaces: ["ratePeriod"],
+          resolve: (c) => RATE_PERIOD_TEXT[c.rental.ratePeriod] ?? "",
+        },
+        {
+          key: "dueText",
+          label: "Vencimento",
+          description: "O vencimento conforme a periodicidade (e o dia da semana, no semanal).",
+          example: "com vencimento semanal, toda segunda-feira",
+          kind: "text",
+          resolve: (c) => dueText(c.rental),
+        },
+        {
+          key: "endDate",
+          label: "Fim da locação",
+          description: "Vazio quando a locação não tem data de fim.",
+          kind: "date",
+          resolve: (c) => (c.rental.endDate ? short(c.rental.endDate) : ""),
+        },
+        {
+          key: "termClause",
+          label: "Prazo da locação",
+          description: "Com data de fim: de quando a quando. Sem: mínimo de 30 dias, renovando automaticamente.",
+          example: "O prazo da locação é de 15/11/2026 a 15/03/2029.",
+          kind: "text",
+          resolve: (c) => termClause(c.rental),
         },
         {
           key: "paymentDayName",
