@@ -20,7 +20,7 @@ export interface BankConnectionInfo {
 export interface BankProvider {
   /**
    * Acquire (or reuse a cached) access token and report the granted scopes and
-   * lifetime. Throws a domain error (ValidationError/UnauthorizedError) when the
+   * lifetime. Throws a domain error (ValidationError/ProviderError — never a 401, which would end the user session) when the
    * provider rejects the credentials or is not configured.
    */
   testConnection(): Promise<BankConnectionInfo>;

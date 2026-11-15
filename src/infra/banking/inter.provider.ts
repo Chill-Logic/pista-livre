@@ -1,7 +1,7 @@
 import { request as nodeHttpsRequest } from "node:https";
 import { createHash, randomUUID } from "node:crypto";
 import { URL } from "node:url";
-import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
+import { ProviderError, ValidationError } from "@/core/shared/errors";
 import {
   toBankTransaction,
   type RawInterTransaction,
@@ -138,7 +138,9 @@ export class InterBankProvider
       console.error("[inter] pix rejeitado", res.status, res.body);
       const message = parseInterError(res.body);
       if (res.status === 401 || res.status === 403) {
-        throw new UnauthorizedError(
+        // 502, never 401: a 401 from OUR API means "your session ended" and
+        // logs the person out of the webapp.
+        throw new ProviderError(
           message ?? `Inter recusou o pix (${res.status}).`,
         );
       }
@@ -561,8 +563,10 @@ export class InterBankProvider
     if (res.status < 200 || res.status >= 300) {
       const message = parseInterError(res.body);
       if (res.status === 401 || res.status === 403) {
-        throw new UnauthorizedError(
-          message ?? `Inter rejeitou as credenciais (${res.status}).`,
+        // 502, never 401: a 401 from OUR API means "your session ended" and
+        // logs the person out of the webapp.
+        throw new ProviderError(
+          `O Inter recusou as credenciais (${res.status})${message ? `: ${message}` : ""}. Confira o Client ID, o Client Secret, o certificado e a chave da integração, e se cada escopo marcado aqui foi liberado nela no Internet Banking.`,
         );
       }
       throw new ValidationError(
