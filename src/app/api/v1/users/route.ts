@@ -30,7 +30,7 @@ export const GET = apiRoute(async (req) => {
 });
 
 /**
- * POST /api/v1/users {name, email, cpf, birthDate?, password (≥ 8), role
+ * POST /api/v1/users {name, email, cpf, phone?, birthDate?, password (≥ 8), role
  * (ADMIN|AGENT)} → 201 + detail. ADMIN only (else 403). E-mail taken → 409
  * `fields.email`.
  */
@@ -43,6 +43,7 @@ export const POST = apiRoute(async (req) => {
     name: str("name"),
     email: str("email"),
     cpf: str("cpf"),
+    phone: str("phone"),
     birthDate: str("birthDate"),
     password: str("password"),
     role: body.role as never,

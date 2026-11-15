@@ -52,6 +52,8 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   EXPENSE: { seg: "despesas" },
   PARTNER_CONTRACT: { seg: "contratos-de-parceiro" },
   AI_ATTACHMENT: { seg: "anexos-da-ia" },
+  USER: { seg: "usuarios" },
+  PARTNER: { seg: "parceiros" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
@@ -134,6 +136,10 @@ async function loadIndex() {
   const partnerContracts = idsOf("PARTNER_CONTRACT").length
     ? await Promise.all([container.partners.listContracts(), container.partners.list()])
     : null;
+  const [users, partners] = await Promise.all([
+    idsOf("USER").length ? container.users.list() : [],
+    idsOf("PARTNER").length ? container.partners.list() : [],
+  ]);
   const [vehicles, leads] = await Promise.all([
     container.vehicles.byIds([
       ...new Set([
@@ -154,6 +160,8 @@ async function loadIndex() {
     CUSTOMER: new Map(customers.map((c) => [c.id, c.name])),
     RENTAL: new Map(rentals.map((r) => [r.id, `${r.code} · ${r.customer.name}`])),
     SUPPLIER: new Map(suppliers.map((s) => [s.id, s.name])),
+    USER: new Map(users.map((u) => [u.id, u.name])),
+    PARTNER: new Map(partners.map((p) => [p.id, p.name])),
     COMPANY: new Map(company ? [[company.id, company.tradeName]] : []),
     LEAD: new Map(leads.map((l) => [l.id, l.name])),
     PROPOSAL: new Map(

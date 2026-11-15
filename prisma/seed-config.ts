@@ -215,6 +215,16 @@ export async function seedConfig(
     CUSTOMER_DEBT: ["Termo de acordo", "Orçamento", "Boletim de ocorrência", "Outro"],
     // O que prova uma despesa da operação (conta do mês ou avulsa).
     EXPENSE: ["Comprovante", "Boleto", "Nota Fiscal", "Recibo", "Outro"],
+    // Papéis de quem trabalha na empresa.
+    USER: ["Documento de identidade", "Comprovante de residência", "Contrato de trabalho", "Outro"],
+    // Papéis do parceiro (pessoa ou empresa).
+    PARTNER: [
+      "Documento de identidade",
+      "Comprovante de residência",
+      "Contrato social",
+      "Cartão CNPJ",
+      "Outro",
+    ],
   } as const;
   type OwnerType = keyof typeof docCategoriesByOwner;
   let categoryCount = 0;

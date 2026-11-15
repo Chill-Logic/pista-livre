@@ -298,7 +298,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     area: "Parceiros",
     title: "Parceiros (investidores e proprietários)",
     keywords: [
-      "parceiro", "investidor", "proprietário", "cadastro do parceiro", "calculadora", "repasse",
+      "parceiro", "investidor", "proprietário", "cadastro do parceiro", "documentos do parceiro", "telefone do parceiro", "calculadora", "repasse",
       "repasse fixo", "repasse por moto", "taxa de manutenção", "parte do custo", "custo mais taxa", "conta da oficina", "dono paga a oficina", "administração", "sublocação", "gestão de bens",
     ],
     text: [
@@ -306,6 +306,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por moto\" (o proprietário recebe ATÉ R$ X por moto por mês — o teto —, proporcional aos dias em que ela ficou alugada, menos a parte dele na manutenção do mês e as despesas marcadas como dele, como o seguro, descontado inteiro mesmo com a moto parada; o que o locatário paga acima disso fica com a empresa).",
       "No repasse fixo a empresa leva a moto na oficina e paga a conta; em \"Conta da oficina no repasse\" você escolhe quanto disso sai do repasse do dono: \"Dono paga X% da oficina\" (só o percentual da conta; o resto a empresa assume) ou \"Dono paga a oficina + X%\" (a conta inteira mais o percentual de taxa). Na calculadora, ponha um valor em \"Oficina no mês (simulação)\" para ver as duas formas lado a lado: quanto sai do repasse, quanto o dono recebe e quanto fica para a empresa. IPVA e licenciamento com o proprietário são pagos direto por ele (não saem do repasse). Se os descontos passarem do repasse, ele recebe zero e a diferença fica para o repasse seguinte.",
       "Para montar o texto do contrato com o assistente, veja \"Montar o contrato do parceiro com o Livrinho\".",
+      "Na tela do parceiro, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato social, cartão CNPJ). O telefone fica no cadastro (Editar).",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
     ].join("\n"),
   },
@@ -350,9 +351,9 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "usuarios-ia",
     area: "Configurações",
     title: "Usuários, permissões da IA e uso da IA",
-    keywords: ["usuário", "senha", "permissão", "permissões da ia", "liberar ferramenta", "uso da ia", "custo da ia", "agente"],
+    keywords: ["usuário", "senha", "permissão", "telefone do usuário", "documentos do usuário", "anexar documento do usuário", "permissões da ia", "liberar ferramenta", "uso da ia", "custo da ia", "agente"],
     text: [
-      "Configurações › Usuários: equipe (admin × agente).",
+      "Configurações › Usuários: equipe (admin × agente), com telefone opcional. Na tela do usuário, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato de trabalho): clique, arraste ou cole o arquivo.",
       "Permissões da IA (o que cada um pode pedir ao assistente): Configurações › Integrações › Permissões.",
       "Quanto a IA custou: Configurações › Empresa › Uso da IA.",
     ].join("\n"),

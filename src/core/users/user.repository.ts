@@ -5,6 +5,7 @@ export interface CreateUserData {
   name: string;
   email: string;
   cpf: string;
+  phone?: string | null;
   birthDate: Date | null;
   passwordHash: string;
   role: UserRole;
@@ -14,6 +15,7 @@ export interface UpdateUserData {
   name: string;
   email: string;
   cpf: string;
+  phone?: string | null;
   birthDate: Date | null;
   role: UserRole;
 }

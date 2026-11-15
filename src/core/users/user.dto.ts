@@ -28,6 +28,15 @@ const birthDate = z
     "Data de nascimento inválida",
   );
 
+// Optional phone: blank → null; stored as digits (10–13 with the area code).
+const phone = z
+  .string()
+  .optional()
+  .nullable()
+  .transform((v) => (v ? onlyDigits(v) : ""))
+  .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone inválido")
+  .transform((v) => v || null);
+
 export const createUserSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z
@@ -36,6 +45,7 @@ export const createUserSchema = z.object({
     .toLowerCase()
     .email("E-mail inválido"),
   cpf,
+  phone,
   birthDate,
   password: z.string().min(8, "A senha deve ter ao menos 8 caracteres"),
   role: z.enum(USER_ROLES, {
@@ -47,6 +57,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
   cpf,
+  phone,
   birthDate,
   role: z.enum(USER_ROLES, {
     errorMap: () => ({ message: "Perfil inválido" }),

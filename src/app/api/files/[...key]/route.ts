@@ -77,6 +77,9 @@ async function customerCanRead(
         return debt?.customerId === customerId;
       }
       case "SUPPLIER":
+      // Papéis de quem trabalha na empresa e dos parceiros: internos.
+      case "USER":
+      case "PARTNER":
       // Dívida da empresa é assunto interno: o cliente nunca vê, nem quando o
       // credor é ele (o comprovante é nosso, não dele).
       case "DEBT":

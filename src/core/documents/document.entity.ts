@@ -18,6 +18,10 @@ export const DOCUMENT_OWNER_TYPES = [
   "PARTNER_CONTRACT",
   /** Sent to the AI chat (owner = the staff member who sent it); re-owned when used (e.g. a customer's CNH). */
   "AI_ATTACHMENT",
+  /** Staff user's own papers (ID, work contract...). */
+  "USER",
+  /** Partner's papers (ID, proof of address, articles of association...). */
+  "PARTNER",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

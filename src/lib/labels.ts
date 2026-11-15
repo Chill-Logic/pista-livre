@@ -538,6 +538,8 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   EXPENSE: "Despesas",
   PARTNER_CONTRACT: "Contratos de parceiro",
   AI_ATTACHMENT: "Anexos enviados à IA",
+  USER: "Usuários",
+  PARTNER: "Parceiros",
 };
 
 export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {

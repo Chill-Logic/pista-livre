@@ -2,21 +2,26 @@ import { NextResponse } from "next/server";
 import { ForbiddenError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { withSignatures } from "@/app/api/v1/document-dto";
 import { toUserDetailDto } from "../user-dto";
 
 export const OPTIONS = preflight;
 
-/** GET /api/v1/users/:id → user + cpf, birthDate, updatedAt (never the password hash). */
+/** GET /api/v1/users/:id → user + cpf, phone, birthDate, updatedAt, documents (never the password hash). */
 export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    return NextResponse.json(toUserDetailDto(await container.users.getById(id)));
+    const [user, documents] = await Promise.all([
+      container.users.getById(id),
+      container.documents.listByOwner("USER", id),
+    ]);
+    return NextResponse.json(await withSignatures(toUserDetailDto(user, documents)));
   },
 );
 
 /**
- * PUT /api/v1/users/:id {name, email, cpf, birthDate?, role} → detail. ADMIN
+ * PUT /api/v1/users/:id {name, email, cpf, phone?, birthDate?, role} → detail. ADMIN
  * edits anyone; AGENT only themselves (else 403) and can't change their own
  * role — the stored one is kept, whatever is sent (no self-promotion).
  */
@@ -35,10 +40,13 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
       name: str("name"),
       email: str("email"),
       cpf: str("cpf"),
+      // Left out = keeps the stored phone (old clients don't send it).
+      phone: "phone" in body ? str("phone") : current.phone,
       birthDate: str("birthDate"),
       role: (isAdmin ? body.role : current.role) as never,
     });
-    return NextResponse.json(toUserDetailDto(user));
+    const documents = await container.documents.listByOwner("USER", id);
+    return NextResponse.json(await withSignatures(toUserDetailDto(user, documents)));
   },
 );
 
@@ -61,6 +69,10 @@ export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
       if (admins.length <= 1) {
         throw new ValidationError("Não é possível excluir o único administrador");
       }
+    }
+    // The user's papers go with them (otherwise orphan files).
+    for (const doc of await container.documents.listByOwner("USER", id)) {
+      await container.documents.delete(doc.id);
     }
     await container.users.delete(id);
     return new Response(null, { status: 204 });
