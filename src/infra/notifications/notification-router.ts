@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import type { NotificationService } from "@/core/notifications/notification.service";
 import type { ReconciliationService } from "@/core/reconciliation/reconciliation.service";
 import type { DomainEvent } from "@/core/shared/domain-events";
@@ -236,10 +237,11 @@ export class NotificationRouter {
   /** "Bom dia": what to do today, one notice (the details stay on the dashboard). */
   async sendDailyDigest(today: Date): Promise<number> {
     const day = today.toISOString().slice(0, 10);
-    const [charges, idle, newLeads] = await Promise.all([
+    const [charges, idle, newLeads, unsigned] = await Promise.all([
       this.toCollect(),
       this.db.vehicle.count({ where: { status: "AVAILABLE" } }),
       this.db.lead.count({ where: { status: "NEW", isTest: false } }),
+      activeRentalsWithoutSignedContract(this.db),
     ]);
     const parts = [
       charges.count > 0
@@ -247,6 +249,9 @@ export class NotificationRouter {
         : null,
       idle > 0 ? `${idle} ${idle === 1 ? "veículo parado" : "veículos parados"}` : null,
       newLeads > 0 ? `${newLeads} ${newLeads === 1 ? "lead novo" : "leads novos"}` : null,
+      unsigned.length > 0
+        ? `${unsigned.length} ${unsigned.length === 1 ? "locação ativa sem contrato assinado" : "locações ativas sem contrato assinado"} (${unsigned.map((r) => r.code).join(", ")})`
+        : null,
     ].filter(Boolean);
     return this.notifications.notify({
       type: "daily.digest",

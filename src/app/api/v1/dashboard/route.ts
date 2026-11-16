@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/infra/db/prisma";
+import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { loadBalances } from "../finance/balances-dto";
@@ -23,11 +25,12 @@ async function fleetByRental() {
 /**
  * GET /api/v1/dashboard → everything the gestão painel shows, as data:
  * analytics (fleet, maintenance, inspections, monthly series, ranking),
- * delinquency, CRM funnel, today's birthdays and the account balances.
+ * delinquency, CRM funnel, today's birthdays, the account balances and the
+ * active rentals without a signed contract.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const [analytics, delinquency, funnel, birthdays, balances, fleet] =
+  const [analytics, delinquency, funnel, birthdays, balances, fleet, unsignedRentals] =
     await Promise.all([
       container.analytics.getDashboard(),
       container.billing.getDelinquencyStats(),
@@ -35,6 +38,7 @@ export const GET = apiRoute(async (req) => {
       container.birthdays.today(),
       loadBalances(),
       fleetByRental(),
+      activeRentalsWithoutSignedContract(prisma),
     ]);
 
   return NextResponse.json({
@@ -43,5 +47,7 @@ export const GET = apiRoute(async (req) => {
     funnel,
     birthdays,
     balances,
+    /** Active rentals with no signed contract (the "Hoje" panel). */
+    unsignedRentals,
   });
 });

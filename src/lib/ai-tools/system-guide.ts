@@ -85,6 +85,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Painel (a primeira tela da gestão) › bloco \"Hoje\", no topo: o que fazer agora, antes dos números e gráficos.",
       "\"Para cobrar\": as cobranças que vencem hoje e as já vencidas, do vencimento de hoje para as mais atrasadas, com o valor de hoje (multa e juros incluídos) e quantos dias de atraso. O nome abre a locação; \"Ver todas no Financeiro\" abre a fila inteira (Financeiro › Visão geral › A receber).",
       "\"Veículos parados\": os disponíveis, sem locação, que estão perdendo dinheiro. A placa abre o veículo.",
+      "\"Locações ativas sem contrato assinado\": o veículo já está com o cliente e nenhum contrato da locação foi assinado (nem pelo Clicksign, nem anexado como assinado). O código abre a locação. Elas também saem no resumo diário das 8h e com o selo \"Sem assinatura\" na lista de locações.",
       "Embaixo, os leads novos que ainda esperam o primeiro contato (abre o CRM).",
     ].join("\n"),
   },

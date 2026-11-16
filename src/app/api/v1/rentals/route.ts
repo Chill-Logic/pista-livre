@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/infra/db/prisma";
+import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import { listRentalsSchema } from "@/core/rentals/rental.dto";
 import { container } from "@/infra/container";
 import {
@@ -24,8 +26,21 @@ export const GET = apiRoute(async (req) => {
     }),
   );
 
+  const unsignedIds = new Set(
+    (
+      await activeRentalsWithoutSignedContract(
+        prisma,
+        page.items.filter((r) => r.status === "ACTIVE").map((r) => r.id),
+      )
+    ).map((r) => r.id),
+  );
+
   return NextResponse.json({
-    items: page.items.map(toRentalListDto),
+    // Active rental with no signed contract: flagged on the list.
+    items: page.items.map((rental) => ({
+      ...toRentalListDto(rental),
+      unsignedContract: unsignedIds.has(rental.id),
+    })),
     total: page.total,
     page: page.page,
     pageSize: page.pageSize,

@@ -1,3 +1,4 @@
+import { formatBrPhone, isValidBrPhone } from "../shared/phone";
 import { z } from "zod";
 import { isValidCpf } from "../shared/cpf";
 
@@ -28,13 +29,13 @@ const optDate = (message: string) =>
 export const createCustomerSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
+  // With or without the DDI (+55); must be a number that can exist (mobile
+  // starts with 9). Stored as "(21) 98765-4321".
   phone: z
     .string()
     .trim()
-    .refine(
-      (v) => [10, 11].includes(v.replace(/\D/g, "").length),
-      "Telefone inválido",
-    ),
+    .refine(isValidBrPhone, "Telefone inválido: confira o DDD e o número (celular começa com 9)")
+    .transform(formatBrPhone),
   document: z
     .string({ required_error: "CPF é obrigatório" })
     .trim()
