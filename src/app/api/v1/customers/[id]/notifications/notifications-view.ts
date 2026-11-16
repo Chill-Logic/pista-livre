@@ -1,4 +1,5 @@
 import { container } from "@/infra/container";
+import { matchesTemplate } from "@/core/payments/notification-template";
 
 /**
  * The customer's Asaas notifications for the screen: the raw list (`items`,
@@ -11,18 +12,23 @@ export async function customerNotificationsView(customerId: string) {
   const linked = Boolean(customer.asaasCustomerId);
   const suggestedPeriod = await container.asaasNotificationTemplates.periodForCustomer(customerId);
   if (!customer.asaasCustomerId) {
-    return { items: [], slots: null, linked, suggestedPeriod, error: null };
+    return { items: [], slots: null, linked, suggestedPeriod, matchesSuggested: false, error: null };
   }
   try {
     const items = await container.billing.listNotifications(customerId);
     const slots = await container.asaasNotificationTemplates.currentOf(customer.asaasCustomerId);
-    return { items, slots, linked, suggestedPeriod, error: null };
+    // Already on the live rental template: the screen does not offer to apply it.
+    const matchesSuggested = suggestedPeriod
+      ? matchesTemplate(slots, await container.asaasNotificationTemplates.get(suggestedPeriod))
+      : false;
+    return { items, slots, linked, suggestedPeriod, matchesSuggested, error: null };
   } catch (e) {
     return {
       items: [],
       slots: null,
       linked,
       suggestedPeriod,
+      matchesSuggested: false,
       error: (e as Error).message || "Asaas indisponível",
     };
   }

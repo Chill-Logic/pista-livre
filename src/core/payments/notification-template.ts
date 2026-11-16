@@ -242,3 +242,32 @@ export function templateUpdates(
   }
   return updates;
 }
+
+/**
+ * The customer's Asaas setting already IS the template: same channels in every
+ * block Asaas has, same days where the block is on (a block with every
+ * channel off has no days to compare). Hides "Aplicar modelo" when there is
+ * nothing to apply.
+ */
+export function matchesTemplate(
+  current: Partial<NotificationTemplate>,
+  template: NotificationTemplate,
+): boolean {
+  const channels: (keyof SlotChannels)[] = [
+    "providerEmail",
+    "providerSms",
+    "customerWhatsapp",
+    "customerEmail",
+    "customerSms",
+    "customerPhoneCall",
+  ];
+  for (const slot of NOTIFICATION_SLOTS) {
+    const c = current[slot];
+    if (!c) continue;
+    const t = template[slot];
+    if (channels.some((k) => c[k] !== t[k])) return false;
+    const on = channels.some((k) => t[k]);
+    if (on && SLOT_OFFSETS[slot] && c.offset !== t.offset) return false;
+  }
+  return true;
+}

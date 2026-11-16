@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   type AsaasCustomerNotification,
   DEFAULT_TEMPLATES,
+  matchesTemplate,
   normalizeTemplate,
   templateFromAsaas,
   templatePeriodFor,
@@ -102,5 +103,21 @@ describe("normalizeTemplate", () => {
     });
     assert.equal(t.LINHA.customerWhatsapp, false);
     assert.equal(t.CREATED.customerPhoneCall, false);
+  });
+});
+
+describe("matchesTemplate", () => {
+  it("the customer already on the template: nothing to apply", () => {
+    const t = DEFAULT_TEMPLATES.MONTHLY;
+    assert.equal(matchesTemplate({ ...t }, t), true);
+  });
+  it("a block with every channel off ignores the days", () => {
+    const t = DEFAULT_TEMPLATES.WEEKLY;
+    assert.equal(matchesTemplate({ ...t, DUE_BEFORE: { ...t.DUE_BEFORE, offset: 10 } }, t), true);
+  });
+  it("a different channel or days on an active block means apply", () => {
+    const t = DEFAULT_TEMPLATES.MONTHLY;
+    assert.equal(matchesTemplate({ ...t, CREATED: { ...t.CREATED, customerWhatsapp: true } }, t), false);
+    assert.equal(matchesTemplate({ ...t, OVERDUE_REPEAT: { ...t.OVERDUE_REPEAT, offset: 7 } }, t), false);
   });
 });
