@@ -7,7 +7,7 @@ import { prisma } from "@/infra/db/prisma";
  * of a rental (detail screen and handover answer). The signature is the
  * earliest signed contract of the rental; null = none signed yet.
  */
-export async function rentalSignatureFields(rental: Pick<Rental, "id" | "status" | "handoverAt">) {
+export async function rentalSignatureFields(rental: Pick<Rental, "id" | "status" | "source" | "handoverAt">) {
   const signed = await prisma.contract.findFirst({
     where: { rentalId: rental.id, signedAt: { not: null } },
     orderBy: { signedAt: "asc" },
@@ -16,6 +16,6 @@ export async function rentalSignatureFields(rental: Pick<Rental, "id" | "status"
   const signedAt = signed?.signedAt ?? null;
   return {
     contractSignedAt: signedAt,
-    handoverWarning: handoverWarning({ status: rental.status, handoverAt: rental.handoverAt, signedAt }),
+    handoverWarning: handoverWarning({ status: rental.status, source: rental.source, handoverAt: rental.handoverAt, signedAt }),
   };
 }

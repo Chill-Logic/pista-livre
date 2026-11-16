@@ -16,11 +16,13 @@ export type HandoverWarning =
 
 export function handoverWarning(input: {
   status: RentalStatus;
+  /** MANUAL (retroactive): the contract lives as an attached PDF, never warned. */
+  source?: "SYSTEM" | "MANUAL";
   handoverAt: Date | null;
   /** Earliest signature of a contract of the rental; null = none signed. */
   signedAt: Date | null;
 }): HandoverWarning | null {
-  if (!input.handoverAt || CLOSED.includes(input.status)) return null;
+  if (!input.handoverAt || CLOSED.includes(input.status) || input.source === "MANUAL") return null;
   const handoverOn = new Date(input.handoverAt).toISOString().slice(0, 10);
   if (!input.signedAt) return { kind: "UNSIGNED", handoverOn };
   const { year, month, day } = calendarPartsInBrasilia(new Date(input.signedAt));

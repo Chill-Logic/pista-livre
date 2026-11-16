@@ -209,13 +209,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "nova-locacao",
     area: "Locação e contrato",
     title: "Criar uma locação",
-    keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa", "parcelas da caução", "caução parcelada", "caução junto com a semanal"],
+    keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa", "parcelas da caução", "caução parcelada", "emitir caução", "cobrar caução"],
     text: [
       "Operação › Locações › \"Nova locação\": cliente, veículo, início, valor e periodicidade (diária/semanal/mensal), forma de pagamento, vencimento (pós ou pré-pago) e caução.",
-      "Caução parcelada (entrada + saldos) numa locação semanal com dia de cobrança: \"Montar parcelas\" gera a entrada no início e as parcelas no dia da semanal (junto com o aluguel). Parcela digitada em outro dia da semana fica marcada, com o botão \"Mover para\" o dia da semanal.",
+      "Caução parcelada (entrada + saldos): cada linha tem descrição, valor e vencimento, e cada parcela vira uma cobrança própria (não vai junto com o aluguel). Para cobrar, na locação, card Caução › \"Emitir cobrança\": emite só o que ainda não foi cobrado (o que já foi, mesmo em outra data com o mesmo valor, aparece como \"cobrança emitida\").",
       "Ao habilitar a cobrança automática, se a data da 1ª cobrança não cai no dia combinado na locação, o diálogo avisa (as cobranças seguem de 7 em 7 dias a partir dessa data).",
       "Locação antiga, só para histórico: marque como retroativa.",
-      "O veículo acompanha a locação: Em contratação (nada pago antes da assinatura), Reservado (algo pago antes de assinar), Alugado (assinado), Disponível (encerrada).",
+      "O veículo acompanha a locação: Em contratação (nada pago antes da assinatura), Reservado (algo pago antes de assinar, ou assinado e ainda não retirado), Alugado (retirado), Disponível (encerrada).",
     ].join("\n"),
   },
   {

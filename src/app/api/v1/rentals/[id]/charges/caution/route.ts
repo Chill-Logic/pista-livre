@@ -1,3 +1,4 @@
+import { cautionRowsEmitted } from "../../../caution-match";
 import { NextResponse } from "next/server";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { ConflictError } from "@/core/shared/errors";
@@ -22,7 +23,8 @@ export const OPTIONS = preflight;
  * interestPercent?, items?[{amount, dueDate, label?}]} → 201 {created:
  * [Cobrança], skipped[{index, dueDate}]} (207 PARTIAL). IK. `items` = the
  * preview of GET .../caution-plan with the dates the staff edited; absent →
- * the plan itself. Dedup: a parcel whose due date already has a CAUTION charge
+ * the plan itself. Dedup: a parcel already charged (same due date or, on another
+ * day, same amount — cautionRowsEmitted)
  * is `skipped`; all of them → 409 ("já foram emitidas"). No caução configured
  * and no items → 422.
  */
@@ -47,12 +49,10 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
 
       const skipped: { index: number; dueDate: string }[] = [];
       const todo: { index: number; item: (typeof items)[number] }[] = [];
+      const emitted = await cautionRowsEmitted(id, items);
       for (const [index, item] of items.entries()) {
-        if (await container.billing.hasChargeOn(id, "CAUTION", new Date(item.dueDate))) {
-          skipped.push({ index, dueDate: item.dueDate });
-        } else {
-          todo.push({ index, item });
-        }
+        if (emitted[index]) skipped.push({ index, dueDate: item.dueDate });
+        else todo.push({ index, item });
       }
       if (!todo.length) {
         throw new ConflictError("As cobranças de caução desta locação já foram emitidas");

@@ -40,6 +40,12 @@ describe("handoverWarning", () => {
       null,
     );
   });
+  it("never on a retroactive rental (its contract is an attached PDF)", () => {
+    assert.equal(
+      handoverWarning({ status: "ACTIVE", source: "MANUAL", handoverAt: day("2026-08-01"), signedAt: null }),
+      null,
+    );
+  });
   it("disappears when the rental is over", () => {
     assert.equal(
       handoverWarning({ status: "RETURNED", handoverAt: day("2026-11-12"), signedAt: null }),
