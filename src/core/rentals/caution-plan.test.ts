@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { cautionChargeLabels, cautionParcelsToEmit, matchCautionCharges } from "./caution-plan";
+import {
+  cautionChargeDue,
+  cautionChargeLabels,
+  cautionParcelsToEmit,
+  matchCautionCharges,
+  planCautionCharges,
+} from "./caution-plan";
+import type { Rental } from "./rental.entity";
 
 const plan = [
   { amount: 500, dueDate: "2026-11-13" },
@@ -104,5 +111,65 @@ describe("cautionChargeLabels", () => {
   });
   it("a single charge has no label", () => {
     assert.deepEqual(cautionChargeLabels([{ label: "Caução", amount: 650, dueDate: "2026-08-01" }], []), [null]);
+  });
+});
+
+describe("caução vence no próximo dia útil (mesma regra do aluguel)", () => {
+  it("feriado e domingo andam; dia útil e sábado ficam", () => {
+    assert.equal(cautionChargeDue("2026-11-20"), "2026-11-21"); // Consciência Negra (sexta) → sábado
+    assert.equal(cautionChargeDue("2026-11-22"), "2026-11-23"); // domingo → segunda
+    assert.equal(cautionChargeDue("2026-11-27"), "2026-11-27"); // sexta útil
+    assert.equal(cautionChargeDue("2026-11-28"), "2026-11-28"); // sábado
+  });
+
+  it("o plano guarda a data do contrato e o dia em que a cobrança vence", () => {
+    const rental = {
+      cautionType: "INSTALLMENTS",
+      cautionInstallments: [
+        { label: "Entrada", amount: 500, dueDate: "2026-11-13" },
+        { label: "Parcela", amount: 100, dueDate: "2026-11-20" },
+        { label: "Parcela", amount: 100, dueDate: "2026-11-27" },
+      ],
+    } as unknown as Rental;
+    assert.deepEqual(
+      planCautionCharges(rental).map((i) => [i.dueDate, i.chargeDueDate]),
+      [
+        ["2026-11-13", "2026-11-13"],
+        ["2026-11-20", "2026-11-21"],
+        ["2026-11-27", "2026-11-27"],
+      ],
+    );
+  });
+
+  it("semanal no dia do feriado também anda", () => {
+    const rental = {
+      cautionType: "WEEKLY",
+      cautionTotal: 200,
+      cautionInstallmentValue: 100,
+      cautionWeekday: 5,
+      startDate: new Date("2026-11-16T00:00:00Z"),
+    } as unknown as Rental;
+    assert.deepEqual(
+      planCautionCharges(rental).map((i) => i.chargeDueDate),
+      ["2026-11-21", "2026-11-27"],
+    );
+  });
+
+  it("a automação olha o dia em que vence, não a data do plano", () => {
+    const rows = [{ amount: 100, dueDate: "2026-11-20", chargeDueDate: "2026-11-21" }];
+    // Dia 21 ainda pode sair (vence hoje), mesmo com a data do plano no passado.
+    assert.equal(cautionParcelsToEmit(rows, [false], "2026-11-21", 3).length, 1);
+  });
+
+  it("cobrança empurrada (referente à data do plano) conta como a parcela daquele dia", () => {
+    const plan = [
+      { amount: 100, dueDate: "2026-11-20" },
+      { amount: 100, dueDate: "2026-11-27" },
+    ];
+    // Quem chama passa o "referente a" (2026-11-20), não o vencimento (21).
+    assert.deepEqual(
+      matchCautionCharges(plan, [{ amount: 100, dueDate: "2026-11-20", status: "PENDING" }]),
+      [true, false],
+    );
   });
 });

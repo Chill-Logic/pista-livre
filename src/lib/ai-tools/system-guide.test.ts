@@ -52,6 +52,9 @@ describe("manual: novas seções", () => {
     assert.equal(first("me manda o extrato de outubro"), "extrato-pelo-livrinho");
     assert.equal(first("descrever lançamentos"), "extrato-pelo-livrinho");
   });
+  it("caução no feriado cai na seção da locação", () => {
+    assert.equal(first("parcela da caução no feriado"), "nova-locacao");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

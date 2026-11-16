@@ -7,7 +7,9 @@ async function cautionCharges(rentalId: string) {
     .filter((c) => c.purpose === "CAUTION" && c.dueDate)
     .map((c) => ({
       amount: c.amount,
-      dueDate: new Date(c.dueDate as Date).toISOString().slice(0, 10),
+      // A parcela que a cobrança paga: o "referente a" (empurrada para o dia
+      // útil) ou o próprio vencimento.
+      dueDate: new Date((c.referenceDate ?? c.dueDate) as Date).toISOString().slice(0, 10),
       status: c.status,
     }));
 }

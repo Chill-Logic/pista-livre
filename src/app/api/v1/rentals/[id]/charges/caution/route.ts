@@ -1,6 +1,6 @@
 import { cautionRowsState } from "../../../caution-match";
 import { NextResponse } from "next/server";
-import { planCautionCharges } from "@/core/rentals/caution-plan";
+import { cautionChargeDue, planCautionCharges } from "@/core/rentals/caution-plan";
 import { ConflictError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -66,7 +66,10 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
           customerId: rental.customer.id,
           method,
           amount: item.amount,
-          dueDate: item.dueDate,
+          // A data escolhida é a da parcela; domingo/feriado vence no próximo
+          // dia útil (como o aluguel) e a data escolhida fica como "referente a".
+          dueDate: cautionChargeDue(item.dueDate),
+          referenceDate: item.dueDate,
           purpose: "CAUTION",
           label,
           description: buildChargeDescription({

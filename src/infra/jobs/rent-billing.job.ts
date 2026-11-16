@@ -88,7 +88,9 @@ async function runCautionAutoBilling(now: Date): Promise<number> {
         .filter((c) => c.purpose === "CAUTION" && c.dueDate)
         .map((c) => ({
           amount: c.amount,
-          dueDate: new Date(c.dueDate as Date).toISOString().slice(0, 10),
+          // A parcela que a cobrança paga: o "referente a" (se ela foi empurrada
+          // para o dia útil) ou o próprio vencimento.
+          dueDate: new Date((c.referenceDate ?? c.dueDate) as Date).toISOString().slice(0, 10),
           status: c.status,
         }));
       // Numbered as the button numbers them ("Parcela 2/4", "Entrada").
@@ -102,7 +104,9 @@ async function runCautionAutoBilling(now: Date): Promise<number> {
           customerId: rental.customer.id,
           method: rental.paymentMethod ?? "PIX",
           amount: item.amount,
-          dueDate: item.dueDate,
+          // Domingo/feriado vence no próximo dia útil; a data do plano vai junto.
+          dueDate: item.chargeDueDate,
+          referenceDate: item.dueDate,
           purpose: "CAUTION",
           label,
           channel: rental.billingChannel,

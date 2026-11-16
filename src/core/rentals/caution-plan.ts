@@ -1,10 +1,28 @@
+import { dueDayFor } from "../shared/business-day";
 import type { Rental } from "./rental.entity";
 
 export interface CautionChargePlanItem {
   label: string;
   amount: number;
-  dueDate: string; // ISO date (yyyy-mm-dd), UTC calendar date
+  /** A data do plano (yyyy-mm-dd) — a "vigência" da parcela, como o contrato diz. */
+  dueDate: string;
+  /**
+   * Quando a cobrança VENCE: a data do plano ou, se ela cair em domingo ou
+   * feriado nacional, o próximo dia útil — a mesma regra do aluguel (dono,
+   * 2026-11-16). A data do plano vai junto como "referente a".
+   */
+  chargeDueDate: string;
 }
+
+/** Onde vence uma parcela marcada para `planDate` (yyyy-mm-dd). */
+export function cautionChargeDue(planDate: string): string {
+  return dueDayFor(new Date(`${planDate.slice(0, 10)}T00:00:00Z`)).toISOString().slice(0, 10);
+}
+
+const withChargeDue = (item: Omit<CautionChargePlanItem, "chargeDueDate">): CautionChargePlanItem => ({
+  ...item,
+  chargeDueDate: cautionChargeDue(item.dueDate),
+});
 
 function isoDate(d: Date): string {
   return new Date(d).toISOString().slice(0, 10);
@@ -36,17 +54,15 @@ export function planCautionCharges(rental: Rental): CautionChargePlanItem[] {
   } = rental;
 
   if (cautionType === "INSTALLMENTS") {
-    return (cautionInstallments ?? []).map((it) => ({
-      label: it.label,
-      amount: it.amount,
-      dueDate: it.dueDate,
-    }));
+    return (cautionInstallments ?? []).map((it) =>
+      withChargeDue({ label: it.label, amount: it.amount, dueDate: it.dueDate }),
+    );
   }
 
   if (cautionType === "FIXED") {
     if (!cautionTotal) return [];
     return [
-      { label: "Caução", amount: cautionTotal, dueDate: isoDate(rental.startDate) },
+      withChargeDue({ label: "Caução", amount: cautionTotal, dueDate: isoDate(rental.startDate) }),
     ];
   }
 
@@ -59,7 +75,7 @@ export function planCautionCharges(rental: Rental): CautionChargePlanItem[] {
     const weekday = cautionWeekday ?? new Date(rental.startDate).getUTCDay();
     let due = onOrAfterWeekday(rental.startDate, weekday);
 
-    const items: CautionChargePlanItem[] = [];
+    const items: Omit<CautionChargePlanItem, "chargeDueDate">[] = [];
     let remaining = total;
     for (let i = 0; i < count; i++) {
       const amount =
@@ -73,18 +89,21 @@ export function planCautionCharges(rental: Rental): CautionChargePlanItem[] {
       due = new Date(due);
       due.setUTCDate(due.getUTCDate() + 7);
     }
-    return items;
+    return items.map(withChargeDue);
   }
 
   return [];
 }
 
 /**
- * The parcels the automation emits NOW: not charged yet and due from today up
- * to `lookaheadDays` ahead. Overdue and never charged stays with the team —
- * the automation never emits in the past (same rule as the rent).
+ * The parcels the automation emits NOW: not charged yet and due (the day the
+ * charge falls due, after the business-day push) from today up to
+ * `lookaheadDays` ahead. Overdue and never charged stays with the team — the
+ * automation never emits in the past (same rule as the rent).
  */
-export function cautionParcelsToEmit<T extends Pick<CautionChargePlanItem, "dueDate">>(
+export function cautionParcelsToEmit<
+  T extends Pick<CautionChargePlanItem, "dueDate"> & { chargeDueDate?: string },
+>(
   items: readonly T[],
   emitted: readonly boolean[],
   today: string,
@@ -93,13 +112,20 @@ export function cautionParcelsToEmit<T extends Pick<CautionChargePlanItem, "dueD
   const limit = new Date(`${today}T00:00:00.000Z`);
   limit.setUTCDate(limit.getUTCDate() + lookaheadDays);
   const until = limit.toISOString().slice(0, 10);
-  return items.filter((item, i) => !emitted[i] && item.dueDate >= today && item.dueDate <= until);
+  return items.filter((item, i) => {
+    const due = item.chargeDueDate ?? item.dueDate;
+    return !emitted[i] && due >= today && due <= until;
+  });
 }
 
 /** A caução charge already on the rental (what matters to match it to the plan). */
 export interface ExistingCautionCharge {
   amount: number;
-  dueDate: string; // yyyy-mm-dd
+  /**
+   * The plan date the charge pays: its "referente a" when it has one (a parcel
+   * pushed off a holiday), else its due date — yyyy-mm-dd.
+   */
+  dueDate: string;
   /** REFUNDED/FAILED do not count: the parcel is still to be charged. */
   status: string;
 }
