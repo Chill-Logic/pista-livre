@@ -24,8 +24,11 @@ export class PaymentService {
     );
     if (!payment) return;
 
-    // Deleted at the provider → remove locally and notify live screens.
+    // Deleted at the provider → remove locally and notify live screens. Salvo
+    // a cobrança já PAGA aqui: é a que foi paga no cartão pelo link de
+    // pagamento e removida no Asaas por nós (cobrança paga lá não se remove).
     if (event.eventType.includes("DELETED")) {
+      if (payment.status === "RECEIVED" || payment.status === "CONFIRMED") return;
       await this.repo.deleteById(payment.id);
       this.events.publish({
         type: "payment.deleted",

@@ -29,7 +29,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { p
 });
 
 /**
- * POST /api/v1/rentals/:id/payment-links {amount?} → 201 o link. IK. Cria o
+ * POST /api/v1/rentals/:id/payment-links {amount?, acceptsCard?} → 201 o link. IK. Cria o
  * PIX do saldo no Asaas e AGRUPA as cobranças de aluguel em aberto (removidas
  * no Asaas, restauráveis lá; o retrato fica no link). 409 com link já aberto.
  */
@@ -45,7 +45,12 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
         throw new ValidationError("Dados inválidos", { amount: "Informe um valor maior que zero" });
       }
     }
-    const link = await container.paymentLinks.create({ rentalId: id, amount, userId: staff.id });
+    const link = await container.paymentLinks.create({
+      rentalId: id,
+      amount,
+      acceptsCard: body.acceptsCard === true,
+      userId: staff.id,
+    });
     return NextResponse.json(toPaymentLinkDto(link), { status: 201 });
   }, apiErrorResponse);
 });

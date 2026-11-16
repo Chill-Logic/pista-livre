@@ -107,6 +107,8 @@ export interface Payment {
    * excluído. Corrigir/excluir à mão não vale para essas.
    */
   settledByReceipt: boolean;
+  /** O link de pagamento oferece cartão (juros por conta do pagador). */
+  acceptsCard: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

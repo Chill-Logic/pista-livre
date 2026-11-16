@@ -23,17 +23,24 @@ export interface GroupedCharge {
   status: string;
 }
 
+/** BALANCE = o saldo devedor da locação; CHARGE = o link de UMA cobrança. */
+export type PaymentLinkKind = "BALANCE" | "CHARGE";
+
 export interface PaymentLink {
   id: string;
   token: string;
-  rentalId: string;
+  kind: PaymentLinkKind;
+  /** null no link de uma cobrança avulsa (sem locação). */
+  rentalId: string | null;
   customerId: string;
   amount: number;
   description: string;
   /** A vigência que o pagamento quita (o início da conta), AAAA-MM-DD. */
   referenceDate: string;
   status: PaymentLinkStatus;
-  expiresAt: Date;
+  /** null = não vence (link de cobrança: vale enquanto ela estiver em aberto). */
+  expiresAt: Date | null;
+  /** A cobrança (nossa `Payment`) que o link paga: o PIX do saldo ou a própria cobrança. */
   pixPaymentId: string | null;
   paidMethod: "PIX" | "CREDIT_CARD" | null;
   paidAt: Date | null;
@@ -54,6 +61,7 @@ export interface PaymentLink {
 
 export function paymentLinkState(link: Pick<PaymentLink, "status" | "expiresAt">, now: Date): PaymentLinkState {
   if (link.status !== "OPEN") return link.status;
+  if (!link.expiresAt) return "OPEN";
   return link.expiresAt.getTime() <= now.getTime() ? "EXPIRED" : "OPEN";
 }
 

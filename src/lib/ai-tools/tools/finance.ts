@@ -121,6 +121,7 @@ function toPayment(row: PaymentRow): Payment {
     netValue: row.netValue ? row.netValue.toNumber() : null,
     paidAt: row.paidAt,
     settledByReceipt: row.settledByReceipt,
+    acceptsCard: row.acceptsCard,
     createdAt: row.createdAt,
   };
 }

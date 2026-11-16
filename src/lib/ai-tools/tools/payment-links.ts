@@ -24,6 +24,7 @@ async function rentalOf(locacao: string) {
 const input = z.object({
   locacao: z.string().trim().min(1).max(60),
   valor: z.number().positive().optional(),
+  aceita_cartao: z.boolean().optional(),
 });
 
 /** Link de pagamento do saldo devedor (checkout PIX/cartão, sem login). */
@@ -56,7 +57,7 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
         links: links.map((l) => ({
           situacao: { OPEN: "aberto", EXPIRED: "vencido", PAID: "pago", CANCELED: "cancelado" }[paymentLinkState(l, now)],
           valor: l.amount,
-          vale_ate: l.expiresAt.toISOString().slice(0, 10),
+          vale_ate: l.expiresAt ? l.expiresAt.toISOString().slice(0, 10) : null,
           link: l.status === "OPEN" ? payUrl(l.token) : null,
           pago_com: l.paidMethod === "PIX" ? "PIX" : l.paidMethod === "CREDIT_CARD" ? `cartão ${l.installments}×` : null,
           pago_em: l.paidAt ? l.paidAt.toISOString().slice(0, 10) : null,
@@ -66,13 +67,38 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
       };
     },
   },
+  {
+    name: "link_de_pagamento_da_cobranca",
+    title: "Link de pagamento de uma cobrança",
+    savesRecord: true,
+    description:
+      "O link público de pagamento (sem login) de UMA cobrança do Asaas em aberto — para mandar ao cliente pagar por PIX e, se a cobrança aceita cartão, no cartão com os juros do parcelamento por conta dele. Ache a cobrança com buscar_cobrancas (id). O link é criado na primeira vez e é sempre o mesmo depois; não vence (vale enquanto a cobrança estiver em aberto). Ligar/desligar o cartão é na tela da cobrança (Opções › Aceitar cartão).",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: { cobranca_id: { type: "string", description: "Id da cobrança (de buscar_cobrancas)" } },
+      required: ["cobranca_id"],
+    },
+    async run(raw, ctx) {
+      const { cobranca_id } = parse(z.object({ cobranca_id: z.string().trim().min(1).max(60) }), raw);
+      const link = await container.paymentLinks.linkForCharge(cobranca_id, ctx.userId);
+      const charge = await container.billing.findPaymentById(cobranca_id);
+      return {
+        link: payUrl(link.token),
+        aceita_cartao: charge?.acceptsCard ?? false,
+        descricao: link.description,
+      };
+    },
+  },
 ];
 
 export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
   {
     name: "cobrar_saldo_devedor",
     title: "Cobrar o saldo devedor (link de pagamento)",
-    description: `Gera o link público de pagamento do SALDO DEVEDOR de uma locação (checkout sem login, vale 7 dias): o cliente paga por PIX (copia e cola) ou cartão em até 12× com os juros do parcelamento por conta dele. O valor é o saldo do sistema (o mesmo de situacao_do_aluguel); valor só se a pessoa pedir outro. As cobranças de aluguel em aberto da locação são AGRUPADAS: removidas no Asaas (dá para restaurar lá) e listadas no link. Uma locação tem no máximo um link aberto. Depois de gerado, mande o link à pessoa (e sugira a mensagem para o WhatsApp do cliente). ${CONFIRM_NOTE}`,
+    description: `Gera o link público de pagamento do SALDO DEVEDOR de uma locação (checkout sem login, vale 7 dias): o cliente paga por PIX (copia e cola) e, se a pessoa pedir (aceita_cartao), também no cartão com os juros do parcelamento por conta dele. O valor é o saldo do sistema (o mesmo de situacao_do_aluguel); valor só se a pessoa pedir outro. As cobranças de aluguel em aberto da locação são AGRUPADAS: removidas no Asaas (dá para restaurar lá) e listadas no link. Uma locação tem no máximo um link aberto. Depois de gerado, mande o link à pessoa (e sugira a mensagem para o WhatsApp do cliente). ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -80,6 +106,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
       properties: {
         locacao: { type: "string", description: "Id ou código (LOC-...)" },
         valor: { type: "number", description: "Só se a pessoa pedir um valor diferente do saldo" },
+        aceita_cartao: { type: "boolean", description: "Oferecer cartão no link (padrão: não, só PIX)" },
       },
       required: ["locacao"],
     },
@@ -89,7 +116,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
       const preview = await container.paymentLinks.preview(rental.id);
       if (preview.openLink) {
         throw new ValidationError(
-          `A ${rental.code} já tem um link aberto (vale até ${brDay(preview.openLink.expiresAt)}): renove ou cancele na tela da locação.`,
+          `A ${rental.code} já tem um link aberto (vale até ${preview.openLink.expiresAt ? brDay(preview.openLink.expiresAt) : "—"}): renove ou cancele na tela da locação.`,
         );
       }
       const amount = data.valor ?? preview.balance;
@@ -100,22 +127,28 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           Locação: rental.code,
           Cliente: rental.customer.name,
           Valor: data.valor ? `${brl(amount)} (saldo do sistema: ${brl(preview.balance)})` : brl(amount),
-          "Formas de pagamento": "PIX ou cartão em até 12× (juros do parcelamento por conta do cliente)",
+          "Formas de pagamento": data.aceita_cartao
+            ? "PIX ou cartão (juros do parcelamento por conta do cliente)"
+            : "Só PIX (para aceitar cartão, peça)",
           Validade: "7 dias (renovável na tela da locação)",
           "Cobranças agrupadas (removidas no Asaas)": preview.charges.length
             ? preview.charges.map((c) => `${c.dueDate ? brDay(c.dueDate) : "?"} · ${brl(c.amount)}`).join(", ")
             : "nenhuma",
         },
-        payload: { rentalId: rental.id, amount: data.valor ?? null },
+        payload: { rentalId: rental.id, amount: data.valor ?? null, acceptsCard: data.aceita_cartao ?? false },
       };
     },
     async execute(payload, ctx) {
-      const { rentalId, amount } = payload as { rentalId: string; amount: number | null };
-      const link = await container.paymentLinks.create({ rentalId, amount, userId: ctx.userId });
+      const { rentalId, amount, acceptsCard } = payload as {
+        rentalId: string;
+        amount: number | null;
+        acceptsCard: boolean;
+      };
+      const link = await container.paymentLinks.create({ rentalId, amount, acceptsCard, userId: ctx.userId });
       return {
         link: payUrl(link.token),
         valor: link.amount,
-        vale_ate: link.expiresAt.toISOString().slice(0, 10),
+        vale_ate: link.expiresAt ? link.expiresAt.toISOString().slice(0, 10) : null,
         cobrancas_agrupadas: link.groupedCharges.length,
       };
     },

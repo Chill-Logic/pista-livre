@@ -40,6 +40,7 @@ function toEntity(row: PaymentRow): Payment {
     netValue: row.netValue ? row.netValue.toNumber() : null,
     paidAt: row.paidAt,
     settledByReceipt: row.settledByReceipt,
+    acceptsCard: row.acceptsCard,
     createdAt: row.createdAt,
   };
 }
@@ -369,6 +370,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
       paidAt?: Date | null;
       settledByReceipt?: boolean;
       referenceDate?: Date | null;
+      acceptsCard?: boolean;
+      method?: PaymentMethod;
     },
   ): Promise<PaymentSummary> {
     const row = await this.db.payment.update({
@@ -385,6 +388,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
           ? { settledByReceipt: data.settledByReceipt }
           : {}),
         ...(data.referenceDate !== undefined ? { referenceDate: data.referenceDate } : {}),
+        ...(data.acceptsCard !== undefined ? { acceptsCard: data.acceptsCard } : {}),
+        ...(data.method !== undefined ? { method: data.method } : {}),
       },
       select: { id: true, rentalId: true, customerId: true, status: true },
     });

@@ -2,12 +2,13 @@ import type { GroupedCharge, PaymentLink } from "./payment-link.entity";
 
 export interface CreatePaymentLinkData {
   token: string;
-  rentalId: string;
+  kind: "BALANCE" | "CHARGE";
+  rentalId: string | null;
   customerId: string;
   amount: number;
   description: string;
   referenceDate: string;
-  expiresAt: Date;
+  expiresAt: Date | null;
   pixPaymentId: string | null;
   groupedCharges: GroupedCharge[];
   createdByUserId: string | null;

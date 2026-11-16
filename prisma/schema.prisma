@@ -1055,6 +1055,9 @@ model Payment {
   // não de uma baixa manual nesta cobrança. Essas são refeitas a cada pix
   // lançado/excluído; as manuais e as do Asaas nunca são tocadas.
   settledByReceipt  Boolean        @default(false)
+  /// O link de pagamento desta cobrança oferece CARTÃO (juros por conta do
+  /// pagador). Desligado por padrão; qualquer cobrança pode ligar (dono, 16/11).
+  acceptsCard       Boolean        @default(false)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
@@ -2544,7 +2547,9 @@ model PaymentLink {
   id                 String            @id @default(cuid())
   /// Credencial do link (opaco, 24 bytes base64url): quem tem, paga.
   token              String            @unique
-  rentalId           String
+  /// BALANCE = saldo devedor da locação; CHARGE = o link de UMA cobrança.
+  kind               String            @default("BALANCE")
+  rentalId           String?
   customerId         String
   /// O saldo cobrado (líquido): é o que abate o aluguel, pague como pagar.
   amount             Decimal           @db.Decimal(12, 2)
@@ -2552,7 +2557,8 @@ model PaymentLink {
   /// A vigência a que o pagamento se refere (o início da conta), AAAA-MM-DD.
   referenceDate      String
   status             PaymentLinkStatus @default(OPEN)
-  expiresAt          DateTime
+  /// null = não vence (link de cobrança: vale enquanto ela estiver em aberto).
+  expiresAt          DateTime?
   /// A cobrança PIX (nossa `Payment`, no Asaas) com o saldo.
   pixPaymentId       String?
   /// Como foi pago: PIX | CREDIT_CARD.

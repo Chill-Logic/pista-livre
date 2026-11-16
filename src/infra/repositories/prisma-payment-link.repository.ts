@@ -11,6 +11,7 @@ function toEntity(row: PaymentLinkRow): PaymentLink {
   return {
     id: row.id,
     token: row.token,
+    kind: row.kind === "CHARGE" ? "CHARGE" : "BALANCE",
     rentalId: row.rentalId,
     customerId: row.customerId,
     amount: row.amount.toNumber(),

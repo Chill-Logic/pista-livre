@@ -99,6 +99,8 @@ export interface CreateChargeCommand {
    * ISO date (ex.: a diária do feriado 12/10 regerada para vencer no 13).
    */
   referenceDate?: string | null;
+  /** O link de pagamento oferece cartão (juros por conta do pagador). Padrão: não. */
+  acceptsCard?: boolean;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -259,6 +261,7 @@ export class BillingService {
       invoiceUrl: result.invoiceUrl ?? null,
       finePercent,
       interestPercent,
+      acceptsCard: command.acceptsCard ?? false,
     }).catch((error: unknown) => {
       console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
       throw new NotRecordedError(
@@ -531,6 +534,48 @@ export class BillingService {
    * Edit a charge on both sides (value/vencimento). Only non-paid charges can be
    * updated at Asaas. Edits coming FROM Asaas arrive via PAYMENT_UPDATED instead.
    */
+  /** Liga/desliga o cartão no link de pagamento da cobrança (qualquer uma, em aberto). */
+  async setAcceptsCard(paymentId: string, acceptsCard: boolean): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    const updated = await this.payments.updateDetails(paymentId, { acceptsCard });
+    this.events.publish({
+      type: "payment.updated",
+      payload: {
+        rentalId: updated.rentalId,
+        paymentId: updated.id,
+        status: updated.status,
+        customerId: updated.customerId,
+      },
+    });
+  }
+
+  /**
+   * A cobrança foi paga no CARTÃO pelo link de pagamento: fica PAGA aqui, com o
+   * valor que ela valia (sem os juros do cartão — esses são do pagador, não
+   * aluguel). Grava ANTES de removê-la no Asaas: o webhook de remoção que vem
+   * depois encontra a cobrança paga e não apaga o nosso registro.
+   */
+  async settleByCard(paymentId: string, input: { paidValue: number; paidAt: Date }): Promise<void> {
+    const updated = await this.payments.updateDetails(paymentId, {
+      status: "RECEIVED",
+      method: "CREDIT_CARD",
+      paidValue: input.paidValue,
+      netValue: input.paidValue,
+      paidAt: input.paidAt,
+    });
+    this.events.publish({
+      type: "payment.updated",
+      payload: {
+        rentalId: updated.rentalId,
+        paymentId: updated.id,
+        status: updated.status,
+        customerId: updated.customerId,
+      },
+    });
+    await this.rentChargesChanged({ purpose: "RENT", rentalId: updated.rentalId });
+  }
+
   async updateCharge(
     paymentId: string,
     input: { amount: number; dueDate: string },

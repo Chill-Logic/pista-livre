@@ -65,17 +65,31 @@ function fakeRepo() {
 }
 
 const charge = (p: Partial<Payment>): Payment =>
-  ({ purpose: "RENT", status: "OVERDUE", amount: 60, label: null, externalId: "pay_x", ...p }) as Payment;
+  ({
+    purpose: "RENT",
+    status: "OVERDUE",
+    amount: 60,
+    label: null,
+    externalId: "pay_x",
+    acceptsCard: false,
+    rentalId: "r1",
+    customerId: "cu1",
+    finePercent: 0,
+    interestPercent: 0,
+    ...p,
+  }) as Payment;
 
 function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
   const { repo, links } = fakeRepo();
   const charges: Payment[] = [
-    charge({ id: "c1", dueDate: new Date("2026-10-20T00:00:00Z") }),
-    charge({ id: "c2", dueDate: new Date("2026-10-21T00:00:00Z") }),
+    charge({ id: "c1", dueDate: new Date("2026-10-20T00:00:00Z"), externalId: "pay_c1" }),
+    charge({ id: "c2", dueDate: new Date("2026-10-21T00:00:00Z"), externalId: "pay_c2" }),
     charge({ id: "paid", dueDate: new Date("2026-10-19T00:00:00Z"), status: "RECEIVED" }),
   ];
   const created: Record<string, unknown>[] = [];
   const deleted: string[] = [];
+  const asaasDeleted: string[] = [];
+  const settled: { id: string; paidValue: number }[] = [];
   let reconcileFrom: string | null = null;
   const rental = {
     id: "r1",
@@ -91,7 +105,13 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
     },
     async createCharge(cmd: Record<string, unknown>) {
       created.push(cmd);
-      const p = charge({ id: `new${created.length}`, status: cmd.channel === "manual" ? "RECEIVED" : "PENDING" });
+      const p = charge({
+        id: `new${created.length}`,
+        status: "PENDING",
+        externalId: `pay_new${created.length}`,
+        amount: cmd.amount as number,
+        acceptsCard: Boolean(cmd.acceptsCard),
+      });
       charges.push(p);
       return p;
     },
@@ -99,6 +119,7 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
       deleted.push(id);
     },
     async findPaymentById(id: string) {
+      if (deleted.includes(id)) return null;
       return charges.find((c) => c.id === id) ?? null;
     },
     async getCharge(id: string) {
@@ -108,11 +129,21 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
       return "cus_1";
     },
     async updateCharge() {},
+    async settleByCard(id: string, input: { paidValue: number }) {
+      settled.push({ id, paidValue: input.paidValue });
+      const c = charges.find((x) => x.id === id)!;
+      c.status = "RECEIVED";
+      c.method = "CREDIT_CARD";
+      c.paidValue = input.paidValue;
+    },
   };
   const gateway = {
     async createCardCharge() {
       if (opts.cardThrows) throw opts.cardThrows;
       return { externalId: "pay_card", installmentId: "ins_1", status: opts.cardStatus ?? "CONFIRMED", last4: "1234", brand: "VISA" };
+    },
+    async deleteCharge(externalId: string) {
+      asaasDeleted.push(externalId);
     },
   };
   const rentals = {
@@ -135,9 +166,10 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
     gateway as never,
     statements as never,
     null,
+    async () => "Fulano de Tal",
     () => NOW,
   );
-  return { service, links, created, deleted, charges, reconcile: () => reconcileFrom };
+  return { service, links, created, deleted, asaasDeleted, settled, charges, reconcile: () => reconcileFrom };
 }
 
 const card = {
@@ -154,13 +186,15 @@ const card = {
   remoteIp: "1.2.3.4",
 };
 
-describe("PaymentLinkService", () => {
+describe("PaymentLinkService — saldo devedor", () => {
   it("gera: PIX do saldo sem multa, referente ao início, agrupa só as em aberto e congela o início", async () => {
     const t = setup();
     const link = await t.service.create({ rentalId: "r1", userId: "u1" });
+    assert.equal(link.kind, "BALANCE");
     assert.equal(link.amount, 1048.59);
     assert.equal(t.created[0].method, "PIX");
     assert.equal(t.created[0].finePercent, 0);
+    assert.equal(t.created[0].acceptsCard, false);
     assert.equal(t.created[0].referenceDate, "2026-10-02");
     assert.equal(t.created[0].dueDate, "2026-11-23");
     assert.deepEqual([...t.deleted].sort(), ["c1", "c2"]);
@@ -168,66 +202,118 @@ describe("PaymentLinkService", () => {
     assert.equal(t.reconcile(), "2026-10-02");
   });
 
-  it("não gera dois links abertos para a mesma locação", async () => {
+  it("não gera dois links de saldo abertos para a mesma locação", async () => {
     const t = setup();
     await t.service.create({ rentalId: "r1", userId: null });
     await assert.rejects(() => t.service.create({ rentalId: "r1", userId: null }), /já tem um link/);
   });
 
-  it("cartão aprovado: registra o SALDO (sem juros) referente ao início, remove o PIX e o link fica pago", async () => {
+  it("sem 'aceita cartão' a página só oferece PIX e o cartão é barrado", async () => {
     const t = setup();
     const link = await t.service.create({ rentalId: "r1", userId: null });
+    const view = await t.service.publicView(link.token);
+    assert.equal(view.cardOptions.length, 0);
+    assert.ok(view.pix);
+    await assert.rejects(() => t.service.payWithCard(link.token, card), /não aceita cartão/);
+  });
+
+  it("cartão aprovado: a PRÓPRIA cobrança fica paga no cartão pelo saldo (sem juros) e sai do Asaas", async () => {
+    const t = setup();
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
     const view = await t.service.payWithCard(link.token, card);
     assert.equal(view.state, "PAID");
-    const settlement = t.created.find((c) => c.channel === "manual")!;
-    assert.equal(settlement.amount, 1048.59);
-    assert.equal(settlement.paidValue, 1048.59);
-    assert.equal(settlement.referenceDate, "2026-10-02");
-    assert.ok(t.deleted.includes(link.pixPaymentId!));
+    assert.deepEqual(t.settled, [{ id: link.pixPaymentId, paidValue: 1048.59 }]);
+    assert.deepEqual(t.asaasDeleted, ["pay_new1"]);
+    assert.ok(!t.deleted.includes(link.pixPaymentId!), "o registro local NÃO é apagado");
     assert.equal(t.links[0].installments, 3);
     assert.ok((t.links[0].grossAmount ?? 0) > 1048.59);
   });
 
-  it("cartão recusado: conta a tentativa e não registra pagamento", async () => {
+  it("cartão recusado: conta a tentativa e não dá baixa", async () => {
     const t = setup({ cardThrows: Object.assign(new Error("Transação não autorizada."), { code: "PROVIDER_ERROR" }) });
-    const link = await t.service.create({ rentalId: "r1", userId: null });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
     await assert.rejects(() => t.service.payWithCard(link.token, card), /Pagamento recusado: Transação não autorizada/);
     assert.equal(t.links[0].failedCardAttempts, 1);
     assert.equal(t.links[0].status, "OPEN");
-    assert.equal(t.created.filter((c) => c.channel === "manual").length, 0);
+    assert.equal(t.settled.length, 0);
   });
 
   it("depois de 5 recusas o cartão trava naquele link", async () => {
     const t = setup();
-    const link = await t.service.create({ rentalId: "r1", userId: null });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
     t.links[0].failedCardAttempts = 5;
     await assert.rejects(() => t.service.payWithCard(link.token, card), /Muitas tentativas/);
   });
 
   it("PIX pago (evento) → link pago; cartão depois é barrado", async () => {
     const t = setup();
-    const link = await t.service.create({ rentalId: "r1", userId: null });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
     t.charges.find((c) => c.id === link.pixPaymentId)!.status = "RECEIVED";
     await t.service.onPaymentUpdated(link.pixPaymentId!);
     assert.equal(t.links[0].status, "PAID");
     assert.equal(t.links[0].paidMethod, "PIX");
-    await assert.rejects(() => t.service.payWithCard(link.token, card), /já foi pago/);
+    await assert.rejects(() => t.service.payWithCard(link.token, card), /já foi feito/);
   });
 
   it("renovar soma 7 dias a partir do vencimento atual", async () => {
     const t = setup();
     const link = await t.service.create({ rentalId: "r1", userId: null });
     const renewed = await t.service.renew(link.id);
-    assert.equal(renewed.expiresAt.toISOString(), "2026-11-30T15:00:00.000Z");
+    assert.equal(renewed.expiresAt?.toISOString(), "2026-11-30T15:00:00.000Z");
     assert.equal(renewed.renewCount, 1);
   });
 
   it("página pública mostra só o 1º nome", async () => {
     const t = setup();
-    const link = await t.service.create({ rentalId: "r1", userId: null });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
     const view = await t.service.publicView(link.token);
     assert.equal(view.firstName, "Daniel");
     assert.equal(view.cardOptions.length, 12);
-    assert.ok(view.pix);
+  });
+});
+
+describe("PaymentLinkService — link de uma cobrança", () => {
+  it("cria uma vez, reaproveita, não vence; só cobrança do Asaas em aberto", async () => {
+    const t = setup();
+    const a = await t.service.linkForCharge("c1", "u1");
+    const b = await t.service.linkForCharge("c1", "u1");
+    assert.equal(a.id, b.id);
+    assert.equal(a.kind, "CHARGE");
+    assert.equal(a.expiresAt, null);
+    await assert.rejects(() => t.service.linkForCharge("paid", null), /já foi paga/);
+    t.charges.push(charge({ id: "manual", externalId: null }));
+    await assert.rejects(() => t.service.linkForCharge("manual", null), /fora do Asaas/);
+  });
+
+  it("aceitando cartão: paga pelo devido de hoje, a cobrança fica paga no cartão e sai do Asaas", async () => {
+    const t = setup();
+    t.charges.find((c) => c.id === "c1")!.acceptsCard = true;
+    const link = await t.service.linkForCharge("c1", null);
+    const view = await t.service.payWithCard(link.token, card);
+    assert.equal(view.state, "PAID");
+    assert.deepEqual(t.settled, [{ id: "c1", paidValue: 60 }]);
+    assert.deepEqual(t.asaasDeleted, ["pay_c1"]);
+  });
+
+  it("não renova nem cancela link de cobrança", async () => {
+    const t = setup();
+    const link = await t.service.linkForCharge("c2", null);
+    await assert.rejects(() => t.service.renew(link.id), /não vence/);
+    await assert.rejects(() => t.service.cancel(link.id), /some com ela/);
+  });
+
+  it("cobrança excluída derruba o link (404)", async () => {
+    const t = setup();
+    const link = await t.service.linkForCharge("c2", null);
+    t.deleted.push("c2");
+    await assert.rejects(() => t.service.publicView(link.token), /Link de pagamento/);
+  });
+
+  it("os links de cobrança não bloqueiam gerar o do saldo", async () => {
+    const t = setup();
+    await t.service.linkForCharge("c1", null);
+    const balance = await t.service.create({ rentalId: "r1", userId: null });
+    assert.equal(balance.kind, "BALANCE");
+    assert.equal((await t.service.listByRental("r1")).length, 1);
   });
 });

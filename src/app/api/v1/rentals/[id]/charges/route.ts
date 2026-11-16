@@ -95,6 +95,8 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         channel,
         finePercent: percent(body.finePercent, "finePercent"),
         interestPercent: percent(body.interestPercent, "interestPercent"),
+        // Link de pagamento com cartão (juros do pagador): desligado por padrão.
+        acceptsCard: body.acceptsCard === true,
       });
       return NextResponse.json(await chargeDtoById(payment.id), { status: 201 });
     }, apiErrorResponse);

@@ -752,6 +752,7 @@ function build(): Container {
     paymentGateway,
     rentStatements,
     new PrismaCardFeeConfigRepository(prisma),
+    async (id) => (await customerRepo.findById(id))?.name ?? null,
   );
   onNotify = (event) => {
     notificationRouter.handle(event);
