@@ -58,6 +58,56 @@ export interface StatementLine {
   balance: number | null;
 }
 
+/** Um lançamento candidato ao casamento de transferência entre contas. */
+export interface TransferLeg {
+  key: string;
+  /** YYYY-MM-DD */
+  date: string | null;
+  /** Com sinal. */
+  amount: number;
+}
+
+/** Dias entre duas datas de calendário (b − a). */
+function daysBetween(a: string, b: string): number {
+  return Math.round(
+    (Date.parse(`${b.slice(0, 10)}T00:00:00Z`) - Date.parse(`${a.slice(0, 10)}T00:00:00Z`)) /
+      86_400_000,
+  );
+}
+
+/**
+ * Casa a SAÍDA de uma conta com a ENTRADA confirmada na outra: mesmo valor
+ * (centavo a centavo), a entrada no mesmo dia ou no dia seguinte (pix que cruza
+ * a meia-noite). Um para um — dois saques iguais no dia precisam de duas
+ * entradas iguais. Tenta primeiro o mesmo dia, para não roubar o par de outro.
+ * Devolve as chaves das saídas casadas.
+ */
+export function pairOwnTransfers(
+  outflows: TransferLeg[],
+  confirmedInflows: TransferLeg[],
+): Set<string> {
+  const paired = new Set<string>();
+  const used = new Set<string>();
+  const cents = (v: number) => Math.round(Math.abs(v) * 100);
+  for (const lag of [0, 1]) {
+    for (const out of outflows) {
+      if (paired.has(out.key) || !out.date || out.amount >= 0) continue;
+      const match = confirmedInflows.find(
+        (inn) =>
+          !used.has(inn.key) &&
+          inn.date !== null &&
+          inn.amount > 0 &&
+          cents(inn.amount) === cents(out.amount) &&
+          daysBetween(out.date as string, inn.date) === lag,
+      );
+      if (!match) continue;
+      used.add(match.key);
+      paired.add(out.key);
+    }
+  }
+  return paired;
+}
+
 /**
  * Saldo corrido de um extrato que não traz saldo por linha (Inter): parte do
  * saldo no FIM do período e desfaz cada lançamento, do mais novo para o mais

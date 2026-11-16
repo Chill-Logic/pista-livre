@@ -18,17 +18,25 @@ const tx = (patch: Partial<BankTransaction>): BankTransaction => ({
   ...patch,
 });
 
-function service(items: BankTransaction[], notes: Partial<StatementNote>[] = []) {
+function service(
+  items: BankTransaction[],
+  notes: Partial<StatementNote>[] = [],
+  asaasItems: Record<string, unknown>[] = [],
+) {
   const bank = {
     getBalance: async () => ({ available: 592.11, total: 592.11 }),
     getStatement: async () => ({ items }),
   } as unknown as BankReadPort;
   const repo = {
-    notesByKeys: async () => notes,
+    notesByKeys: async (_source: string, keys: string[]) =>
+      notes.filter((n) => keys.includes(n.transactionKey as string)),
   } as unknown as StatementRepository;
+  const asaas = {
+    listTransactions: async () => ({ items: asaasItems, hasMore: false }),
+  };
   return new StatementService(
     repo,
-    {} as never,
+    asaas as never,
     bank,
     {} as never,
     {} as never,
@@ -87,5 +95,49 @@ describe("StatementService.load (Inter)", () => {
         [-410.93, 52.11],
       ],
     );
+  });
+});
+
+describe("StatementService.load (Asaas)", () => {
+  const asaasItems = [
+    { id: "t540", date: "2026-10-26", type: "TRANSFER", value: -540, balance: 10,
+      description: "Transação via Pix com chave para PISTA LIVRE LOCACOES LTDA" },
+    { id: "t40", date: "2026-10-23", type: "TRANSFER", value: -40, balance: 550,
+      description: "Transação via Pix com chave para PISTA LIVRE LOCACOES LTDA" },
+    // Mesmo valor e dia de uma entrada nossa, mas para outra pessoa: não casa.
+    { id: "t77", date: "2026-10-26", type: "TRANSFER", value: -77, balance: 590,
+      description: "Transação via Pix com chave para FULANO DE TAL" },
+  ];
+  const inter = [
+    tx({ date: "2026-10-26", amount: 540, parties: { payerDocument: CNPJ, payeeDocument: null } }),
+    tx({ date: "2026-10-26", amount: 77, parties: { payerDocument: CNPJ, payeeDocument: null } }),
+    // Entrada sem documento: não confirma o saque de 40.
+    tx({ date: "2026-10-23", amount: 40, parties: { payerDocument: null, payeeDocument: null } }),
+  ];
+  const period = { start: "2026-10-01", end: "2026-10-31" };
+
+  it("marca o saque que o Inter confirma ter recebido do nosso CNPJ", async () => {
+    const view = await service(inter, [], asaasItems).load("ASAAS", period);
+    const byKey = new Map(view.lines.map((l) => [l.key, l.internal]));
+    assert.equal(byKey.get("t540"), true);
+    assert.equal(byKey.get("t40"), false);
+    assert.equal(byKey.get("t77"), false);
+    assert.equal(view.totals.internalOut, 540);
+  });
+
+  it("entrada do Inter desmarcada pelo operador não confirma o saque", async () => {
+    const first = await service(inter).load("INTER", period);
+    const key = first.lines.find((l) => l.amount === 540)!.key;
+    const view = await service(inter, [{ transactionKey: key, note: "", internal: false }], asaasItems)
+      .load("ASAAS", period);
+    assert.equal(view.lines.find((l) => l.key === "t540")?.internal, false);
+  });
+
+  it("entrada do Inter marcada à mão confirma o saque", async () => {
+    const first = await service(inter).load("INTER", period);
+    const key = first.lines.find((l) => l.amount === 40)!.key;
+    const view = await service(inter, [{ transactionKey: key, note: "", internal: true }], asaasItems)
+      .load("ASAAS", period);
+    assert.equal(view.lines.find((l) => l.key === "t40")?.internal, true);
   });
 });

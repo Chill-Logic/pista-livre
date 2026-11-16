@@ -372,6 +372,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Na coluna Pagador/Recebedor aparece o outro lado: quem pagou numa entrada, quem recebeu numa saída.",
       "Transferência interna é dinheiro passando de uma conta nossa para outra (ex.: Asaas → Inter). Ela continua no extrato, mas sai das entradas e saídas, porque não é faturamento nem gasto.",
       "O sistema marca sozinho quando o banco informa que quem pagou E quem recebeu têm o CNPJ da empresa. Quando só o nome parece ser o nosso, ele apenas sugere, e alguém marca na linha. Dá para desmarcar, e essa decisão fica gravada.",
+      "No Asaas o extrato não traz CNPJ: o saque para a nossa conta é marcado quando o Inter mostra a entrada do mesmo valor, no mesmo dia (ou no seguinte), vinda do nosso CNPJ. Se a entrada do Inter for desmarcada, o saque do Asaas também deixa de contar como interno.",
     ].join("\n"),
   },
   {

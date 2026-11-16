@@ -24,6 +24,7 @@ import {
   type StatementLine,
   type StatementSourceKind,
   type StatementTotals,
+  pairOwnTransfers,
   withRunningBalance,
 } from "./statement.entity";
 import type { StatementRepository } from "./statement.repository";
@@ -75,6 +76,13 @@ export interface StatementView {
 /** `YYYY-MM-DD` → Date à meia-noite UTC (data de calendário, sem deslizar dia). */
 function calendarDate(iso: string): Date {
   return new Date(`${iso.slice(0, 10)}T00:00:00.000Z`);
+}
+
+/** "2026-10-31" → "2026-11-01". */
+function nextCalendarDay(iso: string): string {
+  const d = calendarDate(iso);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 function isIsoDate(value: string): boolean {
@@ -363,6 +371,10 @@ export class StatementService {
     ]);
     const byKey = new Map(notes.map((n) => [n.transactionKey, n]));
     const suggestions = buildSuggestionIndex(emitted);
+    const pairedWithInter =
+      source === "ASAAS"
+        ? await this.asaasTransfersConfirmedByInter(raw.lines, period, company)
+        : new Set<string>();
 
     const lines = raw.lines.map((line) => {
       const annotation = byKey.get(line.key);
@@ -371,7 +383,8 @@ export class StatementService {
       // linha que ninguém classificou recebe a marcação automática.
       const internal =
         annotation?.internal ??
-        this.isSureInternal(line.amount, raw.parties.get(line.key) ?? null, company);
+        (pairedWithInter.has(line.key) ||
+          this.isSureInternal(line.amount, raw.parties.get(line.key) ?? null, company));
       return {
         ...line,
         note: annotation?.note ? annotation.note : null,
@@ -381,6 +394,49 @@ export class StatementService {
       };
     });
     return { lines, truncated: raw.truncated };
+  }
+
+  /**
+   * O extrato do Asaas não traz documento, então a saque para a nossa conta
+   * (`TRANSFER` com o nosso nome) é confirmado pelo OUTRO lado: a entrada no
+   * Inter de mesmo valor, no mesmo dia ou no seguinte, que o Inter atesta ter
+   * vindo do nosso CNPJ (`isSureInternal`) e que o operador não desmarcou.
+   * Assim a regra dos dois lados vale também aqui — só que provada pelo banco
+   * que recebeu. Inter fora do ar = nada marcado (a pista continua).
+   */
+  private async asaasTransfersConfirmedByInter(
+    lines: StatementLine[],
+    period: StatementPeriod,
+    company: CompanyLike | null,
+  ): Promise<Set<string>> {
+    if (!company?.document) return new Set();
+    const outflows = lines.filter(
+      (l) => l.type === "TRANSFER" && l.amount < 0 && this.looksInternal(l, company),
+    );
+    if (outflows.length === 0) return new Set();
+    try {
+      // Um dia a mais no fim: o pix do dia 31 às 23h59 pode cair no dia 1.
+      const inter = await this.fetchInter(
+        { start: period.start, end: nextCalendarDay(period.end) },
+        { withBalance: false },
+      );
+      const notes = await this.repo.notesByKeys(
+        "INTER",
+        inter.lines.map((l) => l.key),
+      );
+      const decided = new Map(notes.map((n) => [n.transactionKey, n.internal]));
+      // A entrada vale como prova se alguém a marcou como interna OU se o banco
+      // atesta o nosso CNPJ e ninguém a desmarcou.
+      const confirmed = inter.lines.filter(
+        (l) =>
+          l.amount > 0 &&
+          (decided.get(l.key) ??
+            this.isSureInternal(l.amount, inter.parties.get(l.key) ?? null, company)),
+      );
+      return pairOwnTransfers(outflows, confirmed);
+    } catch {
+      return new Set();
+    }
   }
 
   /**
@@ -459,7 +515,10 @@ export class StatementService {
     return { lines, truncated, parties: new Map() };
   }
 
-  private async fetchInter(period: StatementPeriod): Promise<RawStatement> {
+  private async fetchInter(
+    period: StatementPeriod,
+    opts: { withBalance?: boolean } = {},
+  ): Promise<RawStatement> {
     const { items } = await this.bank.getStatement({
       start: period.start,
       end: period.end,
@@ -506,7 +565,8 @@ export class StatementService {
       (a, b) =>
         new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
     );
-    const closing = await this.interClosingBalance(period.end);
+    const closing =
+      opts.withBalance === false ? null : await this.interClosingBalance(period.end);
     return {
       lines: withRunningBalance(lines, closing),
       truncated: false,

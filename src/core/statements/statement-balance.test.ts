@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { summarizeStatement, withRunningBalance } from "./statement.entity";
+import { pairOwnTransfers, summarizeStatement, withRunningBalance } from "./statement.entity";
 
 // Recorte real do extrato oficial do Inter (out/2026), do mais novo ao mais antigo.
 const october = [
@@ -41,5 +41,39 @@ describe("summarizeStatement com transferência interna", () => {
     assert.equal(totals.outflow, 65);
     assert.equal(totals.internalIn, 540);
     assert.equal(totals.internalCount, 1);
+  });
+});
+
+describe("pairOwnTransfers", () => {
+  const leg = (key: string, date: string, amount: number) => ({ key, date, amount });
+
+  it("casa saque do Asaas com a entrada do Inter de mesmo valor e dia", () => {
+    const paired = pairOwnTransfers(
+      [leg("a1", "2026-10-26", -540), leg("a2", "2026-10-23", -40), leg("a3", "2026-10-20", -99)],
+      [leg("i1", "2026-10-26", 540), leg("i2", "2026-10-23", 40)],
+    );
+    assert.deepEqual([...paired].sort(), ["a1", "a2"]);
+  });
+
+  it("aceita a entrada no dia seguinte, mas nunca antes", () => {
+    assert.deepEqual([...pairOwnTransfers([leg("a", "2026-10-31", -100)], [leg("i", "2026-11-01", 100)])], ["a"]);
+    assert.equal(pairOwnTransfers([leg("a", "2026-10-31", -100)], [leg("i", "2026-10-30", 100)]).size, 0);
+  });
+
+  it("um para um: dois saques iguais precisam de duas entradas", () => {
+    const paired = pairOwnTransfers(
+      [leg("a1", "2026-10-07", -200), leg("a2", "2026-10-07", -200)],
+      [leg("i1", "2026-10-07", 200)],
+    );
+    assert.equal(paired.size, 1);
+  });
+
+  it("prefere o mesmo dia antes de usar o dia seguinte", () => {
+    // a1 (dia 6) poderia pegar i (dia 7), mas i é o par exato de a2 (dia 7).
+    const paired = pairOwnTransfers(
+      [leg("a1", "2026-10-06", -50), leg("a2", "2026-10-07", -50)],
+      [leg("i", "2026-10-07", 50)],
+    );
+    assert.deepEqual([...paired], ["a2"]);
   });
 });
