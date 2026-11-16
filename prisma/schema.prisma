@@ -2496,6 +2496,18 @@ model PushSubscription {
 
 // Configuração da empresa: hora do resumo diário (Brasília) e o último dia em
 // que ele saiu (garante um por dia mesmo com o job rodando a cada 10 min).
+// Modelo de notificações do Asaas por periodicidade da locação (WEEKLY,
+// MONTHLY, DAILY). `slots` = os 8 blocos da tela do Asaas; ausente = o padrão
+// do código (notification-template.ts).
+model AsaasNotificationTemplate {
+  period          String   @id
+  slots           Json
+  updatedByUserId String?
+  updatedAt       DateTime @updatedAt
+
+  @@map("asaas_notification_templates")
+}
+
 model NotificationConfig {
   id           String   @id @default("default")
   digestHour   Int      @default(8)

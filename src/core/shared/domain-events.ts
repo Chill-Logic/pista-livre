@@ -11,6 +11,8 @@ export type DomainEvent =
       payload: { id: string; plate: string; status: string };
     }
   | { type: "rental.created"; payload: { id: string; code: string } }
+  /** The periodicity in force today changed (weekly → monthly…). */
+  | { type: "rental.period_changed"; payload: { id: string; code: string; ratePeriod: string } }
   | {
       type: "rental.status_changed";
       payload: { id: string; code: string; status: string };

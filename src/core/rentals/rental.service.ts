@@ -180,7 +180,7 @@ export class RentalService {
           : [...next, { ...changed, from: today }];
     }
     if (JSON.stringify(next) === JSON.stringify(segments)) return updated;
-    return this.repo.setRateSegments(id, next, currentOf(next));
+    return this.saveSegments(before, next);
   }
 
   /**
@@ -228,7 +228,7 @@ export class RentalService {
       throw new ValidationError("A parte do débito precisa ser menor que o valor");
     }
     const next = [...segments, segment];
-    return this.repo.setRateSegments(id, next, currentOf(next));
+    return this.saveSegments(rental, next);
   }
 
   /**
@@ -243,7 +243,7 @@ export class RentalService {
       throw new ValidationError("A locação mudou: confira a prévia de novo");
     }
     const next = [...segments, plan.segment];
-    return this.repo.setRateSegments(id, next, currentOf(next));
+    return this.saveSegments(rental, next);
   }
 
   /**
@@ -257,7 +257,7 @@ export class RentalService {
     let updated = rental;
     if (segments[segments.length - 1].from < proration.segment.from) {
       const next = [...segments, proration.segment];
-      updated = await this.repo.setRateSegments(id, next, currentOf(next));
+      updated = await this.saveSegments(rental, next);
     }
     if (!updated.rentReconcileFrom) {
       updated = await this.repo.setRentReconcileFrom(id, new Date(proration.from));
@@ -273,7 +273,7 @@ export class RentalService {
       throw new ValidationError("O valor inicial não pode ser desfeito");
     }
     const next = segments.slice(0, -1);
-    return this.repo.setRateSegments(id, next, currentOf(next));
+    return this.saveSegments(rental, next);
   }
 
   /**
@@ -284,13 +284,30 @@ export class RentalService {
     const segments = rateSegmentsOf(rental);
     const current = currentOf(segments);
     if (current.rate !== rental.rate || current.ratePeriod !== rental.ratePeriod) {
-      await this.repo.setRateSegments(rental.id, segments, current);
+      await this.saveSegments(rental, segments);
     }
   }
 
   async delete(id: string): Promise<void> {
     await this.getById(id); // 404 if missing
     await this.repo.delete(id);
+  }
+
+  /**
+   * Saves the value timeline; when the periodicity in force today changes
+   * (weekly → monthly…), says so — the customer's Asaas notifications follow
+   * the periodicity (notification templates).
+   */
+  private async saveSegments(rental: Rental, next: RateSegment[]): Promise<Rental> {
+    const current = currentOf(next);
+    const saved = await this.repo.setRateSegments(rental.id, next, current);
+    if (saved.ratePeriod !== rental.ratePeriod) {
+      this.events.publish({
+        type: "rental.period_changed",
+        payload: { id: saved.id, code: saved.code, ratePeriod: saved.ratePeriod },
+      });
+    }
+    return saved;
   }
 
   async getById(id: string): Promise<Rental> {

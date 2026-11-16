@@ -1,3 +1,5 @@
+import { AsaasNotificationTemplates } from "@/infra/payments/asaas-notification-templates";
+import { templatePeriodFor } from "@/core/payments/notification-template";
 import { AsaasCustomerAutolink } from "@/infra/payments/asaas-customer-autolink";
 import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { VehicleDocumentService } from "@/core/vehicles/vehicle-document.service";
@@ -272,6 +274,8 @@ export interface Container {
   reconciliation: ReconciliationService;
   /** Bell + push (`notify` is the only way in). */
   notifications: NotificationService;
+  /** Asaas notification templates by rental periodicity, and applying them to a customer. */
+  asaasNotificationTemplates: AsaasNotificationTemplates;
   /** Domain events → notices, plus the periodic checks (digest, pix to reconcile). */
   notificationRouter: NotificationRouter;
   /** Universal search (Ctrl+K) and its index. */
@@ -723,13 +727,19 @@ function build(): Container {
   );
   // A rental that becomes real or a signature that goes out links the customer
   // to Asaas (who self-registered publicly is not there yet, by design).
-  const asaasAutolink = new AsaasCustomerAutolink(prisma, (id) => billing.pushCustomerToAsaas(id));
+  const asaasNotificationTemplates = new AsaasNotificationTemplates(prisma, paymentReader, paymentGateway);
+  const asaasAutolink = new AsaasCustomerAutolink(
+    prisma,
+    (id) => billing.pushCustomerToAsaas(id),
+    (id, ratePeriod) => asaasNotificationTemplates.applyToCustomer(id, templatePeriodFor(ratePeriod)),
+  );
   onNotify = (event) => {
     notificationRouter.handle(event);
     asaasAutolink.handle(event);
   };
 
   return {
+    asaasNotificationTemplates,
     notifications,
     notificationRouter,
     customerDocuments: new CustomerDocumentService(

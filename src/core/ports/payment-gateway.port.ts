@@ -128,6 +128,9 @@ export interface AsaasCustomerData {
 export interface NotificationUpdate {
   id: string;
   enabled: boolean;
+  /** "Para mim" (a empresa). Ausente = não mexe. */
+  emailEnabledForProvider?: boolean;
+  smsEnabledForProvider?: boolean;
   emailEnabledForCustomer: boolean;
   smsEnabledForCustomer: boolean;
   whatsappEnabledForCustomer: boolean;

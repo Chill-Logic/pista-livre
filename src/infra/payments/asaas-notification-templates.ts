@@ -1,0 +1,97 @@
+import type { PrismaClient, Prisma } from "@prisma/client";
+import {
+  normalizeTemplate,
+  templateFromAsaas,
+  templatePeriodFor,
+  templateUpdates,
+  TEMPLATE_PERIODS,
+  type NotificationTemplate,
+  type TemplatePeriod,
+} from "@/core/payments/notification-template";
+import type { BillingService } from "@/core/payments/billing.service";
+import type { PaymentGateway } from "@/core/ports/payment-gateway.port";
+import type { PaymentReadPort } from "@/core/ports/payment-read.port";
+import { ValidationError } from "@/core/shared/errors";
+
+/** Rentals that decide which template a customer gets (the live ones). */
+const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"];
+
+/**
+ * The Asaas notification templates (one per rental periodicity) and applying
+ * them to a customer. Asaas keeps the setting on the CUSTOMER; the operation
+ * wants it by how the rental bills — so the customer gets the template of
+ * their most recent live rental, automatically (rental created/activated,
+ * periodicity changed) or by the "Aplicar modelo" button.
+ */
+export class AsaasNotificationTemplates {
+  constructor(
+    private readonly db: PrismaClient,
+    private readonly reader: Pick<PaymentReadPort, "listCustomerNotifications">,
+    private readonly gateway: Pick<PaymentGateway, "updateCustomerNotifications">,
+  ) {}
+
+  async get(period: TemplatePeriod): Promise<NotificationTemplate> {
+    const row = await this.db.asaasNotificationTemplate.findUnique({ where: { period } });
+    return normalizeTemplate(period, row?.slots);
+  }
+
+  async all(): Promise<{ period: TemplatePeriod; slots: NotificationTemplate; updatedAt: Date | null }[]> {
+    const rows = await this.db.asaasNotificationTemplate.findMany();
+    return TEMPLATE_PERIODS.map((period) => {
+      const row = rows.find((r) => r.period === period);
+      return { period, slots: normalizeTemplate(period, row?.slots), updatedAt: row?.updatedAt ?? null };
+    });
+  }
+
+  async save(period: TemplatePeriod, slots: unknown, userId: string | null): Promise<NotificationTemplate> {
+    const normalized = normalizeTemplate(period, slots);
+    const data = { slots: normalized as unknown as Prisma.InputJsonValue, updatedByUserId: userId };
+    await this.db.asaasNotificationTemplate.upsert({
+      where: { period },
+      update: data,
+      create: { period, ...data },
+    });
+    return normalized;
+  }
+
+  /** The template a customer should have: their most recent live rental's periodicity (null = none). */
+  async periodForCustomer(customerId: string): Promise<TemplatePeriod | null> {
+    const rental = await this.db.rental.findFirst({
+      where: { customerId, status: { in: LIVE as never } },
+      orderBy: { startDate: "desc" },
+      select: { ratePeriod: true },
+    });
+    return rental ? templatePeriodFor(rental.ratePeriod) : null;
+  }
+
+  /** What Asaas has for this customer today, read as template slots. */
+  async currentOf(asaasCustomerId: string) {
+    return templateFromAsaas(await this.reader.listCustomerNotifications(asaasCustomerId));
+  }
+
+  /** Rewrites the customer's notifications at Asaas to match `slots` (a template or a hand edit). */
+  async writeSlots(asaasCustomerId: string, slots: Partial<NotificationTemplate>): Promise<void> {
+    const current = await this.reader.listCustomerNotifications(asaasCustomerId);
+    await this.gateway.updateCustomerNotifications(asaasCustomerId, templateUpdates(slots, current));
+  }
+
+  /**
+   * Applies the template to the customer. `period` absent = the one of their
+   * live rental. Not linked to Asaas → 422 (nothing to configure there yet).
+   */
+  async applyToCustomer(customerId: string, period?: TemplatePeriod | null): Promise<TemplatePeriod> {
+    const customer = await this.db.customer.findUnique({
+      where: { id: customerId },
+      select: { asaasCustomerId: true },
+    });
+    if (!customer?.asaasCustomerId) {
+      throw new ValidationError("Cliente ainda não vinculado ao Asaas: vincule antes de aplicar o modelo.");
+    }
+    const chosen = period ?? (await this.periodForCustomer(customerId));
+    if (!chosen) throw new ValidationError("O cliente não tem locação em andamento para escolher o modelo.");
+    await this.writeSlots(customer.asaasCustomerId, await this.get(chosen));
+    return chosen;
+  }
+}
+
+export type { BillingService };

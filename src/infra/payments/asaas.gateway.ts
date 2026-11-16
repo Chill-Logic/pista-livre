@@ -146,6 +146,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         id: string;
         event?: string;
         enabled?: boolean;
+        emailEnabledForProvider?: boolean;
+        smsEnabledForProvider?: boolean;
         emailEnabledForCustomer?: boolean;
         smsEnabledForCustomer?: boolean;
         whatsappEnabledForCustomer?: boolean;
@@ -158,6 +160,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       id: n.id,
       event: n.event ?? "",
       enabled: n.enabled ?? false,
+      emailEnabledForProvider: n.emailEnabledForProvider ?? false,
+      smsEnabledForProvider: n.smsEnabledForProvider ?? false,
       emailEnabledForCustomer: n.emailEnabledForCustomer ?? false,
       smsEnabledForCustomer: n.smsEnabledForCustomer ?? false,
       whatsappEnabledForCustomer: n.whatsappEnabledForCustomer ?? false,

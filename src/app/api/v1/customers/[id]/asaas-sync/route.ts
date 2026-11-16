@@ -25,6 +25,8 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       const detail = error instanceof Error && error.message ? `: ${error.message}` : ".";
       throw new ProviderError(`O Asaas não aceitou o cadastro${detail}`);
     }
+    // Just linked: the notifications follow the live rental template (best-effort).
+    await container.asaasNotificationTemplates.applyToCustomer(id).catch(() => undefined);
     return NextResponse.json(toCustomerDetailDto(await container.customers.getById(id)));
   },
 );

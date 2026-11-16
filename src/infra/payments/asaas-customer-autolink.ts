@@ -21,6 +21,8 @@ export class AsaasCustomerAutolink {
   constructor(
     private readonly db: PrismaClient,
     private readonly push: (customerId: string) => Promise<void>,
+    /** Applies the notification template of the rental's periodicity (best-effort). */
+    private readonly applyTemplate?: (customerId: string, ratePeriod: string) => Promise<unknown>,
   ) {}
 
   handle(event: DomainEvent): void {
@@ -30,12 +32,18 @@ export class AsaasCustomerAutolink {
   }
 
   private async run(event: DomainEvent): Promise<void> {
-    if (event.type === "rental.created" || event.type === "rental.status_changed") {
+    if (
+      event.type === "rental.created" ||
+      event.type === "rental.status_changed" ||
+      event.type === "rental.period_changed"
+    ) {
       const rental = await this.db.rental.findUnique({
         where: { id: event.payload.id },
-        select: { status: true, customerId: true },
+        select: { status: true, customerId: true, ratePeriod: true },
       });
-      if (rental && LIVE_RENTAL(rental.status)) await this.ensure([rental.customerId]);
+      if (!rental || !LIVE_RENTAL(rental.status)) return;
+      await this.ensure([rental.customerId]);
+      await this.template(rental.customerId, rental.ratePeriod);
       return;
     }
     if (event.type === "signature.updated" && event.payload.status === "SENT") {
@@ -44,6 +52,24 @@ export class AsaasCustomerAutolink {
         select: { customerId: true },
       });
       await this.ensure(signers.map((s) => s.customerId as string));
+    }
+  }
+
+  /**
+   * The customer's Asaas notifications follow the rental's periodicity
+   * (weekly/monthly/daily templates). Only for linked, real customers.
+   */
+  private async template(customerId: string, ratePeriod: string): Promise<void> {
+    if (!this.applyTemplate) return;
+    const c = await this.db.customer.findUnique({
+      where: { id: customerId },
+      select: { asaasCustomerId: true, isTest: true },
+    });
+    if (!c?.asaasCustomerId || c.isTest) return;
+    try {
+      await this.applyTemplate(customerId, ratePeriod);
+    } catch (error) {
+      console.warn(`[asaas] modelo de notificações não aplicado ao cliente ${customerId}:`, error);
     }
   }
 

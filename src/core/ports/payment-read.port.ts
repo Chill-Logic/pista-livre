@@ -100,6 +100,9 @@ export interface AsaasNotification {
   /** PAYMENT_CREATED, PAYMENT_DUEDATE_WARNING, PAYMENT_OVERDUE… */
   event: string;
   enabled: boolean;
+  /** "Para mim" (a empresa). */
+  emailEnabledForProvider: boolean;
+  smsEnabledForProvider: boolean;
   emailEnabledForCustomer: boolean;
   smsEnabledForCustomer: boolean;
   whatsappEnabledForCustomer: boolean;

@@ -2,47 +2,50 @@ import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { customerNotificationsView } from "./notifications-view";
 
 export const OPTIONS = preflight;
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * GET /api/v1/customers/:id/notifications → {items[{id, event, enabled,
- * emailEnabledForCustomer, smsEnabledForCustomer, whatsappEnabledForCustomer,
- * phoneCallEnabledForCustomer, scheduleOffset}], linked, error}. The customer's
- * Asaas notifications by event (read-through). Not in Asaas → `linked: false`,
- * items []. Asaas down → items [] + `error`.
+ * GET /api/v1/customers/:id/notifications → {items, slots, linked,
+ * suggestedPeriod, error}. The customer's Asaas notifications (read-through):
+ * `slots` = the same 8 blocks of the templates ("para mim" / "para o
+ * cliente", days), `items` = the raw list (older clients). Not in Asaas →
+ * linked:false. Asaas down → `error`.
  */
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  const customer = await container.customers.getById(id); // 404
-  try {
-    const items = await container.billing.listNotifications(id);
-    return NextResponse.json({ items, linked: Boolean(customer.asaasCustomerId), error: null });
-  } catch (e) {
-    return NextResponse.json({
-      items: [],
-      linked: Boolean(customer.asaasCustomerId),
-      error: (e as Error).message || "Asaas indisponível",
-    });
-  }
+  return NextResponse.json(await customerNotificationsView(id));
 });
 
 /**
- * PUT /api/v1/customers/:id/notifications {items[{id, enabled,
- * emailEnabledForCustomer, smsEnabledForCustomer, whatsappEnabledForCustomer,
- * phoneCallEnabledForCustomer, scheduleOffset}]} → GET body. Rewrites them at
- * Asaas (explicit staff action). Not in Asaas → 422; Asaas refusing → 502.
+ * PUT /api/v1/customers/:id/notifications {slots} (or the older {items[…]})
+ * → the GET body. Rewrites them at Asaas (explicit staff action — a hand edit
+ * lasts until the next automatic template). Not in Asaas → 422; Asaas
+ * refusing → 502.
  */
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  await container.customers.getById(id); // 404
+  const customer = await container.customers.getById(id); // 404
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+
+  if (body.slots && typeof body.slots === "object") {
+    if (!customer.asaasCustomerId) {
+      throw new ValidationError("Cliente ainda não vinculado ao Asaas — vincule antes.");
+    }
+    await container.asaasNotificationTemplates.writeSlots(
+      customer.asaasCustomerId,
+      body.slots as never,
+    );
+    return NextResponse.json(await customerNotificationsView(id));
+  }
+
   if (!Array.isArray(body.items)) {
-    throw new ValidationError("Dados inválidos", { items: "Envie a lista de notificações" });
+    throw new ValidationError("Dados inválidos", { items: "Envie as notificações" });
   }
   const items = body.items.map((raw) => {
     const n = (raw ?? {}) as Record<string, unknown>;
@@ -57,9 +60,5 @@ export const PUT = apiRoute<Ctx>(async (req, { params }) => {
     };
   });
   await container.billing.updateNotifications(id, items);
-  return NextResponse.json({
-    items: await container.billing.listNotifications(id),
-    linked: true,
-    error: null,
-  });
+  return NextResponse.json(await customerNotificationsView(id));
 });
