@@ -371,7 +371,7 @@ export class StatementService {
       // linha que ninguém classificou recebe a marcação automática.
       const internal =
         annotation?.internal ??
-        this.isSureInternal(raw.parties.get(line.key) ?? null, company);
+        this.isSureInternal(line.amount, raw.parties.get(line.key) ?? null, company);
       return {
         ...line,
         note: annotation?.note ? annotation.note : null,
@@ -386,21 +386,27 @@ export class StatementService {
   /**
    * Transferência entre as nossas contas com CERTEZA — essa entra marcada sem
    * ninguém clicar (o operador ainda pode desmarcar, e a decisão dele fica).
-   * Regra do dono: PARTE e CONTRAPARTE têm que ser a própria empresa — o banco
-   * informou o CPF/CNPJ de pagador E de recebedor e os dois são o nosso CNPJ.
+   * Regra do dono: PARTE e CONTRAPARTE têm que ser a própria empresa. A parte
+   * é a nossa conta no banco (titular = a empresa): o Inter nem sempre repete o
+   * documento do nosso lado (numa entrada não manda o do recebedor), e aí vale
+   * o titular da conta. A contraparte precisa vir com documento e ser o nosso
+   * CNPJ.
    * Documento, não nome: parecença de nome continua só PISTA
    * (`internalSuggested`), porque um falso positivo tiraria receita do total
    * sem ninguém ver. O Asaas não informa documento no extrato — lá é só pista.
    */
   private isSureInternal(
+    amount: number,
     parties: LineParties | null,
     company: CompanyLike | null,
   ): boolean {
-    if (!company?.document || !parties) return false;
-    return (
-      documentsMatch(parties.payerDocument, company.document) === true &&
-      documentsMatch(parties.payeeDocument, company.document) === true
-    );
+    if (!company?.document || !parties || amount === 0) return false;
+    const ours = amount > 0 ? parties.payeeDocument : parties.payerDocument;
+    const theirs = amount > 0 ? parties.payerDocument : parties.payeeDocument;
+    const isUs = (doc: string | null) =>
+      documentsMatch(doc, company.document) === true;
+    // Nosso lado: o documento que o banco mandou ou, sem ele, o titular da conta.
+    return isUs(theirs) && (ours === null || isUs(ours));
   }
 
   /**
@@ -492,11 +498,10 @@ export class StatementService {
         balance: null,
       } satisfies StatementLine;
     });
-    // O Inter devolve do mais antigo para o mais novo; a tela e a planilha
-    // mostram o mais recente primeiro, igual ao Asaas. Inverter ANTES de
-    // ordenar (o sort é estável) deixa o dia também do mais novo para o mais
-    // antigo — a ordem do extrato oficial, e a que o saldo corrido precisa.
-    lines.reverse();
+    // A tela e a planilha mostram o mais recente primeiro, igual ao Asaas.
+    // Dentro do dia o Inter JÁ devolve do mais novo para o mais antigo (a ordem
+    // do extrato oficial, e a que o saldo corrido precisa) — o sort é estável e
+    // a preserva. Não inverter: na 1.24.0 um reverse() trocou essa ordem.
     lines.sort(
       (a, b) =>
         new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
