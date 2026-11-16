@@ -134,6 +134,7 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
     billing as never,
     gateway as never,
     statements as never,
+    null,
     () => NOW,
   );
   return { service, links, created, deleted, charges, reconcile: () => reconcileFrom };

@@ -61,6 +61,7 @@ import { ExpenseService } from "@/core/expenses/expense.service";
 import { StatementService } from "@/core/statements/statement.service";
 import { PaymentLinkService } from "@/core/payment-links/payment-link.service";
 import { PrismaPaymentLinkRepository } from "./repositories/prisma-payment-link.repository";
+import { PrismaCardFeeConfigRepository } from "./repositories/prisma-card-fee-config.repository";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
 import { SignatureRequestService } from "@/core/signatures/signature-request.service";
@@ -750,6 +751,7 @@ function build(): Container {
     billing,
     paymentGateway,
     rentStatements,
+    new PrismaCardFeeConfigRepository(prisma),
   );
   onNotify = (event) => {
     notificationRouter.handle(event);

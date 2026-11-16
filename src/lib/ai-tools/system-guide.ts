@@ -378,11 +378,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "cobrar-saldo-devedor",
     area: "Cobrança e financeiro",
     title: "Cobrar o saldo devedor (link de pagamento PIX ou cartão)",
-    keywords: ["cobrar o saldo devedor", "saldo devedor", "link de pagamento", "agrupar cobranças", "juntar cobranças", "pagar no cartão", "parcelar a dívida", "cliente devendo", "locação encerrada com dívida", "checkout"],
+    keywords: ["cobrar o saldo devedor", "saldo devedor", "link de pagamento", "juros do cartão", "taxa do cartão", "agrupar cobranças", "juntar cobranças", "pagar no cartão", "parcelar a dívida", "cliente devendo", "locação encerrada com dívida", "checkout"],
     text: [
       "Na locação, \"Cobrar o saldo devedor\": mostra o saldo do sistema (o mesmo do extrato) e as cobranças de aluguel em aberto que serão agrupadas. Confirme e o sistema gera um link de pagamento que vale 7 dias.",
       "As cobranças agrupadas são removidas no Asaas (dá para restaurar lá, e os avisos de WhatsApp delas param) e ficam listadas no link, para o histórico. O saldo não muda: ele é contado pelos dias.",
-      "Mande o link ao cliente (o botão já monta a mensagem do WhatsApp). Ele abre sem login e escolhe: PIX (copia e cola) ou cartão em até 12×, com os juros do parcelamento por conta dele (2 a 6×: 3,49%; 7 a 12×: 3,99%; mais R$ 0,49 por parcela; à vista no cartão sem acréscimo).",
+      "Mande o link ao cliente (o botão já monta a mensagem do WhatsApp). Ele abre sem login e escolhe: PIX (copia e cola) ou cartão em até 12×, com os juros do parcelamento por conta dele (as taxas ficam em Configurações › Juros do cartão: faixas de parcelas com percentual e taxa por parcela; o padrão é 2 a 6×: 3,49%; 7 a 12×: 3,99%; mais R$ 0,49 por parcela; à vista sem acréscimo).",
       "Pago, o saldo abate sozinho e o link fica \"Pago\" na locação. No cartão, o que abate é o saldo; os juros do cartão não viram adiantamento.",
       "Venceu sem pagar? \"Renovar\" dá mais 7 dias com o mesmo link. \"Cancelar\" desfaz o link (o saldo continua devido). Uma locação tem um link aberto por vez.",
       "Pelo Livrinho: \"cobra o saldo do Daniel\" — ele mostra a prévia e gera o link depois do seu \"sim\".",

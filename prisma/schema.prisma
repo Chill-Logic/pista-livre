@@ -561,6 +561,9 @@ model Company {
   // briefing do questionário. Separado do `phone` porque o contato de
   // atendimento raramente é o telefone cadastral.
   whatsapp       String?
+  /// Juros do cartão no link de pagamento: [{from, to, percent, fixedPerInstallment}].
+  /// null = as taxas padrão (as da Dalila), em CARD_FEE_BANDS.
+  cardFeeBands   Json?
   addressLine    String?
   addressNumber  String?
   neighborhood   String?

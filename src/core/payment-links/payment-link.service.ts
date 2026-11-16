@@ -20,6 +20,12 @@ import {
   paymentLinkState,
 } from "./payment-link.entity";
 import type { PaymentLinkRepository } from "./payment-link.repository";
+import {
+  cardFeeBandsOrDefault,
+  parseCardFeeBands,
+  type CardFeeConfigRepository,
+} from "./card-fee-config";
+import type { CardFeeBand } from "./payment-link.entity";
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -90,8 +96,27 @@ export class PaymentLinkService {
     private readonly billing: BillingService,
     private readonly gateway: PaymentGateway,
     private readonly statements: RentStatementReportService,
+    /** A tabela de juros do cartão de Configurações (sem ela, a padrão). */
+    private readonly cardFees: CardFeeConfigRepository | null = null,
     private readonly now: () => Date = () => new Date(),
   ) {}
+
+  /** Salva a tabela de Configurações (null = volta à padrão). Devolve a que vale. */
+  async saveCardFeeBands(input: unknown | null): Promise<readonly CardFeeBand[]> {
+    if (!this.cardFees) throw new ValidationError("Configuração indisponível.");
+    await this.cardFees.save(input == null ? null : parseCardFeeBands(input));
+    return this.cardFeeBands();
+  }
+
+  /** Se a tabela em vigor é a padrão (ninguém mudou). */
+  async cardFeeBandsAreDefault(): Promise<boolean> {
+    return !this.cardFees || (await this.cardFees.get()) == null;
+  }
+
+  /** As faixas de juros do cartão em vigor (Configurações, ou a padrão). */
+  async cardFeeBands(): Promise<readonly CardFeeBand[]> {
+    return cardFeeBandsOrDefault(this.cardFees ? await this.cardFees.get() : null);
+  }
 
   /** O saldo do razão (o mesmo do extrato e da `situacao_do_aluguel`). */
   private async balanceOf(rentalId: string): Promise<number> {
@@ -278,7 +303,7 @@ export class PaymentLinkService {
       amount: link.amount,
       expiresAt: link.expiresAt,
       pix,
-      cardOptions: state === "OPEN" ? cardInstallmentOptions(link.amount) : [],
+      cardOptions: state === "OPEN" ? cardInstallmentOptions(link.amount, await this.cardFeeBands()) : [],
       cardBlocked: link.failedCardAttempts >= MAX_FAILED_CARD_ATTEMPTS,
       paidMethod: link.paidMethod,
       paidAt: link.paidAt,
@@ -310,7 +335,7 @@ export class PaymentLinkService {
     }
     let option: CardInstallmentOption;
     try {
-      option = cardInstallmentOption(link.amount, input.installments);
+      option = cardInstallmentOption(link.amount, input.installments, await this.cardFeeBands());
     } catch {
       throw new ValidationError("Número de parcelas inválido.");
     }
