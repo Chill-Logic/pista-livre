@@ -1,6 +1,7 @@
 import { formatBrPhone, isValidBrPhone } from "../shared/phone";
 import { z } from "zod";
 import { isValidCpf } from "../shared/cpf";
+import { MAX_EMERGENCY_CONTACTS } from "./customer.entity";
 
 /** Optional free text: trims, caps length, turns blank into null. */
 const optText = (max = 120) =>
@@ -25,6 +26,38 @@ const optDate = (message: string) =>
       message,
     );
 
+/**
+ * Um contato de emergência. Tudo opcional, mas telefone e e-mail preenchidos
+ * TÊM que ser válidos — é para lá que vai notificação (Asaas) e convite de
+ * assinatura (Clicksign); errado ali é pior que vazio.
+ */
+export const emergencyContactSchema = z.object({
+  name: optText(120),
+  relation: optText(40),
+  phone: optText(20).refine(
+    (v) => v === null || [10, 11].includes(v.replace(/\D/g, "").length),
+    "Telefone do contato de emergência inválido",
+  ),
+  email: optText(160)
+    .transform((v) => (v ? v.toLowerCase() : null))
+    .refine(
+      (v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),
+      "E-mail do contato de emergência inválido",
+    ),
+});
+
+/** A lista: linhas totalmente vazias somem (o "Adicionar" que ninguém preencheu). */
+const emergencyContactsSchema = z
+  .array(emergencyContactSchema)
+  .optional()
+  .transform((list) =>
+    (list ?? []).filter((c) => c.name || c.relation || c.phone || c.email),
+  )
+  .refine(
+    (list) => list.length <= MAX_EMERGENCY_CONTACTS,
+    `Até ${MAX_EMERGENCY_CONTACTS} contatos de emergência`,
+  );
+
 // CNH fields are captured later, during the contract flow — not here.
 export const createCustomerSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
@@ -48,21 +81,8 @@ export const createCustomerSchema = z.object({
     "Data de nascimento inválida",
   ),
   rg: optText(40),
-  // Contato de emergência: tudo opcional, mas telefone e e-mail preenchidos
-  // TÊM que ser válidos — é para lá que vai notificação (Asaas) e convite de
-  // assinatura (Clicksign); errado ali é pior que vazio.
-  emergencyContactName: optText(120),
-  emergencyContactRelation: optText(40),
-  emergencyContactPhone: optText(20).refine(
-    (v) => v === null || [10, 11].includes(v.replace(/\D/g, "").length),
-    "Telefone do contato de emergência inválido",
-  ),
-  emergencyContactEmail: optText(160)
-    .transform((v) => (v ? v.toLowerCase() : null))
-    .refine(
-      (v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),
-      "E-mail do contato de emergência inválido",
-    ),
+  // Contatos de emergência (lista; ver emergencyContactSchema).
+  emergencyContacts: emergencyContactsSchema,
   addressLine: optText(200),
   addressNumber: optText(20),
   neighborhood: optText(120),

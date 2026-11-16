@@ -412,10 +412,10 @@ recebe eventos; cai na expiração do token).
 - `GET /customers?q=&status=all|active|prospect&test=real|test|all&app=pwa|browser` → item `{ id, name, email, phone,
   document, status, isTest, lastLoginAt, pwaFirstUsedAt, pwaLastUsedAt, pwaInstalledAt, createdAt }`. `app=pwa` =
   já usou o app instalado ou clicou em "Instalar"; `app=browser` = nenhum dos dois; ausente = todos.
-- `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContact{}`, CNH, `asaasCustomerId`,
+- `GET /customers/:id` → item + dados pessoais, `address{}`, `emergencyContacts[{name, relation, phone, email}]` (até 5; `emergencyContact{}` = o 1º, compatibilidade), CNH, `asaasCustomerId`,
   `excludeFromMetrics`, `rentals[]`, `documents[]`
 - `POST /customers` `{ name, email, phone, document (CPF), maritalStatus?, profession?, birthDate? (yyyy-mm-dd), rg?,
-  emergencyContactName?, emergencyContactRelation?, emergencyContactPhone?, emergencyContactEmail?, addressLine?,
+  emergencyContacts?[{name?, relation?, phone?, email?}] (substitui a lista; os campos antigos `emergencyContact*` ainda viram uma lista de 1), addressLine?,
   addressNumber?, neighborhood?, complement?, city?, state?, zip?, leadId? }` → 201 `{ customer (= GET /:id sem
   rentals/documents), asaas }`. `leadId` = conversão: liga o lead ao cliente (lead inexistente → 404 antes de
   criar). Nacionalidade fixa ("Brasileiro(a)"), como na gestão. 422 com `fields`; CPF/e-mail repetido → 409

@@ -1,6 +1,6 @@
 import type { BirthdayPerson } from "../birthdays/birthday.entity";
 import type { Page, PageQuery } from "../shared/pagination";
-import type { Customer, CustomerStatus } from "./customer.entity";
+import type { Customer, CustomerStatus, EmergencyContact } from "./customer.entity";
 
 // CNH fields are intentionally absent: they are captured during the contract
 // flow (see updateCnh), so a plain customer edit never clears them.
@@ -14,10 +14,7 @@ export interface CreateCustomerData {
   profession: string | null;
   birthDate: Date | null;
   rg: string | null;
-  emergencyContactName: string | null;
-  emergencyContactRelation: string | null;
-  emergencyContactPhone: string | null;
-  emergencyContactEmail: string | null;
+  emergencyContacts: EmergencyContact[];
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;

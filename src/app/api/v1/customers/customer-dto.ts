@@ -45,11 +45,13 @@ export function toCustomerDetailDto(c: Customer) {
       state: c.state,
       zip: c.zip,
     },
-    emergencyContact: {
-      name: c.emergencyContactName,
-      relation: c.emergencyContactRelation,
-      phone: c.emergencyContactPhone,
-      email: c.emergencyContactEmail,
+    emergencyContacts: c.emergencyContacts,
+    // Compatibilidade (webapp antigo em cache): o 1º contato, como era antes.
+    emergencyContact: c.emergencyContacts[0] ?? {
+      name: null,
+      relation: null,
+      phone: null,
+      email: null,
     },
     asaasCustomerId: c.asaasCustomerId,
     excludeFromMetrics: c.excludeFromMetrics,

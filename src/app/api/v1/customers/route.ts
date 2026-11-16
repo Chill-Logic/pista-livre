@@ -43,7 +43,7 @@ export const GET = apiRoute(async (req) => {
 
 /**
  * POST /api/v1/customers {name, email, phone, document (CPF), maritalStatus?,
- * profession?, birthDate?, rg?, emergencyContact*?, addressLine?, addressNumber?,
+ * profession?, birthDate?, rg?, emergencyContacts?[], addressLine?, addressNumber?,
  * neighborhood?, complement?, city?, state?, zip?, leadId?} → 201 +
  * `{ customer, asaas: {synced} | {synced:false, error} }`. Same validation as the
  * gestão (422 with `fields`); CPF/e-mail taken → 409 `fields.document|email`.

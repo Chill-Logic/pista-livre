@@ -183,7 +183,7 @@ export const REGISTER_TOOLS: AiTool[] = [
   {
     name: "ver_cliente",
     title: "Ver cliente",
-    description: "Detalhe de um cliente pelo id: contato, cidade, profissão, estado civil e as locações dele. Não traz CPF.",
+    description: "Detalhe de um cliente pelo id: contato, cidade, profissão, estado civil, os contatos de emergência (lista, com posição) e as locações dele. Não traz CPF. Para mudar os contatos de emergência: ajustar_contatos_de_emergencia.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -208,6 +208,14 @@ export const REGISTER_TOOLS: AiTool[] = [
         estado: fieldCipher.decrypt(c.state),
         profissao: c.profession,
         estado_civil: c.maritalStatus,
+        // A lista do cadastro (posição 1 = o primeiro), como o domínio lê.
+        contatos_de_emergencia: (await container.customers.getById(c.id)).emergencyContacts.map((e, i) => ({
+          posicao: i + 1,
+          nome: e.name,
+          vinculo: e.relation,
+          telefone: e.phone,
+          email: e.email,
+        })),
         locacoes: c.rentals.map((r) => ({ codigo: r.code, situacao: label(RENTAL_STATUS_LABELS, r.status), inicio: day(r.startDate) })),
       };
     },

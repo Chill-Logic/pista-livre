@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { type CreateCustomerInput, createCustomerSchema, updateCnhSchema } from "@/core/customers/customer.dto";
-import type { Customer } from "@/core/customers/customer.entity";
-import { MARITAL_STATUSES } from "@/core/customers/customer.entity";
+import type { Customer, EmergencyContact } from "@/core/customers/customer.entity";
+import { MARITAL_STATUSES, MAX_EMERGENCY_CONTACTS } from "@/core/customers/customer.entity";
 import { createRentalSchema } from "@/core/rentals/rental.dto";
 import { ValidationError } from "@/core/shared/errors";
 import { RATE_PERIODS } from "@/core/vehicles/vehicle.entity";
@@ -144,10 +144,12 @@ function mergedCustomer(customer: Customer, changes: FieldChange[]): CreateCusto
     profession: customer.profession ?? undefined,
     birthDate: customer.birthDate ? customer.birthDate.toISOString().slice(0, 10) : undefined,
     rg: customer.rg ?? undefined,
-    emergencyContactName: customer.emergencyContactName ?? undefined,
-    emergencyContactRelation: customer.emergencyContactRelation ?? undefined,
-    emergencyContactPhone: customer.emergencyContactPhone ?? undefined,
-    emergencyContactEmail: customer.emergencyContactEmail ?? undefined,
+    emergencyContacts: customer.emergencyContacts.map((c) => ({
+      name: c.name ?? undefined,
+      relation: c.relation ?? undefined,
+      phone: c.phone ?? undefined,
+      email: c.email ?? undefined,
+    })),
     addressLine: customer.addressLine ?? undefined,
     addressNumber: customer.addressNumber ?? undefined,
     neighborhood: customer.neighborhood ?? undefined,
@@ -295,6 +297,62 @@ const CONFIRM_NOTE =
  * (no charge, no vehicle taken). Always confirmed by the person. The contract
  * comes next (abrir_rascunho_contrato); generating and sending it stay human.
  */
+const contactFields = {
+  nome: z.string().trim().max(120).optional(),
+  vinculo: z.string().trim().max(40).optional(),
+  telefone: z.string().trim().max(20).optional(),
+  email: z.string().trim().max(160).optional(),
+};
+const emergencyContactsInput = z.object({
+  cliente_id: z.string().trim().min(1).max(60),
+  adicionar: z.array(z.object(contactFields)).max(MAX_EMERGENCY_CONTACTS).optional(),
+  corrigir: z.array(z.object({ posicao: z.number().int().min(1), ...contactFields })).optional(),
+  remover: z.array(z.number().int().min(1)).optional(),
+});
+
+/** A lista depois das mudanças pedidas (posições contam da lista ATUAL, 1 = o primeiro). */
+function applyContactChanges(
+  current: EmergencyContact[],
+  changes: z.infer<typeof emergencyContactsInput>,
+): EmergencyContact[] {
+  const at = (pos: number) => {
+    if (pos > current.length) {
+      throw new ValidationError(`Não há contato na posição ${pos}: o cliente tem ${current.length}.`);
+    }
+    return pos - 1;
+  };
+  const list = current.map((c) => ({ ...c }));
+  for (const fix of changes.corrigir ?? []) {
+    const c = list[at(fix.posicao)];
+    if (fix.nome !== undefined) c.name = fix.nome || null;
+    if (fix.vinculo !== undefined) c.relation = fix.vinculo || null;
+    if (fix.telefone !== undefined) c.phone = fix.telefone || null;
+    if (fix.email !== undefined) c.email = fix.email || null;
+  }
+  const removed = new Set((changes.remover ?? []).map(at));
+  const kept = list.filter((_, i) => !removed.has(i));
+  const added = (changes.adicionar ?? []).map((c) => ({
+    name: c.nome || null,
+    relation: c.vinculo || null,
+    phone: c.telefone || null,
+    email: c.email || null,
+  }));
+  if (!changes.adicionar?.length && !changes.corrigir?.length && !changes.remover?.length) {
+    throw new ValidationError("Diga o que fazer: adicionar, corrigir ou remover contatos.");
+  }
+  return [...kept, ...added];
+}
+
+/** Para o schema do cadastro (texto ou ausente, nunca null). */
+const contactInput = (c: EmergencyContact) => ({
+  name: c.name ?? undefined,
+  relation: c.relation ?? undefined,
+  phone: c.phone ?? undefined,
+  email: c.email ?? undefined,
+});
+const contactLine = (c: EmergencyContact) =>
+  [c.name ?? "(sem nome)", c.relation ? `(${c.relation})` : null, c.phone, c.email].filter(Boolean).join(" · ");
+
 export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
   {
     name: "cadastrar_cliente",
@@ -595,6 +653,91 @@ export const REGISTRATION_WRITE_TOOLS: AiTool[] = [
         documentos_guardados: filed,
         cnh_atualizada: Boolean(cnh),
         campos_atualizados: changes.map((change) => change[1]),
+        ...(asaasWarning ? { aviso_asaas: `Cadastro salvo, mas o Asaas não atualizou: ${asaasWarning}` } : {}),
+        link: gestao(`clientes/${customerId}`),
+      };
+    },
+  },
+  {
+    name: "ajustar_contatos_de_emergencia",
+    title: "Contatos de emergência do cliente",
+    description: `Acrescenta, corrige ou remove contatos de emergência de um cliente (a lista do cadastro, até ${MAX_EMERGENCY_CONTACTS}): nome, vínculo (mãe, cônjuge, amigo…), telefone e e-mail. O e-mail de cada contato recebe cópia das cobranças no Asaas e eles aparecem como signatários possíveis. adicionar = contatos novos no fim da lista; corrigir = {posicao (1 = o primeiro da lista em ver_cliente), e só os campos que mudam}; remover = posições. Ache o cliente com buscar_clientes e veja a lista atual em ver_cliente. Não invente telefone nem e-mail: o que não foi dito fica vazio. ${CONFIRM_NOTE}`,
+    kind: "write",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        cliente_id: { type: "string" },
+        adicionar: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              nome: { type: "string" },
+              vinculo: { type: "string" },
+              telefone: { type: "string" },
+              email: { type: "string" },
+            },
+          },
+        },
+        corrigir: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              posicao: { type: "integer" },
+              nome: { type: "string" },
+              vinculo: { type: "string" },
+              telefone: { type: "string" },
+              email: { type: "string" },
+            },
+            required: ["posicao"],
+          },
+        },
+        remover: { type: "array", items: { type: "integer" }, description: "Posições (1 = o primeiro)" },
+      },
+      required: ["cliente_id"],
+    },
+    async prepare(input) {
+      const data = parse(emergencyContactsInput, input);
+      const record = await container.customers.getById(data.cliente_id).catch(() => null);
+      if (!record) throw new ValidationError("Cliente não encontrado. Busque com buscar_clientes.");
+      const before = record.emergencyContacts;
+      const next = applyContactChanges(before, data);
+      const check = createCustomerSchema.safeParse({
+        ...mergedCustomer(record, []),
+        emergencyContacts: next.map(contactInput),
+      });
+      if (!check.success) throw new ValidationError(check.error.issues.map((i) => i.message).join("; "));
+      return {
+        summary: `Contatos de emergência de ${record.name}: ${before.length} → ${check.data.emergencyContacts.length}`,
+        details: {
+          Cliente: record.name,
+          Antes: before.length ? before.map(contactLine).join(" | ") : "nenhum",
+          Depois: check.data.emergencyContacts.length
+            ? check.data.emergencyContacts.map(contactLine).join(" | ")
+            : "nenhum",
+        },
+        payload: { customerId: record.id, contacts: check.data.emergencyContacts },
+      };
+    },
+    async execute(payload) {
+      const { customerId, contacts } = payload as { customerId: string; contacts: EmergencyContact[] };
+      // Re-read: só a lista muda; o resto do cadastro é o de agora.
+      const record = await container.customers.getById(customerId);
+      await container.customers.update(customerId, {
+        ...mergedCustomer(record, []),
+        emergencyContacts: contacts.map(contactInput),
+      });
+      let asaasWarning: string | null = null;
+      try {
+        // Os e-mails dos contatos recebem cópia das cobranças no Asaas.
+        await container.billing.pushCustomerToAsaas(customerId);
+      } catch (error) {
+        asaasWarning = error instanceof Error ? error.message : "Falha ao sincronizar com o Asaas";
+      }
+      return {
+        contatos: contacts.length,
         ...(asaasWarning ? { aviso_asaas: `Cadastro salvo, mas o Asaas não atualizou: ${asaasWarning}` } : {}),
         link: gestao(`clientes/${customerId}`),
       };

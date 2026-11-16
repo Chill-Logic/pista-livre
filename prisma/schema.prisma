@@ -643,10 +643,15 @@ model Customer {
   // Contato de emergência / secundário (3ª pessoa). Plaintext como
   // name/email/phone do próprio cliente — mesma classe de dado, mesma decisão
   // (ver "Criptografia de PII" no CLAUDE.md).
+  // Contatos de emergência: lista [{name, relation, phone, email}] (até 5). O
+  // e-mail de cada um vira `additionalEmails` no Asaas.
+  emergencyContacts        Json     @default("[]")
+  // LEGADO (antes era um contato só): o repositório espelha o 1º da lista aqui,
+  // para um rollback ler o mesmo dado. Não ler destes campos.
   emergencyContactName     String?
   emergencyContactRelation String? // vínculo: mãe, cônjuge, amigo…
   emergencyContactPhone    String?
-  emergencyContactEmail    String? // vira `additionalEmails` no Asaas
+  emergencyContactEmail    String?
   driverLicense           String? // CNH number
   driverLicenseIssuedAt   DateTime?
   driverLicenseValidUntil DateTime?

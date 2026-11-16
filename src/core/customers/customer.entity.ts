@@ -25,6 +25,31 @@ export const MARITAL_STATUSES = [
 export const DEFAULT_NATIONALITY = "Brasileiro(a)";
 
 /**
+ * Um contato de emergência / secundário — 3ª pessoa (mãe, cônjuge, amigo).
+ * Tudo opcional, mas o contato existe só com algum dado. O e-mail recebe cópia
+ * das cobranças no Asaas e o telefone/e-mail viram candidatos a signatário.
+ */
+export interface EmergencyContact {
+  name: string | null;
+  relation: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+/** Quantos contatos de emergência um cliente pode ter (lista curta de propósito). */
+export const MAX_EMERGENCY_CONTACTS = 5;
+
+/** Os e-mails dos contatos, sem repetir (cópia das cobranças no Asaas). */
+export function emergencyContactEmails(contacts: readonly EmergencyContact[]): string[] {
+  const out: string[] = [];
+  for (const c of contacts) {
+    const email = c.email?.trim().toLowerCase();
+    if (email && !out.includes(email)) out.push(email);
+  }
+  return out;
+}
+
+/**
  * Whether the customer has a usable CNH on file (number + dates, not expired).
  * A contract can only be generated when this is true — reused across contracts,
  * re-captured only when expired.
@@ -69,11 +94,8 @@ export interface Customer {
   /** Birth date (calendar date — format in UTC). null = not collected. */
   birthDate: Date | null;
   rg: string | null;
-  /** Contato de emergência / secundário — 3ª pessoa, todos opcionais. */
-  emergencyContactName: string | null;
-  emergencyContactRelation: string | null;
-  emergencyContactPhone: string | null;
-  emergencyContactEmail: string | null;
+  /** Contatos de emergência / secundários (3ª pessoa), na ordem cadastrada. */
+  emergencyContacts: EmergencyContact[];
   /** CNH number. */
   driverLicense: string | null;
   driverLicenseIssuedAt: Date | null;

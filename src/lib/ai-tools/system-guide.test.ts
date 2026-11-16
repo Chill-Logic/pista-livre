@@ -55,6 +55,10 @@ describe("manual: novas seções", () => {
   it("caução no feriado cai na seção da locação", () => {
     assert.equal(first("parcela da caução no feriado"), "nova-locacao");
   });
+  it("acha os contatos de emergência", () => {
+    assert.equal(first("contato de emergência"), "contatos-de-emergencia");
+    assert.equal(first("mais de um contato de emergência"), "contatos-de-emergencia");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

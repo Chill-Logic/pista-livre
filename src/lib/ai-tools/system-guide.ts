@@ -138,6 +138,17 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "contatos-de-emergencia",
+    area: "Comercial",
+    title: "Contatos de emergência do cliente",
+    keywords: ["contato de emergência", "contatos de emergência", "mais de um contato", "segundo contato", "contato secundário", "parente do cliente", "referência do cliente", "telefone de recado"],
+    text: [
+      "Na ficha do cliente › Editar, seção \"Contatos de emergência\": \"Adicionar contato\" para cada pessoa (até 5), com nome, vínculo (mãe, cônjuge, amigo…), telefone e e-mail. Tudo opcional, mas telefone e e-mail preenchidos precisam ser válidos.",
+      "O e-mail de cada contato recebe cópia das cobranças no Asaas, e os contatos aparecem como signatários possíveis na assinatura do contrato.",
+      "Pelo Livrinho: \"adiciona a mãe do Cleiton, Maria, (21) 99999-0000, como contato de emergência\" — ele mostra a lista antes e depois e só grava depois do seu \"sim\".",
+    ].join("\n"),
+  },
+  {
     id: "pre-cadastro",
     area: "Comercial",
     title: "Pré-cadastro: o cliente manda tudo o que o contrato precisa",

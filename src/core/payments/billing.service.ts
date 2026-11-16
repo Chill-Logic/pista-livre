@@ -3,7 +3,7 @@ import { periodOn } from "../rentals/rate-segments";
 import { onlyDigits } from "../shared/cpf";
 import { todayCalendarInBrasilia } from "../shared/date";
 import type { EventBus } from "../ports/event-bus.port";
-import type { Customer } from "../customers/customer.entity";
+import { type Customer, emergencyContactEmails } from "../customers/customer.entity";
 import type { CustomerRepository } from "../customers/customer.repository";
 import type { RentalRepository } from "../rentals/rental.repository";
 import type {
@@ -64,9 +64,7 @@ function toAsaasCustomerData(customer: Customer): AsaasCustomerData {
     province: customer.neighborhood,
     // O contato de emergência recebe cópia da cobrança — segundo caminho para
     // quem sumiu, que é metade do trabalho de cobrar neste negócio.
-    additionalEmails: customer.emergencyContactEmail
-      ? [customer.emergencyContactEmail]
-      : [],
+    additionalEmails: emergencyContactEmails(customer.emergencyContacts),
   };
 }
 

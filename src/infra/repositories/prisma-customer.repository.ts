@@ -8,7 +8,7 @@ import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { onlyDigits } from "@/core/shared/cpf";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { BirthdayPerson } from "@/core/birthdays/birthday.entity";
-import type { Customer, CustomerStatus } from "@/core/customers/customer.entity";
+import type { Customer, CustomerStatus, EmergencyContact } from "@/core/customers/customer.entity";
 import type {
   CreateCustomerData,
   CustomerCredentials,
@@ -36,12 +36,9 @@ function toEntity(row: CustomerRow): Customer {
     birthDate: row.birthDate,
     // Encrypted at rest (see field-cipher) — decrypt on the way out.
     rg: fieldCipher.decrypt(row.rg),
-    // Contato de emergência é de 3ª pessoa, mas da mesma classe de
-    // name/email/phone — fica plaintext, como eles.
-    emergencyContactName: row.emergencyContactName,
-    emergencyContactRelation: row.emergencyContactRelation,
-    emergencyContactPhone: row.emergencyContactPhone,
-    emergencyContactEmail: row.emergencyContactEmail,
+    // Contatos de emergência são de 3ª pessoa, mas da mesma classe de
+    // name/email/phone — ficam plaintext, como eles.
+    emergencyContacts: emergencyContactsOf(row),
     driverLicense: fieldCipher.decrypt(row.driverLicense),
     driverLicenseIssuedAt: row.driverLicenseIssuedAt,
     driverLicenseValidUntil: row.driverLicenseValidUntil,
@@ -98,9 +95,48 @@ function encryptPii<T extends Record<string, unknown>>(data: T): T {
  * Full write mapping for create/update: encrypt the document (CPF) and set its
  * blind index for uniqueness/lookup, plus the other PII columns.
  */
-function encryptCustomerWrite<T extends { document: string }>(data: T) {
+/** A lista guardada (JSON) como o domínio a vê; linha antiga sem lista lê o legado. */
+function emergencyContactsOf(row: {
+  emergencyContacts: Prisma.JsonValue;
+  emergencyContactName: string | null;
+  emergencyContactRelation: string | null;
+  emergencyContactPhone: string | null;
+  emergencyContactEmail: string | null;
+}): EmergencyContact[] {
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
+  if (Array.isArray(row.emergencyContacts) && row.emergencyContacts.length) {
+    return row.emergencyContacts.flatMap((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+      const c = item as Record<string, unknown>;
+      const contact = { name: text(c.name), relation: text(c.relation), phone: text(c.phone), email: text(c.email) };
+      return contact.name || contact.relation || contact.phone || contact.email ? [contact] : [];
+    });
+  }
+  const legacy = {
+    name: row.emergencyContactName,
+    relation: row.emergencyContactRelation,
+    phone: row.emergencyContactPhone,
+    email: row.emergencyContactEmail,
+  };
+  return legacy.name || legacy.relation || legacy.phone || legacy.email ? [legacy] : [];
+}
+
+/** A lista + o espelho do 1º contato nas colunas legadas (rollback lê o mesmo). */
+function emergencyContactsWrite(contacts: EmergencyContact[]) {
+  const first = contacts[0];
+  return {
+    emergencyContacts: contacts.map((c) => ({ ...c })) as Prisma.InputJsonValue,
+    emergencyContactName: first?.name ?? null,
+    emergencyContactRelation: first?.relation ?? null,
+    emergencyContactPhone: first?.phone ?? null,
+    emergencyContactEmail: first?.email ?? null,
+  };
+}
+
+function encryptCustomerWrite<T extends { document: string; emergencyContacts: EmergencyContact[] }>(data: T) {
   return {
     ...encryptPii(data),
+    ...emergencyContactsWrite(data.emergencyContacts),
     document: fieldCipher.encrypt(data.document),
     documentHash: fieldCipher.blindIndex(onlyDigits(data.document)),
   };
