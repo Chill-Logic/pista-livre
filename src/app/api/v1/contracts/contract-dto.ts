@@ -19,6 +19,7 @@ export function toContractDto(
     templateId: c.templateId,
     templateVersion: c.templateVersion,
     signedAt: c.signedAt,
+    revokedAt: c.revokedAt,
     createdAt: c.createdAt,
     document: doc ? toDocumentDto(doc) : null,
     generatedBy: c.generatedByUserId ? (names.get(c.generatedByUserId) ?? null) : null,

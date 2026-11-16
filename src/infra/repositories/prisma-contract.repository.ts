@@ -21,6 +21,7 @@ function toEntity(row: Row): Contract {
     externalId: row.externalId,
     signUrl: row.signUrl,
     signedAt: row.signedAt,
+    revokedAt: row.revokedAt,
     generatedByUserId: row.generatedByUserId,
     reviewedByUserId: row.reviewedByUserId,
     reviewedAt: row.reviewedAt,
@@ -86,7 +87,43 @@ export class PrismaContractRepository implements ContractRepository {
     return toEntity(row);
   }
 
+  async revokePreviousOfSameKind(contract: Contract, at: Date): Promise<number> {
+    const rows = await this.db.contract.findMany({
+      where: { rentalId: contract.rentalId },
+      select: { id: true, status: true, documentId: true },
+    });
+    const docIds = rows.map((r) => r.documentId).filter((id): id is string => Boolean(id));
+    const docs = await this.db.document.findMany({
+      where: { id: { in: docIds } },
+      select: { id: true, category: { select: { slug: true } } },
+    });
+    const slugOf = new Map(docs.map((d) => [d.id, d.category?.slug ?? null]));
+    const kind = (documentId: string | null) => contractKind(documentId ? slugOf.get(documentId) ?? null : null);
+    const mine = kind(contract.documentId);
+    const others = rows.filter(
+      (r) => r.id !== contract.id && r.status === "SIGNED" && kind(r.documentId) === mine,
+    );
+    if (!others.length) return 0;
+    await this.db.contract.updateMany({
+      where: { id: { in: others.map((r) => r.id) } },
+      data: { status: "REVOKED", revokedAt: at, revokedByContractId: contract.id },
+    });
+    return others.length;
+  }
+
   async delete(id: string): Promise<void> {
     await this.db.contract.delete({ where: { id } });
   }
+}
+
+/**
+ * The kind of a contract by its document type. Everything the system
+ * generated so far is the RENTAL contract ("Contrato", "Contrato de Locação",
+ * or no type); any other type ("Termo de acordo"…) is its own kind, signed or
+ * not ("-assinado" is the same kind).
+ */
+function contractKind(slug: string | null): string {
+  if (!slug) return "locacao";
+  const base = slug.replace(/-assinado$/, "");
+  return base === "contrato" || base === "contrato-de-locacao" ? "locacao" : base;
 }

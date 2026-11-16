@@ -173,6 +173,10 @@ export async function seedConfig(
     RENTAL: [
       "Contrato",
       "Contrato assinado",
+      // O contrato de locação em si (o gerado pelo sistema): ao assinar, o
+      // webhook troca para o "Assinado" sozinho. "Contrato" fica para os outros.
+      "Contrato de Locação",
+      "Contrato de Locação Assinado",
       "Nota Fiscal",
       "Reembolso",
       "Comprovante de pagamento",

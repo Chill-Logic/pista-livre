@@ -301,11 +301,27 @@ export class DocumentService {
    * `provider`/`externalId` no Document — o fluxo de assinatura não grava (o
    * elo vive no SignatureRequest), então é por aqui que ele marca.
    */
+  /**
+   * The kind follows the signature (owner, 2026-11-15): "Contrato" becomes
+   * "Contrato assinado", "Contrato de Locação" becomes "Contrato de Locação
+   * Assinado" — any kind that has a "<kind> assinado" for the same owner.
+   * Nobody has to fix the type by hand after Clicksign.
+   */
+  private async promoteToSignedCategory(doc: Document): Promise<void> {
+    const slug = doc.category?.slug;
+    if (!slug || slug.endsWith("-assinado")) return;
+    const target = (await this.categories.listByOwnerType(doc.ownerType)).find(
+      (c) => c.slug === `${slug}-assinado`,
+    );
+    if (target) await this.documents.update(doc.id, { categoryId: target.id });
+  }
+
   async markSignedById(documentId: string, signedAt: Date): Promise<void> {
     const doc = await this.documents.findById(documentId);
     if (!doc || doc.signedAt) return;
 
     const signed = await this.documents.markSigned(doc.id, signedAt);
+    await this.promoteToSignedCategory(signed);
     this.events.publish({
       type: "document.signed",
       payload: {
@@ -324,6 +340,7 @@ export class DocumentService {
     if (!doc || doc.signedAt) return;
 
     const signed = await this.documents.markSigned(doc.id, signedAt);
+    await this.promoteToSignedCategory(signed);
 
     this.events.publish({
       type: "document.signed",

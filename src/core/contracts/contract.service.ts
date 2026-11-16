@@ -232,9 +232,10 @@ export class ContractService {
 
     const pdf = await this.htmlPdf.fromHtml(html, { title: "Contrato" });
 
-    const category = (
-      await this.docCategories.listByOwnerType("RENTAL")
-    ).find((c) => c.slug === "contrato");
+    const rentalCategories = await this.docCategories.listByOwnerType("RENTAL");
+    const category =
+      rentalCategories.find((c) => c.slug === "contrato-de-locacao") ??
+      rentalCategories.find((c) => c.slug === "contrato");
 
     const rental = await this.rentals.findById(input.rentalId);
     const document = await this.documents.attach({

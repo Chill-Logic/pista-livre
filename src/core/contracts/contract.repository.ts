@@ -26,5 +26,11 @@ export interface ContractRepository {
     data: { provider: string; externalId: string; signUrl: string | null },
   ): Promise<Contract>;
   markSigned(id: string, signedAt: Date): Promise<Contract>;
+  /**
+   * The other SIGNED contracts of the same rental and the same kind (by the
+   * document's type: contract of rental × anything else) become REVOKED by
+   * `contract`. Returns how many.
+   */
+  revokePreviousOfSameKind(contract: Contract, at: Date): Promise<number>;
   delete(id: string): Promise<void>;
 }

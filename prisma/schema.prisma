@@ -74,6 +74,7 @@ enum ContractStatus {
   SENT // sent for signature
   SIGNED
   VOID
+  REVOKED // a newer contract of the same kind was signed (reissued)
 }
 
 enum PaymentStatus {
@@ -952,6 +953,9 @@ model Contract {
   externalId      String? // signature-provider document id
   signUrl         String?
   signedAt        DateTime?
+  // Substituído: outro contrato do mesmo tipo foi assinado depois (reemitido).
+  revokedAt            DateTime?
+  revokedByContractId  String?
   /// Quem gerou o PDF e quem confirmou "revisei os termos" (a mesma pessoa no
   /// fluxo de hoje) e quando; sem FK no usuário, como a auditoria.
   generatedByUserId String?

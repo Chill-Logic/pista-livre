@@ -1,4 +1,4 @@
-export const CONTRACT_STATUSES = ["DRAFT", "SENT", "SIGNED", "VOID"] as const;
+export const CONTRACT_STATUSES = ["DRAFT", "SENT", "SIGNED", "VOID", "REVOKED"] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 
 /** Caução clause HTML per CautionType (fills the {{{caucaoClause}}} slot). */
@@ -31,6 +31,8 @@ export interface Contract {
   externalId: string | null;
   signUrl: string | null;
   signedAt: Date | null;
+  /** Replaced by a newer signed contract of the same kind (status REVOKED). */
+  revokedAt: Date | null;
   /** Who generated the PDF and who confirmed "revisei os termos" (and when). */
   generatedByUserId: string | null;
   reviewedByUserId: string | null;

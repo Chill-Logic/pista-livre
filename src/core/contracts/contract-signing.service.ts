@@ -40,6 +40,8 @@ export class ContractSigningService {
     if (contract.status !== "SIGNED") {
       await this.contracts.markSigned(contract.id, signedAt);
     }
+    // Reissued: the previous contract of the same kind stops being in force.
+    await this.contracts.revokePreviousOfSameKind(contract, signedAt);
 
     const rental = await this.rentals.getById(contract.rentalId);
 

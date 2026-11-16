@@ -192,6 +192,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Operação › Locações › abra a locação › seção Contratos › \"Gerar contrato\" → escolha o modelo → o texto abre no editor (dá para ajustar à mão ou pedindo ao assistente) → gere o PDF.",
       "Antes do PDF abre a revisão: o resumo do combinado na locação (valor e periodicidade, forma de pagamento, prazo, caução) e os pontos em que o texto diz outra coisa (ex.: \"por semana\" numa locação mensal, data de fim que não aparece). Só gera depois de marcar \"Revisei os termos\"; fica registrado quem revisou, quando e se havia aviso.",
       "Precisa da CNH válida do cliente (número, emissão e validade): o fluxo pede se faltar.",
+      "O PDF entra na locação com o tipo \"Contrato de Locação\" e, quando é assinado, passa sozinho para \"Contrato de Locação Assinado\" (o mesmo vale para \"Contrato\" → \"Contrato assinado\"). Locação que já tem contrato mostra \"Reemitir contrato\": quando o novo for assinado, o anterior do mesmo tipo fica marcado como \"Revogado\" (outros tipos, como um termo, não são tocados).",
       "Locação retroativa (lançada como histórico) não gera contrato.",
       "Modelos de contrato: Configurações › Modelos.",
     ].join("\n"),
