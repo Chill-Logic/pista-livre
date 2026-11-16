@@ -98,6 +98,9 @@ export interface RentalRepository {
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
   /** Records the vehicle handover (date, who, the exit inspection or none). */
   setHandover(id: string, data: RentalHandoverData): Promise<Rental>;
+  setCautionAutoBilling(id: string, enabled: boolean): Promise<Rental>;
+  /** Signed onwards (not over) with the caução on automatic. */
+  listCautionAutoBilling(): Promise<Rental[]>;
   /** RETURNED + endDate + termination record + auto-billing off, in one write. */
   terminate(id: string, data: TerminateRentalData): Promise<Rental>;
   /** All ACTIVE rentals with auto-billing enabled (for the daily job). */

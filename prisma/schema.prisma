@@ -853,6 +853,9 @@ model Rental {
   // Automação de cobrança de ALUGUEL (opt-in; job diário só cria se ACTIVE).
   // A caução tem regras próprias (cautionType/…), não usa isto.
   autoBillingEnabled  Boolean        @default(false)
+  // Caução: o job emite sozinho as PRÓXIMAS parcelas (3 dias antes de vencer);
+  // vencida e não cobrada fica com a equipe (nada retroativo).
+  cautionAutoBilling  Boolean        @default(false)
   rentBillingTiming   RentBillingTiming @default(CYCLE_END)
   // Canal da automação: ASAAS emite no gateway, MANUAL só aqui (pix direto).
   billingChannel      BillingChannel @default(ASAAS)

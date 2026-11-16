@@ -527,6 +527,19 @@ export class RentalService {
     return updated;
   }
 
+  /** Caução on automatic: the job emits the next parcels (needs a caução). */
+  async setCautionAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+    const rental = await this.getById(id);
+    if (enabled && !rental.cautionType) {
+      throw new ValidationError("Esta locação não tem caução configurada");
+    }
+    return this.repo.setCautionAutoBilling(id, enabled);
+  }
+
+  listCautionAutoBilling(): Promise<Rental[]> {
+    return this.repo.listCautionAutoBilling();
+  }
+
   /**
    * "Registrar retirada": the customer picked the vehicle up on `date` (calendar
    * day, not in the future). Rent counts from it. Records who and the exit

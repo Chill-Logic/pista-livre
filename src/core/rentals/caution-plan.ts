@@ -79,6 +79,23 @@ export function planCautionCharges(rental: Rental): CautionChargePlanItem[] {
   return [];
 }
 
+/**
+ * The parcels the automation emits NOW: not charged yet and due from today up
+ * to `lookaheadDays` ahead. Overdue and never charged stays with the team —
+ * the automation never emits in the past (same rule as the rent).
+ */
+export function cautionParcelsToEmit<T extends Pick<CautionChargePlanItem, "dueDate">>(
+  items: readonly T[],
+  emitted: readonly boolean[],
+  today: string,
+  lookaheadDays: number,
+): T[] {
+  const limit = new Date(`${today}T00:00:00.000Z`);
+  limit.setUTCDate(limit.getUTCDate() + lookaheadDays);
+  const until = limit.toISOString().slice(0, 10);
+  return items.filter((item, i) => !emitted[i] && item.dueDate >= today && item.dueDate <= until);
+}
+
 /** A caução charge already on the rental (what matters to match it to the plan). */
 export interface ExistingCautionCharge {
   amount: number;
@@ -98,19 +115,63 @@ export function matchCautionCharges(
   items: readonly Pick<CautionChargePlanItem, "amount" | "dueDate">[],
   charges: readonly ExistingCautionCharge[],
 ): boolean[] {
+  return matchedCharges(items, charges).map((charge) => charge !== null);
+}
+
+/** Same matching, returning the charge each row got (null = not charged). */
+function matchedCharges(
+  items: readonly Pick<CautionChargePlanItem, "amount" | "dueDate">[],
+  charges: readonly ExistingCautionCharge[],
+): (ExistingCautionCharge | null)[] {
   const live = charges.filter((c) => c.status !== "REFUNDED" && c.status !== "FAILED");
   const used = new Set<number>();
-  const emitted = items.map(() => false);
+  const out: (ExistingCautionCharge | null)[] = items.map(() => null);
   const take = (i: number, test: (c: ExistingCautionCharge) => boolean) => {
     const j = live.findIndex((c, k) => !used.has(k) && test(c));
     if (j < 0) return;
     used.add(j);
-    emitted[i] = true;
+    out[i] = live[j];
   };
   items.forEach((item, i) => take(i, (c) => c.dueDate === item.dueDate));
   const cents = (v: number) => Math.round(v * 100);
   items.forEach((item, i) => {
-    if (!emitted[i]) take(i, (c) => cents(c.amount) === cents(item.amount));
+    if (!out[i]) take(i, (c) => cents(c.amount) === cents(item.amount));
   });
-  return emitted;
+  return out;
+}
+
+/**
+ * The label each caução row goes out with — the head of the charge
+ * description ("CAUÇÃO — PARCELA 2/4"), never the free text typed in the
+ * rental (which read "Caução + Parcela Semanal" on every row). Numbered in due
+ * date order. The entry (first row, labelled "entrada" or with an amount
+ * different from the next) is "Entrada" when already PAID, and the parcels
+ * count without it; not paid, it counts as a parcel (owner, 2026-11-15):
+ * "Parcela 1/5 (entrada)". A single charge has no label.
+ */
+export function cautionChargeLabels(
+  items: readonly Pick<CautionChargePlanItem, "amount" | "dueDate" | "label">[],
+  charges: readonly ExistingCautionCharge[],
+): (string | null)[] {
+  if (items.length <= 1) return items.map(() => null);
+  const order = items.map((_, i) => i).sort((a, b) => items[a].dueDate.localeCompare(items[b].dueDate));
+  const first = order[0];
+  const cents = (v: number) => Math.round(v * 100);
+  const isEntry =
+    /entrada/i.test(items[first].label ?? "") ||
+    cents(items[first].amount) !== cents(items[order[1]].amount);
+  const matched = matchedCharges(items, charges);
+  const entryPaid =
+    isEntry && (matched[first]?.status === "RECEIVED" || matched[first]?.status === "CONFIRMED");
+  const labels: (string | null)[] = items.map(() => null);
+  if (entryPaid) {
+    labels[first] = "Entrada";
+    const rest = order.slice(1);
+    rest.forEach((index, k) => (labels[index] = `Parcela ${k + 1}/${rest.length}`));
+  } else {
+    order.forEach((index, k) => {
+      labels[index] = `Parcela ${k + 1}/${order.length}${isEntry && k === 0 ? " (entrada)" : ""}`;
+    });
+  }
+  return labels;
 }

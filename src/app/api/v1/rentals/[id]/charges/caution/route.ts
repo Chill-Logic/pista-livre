@@ -1,4 +1,4 @@
-import { cautionRowsEmitted } from "../../../caution-match";
+import { cautionRowsState } from "../../../caution-match";
 import { NextResponse } from "next/server";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { ConflictError } from "@/core/shared/errors";
@@ -49,7 +49,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
 
       const skipped: { index: number; dueDate: string }[] = [];
       const todo: { index: number; item: (typeof items)[number] }[] = [];
-      const emitted = await cautionRowsEmitted(id, items);
+      const { emitted, labels } = await cautionRowsState(id, items);
       for (const [index, item] of items.entries()) {
         if (emitted[index]) skipped.push({ index, dueDate: item.dueDate });
         else todo.push({ index, item });
@@ -58,8 +58,9 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         throw new ConflictError("As cobranças de caução desta locação já foram emitidas");
       }
 
-      const { status, body: out } = await emitBatch(todo, async ({ item }) => {
-        const label = many ? (item.label ?? undefined) : undefined;
+      const { status, body: out } = await emitBatch(todo, async ({ index, item }) => {
+        // Numbered by the plan ("Parcela 2/4", "Entrada"), not the typed text.
+        const label = labels[index] ?? (many ? (item.label ?? undefined) : undefined);
         const payment = await container.billing.createCharge({
           rentalId: id,
           customerId: rental.customer.id,

@@ -1,4 +1,10 @@
 import { container } from "@/infra/container";
+import {
+  cautionChargeLabels,
+  cautionParcelsToEmit,
+  matchCautionCharges,
+  planCautionCharges,
+} from "@/core/rentals/caution-plan";
 import { plannedRentCharges } from "@/core/rentals/rent-schedule";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -61,7 +67,69 @@ export async function runRentBillingJob(
     }
   }
 
+  created += await runCautionAutoBilling(now);
   return { created, skipped };
+}
+
+/**
+ * Caução on automatic: each rental emits the parcels due in the next
+ * LOOKAHEAD_DAYS that were not charged yet (same match as "Emitir cobrança":
+ * same day or same amount). Through the rental's channel (Asaas or manual).
+ * A rental failing does not stop the others; the team gets a notice.
+ */
+async function runCautionAutoBilling(now: Date): Promise<number> {
+  const today = todayCalendarInBrasilia(now).toISOString().slice(0, 10);
+  let created = 0;
+  for (const rental of await container.rentals.listCautionAutoBilling()) {
+    try {
+      const plan = planCautionCharges(rental);
+      if (!plan.length) continue;
+      const charges = (await container.billing.listStoredChargesByRental(rental.id))
+        .filter((c) => c.purpose === "CAUTION" && c.dueDate)
+        .map((c) => ({
+          amount: c.amount,
+          dueDate: new Date(c.dueDate as Date).toISOString().slice(0, 10),
+          status: c.status,
+        }));
+      // Numbered as the button numbers them ("Parcela 2/4", "Entrada").
+      const labels = cautionChargeLabels(plan, charges);
+      const rows = plan.map((item, n) => ({ ...item, label: labels[n] }));
+      const due = cautionParcelsToEmit(rows, matchCautionCharges(plan, charges), today, LOOKAHEAD_DAYS);
+      for (const item of due) {
+        const label = item.label ?? undefined;
+        await container.billing.createCharge({
+          rentalId: rental.id,
+          customerId: rental.customer.id,
+          method: rental.paymentMethod ?? "PIX",
+          amount: item.amount,
+          dueDate: item.dueDate,
+          purpose: "CAUTION",
+          label,
+          channel: rental.billingChannel,
+          description: buildChargeDescription({
+            purpose: "CAUTION",
+            vehicle: rental.vehicle,
+            code: rental.code,
+            installmentLabel: label ?? null,
+          }),
+        });
+        created++;
+      }
+    } catch (error) {
+      const reason = String((error as Error).message ?? error);
+      console.error(`[caution-billing] ${rental.code}: ${reason}`);
+      await container.notifications
+        .notify({
+          type: "billing.failed",
+          title: "Cobrança automática da caução falhou",
+          body: `${rental.code} (${rental.customer.name}): ${reason}`,
+          url: `/gestao/locacoes/${rental.id}`,
+          dedupKey: `caution-failed:${rental.id}:${today}`,
+        })
+        .catch(() => undefined);
+    }
+  }
+  return created;
 }
 
 /**

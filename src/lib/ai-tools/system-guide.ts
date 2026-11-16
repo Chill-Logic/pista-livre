@@ -209,10 +209,12 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "nova-locacao",
     area: "Locação e contrato",
     title: "Criar uma locação",
-    keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa", "parcelas da caução", "caução parcelada", "emitir caução", "cobrar caução"],
+    keywords: ["nova locação", "criar locação", "alugar moto", "cadastrar locação", "locação retroativa", "parcelas da caução", "caução parcelada", "emitir caução", "cobrar caução", "caução automática", "cobrança automática da caução", "parcela da caução"],
     text: [
       "Operação › Locações › \"Nova locação\": cliente, veículo, início, valor e periodicidade (diária/semanal/mensal), forma de pagamento, vencimento (pós ou pré-pago) e caução.",
       "Caução parcelada (entrada + saldos): cada linha tem descrição, valor e vencimento, e cada parcela vira uma cobrança própria (não vai junto com o aluguel). Para cobrar, na locação, card Caução › \"Emitir cobrança\": emite só o que ainda não foi cobrado (o que já foi, mesmo em outra data com o mesmo valor, aparece como \"cobrança emitida\").",
+      "No mesmo card, \"Cobrança automática\" › Ligar: as próximas parcelas saem sozinhas, 3 dias antes de vencer (pelo mesmo canal do aluguel, Asaas ou fora dele). Parcela vencida que nunca foi cobrada fica com a equipe (botão \"Emitir cobrança\").",
+      "A descrição de cada cobrança é numerada pelo sistema, não pelo texto digitado: \"CAUÇÃO — PARCELA 2/4\". A entrada já paga sai como \"Entrada\" e as parcelas contam sem ela; entrada ainda não paga conta como parcela (\"Parcela 1/5 (entrada)\").",
       "Ao habilitar a cobrança automática, se a data da 1ª cobrança não cai no dia combinado na locação, o diálogo avisa (as cobranças seguem de 7 em 7 dias a partir dessa data).",
       "Locação antiga, só para histórico: marque como retroativa.",
       "O veículo acompanha a locação: Em contratação (nada pago antes da assinatura), Reservado (algo pago antes de assinar, ou assinado e ainda não retirado), Alugado (retirado), Disponível (encerrada).",

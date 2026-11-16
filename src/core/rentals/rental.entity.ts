@@ -69,6 +69,8 @@ export interface Rental {
   paymentWeekday: number | null;
   /** Rent auto-billing opt-in (job only bills ACTIVE + enabled rentals). */
   autoBillingEnabled: boolean;
+  /** Caução: the job emits the next parcels by itself (opt-in). */
+  cautionAutoBilling: boolean;
   /** Rent charge timing (prepaid/postpaid). Caução has its own rules. */
   rentBillingTiming: RentBillingTiming;
   /**

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { planCautionCharges } from "@/core/rentals/caution-plan";
 import { container } from "@/infra/container";
-import { cautionRowsEmitted } from "../../../caution-match";
+import { cautionRowsState } from "../../../caution-match";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
@@ -19,9 +19,10 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const rental = await container.rentals.getById(id); // 404
     const plan = planCautionCharges(rental);
-    const emitted = await cautionRowsEmitted(id, plan);
+    const { emitted, labels } = await cautionRowsState(id, plan);
     return NextResponse.json({
-      items: plan.map((i, n) => ({ ...i, emitted: emitted[n] })),
+      // The label is the one the charge goes out with ("Parcela 2/4").
+      items: plan.map((i, n) => ({ ...i, label: labels[n] ?? i.label, emitted: emitted[n] })),
     });
   },
 );

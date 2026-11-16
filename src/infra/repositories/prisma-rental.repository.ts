@@ -57,6 +57,7 @@ function toEntity(row: RentalRow): Rental {
     paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? null,
     paymentWeekday: row.paymentWeekday,
     autoBillingEnabled: row.autoBillingEnabled,
+    cautionAutoBilling: row.cautionAutoBilling,
     rentBillingTiming: row.rentBillingTiming as RentBillingTiming,
     // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
@@ -372,6 +373,26 @@ export class PrismaRentalRepository implements RentalRepository {
       include: rentalInclude,
     });
     return toEntity(row);
+  }
+
+  async setCautionAutoBilling(id: string, enabled: boolean): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { cautionAutoBilling: enabled },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async listCautionAutoBilling(): Promise<Rental[]> {
+    const rows = await this.db.rental.findMany({
+      where: {
+        cautionAutoBilling: true,
+        status: { in: ["SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] },
+      },
+      include: rentalInclude,
+    });
+    return rows.map(toEntity);
   }
 
   async listAutoBillingActive(): Promise<Rental[]> {
