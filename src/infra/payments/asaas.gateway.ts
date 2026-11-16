@@ -140,6 +140,25 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return { items, hasMore: Boolean(res.hasMore) };
   }
 
+  async customerNotificationsDisabled(asaasCustomerId: string): Promise<boolean> {
+    const res = await this.request<{ notificationDisabled?: boolean }>(
+      `/customers/${asaasCustomerId}`,
+      { method: "GET" },
+    );
+    return res.notificationDisabled === true;
+  }
+
+  async setCustomerNotificationsDisabled(
+    asaasCustomerId: string,
+    disabled: boolean,
+  ): Promise<void> {
+    // Só o campo: o Asaas mantém o que não vem na requisição.
+    await this.request(`/customers/${asaasCustomerId}`, {
+      method: "PUT",
+      body: { notificationDisabled: disabled },
+    });
+  }
+
   async listCustomerNotifications(
     asaasCustomerId: string,
   ): Promise<AsaasNotification[]> {

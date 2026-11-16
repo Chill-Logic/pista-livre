@@ -251,9 +251,13 @@ export const REGISTER_TOOLS: AiTool[] = [
         PAYMENT_RECEIVED: "Pagamento recebido",
       };
       const list = await container.billing.listNotifications(c.id);
+      const allOff = await container.asaasNotificationTemplates.disabledOf(c.asaasCustomerId);
       return {
         cliente: c.name,
         vinculado_ao_asaas: true,
+        ...(allOff
+          ? { todas_desligadas: "Sim: o Asaas não avisa este cliente de nada (os avisos abaixo só valem se religar)." }
+          : {}),
         avisos: list.map((n) => ({
           aviso: EVENTS[n.event] ?? n.event,
           ligado: n.enabled,

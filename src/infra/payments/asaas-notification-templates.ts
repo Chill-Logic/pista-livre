@@ -26,8 +26,14 @@ const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWA
 export class AsaasNotificationTemplates {
   constructor(
     private readonly db: PrismaClient,
-    private readonly reader: Pick<PaymentReadPort, "listCustomerNotifications">,
-    private readonly gateway: Pick<PaymentGateway, "updateCustomerNotifications">,
+    private readonly reader: Pick<
+      PaymentReadPort,
+      "listCustomerNotifications" | "customerNotificationsDisabled"
+    >,
+    private readonly gateway: Pick<
+      PaymentGateway,
+      "updateCustomerNotifications" | "setCustomerNotificationsDisabled"
+    >,
   ) {}
 
   async get(period: TemplatePeriod): Promise<NotificationTemplate> {
@@ -67,6 +73,27 @@ export class AsaasNotificationTemplates {
   /** What Asaas has for this customer today, read as template slots. */
   async currentOf(asaasCustomerId: string) {
     return templateFromAsaas(await this.reader.listCustomerNotifications(asaasCustomerId));
+  }
+
+  /** Whether ALL of the customer's billing notifications are off at Asaas. */
+  async disabledOf(asaasCustomerId: string): Promise<boolean> {
+    return this.reader.customerNotificationsDisabled(asaasCustomerId);
+  }
+
+  /**
+   * "Desligar todas as notificações": one switch at Asaas, apart from the
+   * per-event settings (they stay as they are and come back when it is turned
+   * on again; applying a template does not turn it back on).
+   */
+  async setDisabled(customerId: string, disabled: boolean): Promise<void> {
+    const customer = await this.db.customer.findUnique({
+      where: { id: customerId },
+      select: { asaasCustomerId: true },
+    });
+    if (!customer?.asaasCustomerId) {
+      throw new ValidationError("Cliente ainda não vinculado ao Asaas: não há notificações para desligar.");
+    }
+    await this.gateway.setCustomerNotificationsDisabled(customer.asaasCustomerId, disabled);
   }
 
   /** Rewrites the customer's notifications at Asaas to match `slots` (a template or a hand edit). */

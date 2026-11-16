@@ -433,11 +433,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "notificações do asaas", "avisos do asaas", "modelo de notificação", "whatsapp do asaas", "sms do asaas",
       "lembrete de cobrança", "aviso de vencimento", "relembrar cobrança", "aplicar modelo", "cliente não recebe aviso",
+      "desligar notificações", "parar de avisar o cliente", "desligar avisos",
     ],
     text: [
       "O Asaas guarda as notificações no cliente, mas aqui elas seguem o tipo da locação: Configurações › Avisos do Asaas tem um modelo Semanal, um Mensal e um Diária (no mesmo formato da tela do Asaas: antes do vencimento, vencidas e pagas; \"Para mim\" e \"Para o cliente\").",
       "O cliente recebe o modelo da locação dele sozinho: ao criar ou ativar a locação, quando a periodicidade muda e ao vincular ao Asaas. Diária vem com tudo desligado (o pix é direto no banco).",
       "Na ficha do cliente, card \"Notificações do Asaas\": mostra o que está no Asaas agora, \"Aplicar modelo\" refaz pelo modelo e dá para ajustar à mão e \"Salvar no Asaas\" (vale até o próximo momento automático).",
+      "\"Desligar todas as notificações\" (no mesmo card) para de vez os avisos do Asaas para aquele cliente (e-mail, SMS, WhatsApp), por exemplo numa locação encerrada em negociação. Os avisos ajustados ficam guardados e voltam com \"Religar\"; aplicar um modelo não religa.",
       "Só o administrador muda os modelos. Mudar um modelo não reescreve quem já está configurado: vale no próximo momento automático ou pelo \"Aplicar modelo\".",
     ].join("\n"),
   },

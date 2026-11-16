@@ -342,7 +342,9 @@ recebe eventos; cai na expiração do token).
   - `GET /customers/:id/notifications` → `{ items[{id, event, enabled, emailEnabledForCustomer, smsEnabledForCustomer,
     whatsappEnabledForCustomer, phoneCallEnabledForCustomer, scheduleOffset}], linked, error }` (read-through do
     Asaas; fora do Asaas → `linked: false`) · `PUT /customers/:id/notifications` `{ items[mesmos campos] }` → o GET
-    (regrava no Asaas; sem vínculo → 422; Asaas recusando → 502).
+    (regrava no Asaas; sem vínculo → 422; Asaas recusando → 502). O GET traz também `allDisabled` (todas desligadas).
+  - `PUT /customers/:id/notifications/disabled {disabled: boolean}` → o GET: "Desligar todas as notificações" (Asaas
+    `notificationDisabled` do cliente; os avisos por evento ficam como estão e voltam ao religar; aplicar modelo não religa).
   - `GET /signatures?ownerType=&ownerId=` (+ `status`, `q`, paginação) → os pedidos sobre os PDFs daquele dono
     (seções "Assinaturas" do cliente e da locação).
   - `GET /customers/:id/debts` → cada item ganhou `weeksToPayOff` ("~N semanas para quitar": só o 1º débito em aberto

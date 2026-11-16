@@ -181,6 +181,12 @@ export interface NotificationUpdate {
 
 export interface PaymentGateway {
   /**
+   * Liga/desliga TODAS as notificações de cobrança do cliente no provedor
+   * (Asaas `notificationDisabled`). É uma chave à parte das notificações por
+   * evento: aplicar um modelo não a religa.
+   */
+  setCustomerNotificationsDisabled(asaasCustomerId: string, disabled: boolean): Promise<void>;
+  /**
    * Regrava as notificações do cliente no provedor, em lote. Só por ação
    * explícita do staff — nada aqui é salvo ao clicar num toggle.
    */

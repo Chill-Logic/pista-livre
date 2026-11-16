@@ -112,6 +112,11 @@ export interface AsaasNotification {
 }
 
 export interface PaymentReadPort {
+  /**
+   * Se o cliente do provedor está com TODAS as notificações de cobrança
+   * desligadas (Asaas `notificationDisabled`, read-through).
+   */
+  customerNotificationsDisabled(asaasCustomerId: string): Promise<boolean>;
   /** Notificações configuradas para um cliente do provedor (read-through). */
   listCustomerNotifications(
     asaasCustomerId: string,
