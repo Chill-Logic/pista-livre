@@ -370,6 +370,22 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "avisos-do-asaas",
+    area: "Configurações",
+    title: "Avisos do Asaas: modelos de notificação por tipo de locação",
+    keywords: [
+      "notificações do asaas", "avisos do asaas", "modelo de notificação", "whatsapp do asaas", "sms do asaas",
+      "lembrete de cobrança", "aviso de vencimento", "relembrar cobrança", "aplicar modelo", "cliente não recebe aviso",
+    ],
+    text: [
+      "O Asaas guarda as notificações no cliente, mas aqui elas seguem o tipo da locação: Configurações › Avisos do Asaas tem um modelo Semanal, um Mensal e um Diária (no mesmo formato da tela do Asaas: antes do vencimento, vencidas e pagas; \"Para mim\" e \"Para o cliente\").",
+      "O cliente recebe o modelo da locação dele sozinho: ao criar ou ativar a locação, quando a periodicidade muda e ao vincular ao Asaas. Diária vem com tudo desligado (o pix é direto no banco).",
+      "Na ficha do cliente, card \"Notificações do Asaas\": mostra o que está no Asaas agora, \"Aplicar modelo\" refaz pelo modelo e dá para ajustar à mão e \"Salvar no Asaas\" (vale até o próximo momento automático).",
+      "Só o administrador muda os modelos. Mudar um modelo não reescreve quem já está configurado: vale no próximo momento automático ou pelo \"Aplicar modelo\".",
+    ].join("
+"),
+  },
+  {
     id: "usuarios-ia",
     area: "Configurações",
     title: "Usuários, permissões da IA e uso da IA",
