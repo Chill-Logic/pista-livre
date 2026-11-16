@@ -1,5 +1,10 @@
 import { ValidationError } from "../shared/errors";
-import { CARD_FEE_BANDS, type CardFeeBand } from "./payment-link.entity";
+import {
+  CARD_FEE_BANDS,
+  type CardAnticipation,
+  type CardFeeBand,
+  NO_ANTICIPATION,
+} from "./payment-link.entity";
 
 /** O Asaas parcela até 21× (Visa/Master; as demais bandeiras até 12×). */
 export const MAX_CONFIGURABLE_INSTALLMENTS = 21;
@@ -60,8 +65,34 @@ export function cardFeeBandsOrDefault(stored: unknown): readonly CardFeeBand[] {
   }
 }
 
+/** Valida a antecipação (% ao mês, à vista e parcelado; vazio = 0). */
+export function parseCardAnticipation(input: unknown): CardAnticipation {
+  const row = (input ?? {}) as Record<string, unknown>;
+  const rate = (key: "single" | "installments", label: string) => {
+    const raw = row[key];
+    const v = raw == null || raw === "" ? 0 : Math.round(Number(raw) * 100) / 100;
+    if (!Number.isFinite(v) || v < 0 || v > 10) {
+      throw new ValidationError(`Antecipação ${label}: de 0% a 10% ao mês.`);
+    }
+    return v;
+  };
+  return { single: rate("single", "à vista"), installments: rate("installments", "parcelada") };
+}
+
+/** A antecipação guardada, ou nenhuma (não embute). */
+export function cardAnticipationOrDefault(stored: unknown): CardAnticipation {
+  if (stored == null) return NO_ANTICIPATION;
+  try {
+    return parseCardAnticipation(stored);
+  } catch {
+    return NO_ANTICIPATION;
+  }
+}
+
 /** Onde a tabela fica guardada (na empresa). */
 export interface CardFeeConfigRepository {
   get(): Promise<unknown | null>;
   save(bands: CardFeeBand[] | null): Promise<void>;
+  getAnticipation(): Promise<unknown | null>;
+  saveAnticipation(value: CardAnticipation | null): Promise<void>;
 }

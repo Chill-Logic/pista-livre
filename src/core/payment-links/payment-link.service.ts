@@ -9,6 +9,7 @@ import type { RentalService } from "../rentals/rental.service";
 import { todayCalendarInBrasilia } from "../shared/date";
 import { ConflictError, NotFoundError, ProviderError, ValidationError } from "../shared/errors";
 import {
+  type CardAnticipation,
   type CardFeeBand,
   type CardInstallmentOption,
   type GroupedCharge,
@@ -22,7 +23,9 @@ import {
 } from "./payment-link.entity";
 import type { PaymentLinkRepository } from "./payment-link.repository";
 import {
+  cardAnticipationOrDefault,
   cardFeeBandsOrDefault,
+  parseCardAnticipation,
   parseCardFeeBands,
   type CardFeeConfigRepository,
 } from "./card-fee-config";
@@ -128,6 +131,21 @@ export class PaymentLinkService {
   /** Se a tabela em vigor é a padrão (ninguém mudou). */
   async cardFeeBandsAreDefault(): Promise<boolean> {
     return !this.cardFees || (await this.cardFees.get()) == null;
+  }
+
+  /** A antecipação embutida em vigor (0 = não embute). */
+  async cardAnticipation(): Promise<CardAnticipation> {
+    return cardAnticipationOrDefault(this.cardFees ? await this.cardFees.getAnticipation() : null);
+  }
+
+  /** Salva a antecipação (null ou zerada = não embute). Devolve a que vale. */
+  async saveCardAnticipation(input: unknown | null): Promise<CardAnticipation> {
+    if (!this.cardFees) throw new ValidationError("Configuração indisponível.");
+    const value = input == null ? null : parseCardAnticipation(input);
+    await this.cardFees.saveAnticipation(
+      value && (value.single > 0 || value.installments > 0) ? value : null,
+    );
+    return this.cardAnticipation();
   }
 
   /** As faixas de juros do cartão em vigor (Configurações, ou a padrão). */
@@ -392,7 +410,9 @@ export class PaymentLinkService {
       expiresAt: link.expiresAt,
       pix,
       cardOptions:
-        state === "OPEN" && charge?.acceptsCard ? cardInstallmentOptions(amount, await this.cardFeeBands()) : [],
+        state === "OPEN" && charge?.acceptsCard
+          ? cardInstallmentOptions(amount, await this.cardFeeBands(), 5, await this.cardAnticipation())
+          : [],
       cardBlocked: link.failedCardAttempts >= MAX_FAILED_CARD_ATTEMPTS,
       paidMethod: link.paidMethod,
       paidAt: link.paidAt,
@@ -426,7 +446,12 @@ export class PaymentLinkService {
     const amount = this.amountDue(link, charge);
     let option: CardInstallmentOption;
     try {
-      option = cardInstallmentOption(amount, input.installments, await this.cardFeeBands());
+      option = cardInstallmentOption(
+        amount,
+        input.installments,
+        await this.cardFeeBands(),
+        await this.cardAnticipation(),
+      );
     } catch {
       throw new ValidationError("Número de parcelas inválido.");
     }

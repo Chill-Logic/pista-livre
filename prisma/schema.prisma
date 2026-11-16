@@ -549,31 +549,34 @@ model User {
 // modelado por Company para permitir multi-tenant (ERP) no futuro sem retrofit.
 // Substitui gradualmente o hardcode em src/infra/config/company.ts (contratos).
 model Company {
-  id             String        @id @default(cuid())
-  slug           String        @unique // gerado; base p/ futura URL /gestao/<slug>/*
-  document       String        @unique // CNPJ (dado público de registro — plaintext)
-  legalName      String // razão social
-  tradeName      String // nome fantasia
-  representative String? // representante legal (usado em contratos)
-  email          String?
-  phone          String?
+  id               String        @id @default(cuid())
+  slug             String        @unique // gerado; base p/ futura URL /gestao/<slug>/*
+  document         String        @unique // CNPJ (dado público de registro — plaintext)
+  legalName        String // razão social
+  tradeName        String // nome fantasia
+  representative   String? // representante legal (usado em contratos)
+  email            String?
+  phone            String?
   // WhatsApp comercial (só dígitos, com DDI) — é o número que recebe o
   // briefing do questionário. Separado do `phone` porque o contato de
   // atendimento raramente é o telefone cadastral.
-  whatsapp       String?
+  whatsapp         String?
   /// Juros do cartão no link de pagamento: [{from, to, percent, fixedPerInstallment}].
   /// null = as taxas padrão (as da Dalila), em CARD_FEE_BANDS.
-  cardFeeBands   Json?
-  addressLine    String?
-  addressNumber  String?
-  neighborhood   String?
-  complement     String?
-  city           String?
-  state          String?
-  zip            String?
-  integrations   Integration[]
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  cardFeeBands     Json?
+  /// Antecipação embutida nos juros do cartão: {single, installments} em % ao
+  /// mês (à vista / parcelado). null = 0 (não embute).
+  cardAnticipation Json?
+  addressLine      String?
+  addressNumber    String?
+  neighborhood     String?
+  complement       String?
+  city             String?
+  state            String?
+  zip              String?
+  integrations     Integration[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
   @@map("companies")
 }

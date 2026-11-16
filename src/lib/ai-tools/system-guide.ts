@@ -378,11 +378,12 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "cobrar-saldo-devedor",
     area: "Cobrança e financeiro",
     title: "Cobrar o saldo devedor (link de pagamento PIX ou cartão)",
-    keywords: ["cobrar o saldo devedor", "saldo devedor", "link de pagamento", "juros do cartão", "taxa do cartão", "aceitar cartão", "pagar no cartão", "link da cobrança", "agrupar cobranças", "juntar cobranças", "pagar no cartão", "parcelar a dívida", "cliente devendo", "locação encerrada com dívida", "checkout"],
+    keywords: ["cobrar o saldo devedor", "saldo devedor", "link de pagamento", "juros do cartão", "taxa do cartão", "aceitar cartão", "pagar no cartão", "link da cobrança", "agrupar cobranças", "juntar cobranças", "pagar no cartão", "parcelar a dívida", "antecipação", "antecipar cartão", "cliente devendo", "locação encerrada com dívida", "checkout"],
     text: [
       "Na locação, \"Cobrar o saldo devedor\": mostra o saldo do sistema (o mesmo do extrato) e as cobranças de aluguel em aberto que serão agrupadas. Confirme e o sistema gera um link de pagamento que vale 7 dias.",
       "As cobranças agrupadas são removidas no Asaas (dá para restaurar lá, e os avisos de WhatsApp delas param) e ficam listadas no link, para o histórico. O saldo não muda: ele é contado pelos dias.",
       "Mande o link ao cliente (o botão já monta a mensagem do WhatsApp). Ele abre sem login e paga por PIX (copia e cola). Cartão só se você marcar \"Aceita cartão\" ao gerar: aí ele também pode pagar no cartão, com os juros do parcelamento por conta dele (as taxas ficam em Configurações › Juros do cartão; o padrão é 2 a 6×: 3,49%; 7 a 12×: 3,99%; mais R$ 0,49 por parcela; à vista sem acréscimo).",
+      "Antecipação (Configurações › Juros do cartão): se vocês antecipam o cartão no Asaas, informe a taxa ao mês do à vista e a do parcelado. Ela entra nos juros do cliente (em média (parcelas + 1) ÷ 2 meses; 1 mês no à vista). Em 0%, nada é embutido.",
       "Pago, o saldo abate sozinho e o link fica \"Pago\" na locação. No cartão, o que abate é o saldo; os juros do cartão não viram adiantamento.",
       "Venceu sem pagar? \"Renovar\" dá mais 7 dias com o mesmo link. \"Cancelar\" desfaz o link (o saldo continua devido). Uma locação tem um link aberto por vez.",
       "Toda cobrança do Asaas também tem o seu link: na linha da cobrança, Opções › \"Link de pagamento\" (copiar ou WhatsApp). Ele não vence: vale enquanto a cobrança estiver em aberto. Em Opções › \"Aceitar cartão\" você liga o cartão naquela cobrança (vem desligado), venha ela de onde vier (avulsa, caução, cobrança automática).",

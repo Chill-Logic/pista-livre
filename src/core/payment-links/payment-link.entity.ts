@@ -92,6 +92,30 @@ export const CARD_FEE_BANDS: readonly CardFeeBand[] = [
 ];
 export const MAX_CARD_INSTALLMENTS = 12;
 
+/**
+ * Antecipação embutida (% ao mês), como o Asaas cobra: uma taxa para o cartão à
+ * vista e outra para o parcelado. 0 = não embute (padrão).
+ */
+export interface CardAnticipation {
+  single: number;
+  installments: number;
+}
+export const NO_ANTICIPATION: CardAnticipation = { single: 0, installments: 0 };
+
+/**
+ * Quanto a antecipação custa, em % do total, para N parcelas: cada parcela é
+ * adiantada pelos meses que faltam para ela (a k-ésima, ~k meses), então a
+ * média é (N + 1) ÷ 2 meses — 1 mês no à vista (o cartão cai em ~32 dias). O
+ * Asaas conta por dia: é uma aproximação de centavos.
+ */
+export function anticipationPercent(
+  installments: number,
+  a: CardAnticipation = NO_ANTICIPATION,
+): number {
+  const rate = installments === 1 ? a.single : a.installments;
+  return rate * ((installments + 1) / 2);
+}
+
 export interface CardInstallmentOption {
   installments: number;
   /** Total cobrado no cartão (saldo + juros do parcelamento). */
@@ -115,13 +139,16 @@ export function cardInstallmentOption(
   net: number,
   installments: number,
   bands: readonly CardFeeBand[] = CARD_FEE_BANDS,
+  anticipation: CardAnticipation = NO_ANTICIPATION,
 ): CardInstallmentOption {
   if (!Number.isInteger(installments) || installments < 1) {
     throw new Error("Parcelas inválidas");
   }
   const band = bands.find((b) => installments >= b.from && installments <= b.to);
   if (!band) throw new Error(`Até ${bands[bands.length - 1].to} parcelas`);
-  const total = ceilCents((net + band.fixedPerInstallment * installments) / (1 - band.percent / 100));
+  const percent = band.percent + anticipationPercent(installments, anticipation);
+  if (percent >= 60) throw new Error("Taxas somadas altas demais");
+  const total = ceilCents((net + band.fixedPerInstallment * installments) / (1 - percent / 100));
   return {
     installments,
     total,
@@ -135,11 +162,12 @@ export function cardInstallmentOptions(
   net: number,
   bands: readonly CardFeeBand[] = CARD_FEE_BANDS,
   minInstallment = 5,
+  anticipation: CardAnticipation = NO_ANTICIPATION,
 ): CardInstallmentOption[] {
   const max = bands[bands.length - 1].to;
   const options: CardInstallmentOption[] = [];
   for (let n = 1; n <= max; n += 1) {
-    const option = cardInstallmentOption(net, n, bands);
+    const option = cardInstallmentOption(net, n, bands, anticipation);
     if (n > 1 && option.perInstallment < minInstallment) break;
     options.push(option);
   }
