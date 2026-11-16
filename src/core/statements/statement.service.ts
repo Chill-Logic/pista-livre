@@ -4,6 +4,7 @@ import type { BankReadPort } from "../ports/bank-read.port";
 import type { FileStorage } from "../ports/storage.port";
 import {
   documentsMatch,
+  isCompanyOwnAccount,
   isCompanySelf,
   type CompanyLike,
 } from "../shared/company-match";
@@ -42,6 +43,23 @@ function counterpartyLabel(
 interface LineParties {
   payerDocument: string | null;
   payeeDocument: string | null;
+}
+
+/**
+ * O nosso CNPJ grudado numa contraparte que NÃO é a empresa (o boleto da
+ * HINOVA com o documento do pagador, que somos nós) sai: senão a linha mostra
+ * o nosso CNPJ como se fosse do outro e a pista de transferência interna
+ * acende num pagamento a terceiro — a empresa estaria só de UM lado.
+ */
+function ownDocumentOff<T extends { name: string | null; document: string | null }>(
+  party: T | null | undefined,
+  company: CompanyLike | null,
+): T | null {
+  if (!party) return null;
+  if (!company?.document || !party.document || !party.name) return party;
+  const docIsOurs = documentsMatch(party.document, company.document) === true;
+  const nameIsOurs = isCompanyOwnAccount({ name: party.name }, company);
+  return docIsOurs && !nameIsOurs ? { ...party, document: null } : party;
 }
 
 /** O extrato cru de uma origem, antes das nossas anotações. */
@@ -361,18 +379,18 @@ export class StatementService {
     period: StatementPeriod,
   ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
     this.assertPeriod(period);
+    const company = await this.getCompany().catch(() => null);
     const raw =
       source === "ASAAS"
         ? await this.fetchAsaas(period)
-        : await this.fetchInter(period);
+        : await this.fetchInter(period, { company });
 
-    const [notes, emitted, company] = await Promise.all([
+    const [notes, emitted] = await Promise.all([
       this.repo.notesByKeys(
         source,
         raw.lines.map((l) => l.key),
       ),
       this.listEmittedPix().catch(() => [] as EmittedPix[]),
-      this.getCompany().catch(() => null),
     ]);
     const byKey = new Map(notes.map((n) => [n.transactionKey, n]));
     const suggestions = buildSuggestionIndex(emitted);
@@ -423,7 +441,7 @@ export class StatementService {
       // Um dia a mais no fim: o pix do dia 31 às 23h59 pode cair no dia 1.
       const inter = await this.fetchInter(
         { start: period.start, end: nextCalendarDay(period.end) },
-        { withBalance: false },
+        { withBalance: false, company },
       );
       const notes = await this.repo.notesByKeys(
         "INTER",
@@ -522,7 +540,7 @@ export class StatementService {
 
   private async fetchInter(
     period: StatementPeriod,
-    opts: { withBalance?: boolean } = {},
+    opts: { withBalance?: boolean; company?: CompanyLike | null } = {},
   ): Promise<RawStatement> {
     const { items } = await this.bank.getStatement({
       start: period.start,
@@ -548,11 +566,15 @@ export class StatementService {
         type: t.type,
         originalDescription,
         counterparty: counterpartyLabel(
-          // Saída sem o recebedor no `detalhes`: a descrição do Inter já É o
-          // recebedor ("Bom Preco Moto Pecas") — melhor que deixar vazio.
-          t.operation === "D" && !t.counterparty?.name && detail
-            ? { name: detail, document: t.counterparty?.document ?? null }
-            : t.counterparty,
+          ownDocumentOff(
+            // Saída sem o recebedor no `detalhes`: a descrição do Inter já É o
+            // recebedor ("HINOVA PAY…") — melhor que deixar vazio. O documento
+            // não vem junto: sem o recebedor, o que sobrou é o do pagador (nós).
+            t.operation === "D" && !t.counterparty?.name && detail
+              ? { name: detail, document: null }
+              : t.counterparty,
+            opts.company ?? null,
+          ),
         ),
         note: null,
         suggestion: null,

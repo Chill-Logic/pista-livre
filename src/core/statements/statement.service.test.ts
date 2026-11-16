@@ -141,3 +141,37 @@ describe("StatementService.load (Asaas)", () => {
     assert.equal(view.lines.find((l) => l.key === "t40")?.internal, true);
   });
 });
+
+describe("StatementService.load (Inter) — empresa só de um lado", () => {
+  const period = { start: "2026-11-01", end: "2026-11-30" };
+  it("boleto pago a terceiro não mostra o nosso CNPJ nem acende 'talvez interna'", async () => {
+    const view = await service([
+      // Sem recebedor no detalhes: o nome vem da descrição, o CNPJ é o nosso (pagador).
+      tx({ date: "2026-11-16", operation: "D", type: "PAGAMENTO", title: "Pagamento de Título",
+        description: "HINOVA PAY INSTITUICAO DE PAGA", amount: 205.42,
+        counterparty: { name: null, document: CNPJ, endToEndId: null },
+        parties: { payerDocument: CNPJ, payeeDocument: null } }),
+      // Nome do outro, documento nosso (vazou do lado pagador).
+      tx({ date: "2026-11-16", operation: "D", type: "PAGAMENTO", title: "Pagamento de Título",
+        description: "BANCO PAN SA - AUTO PAN", amount: 609.67,
+        counterparty: { name: "BANCO PAN SA - AUTO PAN", document: CNPJ, endToEndId: null },
+        parties: { payerDocument: CNPJ, payeeDocument: null } }),
+    ]).load("INTER", period);
+    for (const line of view.lines) {
+      assert.equal(line.counterparty?.includes(CNPJ), false, line.counterparty ?? "");
+      assert.equal(line.internalSuggested, false, line.counterparty ?? "");
+      assert.equal(line.internal, false);
+    }
+  });
+
+  it("pix vindo da nossa outra conta continua sugerido e marcado", async () => {
+    const view = await service([
+      tx({ date: "2026-11-16", amount: 300, description: "Pista Livre Locacoes Ltda",
+        counterparty: { name: "Pista Livre Locacoes Ltda", document: CNPJ, endToEndId: null },
+        parties: { payerDocument: CNPJ, payeeDocument: null } }),
+    ]).load("INTER", period);
+    assert.equal(view.lines[0].internalSuggested, true);
+    assert.equal(view.lines[0].internal, true);
+    assert.ok(view.lines[0].counterparty?.includes(CNPJ));
+  });
+});
