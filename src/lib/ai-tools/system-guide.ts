@@ -279,7 +279,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: ["abonar", "abono", "desconto", "domingo", "dias sem cobrança", "trocar vencimento", "mudar valor", "reajuste", "contar a partir de"],
     text: [
       "Tudo na locação, no card de conciliação/cobrança do aluguel:",
-      "- \"Dias abonados\": dias específicos que não cobram (só na diária).",
+      "- \"Dias abonados\": dias específicos que não cobram. Na diária some a diária; no semanal/mensal some a fração do dia (valor ÷ dias do ciclo). Ex.: locação mensal encerrada com a moto devolvida cedo no último dia: abone esse dia.",
       "- \"Dias sem cobrança\": dias da semana que não cobram na diária (domingo, por padrão).",
       "- \"Descontos no aluguel\": valor abatido (ex.: manutenção paga pelo locatário).",
       "- \"Trocar vencimento\": outro dia ou outro ciclo, com o período quebrado cobrado proporcional.",

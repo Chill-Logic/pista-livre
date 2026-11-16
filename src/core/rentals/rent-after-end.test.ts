@@ -83,3 +83,29 @@ describe("cobrança do saldo numa locação ATIVA", () => {
     assert.equal(reconcileRent({ rental: active, charges: [semReferencia], today })?.balance, owed);
   });
 });
+
+describe("mensal encerrado no meio do ciclo: abonar o último dia", () => {
+  // Mensal de R$ 1.500 desde 06/10, encerrada em 07/11: o ciclo 06/11–05/12
+  // tem 30 dias, então correram 2 dias (06 e 07) = R$ 100.
+  const monthly = {
+    ...rental,
+    startDate: day("2026-10-06"),
+    endDate: day("2026-11-07"),
+    handoverAt: day("2026-10-06"),
+    rate: 1500,
+    ratePeriod: "MONTHLY",
+    rentReconcileFrom: day("2026-10-06"),
+  } as unknown as Rental;
+  const today = day("2026-11-16");
+  const paidOctober = charge({ dueDate: day("2026-11-05"), amount: 1500, status: "RECEIVED", paidValue: 1500, paidAt: day("2026-11-05") });
+
+  it("sem abono, deve os 2 dias do último ciclo", () => {
+    assert.equal(reconcileRent({ rental: monthly, charges: [paidOctober], today })?.balance, 100);
+  });
+
+  it("abonando o 07/11 (devolveu cedo), sai a fração do dia: deve só o 06/11", () => {
+    const waived = { ...monthly, billingWaivedDays: [{ date: "2026-11-07", reason: "devolveu cedo" }] } as unknown as Rental;
+    assert.equal(reconcileRent({ rental: waived, charges: [paidOctober], today })?.balance, 50);
+    assert.equal(buildRentStatement({ rental: waived, charges: [paidOctober], today })?.balance, 50);
+  });
+});

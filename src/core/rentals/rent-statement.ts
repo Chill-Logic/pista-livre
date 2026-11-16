@@ -77,7 +77,7 @@ export interface PaidBy {
 /**
  * Situação de uma vigência (o dia, a semana ou o mês):
  * - PAID / PARTIAL / OPEN: vencida, paga, em parte ou sem nada;
- * - WAIVED: dia abonado (só na diária);
+ * - WAIVED: dia abonado (na diária, o dia; no semanal/mensal, a fração do dia);
  * - UPCOMING: o ciclo em curso, que ainda não venceu.
  */
 export type StatementCycleState = "PAID" | "PARTIAL" | "OPEN" | "WAIVED" | "UPCOMING";

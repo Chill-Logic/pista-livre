@@ -147,11 +147,11 @@ function nextPeriodChange(rental: Rental, day: Date, period: RatePeriod): Date |
 /** Um dia dentro de um ciclo: quanto ele deve e quanto disso é débito. */
 export interface CycleDay {
   date: Date;
-  /** Devido no dia (0 = dia de diária que não cobra / abonado). */
+  /** Devido no dia (0 = dia abonado ou dia de diária que não cobra). */
   accrual: number;
   /** Parte do devido que é parcela de débito. */
   debtShare: number;
-  /** Dia de diária abonado (só existe em trecho diário). */
+  /** Dia abonado (qualquer periodicidade: no semanal/mensal sai a fração do dia). */
   waived: boolean;
   /** Dia de diária que a regra não cobra (ex.: domingo). */
   off: boolean;
@@ -181,7 +181,8 @@ export interface RentCycle {
  * - Diária: o ciclo é o dia; dia que não cobra ou abonado deve 0.
  * - Semana/mês/ano: os dias até o fim natural do período; cada dia deve o
  *   valor ÷ dias do ciclo (então o ciclo inteiro dá o valor exato, inclusive
- *   num mês de 28 ou 31 dias). Uma troca de PERIODICIDADE no meio corta o
+ *   num mês de 28 ou 31 dias). Dia abonado deve 0 (ex.: devolveu a moto cedo
+ *   no último dia de uma locação mensal encerrada). Uma troca de PERIODICIDADE no meio corta o
  *   ciclo ali — o pedaço é cobrado proporcional.
  * - Vence no fim do ciclo (pós-pago) ou no começo (pré-pago). Fora da
  *   diária, vencimento em domingo ou feriado nacional vai para o próximo dia
@@ -217,12 +218,13 @@ export function rentCycleAt(
         off: isOff,
       });
     } else {
-      const accrual = daySeg.rate / length;
+      const isWaived = waived.has(dayKey(d));
+      const accrual = isWaived ? 0 : daySeg.rate / length;
       days.push({
         date: d,
         accrual,
         debtShare: accrual * debtProportion(daySeg),
-        waived: false,
+        waived: isWaived,
         off: false,
       });
     }

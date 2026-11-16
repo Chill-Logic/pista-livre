@@ -3,7 +3,6 @@ import { withoutStaleRestarts } from "./first-charge-proration";
 import { randomUUID } from "node:crypto";
 import {
   debtProportion,
-  periodOn,
   rateSegmentsOf,
   type RateSegment,
 } from "./rate-segments";
@@ -392,7 +391,10 @@ export class RentalService {
     return this.repo.setBillingWaivedDays(id, days);
   }
 
-  /** Abona um dia da diária (não é cobrado nem conta no saldo). */
+  /**
+   * Abona um dia (não é cobrado nem conta no saldo). Na diária some a diária;
+   * no semanal/mensal some a fração do dia (valor ÷ dias do ciclo).
+   */
   async addBillingWaivedDay(
     id: string,
     input: { date: string; reason?: string | null; showInReport?: boolean },
@@ -403,11 +405,6 @@ export class RentalService {
       Number.isNaN(Date.parse(input.date))
     ) {
       throw new ValidationError("Informe o dia a abonar");
-    }
-    if (periodOn(rental, new Date(`${input.date}T00:00:00Z`)) !== "DAILY") {
-      throw new ValidationError(
-        "Abono só vale em dia de diária — nesse dia o valor era semanal/mensal",
-      );
     }
     if (rental.billingWaivedDays.some((d) => d.date === input.date)) {
       throw new ValidationError("Este dia já está abonado");
