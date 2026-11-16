@@ -43,6 +43,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("quanto falta pagar"), "situacao-da-locacao");
     assert.equal(first("próximo vencimento"), "situacao-da-locacao");
   });
+  it("acha o extrato bancário e a transferência interna", () => {
+    assert.equal(first("transferência interna"), "extrato-bancario");
+    assert.equal(first("extrato do inter"), "extrato-bancario");
+    assert.equal(first("transferência entre contas"), "extrato-bancario");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

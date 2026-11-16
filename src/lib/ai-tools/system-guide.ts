@@ -363,6 +363,18 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "extrato-bancario",
+    area: "Cobrança e financeiro",
+    title: "Extrato bancário (Asaas e Inter) e transferência interna",
+    keywords: ["extrato bancário", "extrato do inter", "extrato do asaas", "transferência interna", "transferência entre contas", "exportar extrato", "planilha do contador", "pagador", "recebedor"],
+    text: [
+      "Financeiro › Extrato: os lançamentos do Asaas e do Inter como o banco mostra, com exportação em Excel para o contador (cada planilha tem a coluna Saldo, igual ao extrato oficial).",
+      "Na coluna Pagador/Recebedor aparece o outro lado: quem pagou numa entrada, quem recebeu numa saída.",
+      "Transferência interna é dinheiro passando de uma conta nossa para outra (ex.: Asaas → Inter). Ela continua no extrato, mas sai das entradas e saídas, porque não é faturamento nem gasto.",
+      "O sistema marca sozinho quando o banco informa que quem pagou E quem recebeu têm o CNPJ da empresa. Quando só o nome parece ser o nosso, ele apenas sugere, e alguém marca na linha. Dá para desmarcar, e essa decisão fica gravada.",
+    ].join("\n"),
+  },
+  {
     id: "empresa",
     area: "Configurações",
     title: "Dados e documentos da empresa",

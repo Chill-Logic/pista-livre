@@ -31,11 +31,23 @@ export interface BankTransaction {
   transactionId?: string | null;
   /** Quem pagou/recebeu, quando a origem informa. */
   counterparty?: BankCounterparty | null;
+  /**
+   * CPF/CNPJ dos DOIS lados como o banco informou (um deles somos nós). Serve
+   * para reconhecer transferência entre as nossas contas: só é interna quando
+   * pagador E recebedor são a empresa.
+   */
+  parties?: { payerDocument: string | null; payeeDocument: string | null } | null;
 }
 
 export interface BankReadPort {
-  /** Current available balance, or null when unavailable. */
-  getBalance(): Promise<{ available: number } | null>;
+  /**
+   * Available balance now, or — with `date` (YYYY-MM-DD) — at the end of that
+   * day. `total` adds what is blocked (the bank's "saldo total"). Null when
+   * unavailable.
+   */
+  getBalance(opts?: {
+    date?: string;
+  }): Promise<{ available: number; total: number } | null>;
   /** Statement entries in a date range (inclusive), oldest→newest as returned. */
   getStatement(range: {
     start: string; // YYYY-MM-DD

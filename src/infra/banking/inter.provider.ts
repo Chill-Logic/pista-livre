@@ -195,10 +195,19 @@ export class InterBankProvider
     }
   }
 
-  /** Current available balance (`GET /banking/v2/saldo`, scope `extrato.read`). */
-  async getBalance(): Promise<{ available: number } | null> {
+  /**
+   * Balance (`GET /banking/v2/saldo`, scope `extrato.read`). Without `date` it
+   * is the balance now; with `date` (YYYY-MM-DD, `dataSaldo`) it is the balance
+   * at the END of that day — the anchor the statement uses to rebuild the
+   * running "Saldo" column the bank prints. `total` = available + blocked, the
+   * "Saldo Total (bloq + disp)" of the official statement.
+   */
+  async getBalance(
+    opts: { date?: string } = {},
+  ): Promise<{ available: number; total: number } | null> {
     const config = await this.requireConfig();
-    const res = await this.authedGetRetry(config, "/banking/v2/saldo");
+    const query = opts.date ? `?dataSaldo=${encodeURIComponent(opts.date)}` : "";
+    const res = await this.authedGetRetry(config, `/banking/v2/saldo${query}`);
     if (res.status < 200 || res.status >= 300) {
       throw new ValidationError(
         parseInterError(res.body) ??
@@ -206,8 +215,18 @@ export class InterBankProvider
       );
     }
     try {
-      const b = JSON.parse(res.body) as { disponivel?: number | string };
-      return { available: toNumber(b.disponivel) };
+      const b = JSON.parse(res.body) as {
+        disponivel?: number | string;
+        bloqueadoCheque?: number | string;
+        bloqueadoJudicialmente?: number | string;
+        bloqueadoAdministrativo?: number | string;
+      };
+      const available = toNumber(b.disponivel);
+      const blocked =
+        toNumber(b.bloqueadoCheque) +
+        toNumber(b.bloqueadoJudicialmente) +
+        toNumber(b.bloqueadoAdministrativo);
+      return { available, total: Math.round((available + blocked) * 100) / 100 };
     } catch {
       return null;
     }

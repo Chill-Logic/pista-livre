@@ -2,7 +2,11 @@ import { ValidationError, NotFoundError } from "../shared/errors";
 import type { PaymentReadPort } from "../ports/payment-read.port";
 import type { BankReadPort } from "../ports/bank-read.port";
 import type { FileStorage } from "../ports/storage.port";
-import { isCompanySelf, type CompanyLike } from "../shared/company-match";
+import {
+  documentsMatch,
+  isCompanySelf,
+  type CompanyLike,
+} from "../shared/company-match";
 import type {
   SpreadsheetColumn,
   SpreadsheetWriter,
@@ -20,6 +24,7 @@ import {
   type StatementLine,
   type StatementSourceKind,
   type StatementTotals,
+  withRunningBalance,
 } from "./statement.entity";
 import type { StatementRepository } from "./statement.repository";
 
@@ -31,6 +36,19 @@ function counterpartyLabel(
   if (!party) return null;
   const parts = [party.name, party.document].filter(Boolean);
   return parts.length ? parts.join(" · ") : null;
+}
+
+interface LineParties {
+  payerDocument: string | null;
+  payeeDocument: string | null;
+}
+
+/** O extrato cru de uma origem, antes das nossas anotações. */
+interface RawStatement {
+  lines: StatementLine[];
+  truncated: boolean;
+  /** CPF/CNPJ de pagador e recebedor por chave, quando a origem informa (Inter). */
+  parties: Map<string, LineParties>;
 }
 
 /** Teto de segurança do extrato do Asaas: 50 páginas × 100 = 5.000 linhas. */
@@ -348,15 +366,41 @@ export class StatementService {
 
     const lines = raw.lines.map((line) => {
       const annotation = byKey.get(line.key);
+      const looksInternal = this.looksInternal(line, company);
+      // A decisão do operador vale sempre (inclusive "não é interna"); só a
+      // linha que ninguém classificou recebe a marcação automática.
+      const internal =
+        annotation?.internal ??
+        this.isSureInternal(raw.parties.get(line.key) ?? null, company);
       return {
         ...line,
         note: annotation?.note ? annotation.note : null,
         suggestion: suggestionFor(suggestions, source, line.date, line.amount),
-        internal: annotation?.internal === true,
-        internalSuggested: this.looksInternal(line, company),
+        internal,
+        internalSuggested: looksInternal,
       };
     });
     return { lines, truncated: raw.truncated };
+  }
+
+  /**
+   * Transferência entre as nossas contas com CERTEZA — essa entra marcada sem
+   * ninguém clicar (o operador ainda pode desmarcar, e a decisão dele fica).
+   * Regra do dono: PARTE e CONTRAPARTE têm que ser a própria empresa — o banco
+   * informou o CPF/CNPJ de pagador E de recebedor e os dois são o nosso CNPJ.
+   * Documento, não nome: parecença de nome continua só PISTA
+   * (`internalSuggested`), porque um falso positivo tiraria receita do total
+   * sem ninguém ver. O Asaas não informa documento no extrato — lá é só pista.
+   */
+  private isSureInternal(
+    parties: LineParties | null,
+    company: CompanyLike | null,
+  ): boolean {
+    if (!company?.document || !parties) return false;
+    return (
+      documentsMatch(parties.payerDocument, company.document) === true &&
+      documentsMatch(parties.payeeDocument, company.document) === true
+    );
   }
 
   /**
@@ -376,9 +420,7 @@ export class StatementService {
     return text ? isCompanySelf(text, company) : false;
   }
 
-  private async fetchAsaas(
-    period: StatementPeriod,
-  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+  private async fetchAsaas(period: StatementPeriod): Promise<RawStatement> {
     const lines: StatementLine[] = [];
     let truncated = false;
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -408,12 +450,10 @@ export class StatementService {
       if (!hasMore) break;
       truncated = page === MAX_PAGES - 1;
     }
-    return { lines, truncated };
+    return { lines, truncated, parties: new Map() };
   }
 
-  private async fetchInter(
-    period: StatementPeriod,
-  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+  private async fetchInter(period: StatementPeriod): Promise<RawStatement> {
     const { items } = await this.bank.getStatement({
       start: period.start,
       end: period.end,
@@ -421,6 +461,7 @@ export class StatementService {
     // Lançamentos idênticos no mesmo dia são distinguidos pela ocorrência — é
     // o que a chave composta usa para não fundir dois pix iguais numa nota só.
     const seen = new Map<string, number>();
+    const parties = new Map<string, LineParties>();
     const lines = items.map((t) => {
       const base = interTransactionKey(t, 0);
       const occurrence = seen.get(base) ?? 0;
@@ -429,12 +470,20 @@ export class StatementService {
       const detail = t.description?.trim() ?? "";
       const originalDescription =
         detail && detail !== title ? [title, detail].filter(Boolean).join(" — ") : title;
+      const key = interTransactionKey(t, occurrence);
+      if (t.parties) parties.set(key, t.parties);
       return {
-        key: interTransactionKey(t, occurrence),
+        key,
         date: t.date ? t.date.slice(0, 10) : null,
         type: t.type,
         originalDescription,
-        counterparty: counterpartyLabel(t.counterparty),
+        counterparty: counterpartyLabel(
+          // Saída sem o recebedor no `detalhes`: a descrição do Inter já É o
+          // recebedor ("Bom Preco Moto Pecas") — melhor que deixar vazio.
+          t.operation === "D" && !t.counterparty?.name && detail
+            ? { name: detail, document: t.counterparty?.document ?? null }
+            : t.counterparty,
+        ),
         note: null,
         suggestion: null,
         internal: false,
@@ -444,12 +493,37 @@ export class StatementService {
       } satisfies StatementLine;
     });
     // O Inter devolve do mais antigo para o mais novo; a tela e a planilha
-    // mostram o mais recente primeiro, igual ao Asaas.
+    // mostram o mais recente primeiro, igual ao Asaas. Inverter ANTES de
+    // ordenar (o sort é estável) deixa o dia também do mais novo para o mais
+    // antigo — a ordem do extrato oficial, e a que o saldo corrido precisa.
+    lines.reverse();
     lines.sort(
       (a, b) =>
         new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
     );
-    return { lines, truncated: false };
+    const closing = await this.interClosingBalance(period.end);
+    return {
+      lines: withRunningBalance(lines, closing),
+      truncated: false,
+      parties,
+    };
+  }
+
+  /**
+   * Saldo no fim do período, âncora do saldo corrido. Período que vai até hoje
+   * (ou além) usa o saldo de agora. Falhar aqui não derruba o extrato: a coluna
+   * só fica vazia.
+   */
+  private async interClosingBalance(end: string): Promise<number | null> {
+    const today = new Date().toLocaleDateString("en-CA", {
+      timeZone: "America/Sao_Paulo",
+    });
+    try {
+      const balance = await this.bank.getBalance(end >= today ? {} : { date: end });
+      return balance?.total ?? null;
+    } catch {
+      return null;
+    }
   }
 
   private columnsFor(source: StatementSourceKind): SpreadsheetColumn[] {
@@ -468,7 +542,7 @@ export class StatementService {
     // Só o Inter devolve quem pagou/recebeu (extrato completo); no Asaas a
     // coluna seria uma fileira de vazios.
     if (source === "INTER") cols.push({ header: "Pagador/Recebedor", width: 40 });
-    if (source === "ASAAS") cols.push({ header: "Saldo", width: 16, money: true });
+    cols.push({ header: "Saldo", width: 16, money: true });
     return cols;
   }
 
@@ -527,7 +601,7 @@ export class StatementService {
         line.internal ? "Sim" : "",
       ];
       if (source === "INTER") row.push(line.counterparty ?? "");
-      if (source === "ASAAS") row.push(line.balance);
+      row.push(line.balance);
       return row;
     });
   }

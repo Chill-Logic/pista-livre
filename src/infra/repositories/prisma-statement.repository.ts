@@ -72,7 +72,9 @@ export class PrismaStatementRepository implements StatementRepository {
     if (!data.note) {
       const existing = await this.find(data);
       if (!existing) return;
-      if (!existing.internal) {
+      // Só apaga se também não há classificação: "não é interna" (false) é uma
+      // decisão do operador e tem que sobreviver à marcação automática.
+      if (existing.internal === null) {
         await this.prisma.statementNote.delete({ where: { id: existing.id } });
         return;
       }
@@ -104,39 +106,25 @@ export class PrismaStatementRepository implements StatementRepository {
   }
 
   /**
-   * Marca/desmarca a transferência interna. Desmarcar uma linha que não tem
-   * descrição apaga o registro — sem texto e sem marca não sobrou nada nosso
-   * sobre aquele lançamento.
+   * Marca/desmarca a transferência interna. Desmarcar GRAVA `false` (não apaga):
+   * o extrato marca sozinho a transferência certa (mesmo CNPJ), e sem o registro
+   * a marca voltaria na próxima consulta, desfazendo a decisão do operador.
    */
   async setInternal(data: SetStatementInternalData): Promise<void> {
-    if (!data.internal) {
-      const existing = await this.find(data);
-      if (!existing) return;
-      if (!existing.note) {
-        await this.prisma.statementNote.delete({ where: { id: existing.id } });
-        return;
-      }
-      await this.prisma.statementNote.update({
-        where: { id: existing.id },
-        data: { internal: false },
-      });
-      return;
-    }
-
     await this.prisma.statementNote.upsert({
       where: this.key(data),
       create: {
         source: data.source,
         transactionKey: data.transactionKey,
         note: "",
-        internal: true,
+        internal: data.internal,
         transactionDate: data.transactionDate,
         amount: data.amount,
         originalDescription: data.originalDescription,
         createdByUserId: data.createdByUserId,
       },
       update: {
-        internal: true,
+        internal: data.internal,
         transactionDate: data.transactionDate,
         amount: data.amount,
         originalDescription: data.originalDescription,

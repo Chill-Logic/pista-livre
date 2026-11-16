@@ -51,8 +51,35 @@ export interface StatementLine {
   internalSuggested: boolean;
   /** Com sinal: negativo = saída. */
   amount: number;
-  /** Saldo após o lançamento, quando a origem devolve (Asaas). */
+  /**
+   * Saldo após o lançamento. O Asaas devolve pronto; no Inter é reconstruído a
+   * partir do saldo do fim do período (`withRunningBalance`).
+   */
   balance: number | null;
+}
+
+/**
+ * Saldo corrido de um extrato que não traz saldo por linha (Inter): parte do
+ * saldo no FIM do período e desfaz cada lançamento, do mais novo para o mais
+ * antigo — o saldo de uma linha é o da linha de cima menos o valor dela.
+ *
+ * `lines` precisa vir do mais novo para o mais antigo, já na ordem em que o
+ * banco os lançou dentro do dia (é a ordem do extrato oficial). Sem âncora
+ * (`closing` null) a coluna fica vazia: saldo inventado é pior que saldo nenhum.
+ */
+export function withRunningBalance<T extends { amount: number; balance: number | null }>(
+  lines: T[],
+  closing: number | null,
+): T[] {
+  if (closing === null || !Number.isFinite(closing)) {
+    return lines.map((line) => ({ ...line, balance: null }));
+  }
+  let after = closing;
+  return lines.map((line) => {
+    const balance = cents(after);
+    after = after - line.amount;
+    return { ...line, balance };
+  });
 }
 
 /** O que a gestão anotou sobre um lançamento — texto e classificação. */

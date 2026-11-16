@@ -36,7 +36,11 @@ export function toBankTransaction(t: RawInterTransaction): BankTransaction {
     title: t.titulo ?? null,
     description: t.descricao ?? null,
     transactionId: t.idTransacao ?? null,
-    counterparty: counterpartyFrom(t.detalhes),
+    counterparty: counterpartyFrom(
+      t.detalhes,
+      t.tipoOperacao === "C" || t.tipoOperacao === "D" ? t.tipoOperacao : null,
+    ),
+    parties: partiesFrom(t.detalhes),
   };
 }
 
@@ -56,46 +60,74 @@ function pickString(
 function pickByPattern(
   source: Record<string, unknown>,
   pattern: RegExp,
+  /** Chaves que casam com isto são puladas (o nosso lado da operação). */
+  exclude: RegExp | null = null,
 ): string | null {
   for (const [key, value] of Object.entries(source)) {
     if (!pattern.test(key)) continue;
+    if (exclude?.test(key)) continue;
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   return null;
 }
 
+/** Chaves do lado de QUEM PAGOU (o outro lado num crédito). */
+const PAYER_NAME = ["nomePagador", "nomeOrigem", "nomeEmpresaPagador"];
+const PAYER_DOC = ["cpfCnpjPagador", "cnpjCpfPagador", "documentoPagador"];
+/** Chaves do lado de QUEM RECEBEU (o outro lado num débito: pix, TED, boleto). */
+const PAYEE_NAME = [
+  "nomeRecebedor",
+  "nomeDestino",
+  "nomeFavorecido",
+  "nomeBeneficiario",
+  "nomeCedente",
+];
+const PAYEE_DOC = [
+  "cpfCnpjRecebedor",
+  "cnpjCpfRecebedor",
+  "documentoRecebedor",
+  "cpfCnpjFavorecido",
+  "cpfCnpjBeneficiario",
+  "cnpjCpfBeneficiario",
+  "documentoBeneficiario",
+];
+/** Campo de nome/documento que é do NOSSO lado na operação — nunca contraparte. */
+const PAYER_KEY = /(pagador|origem)/i;
+const PAYEE_KEY = /(recebedor|destino|favorecido|beneficiario|cedente)/i;
+
 /**
  * Quem está do outro lado, a partir de `detalhes`.
  *
+ * O `detalhes` traz OS DOIS lados (pagador e recebedor), e um deles somos nós:
+ * num crédito o outro lado é o pagador; num débito, o recebedor. Ler sempre o
+ * pagador primeiro punha a própria locadora como contraparte de toda saída.
+ *
  * O objeto muda de forma por tipo de lançamento (pix, TED, boleto), e o nome
  * exato dos campos não está na doc pública — então lemos as chaves conhecidas
- * primeiro e, se nenhuma aparecer, varremos por PADRÃO de nome. É de propósito:
- * é melhor pescar "nomeOrigem" que a gente não previu do que devolver null e
- * deixar o operador sem saber quem pagou.
+ * do lado certo primeiro e, se nenhuma aparecer, varremos por PADRÃO de nome,
+ * pulando as chaves do nosso lado. Sem a operação (C/D), cai na ordem antiga.
  */
 export function counterpartyFrom(
   detalhes: Record<string, unknown> | undefined,
+  operation: "C" | "D" | null = null,
 ): BankCounterparty | null {
   if (!detalhes || typeof detalhes !== "object") return null;
 
+  const ours = operation === "D" ? PAYER_KEY : operation === "C" ? PAYEE_KEY : null;
+  const names =
+    operation === "D" ? [...PAYEE_NAME, ...PAYER_NAME] : [...PAYER_NAME, ...PAYEE_NAME];
+  const docs =
+    operation === "D" ? [...PAYEE_DOC, ...PAYER_DOC] : [...PAYER_DOC, ...PAYEE_DOC];
+  // Com a operação conhecida, as chaves do nosso lado não entram nem na lista.
+  const theirs = (keys: string[]) => (ours ? keys.filter((k) => !ours.test(k)) : keys);
+
   const name =
-    pickString(detalhes, [
-      "nomePagador",
-      "nomeRecebedor",
-      "nomeOrigem",
-      "nomeDestino",
-      "nomeFavorecido",
-      "nomeEmpresaPagador",
-    ]) ?? pickByPattern(detalhes, /^nome/i);
+    pickString(detalhes, theirs(names)) ??
+    pickByPattern(detalhes, /^nome/i, ours);
 
   const document =
-    pickString(detalhes, [
-      "cpfCnpjPagador",
-      "cpfCnpjRecebedor",
-      "cnpjCpfPagador",
-      "cnpjCpfRecebedor",
-      "documentoPagador",
-    ]) ?? pickByPattern(detalhes, /(cpf|cnpj|documento)/i);
+    pickString(detalhes, theirs(docs)) ??
+    pickByPattern(detalhes, /(cpf|cnpj|documento)/i, ours);
 
   const endToEndId =
     pickString(detalhes, ["endToEndId", "endToEnd", "idEndToEnd"]) ??
@@ -105,6 +137,17 @@ export function counterpartyFrom(
   return { name, document, endToEndId };
 }
 
+
+/** CPF/CNPJ de pagador e recebedor, cada um só pelas chaves do seu lado. */
+export function partiesFrom(
+  detalhes: Record<string, unknown> | undefined,
+): { payerDocument: string | null; payeeDocument: string | null } | null {
+  if (!detalhes || typeof detalhes !== "object") return null;
+  return {
+    payerDocument: pickString(detalhes, PAYER_DOC),
+    payeeDocument: pickString(detalhes, PAYEE_DOC),
+  };
+}
 
 /** Valor que pode vir número ou string ("1234.56"). */
 function toNumber(v: number | string | undefined | null): number {
