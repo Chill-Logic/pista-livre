@@ -5,6 +5,7 @@ import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../../rental-dto";
+import { rentalSignatureFields } from "../../rental-signature";
 
 export const OPTIONS = preflight;
 
@@ -16,7 +17,8 @@ export const OPTIONS = preflight;
  * sent, else the company's (LESSOR) latest inspection of this rental done from
  * the day before the handover on is linked; none = recorded as "without
  * inspection" (for the record only — never shown). Future date → 422; draft or
- * finished rental → 409.
+ * finished rental → 409. Before the contract is signed (or dated before the
+ * signature) it is allowed, and the rental carries `handoverWarning`.
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
@@ -55,6 +57,6 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       inspectionId,
       today: todayCalendarInBrasilia(),
     });
-    return NextResponse.json(toRentalDetailDto(rental));
+    return NextResponse.json({ ...toRentalDetailDto(rental), ...(await rentalSignatureFields(rental)) });
   },
 );

@@ -3,6 +3,7 @@ import { container } from "@/infra/container";
 import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalDetailDto } from "../rental-dto";
+import { rentalSignatureFields } from "../rental-signature";
 import { rentalBillingDayLabel } from "@/app/api/v1/me/me-dto";
 import { terminationDto } from "./termination/termination-write";
 import { assertRentalRefs, pickRentalBody } from "../rental-write";
@@ -25,6 +26,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       customer: { id: rental.customer.id, name: rental.customer.name, document: rental.customer.document },
       billingDayLabel: await rentalBillingDayLabel(rental),
       termination: await terminationDto(rental),
+      // Vehicle out before the contract was signed: a warning until the end.
+      ...(await rentalSignatureFields(rental)),
       documents: documents.map(toDocumentDto),
     }));
   },
