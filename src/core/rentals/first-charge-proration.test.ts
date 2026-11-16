@@ -102,4 +102,22 @@ describe("firstChargeProration", () => {
     assert.equal(p?.days, 10);
     assert.equal(p?.from, "2026-11-14");
   });
+
+  it("sem cobrança de aluguel, um corte velho de outra tentativa não some com o proporcional (LOC-ZX8J3HYG)", () => {
+    const r = rental({
+      startDate: day("2026-11-11"),
+      rateSegments: [
+        { from: "2026-11-11", rate: 1400, ratePeriod: "MONTHLY", debtShare: 0, debtSharePeriod: "WEEKLY" },
+        { from: "2026-12-06", rate: 1400, ratePeriod: "MONTHLY", debtShare: 0, debtSharePeriod: "WEEKLY", restart: true },
+      ],
+    } as Partial<Rental>);
+    // Sem fresh, o corte de 06/12 faz 05/12 parecer ciclo exato.
+    assert.equal(firstChargeProration(r, day("2026-12-05")), null);
+    const p = firstChargeProration(r, day("2026-12-05"), { fresh: true });
+    assert.equal(p?.days, 24);
+    assert.equal(p?.prorated, 1120);
+    const q = firstChargeProration(r, day("2026-12-07"), { fresh: true });
+    assert.equal(q?.days, 26);
+    assert.equal(q?.prorated, 1213.33);
+  });
 });

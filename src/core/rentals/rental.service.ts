@@ -1,4 +1,5 @@
 import { todayCalendarInBrasilia } from "../shared/date";
+import { withoutStaleRestarts } from "./first-charge-proration";
 import { randomUUID } from "node:crypto";
 import {
   debtProportion,
@@ -251,8 +252,22 @@ export class RentalService {
    * vencimento) e, se ninguém definiu, a conta passa a contar do início da
    * locação — assim o extrato vê o mesmo pedaço que foi cobrado.
    */
-  async applyFirstChargeProration(id: string, proration: FirstChargeProration): Promise<Rental> {
+  /** Removes the leftover cycle cuts of an earlier enable (only called with no rent charge). */
+  async clearStaleRestarts(id: string): Promise<Rental> {
     const rental = await this.getById(id);
+    const segments = rateSegmentsOf(rental);
+    if (!segments.some((s) => s.restart)) return rental;
+    return this.saveSegments(rental, rateSegmentsOf(withoutStaleRestarts(rental)));
+  }
+
+  async applyFirstChargeProration(
+    id: string,
+    proration: FirstChargeProration,
+    opts: { fresh?: boolean } = {},
+  ): Promise<Rental> {
+    const loaded = await this.getById(id);
+    // No rent charge yet: leftover cuts from an earlier enable are replaced.
+    const rental = opts.fresh ? withoutStaleRestarts(loaded) : loaded;
     const segments = rateSegmentsOf(rental);
     let updated = rental;
     if (segments[segments.length - 1].from < proration.segment.from) {

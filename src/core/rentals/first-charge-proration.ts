@@ -75,8 +75,29 @@ function periodAfter(start: Date, period: RateSegment["ratePeriod"]): Date {
   }
 }
 
-/** null = não cabe proporcional (diária, pré-pago, ou o pedaço é exatamente um ciclo). */
-export function firstChargeProration(rental: Rental, firstDue: Date): FirstChargeProration | null {
+/**
+ * Sem nenhuma cobrança de aluguel ainda, os cortes de ciclo (`restart`) que
+ * sobraram de uma tentativa anterior de habilitar (ligou com proporcional e
+ * desligou) não valem mais: a 1ª cobrança escolhida agora é que ancora a
+ * série. Mantê-los fazia o vencimento igual ao corte velho sumir com o
+ * proporcional e os outros misturarem a conta (caso LOC-ZX8J3HYG, 16/11).
+ */
+export function withoutStaleRestarts(rental: Rental): Rental {
+  const kept = rateSegmentsOf(rental).filter((s) => !s.restart);
+  return { ...rental, rateSegments: kept } as Rental;
+}
+
+/**
+ * null = não cabe proporcional (diária, pré-pago, ou o pedaço é exatamente um
+ * ciclo). `fresh` = a locação não tem cobrança de aluguel: cortes antigos são
+ * ignorados (`withoutStaleRestarts`).
+ */
+export function firstChargeProration(
+  input: Rental,
+  firstDue: Date,
+  opts: { fresh?: boolean } = {},
+): FirstChargeProration | null {
+  const rental = opts.fresh ? withoutStaleRestarts(input) : input;
   if (rental.rentBillingTiming !== "CYCLE_END") return null;
   const due = utcDay(firstDue);
   const start = utcDay(rentCountStartOf(rental));

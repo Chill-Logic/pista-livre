@@ -55,7 +55,10 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
         try {
           const rental = await container.rentals.getById(id);
           if (!(await container.billing.hasRentChargeOn(id, new Date(firstDueDate)))) {
-            const proration = prorate ? firstChargeProration(rental, new Date(firstDueDate)) : null;
+            const fresh = !(await container.billing.listStoredChargesByRental(id)).some((c) => c.purpose === "RENT");
+            const proration = prorate ? firstChargeProration(rental, new Date(firstDueDate), { fresh }) : null;
+            // Full first charge on a rental without rent charges: drop old cuts too.
+            if (fresh && !proration) await container.rentals.clearStaleRestarts(id);
             // Domingo/feriado: vence no dia útil anterior; a vigência segue a data escolhida.
             const due =
               rental.ratePeriod === "DAILY"
@@ -78,7 +81,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
                 note: proration ? prorationNote(proration) : null,
               }),
             });
-            if (proration) await container.rentals.applyFirstChargeProration(id, proration);
+            if (proration) await container.rentals.applyFirstChargeProration(id, proration, { fresh });
             firstCharge = await chargeDtoById(payment.id);
           }
         } catch (error) {

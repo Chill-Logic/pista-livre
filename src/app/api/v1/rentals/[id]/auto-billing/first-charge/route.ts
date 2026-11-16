@@ -26,7 +26,8 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const due = optIsoDate(new URL(req.url).searchParams.get("firstDueDate"), "firstDueDate");
     if (!due) throw new ValidationError("Dados inválidos", { firstDueDate: "Informe a data" });
     const rental = await container.rentals.getById(id);
-    const p = firstChargeProration(rental, new Date(due));
+    const fresh = !(await container.billing.listStoredChargesByRental(id)).some((c) => c.purpose === "RENT");
+    const p = firstChargeProration(rental, new Date(due), { fresh });
     // Where it actually falls: Sunday/holiday → the previous business day.
     const dueDate =
       rental.ratePeriod === "DAILY" ? due : dueDayFor(new Date(due)).toISOString().slice(0, 10);
