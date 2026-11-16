@@ -51,6 +51,19 @@ export function isNonDueDay(day: Date): boolean {
   return day.getUTCDay() === 0 || isNationalHoliday(day);
 }
 
+/**
+ * Onde um vencimento cai (regra do dono, 2026-11-15): o próprio dia, ou o
+ * ÚLTIMO dia anterior que não é domingo nem feriado nacional. Antes empurrava
+ * para frente; mas o Asaas falha em notificar em feriado e o cliente acabava
+ * pagando multa/juros à toa — vencer no dia útil anterior evita isso. Só o
+ * vencimento anda: a vigência (referenceDate) segue a data original.
+ */
+export function dueDayFor(day: Date): Date {
+  let d = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
+  for (let i = 0; i < 7 && isNonDueDay(d); i += 1) d = new Date(d.getTime() - DAY_MS);
+  return d;
+}
+
 /** O próprio dia, ou o próximo que não é domingo nem feriado nacional. */
 export function nextDueDay(day: Date): Date {
   let d = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));

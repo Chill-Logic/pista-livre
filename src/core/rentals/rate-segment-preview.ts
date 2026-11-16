@@ -1,4 +1,4 @@
-import { nextDueDay } from "../shared/business-day";
+import { dueDayFor } from "../shared/business-day";
 
 // Pure (no server deps): the gestão's dialog runs it in the browser and the v1
 // API serves the same numbers to the SPA — one preview, never two.
@@ -37,9 +37,9 @@ export function transitionPreview(input: {
   const today = parse(input.today);
   const nominalOf = (cs: Date) =>
     input.timing === "CYCLE_START" ? cs : cycleEnd(cs, input.period);
-  // Fora da diária, domingo/feriado empurra só o vencimento (como no ciclo).
+  // Fora da diária, domingo/feriado antecipa só o vencimento (como no ciclo).
   const dueOf = (cs: Date) =>
-    input.period === "DAILY" ? nominalOf(cs) : nextDueDay(nominalOf(cs));
+    input.period === "DAILY" ? nominalOf(cs) : dueDayFor(nominalOf(cs));
   const firstNominal = nominalOf(s);
   const firstDue = dueOf(s);
   let catchUp = 0;

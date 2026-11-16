@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { dueDayFor } from "@/core/shared/business-day";
 import { firstChargeProration } from "@/core/rentals/first-charge-proration";
 import { rateOn } from "@/core/rentals/rate-segments";
 import { ValidationError } from "@/core/shared/errors";
@@ -55,6 +56,11 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
           const rental = await container.rentals.getById(id);
           if (!(await container.billing.hasRentChargeOn(id, new Date(firstDueDate)))) {
             const proration = prorate ? firstChargeProration(rental, new Date(firstDueDate)) : null;
+            // Domingo/feriado: vence no dia útil anterior; a vigência segue a data escolhida.
+            const due =
+              rental.ratePeriod === "DAILY"
+                ? firstDueDate
+                : dueDayFor(new Date(firstDueDate)).toISOString().slice(0, 10);
             const payment = await container.billing.createCharge({
               channel,
               rentalId: id,
@@ -62,7 +68,8 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
               purpose: "RENT",
               method: rental.paymentMethod ?? "PIX",
               amount: proration ? proration.prorated : rateOn(rental, new Date(firstDueDate)),
-              dueDate: firstDueDate,
+              dueDate: due,
+              ...(due !== firstDueDate ? { referenceDate: firstDueDate } : {}),
               description: buildChargeDescription({
                 purpose: "RENT",
                 ratePeriod: rental.ratePeriod,

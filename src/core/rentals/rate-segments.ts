@@ -1,6 +1,6 @@
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental, RentBillingTiming } from "./rental.entity";
-import { nextDueDay } from "../shared/business-day";
+import { dueDayFor } from "../shared/business-day";
 
 /**
  * Trecho da linha do tempo de valores da locação: a partir de `from`, vale
@@ -232,7 +232,7 @@ export function rentCycleAt(
   return {
     start: s,
     end,
-    due: period === "DAILY" ? nominalDue : nextDueDay(nominalDue),
+    due: period === "DAILY" ? nominalDue : dueDayFor(nominalDue),
     nominalDue,
     period,
     partial: end < naturalEnd,
