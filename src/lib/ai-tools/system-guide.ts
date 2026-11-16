@@ -382,8 +382,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "O cliente recebe o modelo da locação dele sozinho: ao criar ou ativar a locação, quando a periodicidade muda e ao vincular ao Asaas. Diária vem com tudo desligado (o pix é direto no banco).",
       "Na ficha do cliente, card \"Notificações do Asaas\": mostra o que está no Asaas agora, \"Aplicar modelo\" refaz pelo modelo e dá para ajustar à mão e \"Salvar no Asaas\" (vale até o próximo momento automático).",
       "Só o administrador muda os modelos. Mudar um modelo não reescreve quem já está configurado: vale no próximo momento automático ou pelo \"Aplicar modelo\".",
-    ].join("
-"),
+    ].join("\n"),
   },
   {
     id: "usuarios-ia",
