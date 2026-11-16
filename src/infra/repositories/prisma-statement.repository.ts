@@ -10,6 +10,7 @@ import type {
 } from "@/core/statements/statement.entity";
 import type {
   CreateStatementExportData,
+  DescribedNote,
   SaveStatementNoteData,
   SetStatementInternalData,
   StatementRepository,
@@ -50,6 +51,21 @@ function toExport(row: StatementExportRow): StatementExport {
 
 export class PrismaStatementRepository implements StatementRepository {
   constructor(private readonly prisma: PrismaClient) {}
+
+  async describedNotes(limit: number): Promise<DescribedNote[]> {
+    const rows = await this.prisma.statementNote.findMany({
+      where: { note: { not: "" } },
+      orderBy: { updatedAt: "desc" },
+      take: limit,
+    });
+    return rows.map((row) => ({
+      source: row.source as StatementSourceKind,
+      note: row.note,
+      transactionDate: row.transactionDate ? isoDate(row.transactionDate) : null,
+      amount: row.amount == null ? null : Number(row.amount),
+      originalDescription: row.originalDescription,
+    }));
+  }
 
   async notesByKeys(
     source: StatementSourceKind,

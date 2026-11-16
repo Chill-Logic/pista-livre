@@ -3,7 +3,9 @@ import { z } from "zod";
 import type { AiToolContext, AiToolInfo } from "@/core/ai-tools/ai-tool.entity";
 import { ValidationError } from "@/core/shared/errors";
 
-type AiToolBase = Omit<AiToolInfo, "defaultOff" | "kind" | "area" | "alwaysOn"> & {
+type AiToolBase = Omit<AiToolInfo, "defaultOff" | "kind" | "area" | "alwaysOn" | "readOnly"> & {
+  /** A read that saves a record (e.g. an export in the history): not read-only. */
+  savesRecord?: boolean;
   /** Off until the admin turns it on (sensitive reads). Writes are always off by default. */
   defaultOff?: boolean;
   /** Everyone has it and it can't be taken away (never a write). */

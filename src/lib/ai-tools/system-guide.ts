@@ -376,6 +376,19 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "extrato-pelo-livrinho",
+    area: "Cobrança e financeiro",
+    title: "Extrato pelo Livrinho (e pelo MCP): planilha e descrições",
+    keywords: ["me manda o extrato", "extrato de outubro", "extrato dos últimos 30 dias", "planilha do extrato pelo livrinho", "descrever lançamentos", "descrever o extrato", "descrição das transações", "reembolso referente à manutenção"],
+    text: [
+      "Peça ao Livrinho (ou ao Claude pelo MCP) \"me manda o extrato de outubro\", \"extrato de 05/10 a 20/10\" ou \"extrato dos últimos 30 dias\": ele gera as mesmas planilhas da tela, com TODOS os lançamentos do período, e manda o link para baixar.",
+      "A exportação fica no histórico de Financeiro › Extrato como feita por \"<seu nome> através do Agente de IA\".",
+      "Para descrever os lançamentos, peça \"descreve o extrato de outubro\": ele cruza cada lançamento com o que o sistema já tem (manutenção, reembolso, conta do mês, parcela de dívida, cobrança e pix de aluguel com o mesmo valor perto da data) e com as descrições que já escrevemos antes, e propõe textos como \"Reembolso referente à manutenção de 12/10 da CG 160\".",
+      "Ele só grava depois que você confirma a prévia (antes → depois de cada linha). A descrição do banco nunca muda; a nossa aparece na tela e na planilha do contador.",
+      "As ferramentas de extrato vêm desligadas: o admin libera em Configurações › Integrações › Permissões (\"Exportar extrato\", \"Extrato completo\", \"Contexto para descrever o extrato\" e \"Descrever lançamentos do extrato\").",
+    ].join("\n"),
+  },
+  {
     id: "empresa",
     area: "Configurações",
     title: "Dados e documentos da empresa",

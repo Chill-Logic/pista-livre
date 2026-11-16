@@ -314,6 +314,11 @@ export class StatementService {
     });
   }
 
+  /** Descrições já escritas (o histórico que a IA consulta para descrever igual). */
+  describedNotes(limit = 1000) {
+    return this.repo.describedNotes(limit);
+  }
+
   listExports(limit = 50): Promise<StatementExport[]> {
     return this.repo.listExports(limit);
   }

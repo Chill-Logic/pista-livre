@@ -39,6 +39,12 @@ export interface AiToolInfo {
   area: string;
   /** Everyone has it, always (not on the permissions screen): e.g. reporting a gap. */
   alwaysOn: boolean;
+  /**
+   * Only looks (MCP `readOnlyHint`). A read that leaves a record behind — the
+   * exported spreadsheet saved in the history — is not: runs right away, but
+   * says so.
+   */
+  readOnly: boolean;
 }
 
 /** The document a chat is editing (draft tools change `html` in place). */

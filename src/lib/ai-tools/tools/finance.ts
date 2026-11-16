@@ -685,7 +685,7 @@ export const FINANCE_TOOLS: AiTool[] = [
     name: "extrato_bancario",
     title: "Extrato bancário",
     description:
-      "Movimentos do extrato das contas (Asaas e Inter), o mesmo da tela Financeiro › Extrato: até 50, mais recentes primeiro, com data, conta, tipo, descrição, contraparte, valor (negativo = saída) e se é transferência entre as nossas contas. Traz os totais do período por conta prontos do servidor (entradas, saídas, resultado, sem as transferências internas) — use-os, não some os movimentos. de/ate AAAA-MM-DD; padrão: os últimos 30 dias. Conta fora do ar vem com o erro, sem derrubar a outra.",
+      "Resumo do extrato das contas (Asaas e Inter), o mesmo da tela Financeiro › Extrato: os 50 movimentos mais recentes (para TODAS as linhas use extrato_completo; para mandar a planilha, exportar_extrato), com data, conta, tipo, descrição, contraparte, valor (negativo = saída) e se é transferência entre as nossas contas. Traz os totais do período por conta prontos do servidor (entradas, saídas, resultado, sem as transferências internas) — use-os, não some os movimentos. de/ate AAAA-MM-DD; padrão: os últimos 30 dias. Conta fora do ar vem com o erro, sem derrubar a outra.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,

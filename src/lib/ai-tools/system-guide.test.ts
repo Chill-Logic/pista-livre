@@ -48,6 +48,10 @@ describe("manual: novas seções", () => {
     assert.equal(first("extrato do inter"), "extrato-bancario");
     assert.equal(first("transferência entre contas"), "extrato-bancario");
   });
+  it("acha o extrato pelo Livrinho", () => {
+    assert.equal(first("me manda o extrato de outubro"), "extrato-pelo-livrinho");
+    assert.equal(first("descrever lançamentos"), "extrato-pelo-livrinho");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

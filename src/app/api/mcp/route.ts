@@ -115,9 +115,9 @@ export async function POST(req: Request) {
         inputSchema: t.inputSchema,
         annotations: {
           title: t.title,
-          readOnlyHint: t.kind === "read",
+          readOnlyHint: t.readOnly,
           destructiveHint: false,
-          idempotentHint: t.kind === "read",
+          idempotentHint: t.readOnly,
           openWorldHint: false,
         },
       })),

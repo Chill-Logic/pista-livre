@@ -35,6 +35,15 @@ export interface CreateStatementExportData {
   createdByName: string | null;
 }
 
+/** Uma descrição nossa já gravada, com o que o banco dizia da linha. */
+export interface DescribedNote {
+  source: StatementSourceKind;
+  note: string;
+  transactionDate: string | null;
+  amount: number | null;
+  originalDescription: string | null;
+}
+
 export interface StatementRepository {
   /** Notas de uma origem pelas chaves das linhas exibidas (uma query só). */
   notesByKeys(
@@ -49,6 +58,12 @@ export interface StatementRepository {
   saveNote(data: SaveStatementNoteData): Promise<void>;
   /** Marca/desmarca a linha como transferência entre as nossas contas. */
   setInternal(data: SetStatementInternalData): Promise<void>;
+  /**
+   * As descrições já escritas (texto não vazio), mais recentes primeiro, com o
+   * snapshot da linha — o histórico de onde a IA tira o "como já descrevemos
+   * isso antes".
+   */
+  describedNotes(limit: number): Promise<DescribedNote[]>;
   /** Exportações já feitas, mais recentes primeiro. */
   listExports(limit: number): Promise<StatementExport[]>;
   findExportById(id: string): Promise<StatementExport | null>;
