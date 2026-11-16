@@ -1096,3 +1096,12 @@ operação — `rental.created`, `rental.status`, `vehicle.status`, `customer.cr
   (`notifications.job.ts`: resumo do dia na janela de 4 h após o horário, uma vez por dia; pix para conciliar a cada 30 min).
 - Push: Web Push com VAPID (`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`); sem as chaves, `pushPublicKey` = null
   e só o sininho funciona. Assinatura que o serviço de push devolve 404/410 é apagada sozinha.
+
+
+## Cobrar o saldo devedor (link público de pagamento) — 1.29.0
+
+- `GET /rentals/:id/payment-links` (staff) → `{balance, charges[] (as que um link novo agruparia), openLink, items[]}`.
+- `POST /rentals/:id/payment-links {amount?}` (staff, IK) → 201 o link `{id, url, state, amount, expiresAt, groupedCharges[], …}`; 409 se já há link aberto.
+- `POST /payment-links/:id/renew` · `POST /payment-links/:id/cancel` (staff) → o link.
+- `GET /public/pay/:token` (sem login) → `{state OPEN|EXPIRED|PAID, firstName, description, amount, expiresAt, pix{payload, encodedImage}, cardOptions[{installments, total, perInstallment, interest}], cardBlocked, paidMethod, paidAt, company{name, whatsapp}}`; 404 inexistente/cancelado.
+- `POST /public/pay/:token/card {installments, card{holderName, number, expiryMonth, expiryYear, ccv}, holderInfo{name, email, cpfCnpj, postalCode, addressNumber, phone}}` (sem login, 5/min por IP) → o checkout pago, ou 422 (recusa/validação, `fields` por `card.*`/`holderInfo.*`).

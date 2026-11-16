@@ -2,6 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { ProviderError, UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import type {
   AsaasCustomerData,
+  CreateCardChargeInput,
+  CreateCardChargeResult,
   CreateChargeInput,
   CreateChargeResult,
   CreateTransferInput,
@@ -462,6 +464,44 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       externalId: payment.id,
       status: payment.status,
       invoiceUrl: payment.invoiceUrl,
+    };
+  }
+
+  /**
+   * Cartão na hora: `POST /payments` com billingType CREDIT_CARD e os dados do
+   * cartão — o Asaas tokeniza e cobra numa chamada só, e responde aprovado
+   * (CONFIRMED) ou recusado (400 com a descrição). O corpo NUNCA vai para log:
+   * `request` só registra o caminho em falha de rede, e o erro do Asaas sai
+   * pela descrição dele, que não traz o cartão.
+   */
+  async createCardCharge(input: CreateCardChargeInput): Promise<CreateCardChargeResult> {
+    const many = input.installments > 1;
+    const payment = await this.request<{
+      id: string;
+      status: string;
+      installment?: string | null;
+      creditCard?: { creditCardNumber?: string | null; creditCardBrand?: string | null } | null;
+    }>("/payments", {
+      body: {
+        customer: input.asaasCustomerId,
+        billingType: "CREDIT_CARD",
+        dueDate: input.dueDate,
+        description: input.description,
+        externalReference: input.externalReference,
+        ...(many
+          ? { installmentCount: input.installments, totalValue: input.totalValue }
+          : { value: input.totalValue }),
+        creditCard: input.card,
+        creditCardHolderInfo: input.holderInfo,
+        remoteIp: input.remoteIp,
+      },
+    });
+    return {
+      externalId: payment.id,
+      installmentId: payment.installment ?? null,
+      status: payment.status,
+      last4: payment.creditCard?.creditCardNumber ?? null,
+      brand: payment.creditCard?.creditCardBrand ?? null,
     };
   }
 

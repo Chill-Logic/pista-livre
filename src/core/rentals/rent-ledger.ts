@@ -44,6 +44,13 @@ export interface RentLedger {
   from: Date;
   /** Fim da janela: hoje (Brasília) ou o fim da locação. */
   through: Date;
+  /**
+   * Até quando um PAGAMENTO conta: o próprio `through`, salvo na locação já
+   * encerrada sem filtro, em que NÃO tem limite (null) — o saldo de quem
+   * devolveu a moto é pago DEPOIS do fim (a cobrança do saldo devedor vence na
+   * validade do link), e antes esse pagamento caía fora da janela e não abatia.
+   */
+  paymentsThrough: Date | null;
   fromIsManual: boolean;
   /** De onde vem o início: "contar a partir de", 1ª cobrança ou a retirada (dia seguinte no pós-pago). */
   fromSource: "MANUAL" | "FIRST_CHARGE" | "HANDOVER";
@@ -178,18 +185,20 @@ export function buildRentLedger(input: {
     }
   }
 
+  const filtered =
+    from.getTime() !== anchor.getTime() ||
+    through.getTime() !== baseThrough.getTime();
   return {
     from,
     through,
+    paymentsThrough: ended && !filtered ? null : through,
     fromIsManual: rental.rentReconcileFrom != null,
     fromSource: rental.rentReconcileFrom
       ? "MANUAL"
       : charges.some((c) => c.purpose === "RENT" && c.dueDate != null)
         ? "FIRST_CHARGE"
         : "HANDOVER",
-    filtered:
-      from.getTime() !== anchor.getTime() ||
-      through.getTime() !== baseThrough.getTime(),
+    filtered,
     dueDays,
     upcomingDays,
     current,

@@ -256,14 +256,14 @@ model Lead {
   firstLanding     String?
   firstTouchAt     DateTime?
   // Atribuição — último toque (sessão da conversão).
-  lastUtmSource   String?
-  lastUtmMedium   String?
-  lastUtmCampaign String?
-  lastUtmTerm     String?
-  lastUtmContent  String?
-  lastReferrer    String?
-  lastLanding     String?
-  lastTouchAt     DateTime?
+  lastUtmSource    String?
+  lastUtmMedium    String?
+  lastUtmCampaign  String?
+  lastUtmTerm      String?
+  lastUtmContent   String?
+  lastReferrer     String?
+  lastLanding      String?
+  lastTouchAt      DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -516,18 +516,18 @@ enum TransferStatus {
 model User {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String
-  role         UserRole @default(AGENT)
-  cpf          String?  // nullable p/ registros antigos; obrigatório nas validações novas
-  phone        String?  // só dígitos (DDD + número); opcional
+  companyId            String?
+  id                   String    @id @default(cuid())
+  name                 String
+  email                String    @unique
+  passwordHash         String
+  role                 UserRole  @default(AGENT)
+  cpf                  String? // nullable p/ registros antigos; obrigatório nas validações novas
+  phone                String? // só dígitos (DDD + número); opcional
   // Data de nascimento (data de calendário — formatar em UTC). Opcional:
   // usuários antigos não têm. Alimenta o banner de aniversariantes do painel.
-  birthDate    DateTime?
-  lastLoginAt  DateTime? // último login bem-sucedido (null = nunca acessou)
+  birthDate            DateTime?
+  lastLoginAt          DateTime? // último login bem-sucedido (null = nunca acessou)
   // PWA: 1º e último uso pelo app instalado (header X-Client-Mode: pwa), clique em
   // "Instalar" no convite e quando o convite foi dispensado. null = nunca.
   pwaFirstUsedAt       DateTime?
@@ -535,9 +535,9 @@ model User {
   pwaInstalledAt       DateTime?
   pwaInviteDismissedAt DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
-  tokenVersion Int       @default(0)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  tokenVersion         Int       @default(0)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   paymentCards PaymentCard[]
 
@@ -549,28 +549,28 @@ model User {
 // modelado por Company para permitir multi-tenant (ERP) no futuro sem retrofit.
 // Substitui gradualmente o hardcode em src/infra/config/company.ts (contratos).
 model Company {
-  id            String   @id @default(cuid())
-  slug          String   @unique // gerado; base p/ futura URL /gestao/<slug>/*
-  document      String   @unique // CNPJ (dado público de registro — plaintext)
-  legalName     String // razão social
-  tradeName     String // nome fantasia
+  id             String        @id @default(cuid())
+  slug           String        @unique // gerado; base p/ futura URL /gestao/<slug>/*
+  document       String        @unique // CNPJ (dado público de registro — plaintext)
+  legalName      String // razão social
+  tradeName      String // nome fantasia
   representative String? // representante legal (usado em contratos)
-  email         String?
-  phone         String?
+  email          String?
+  phone          String?
   // WhatsApp comercial (só dígitos, com DDI) — é o número que recebe o
   // briefing do questionário. Separado do `phone` porque o contato de
   // atendimento raramente é o telefone cadastral.
-  whatsapp      String?
-  addressLine   String?
-  addressNumber String?
-  neighborhood  String?
-  complement    String?
-  city          String?
-  state         String?
-  zip           String?
-  integrations  Integration[]
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  whatsapp       String?
+  addressLine    String?
+  addressNumber  String?
+  neighborhood   String?
+  complement     String?
+  city           String?
+  state          String?
+  zip            String?
+  integrations   Integration[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 
   @@map("companies")
 }
@@ -596,110 +596,110 @@ model Integration {
 model Customer {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id            String    @id @default(cuid())
-  name          String
-  email         String    @unique
-  phone         String
+  companyId                String?
+  id                       String         @id @default(cuid())
+  name                     String
+  email                    String         @unique
+  phone                    String
   // Cadastro (PROSPECT) x cliente efetivado (ACTIVE). Vira ACTIVE quando um
   // contrato dele é assinado ou quando uma locação dele fica ativa.
-  status        CustomerStatus @default(PROSPECT)
+  status                   CustomerStatus @default(PROSPECT)
   // CPF/CNPJ cifrado em repouso (AES-256-GCM, ver field-cipher). NÃO é mais
   // @unique (ciphertext usa IV aleatório → valores diferentes p/ o mesmo CPF).
   // A unicidade e os lookups por CPF vão pelo blind index abaixo.
-  document      String
+  document                 String
   // Blind index (HMAC determinístico do CPF só-dígitos) — permite igualdade e
   // unicidade sobre a coluna cifrada. Nullable p/ backfill; preenchido no boot.
-  documentHash  String?   @unique
+  documentHash             String?        @unique
   // Elo com o customer no Asaas (identidade de pagamento). Nosso Customer é a
   // fonte da verdade; isto é só o ponteiro (find-or-create por CPF). null = ainda
   // não vinculado.
-  asaasCustomerId String? @unique
+  asaasCustomerId          String?        @unique
   // Portal do cliente (/area-cliente). NÃO unifica com User: cliente é uma
   // entidade própria. null = ainda não trocou; nesse caso a senha é o CPF.
-  passwordHash  String?
-  lastLoginAt   DateTime? // último login no portal (null = nunca acessou)
+  passwordHash             String?
+  lastLoginAt              DateTime? // último login no portal (null = nunca acessou)
   // PWA: 1º e último uso pelo app instalado (header X-Client-Mode: pwa), clique em
   // "Instalar" no convite e quando o convite foi dispensado. null = nunca.
-  pwaFirstUsedAt       DateTime?
-  pwaLastUsedAt        DateTime?
-  pwaInstalledAt       DateTime?
-  pwaInviteDismissedAt DateTime?
+  pwaFirstUsedAt           DateTime?
+  pwaLastUsedAt            DateTime?
+  pwaInstalledAt           DateTime?
+  pwaInviteDismissedAt     DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
-  tokenVersion  Int       @default(0)
+  tokenVersion             Int            @default(0)
   // Quando true, as cobranças deste cliente NÃO entram nas métricas de
   // inadimplência (ex.: clientes de teste que sujaram a base).
-  excludeFromMetrics Boolean @default(false)
+  excludeFromMetrics       Boolean        @default(false)
   // Cliente de teste (ex.: criado no Asaas p/ testar) — escondido por padrão
   // na lista de clientes (filtro Reais/Todos/Teste). Visibilidade, não métrica.
-  isTest        Boolean  @default(false)
-  nationality   String?
-  maritalStatus String?
-  profession    String?
+  isTest                   Boolean        @default(false)
+  nationality              String?
+  maritalStatus            String?
+  profession               String?
   // Data de nascimento (data de calendário — formatar em UTC). Opcional:
   // clientes antigos/importados do Asaas não têm. Exibida como idade na ficha.
-  birthDate     DateTime?
-  rg                      String?
+  birthDate                DateTime?
+  rg                       String?
   // Contato de emergência / secundário (3ª pessoa). Plaintext como
   // name/email/phone do próprio cliente — mesma classe de dado, mesma decisão
   // (ver "Criptografia de PII" no CLAUDE.md).
   // Contatos de emergência: lista [{name, relation, phone, email}] (até 5). O
   // e-mail de cada um vira `additionalEmails` no Asaas.
-  emergencyContacts        Json     @default("[]")
+  emergencyContacts        Json           @default("[]")
   // LEGADO (antes era um contato só): o repositório espelha o 1º da lista aqui,
   // para um rollback ler o mesmo dado. Não ler destes campos.
   emergencyContactName     String?
   emergencyContactRelation String? // vínculo: mãe, cônjuge, amigo…
   emergencyContactPhone    String?
   emergencyContactEmail    String?
-  driverLicense           String? // CNH number
-  driverLicenseIssuedAt   DateTime?
-  driverLicenseValidUntil DateTime?
-  addressLine             String?
-  addressNumber           String?
-  neighborhood  String?
-  complement    String?
-  city          String?
-  state         String?
-  zip           String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  driverLicense            String? // CNH number
+  driverLicenseIssuedAt    DateTime?
+  driverLicenseValidUntil  DateTime?
+  addressLine              String?
+  addressNumber            String?
+  neighborhood             String?
+  complement               String?
+  city                     String?
+  state                    String?
+  zip                      String?
+  createdAt                DateTime       @default(now())
+  updatedAt                DateTime       @updatedAt
 
   rentals               Rental[]
   reimbursementRequests ReimbursementRequest[]
   walletMethods         WalletMethod[]
+  // Débitos DO cliente com a gente (sinistro, avaria…).
+  owedDebts             CustomerDebt[]
 
   @@index([companyId])
   @@map("customers")
-  // Débitos DO cliente com a gente (sinistro, avaria…).
-  owedDebts CustomerDebt[]
 }
 
 // A method in a customer's wallet (where a reimbursement pix goes, or a future
 // tokenized card). PIX methods are validated at save via DICT — we snapshot the
 // resolved owner/bank so the customer and staff always see who gets paid.
 model WalletMethod {
-  id         String           @id @default(cuid())
-  customerId String
-  type       WalletMethodType @default(PIX)
-  label      String?
-  isDefault  Boolean          @default(false)
-  active     Boolean          @default(true)
+  id            String           @id @default(cuid())
+  customerId    String
+  type          WalletMethodType @default(PIX)
+  label         String?
+  isDefault     Boolean          @default(false)
+  active        Boolean          @default(true)
   // PIX
-  pixKey     String?
-  pixKeyType PixKeyType?
+  pixKey        String?
+  pixKeyType    PixKeyType?
   // Snapshot validado (DICT) — congelado no cadastro/edição.
-  ownerName       String?
-  ownerDocument   String? // cpf/cnpj mascarado
-  bank            String?
-  validatedAt     DateTime?
+  ownerName     String?
+  ownerDocument String? // cpf/cnpj mascarado
+  bank          String?
+  validatedAt   DateTime?
   // CARD (futuro): token do cartão no provedor + display.
-  cardToken  String?
-  cardBrand  String?
-  cardLast4  String?
-  cardHolder String?
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
+  cardToken     String?
+  cardBrand     String?
+  cardLast4     String?
+  cardHolder    String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
@@ -763,9 +763,9 @@ model Model {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  brand    Brand     @relation(fields: [brandId], references: [id])
-  vehicles Vehicle[]
-  leads    Lead[]
+  brand        Brand         @relation(fields: [brandId], references: [id])
+  vehicles     Vehicle[]
+  leads        Lead[]
   catalogItems CatalogItem[]
 
   @@unique([brandId, slug])
@@ -776,33 +776,33 @@ model Model {
 model Vehicle {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id         String        @id @default(cuid())
-  plate      String        @unique
-  modelId    String // brand is derived from model.brand
-  year       Int
-  categoryId String
-  color      String?
-  chassis    String        @unique // VIN
-  renavam    String        @unique
-  rate       Decimal       @db.Decimal(10, 2)
-  ratePeriod RatePeriod    @default(DAILY)
-  mileage    Int           @default(0)
-  status     VehicleStatus @default(AVAILABLE)
+  companyId            String?
+  id                   String        @id @default(cuid())
+  plate                String        @unique
+  modelId              String // brand is derived from model.brand
+  year                 Int
+  categoryId           String
+  color                String?
+  chassis              String        @unique // VIN
+  renavam              String        @unique
+  rate                 Decimal       @db.Decimal(10, 2)
+  ratePeriod           RatePeriod    @default(DAILY)
+  mileage              Int           @default(0)
+  status               VehicleStatus @default(AVAILABLE)
   /// Titular: em nome de quem está o documento (null = a empresa).
   titleHolderPartnerId String?
   /// Proprietário: de quem é o veículo (null = a empresa). No investimento o
   /// titular é a empresa e o proprietário é o investidor; na administração os dois
   /// são o parceiro.
   ownerPartnerId       String?
-  createdAt  DateTime      @default(now())
-  updatedAt  DateTime      @updatedAt
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   titleHolderPartner Partner? @relation("VehicleTitleHolder", fields: [titleHolderPartnerId], references: [id], onDelete: Restrict)
   ownerPartner       Partner? @relation("VehicleOwner", fields: [ownerPartnerId], references: [id], onDelete: Restrict)
 
-  model        Model         @relation(fields: [modelId], references: [id])
-  category     Category      @relation(fields: [categoryId], references: [id])
+  model         Model                    @relation(fields: [modelId], references: [id])
+  category      Category                 @relation(fields: [categoryId], references: [id])
   rentals       Rental[]
   inspections   Inspection[]
   maintenances  Maintenance[]
@@ -837,50 +837,50 @@ enum BillingChannel {
 model Rental {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id                  String         @id @default(cuid())
-  code                String         @unique // human-friendly reference
-  customerId          String
-  vehicleId           String
-  startDate           DateTime
-  endDate             DateTime? // null = em aberto / renovação automática
+  companyId                 String?
+  id                        String            @id @default(cuid())
+  code                      String            @unique // human-friendly reference
+  customerId                String
+  vehicleId                 String
+  startDate                 DateTime
+  endDate                   DateTime? // null = em aberto / renovação automática
   // Rescisão (locação ATIVA só sai por aqui): dia, motivos (códigos), texto do
   // "Outro", observação, quem e quando registrou. null/vazio = não rescindida.
-  terminatedAt           DateTime?
-  terminationReasons     String[]  @default([])
-  terminationOtherReason String?
-  terminationNotes       String?
-  terminatedByUserId     String?
-  terminationRecordedAt  DateTime?
-  rate                Decimal        @db.Decimal(10, 2) // valor recorrente
-  ratePeriod          RatePeriod     @default(WEEKLY)
-  paymentMethod       PaymentMethod?
-  paymentWeekday      Int? // 0=Dom .. 6=Sáb (cobrança semanal)
+  terminatedAt              DateTime?
+  terminationReasons        String[]          @default([])
+  terminationOtherReason    String?
+  terminationNotes          String?
+  terminatedByUserId        String?
+  terminationRecordedAt     DateTime?
+  rate                      Decimal           @db.Decimal(10, 2) // valor recorrente
+  ratePeriod                RatePeriod        @default(WEEKLY)
+  paymentMethod             PaymentMethod?
+  paymentWeekday            Int? // 0=Dom .. 6=Sáb (cobrança semanal)
   // Automação de cobrança de ALUGUEL (opt-in; job diário só cria se ACTIVE).
   // A caução tem regras próprias (cautionType/…), não usa isto.
-  autoBillingEnabled  Boolean        @default(false)
+  autoBillingEnabled        Boolean           @default(false)
   // Caução: o job emite sozinho as PRÓXIMAS parcelas (3 dias antes de vencer);
   // vencida e não cobrada fica com a equipe (nada retroativo).
-  cautionAutoBilling  Boolean        @default(false)
-  rentBillingTiming   RentBillingTiming @default(CYCLE_END)
+  cautionAutoBilling        Boolean           @default(false)
+  rentBillingTiming         RentBillingTiming @default(CYCLE_END)
   // Canal da automação: ASAAS emite no gateway, MANUAL só aqui (pix direto).
-  billingChannel      BillingChannel @default(ASAAS)
+  billingChannel            BillingChannel    @default(ASAAS)
   // Dias da semana sem cobrança na DIÁRIA (0=Dom..6=Sáb) — a automação pula.
-  billingSkipWeekdays Int[]          @default([])
+  billingSkipWeekdays       Int[]             @default([])
   // Dias específicos abonados na diária ([{ date: "yyyy-mm-dd", reason }]) —
   // ex.: descontados por manutenção que o locatário pagou. A automação pula.
-  billingWaivedDays   Json           @default("[]")
+  billingWaivedDays         Json              @default("[]")
   // Descontos em DINHEIRO no aluguel (ex.: manutenção paga pelo locatário
   // abatida da semana): [{id, date, amount, reason, showInReport}]. Contam como
   // pagamento na conciliação e no extrato. Qualquer periodicidade.
-  rentCredits         Json           @default("[]")
+  rentCredits               Json              @default("[]")
   // Linha do tempo de valores: [{from, rate, debtSharePerWeek}]. Cada dia usa
   // o valor vigente nele (mudar a diária não reescreve o passado). `rate`
   // acima é o vigente HOJE, para as telas e o contrato.
-  rateSegments        Json           @default("[]")
+  rateSegments              Json              @default("[]")
   // De quando a conciliação da diária começa a contar (data de calendário).
   // Null = a partir da 1ª cobrança de aluguel.
-  rentReconcileFrom   DateTime?
+  rentReconcileFrom         DateTime?
   // Retirada do veículo (data de calendário): é dela que o aluguel conta, não
   // da assinatura nem do início do contrato. Quem registrou e a vistoria de
   // saída ligada; `handoverWithoutInspection` = registrou sem vistoria (só
@@ -889,26 +889,26 @@ model Rental {
   handoverByUserId          String?
   handoverInspectionId      String?
   handoverWithoutInspection Boolean?
-  cautionType             CautionType?
-  cautionTotal            Decimal?       @db.Decimal(10, 2)
-  cautionInstallmentValue Decimal?       @db.Decimal(10, 2) // parcela semanal
-  cautionWeekday          Int? // dia da semana da caução semanal (0=Dom..6=Sáb)
-  cautionInstallments     Json? // entrada + saldos: [{label, amount, dueDate}]
-  status              RentalStatus   @default(DRAFT)
-  source              RentalSource   @default(SYSTEM)
-  notes               String?
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
+  cautionType               CautionType?
+  cautionTotal              Decimal?          @db.Decimal(10, 2)
+  cautionInstallmentValue   Decimal?          @db.Decimal(10, 2) // parcela semanal
+  cautionWeekday            Int? // dia da semana da caução semanal (0=Dom..6=Sáb)
+  cautionInstallments       Json? // entrada + saldos: [{label, amount, dueDate}]
+  status                    RentalStatus      @default(DRAFT)
+  source                    RentalSource      @default(SYSTEM)
+  notes                     String?
+  createdAt                 DateTime          @default(now())
+  updatedAt                 DateTime          @updatedAt
 
-  customer     Customer      @relation(fields: [customerId], references: [id])
-  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id])
-  payments               Payment[]
-  receipts               RentReceipt[]
-  contractDrafts         ContractDraft[]
-  contracts              Contract[]
-  inspections            Inspection[]
-  maintenances           Maintenance[]
-  reimbursementRequests  ReimbursementRequest[]
+  customer              Customer               @relation(fields: [customerId], references: [id])
+  vehicle               Vehicle                @relation(fields: [vehicleId], references: [id])
+  payments              Payment[]
+  receipts              RentReceipt[]
+  contractDrafts        ContractDraft[]
+  contracts             Contract[]
+  inspections           Inspection[]
+  maintenances          Maintenance[]
+  reimbursementRequests ReimbursementRequest[]
 
   @@index([status])
   @@index([customerId])
@@ -923,7 +923,7 @@ model Rental {
 model ContractTemplate {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
+  companyId     String?
   id            String   @id @default(cuid())
   name          String
   slug          String   @unique
@@ -945,32 +945,32 @@ model ContractTemplate {
 model Contract {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id              String         @id @default(cuid())
-  rentalId        String
-  templateId      String?
-  templateVersion Int
-  renderedHtml    String
-  variables       Json
-  documentId      String? // the PDF stored as a Document(RENTAL)
-  status          ContractStatus @default(DRAFT)
-  provider        String?
-  externalId      String? // signature-provider document id
-  signUrl         String?
-  signedAt        DateTime?
+  companyId           String?
+  id                  String         @id @default(cuid())
+  rentalId            String
+  templateId          String?
+  templateVersion     Int
+  renderedHtml        String
+  variables           Json
+  documentId          String? // the PDF stored as a Document(RENTAL)
+  status              ContractStatus @default(DRAFT)
+  provider            String?
+  externalId          String? // signature-provider document id
+  signUrl             String?
+  signedAt            DateTime?
   // Substituído: outro contrato do mesmo tipo foi assinado depois (reemitido).
-  revokedAt            DateTime?
-  revokedByContractId  String?
+  revokedAt           DateTime?
+  revokedByContractId String?
   /// Quem gerou o PDF e quem confirmou "revisei os termos" (a mesma pessoa no
   /// fluxo de hoje) e quando; sem FK no usuário, como a auditoria.
-  generatedByUserId String?
-  reviewedByUserId  String?
-  reviewedAt        DateTime?
+  generatedByUserId   String?
+  reviewedByUserId    String?
+  reviewedAt          DateTime?
   /// Os avisos da revisão automática que estavam na tela quando a pessoa
   /// confirmou (ex.: "por semana" numa locação mensal) — vazio = nenhum.
-  reviewWarnings    Json?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  reviewWarnings      Json?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
 
   rental   Rental            @relation(fields: [rentalId], references: [id])
   template ContractTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
@@ -985,21 +985,21 @@ model Contract {
 /// e o MCP mexem no MESMO texto (versão otimista contra edição simultânea).
 /// Um por locação + modelo; some quando o contrato é gerado.
 model ContractDraft {
-  companyId       String?
-  id              String   @id @default(cuid())
+  companyId         String?
+  id                String   @id @default(cuid())
   /// Owner: a rental's contract (rentalId + templateId) OR a partner contract (partnerContractId).
   rentalId          String?
   templateId        String?
   partnerContractId String?  @unique
-  html            String
-  version         Int      @default(1)
+  html              String
+  version           Int      @default(1)
   /// editor | chat | mcp | template (quem fez a última alteração)
-  updatedVia      String   @default("template")
-  updatedByUserId String?
+  updatedVia        String   @default("template")
+  updatedByUserId   String?
   /// Versões anteriores [{version, html, via, userId, at}], as mais novas no fim (até 20).
-  history         Json     @default("[]")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  history           Json     @default("[]")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   rental          Rental?          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
   partnerContract PartnerContract? @relation(fields: [partnerContractId], references: [id], onDelete: Cascade)
@@ -1012,48 +1012,48 @@ model ContractDraft {
 model Payment {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id             String         @id @default(cuid())
+  companyId         String?
+  id                String         @id @default(cuid())
   // null = cobrança avulsa (só cliente, sem locação — emitida no Financeiro ou
   // criada direto no painel do Asaas e reconciliada).
-  rentalId       String?
-  provider       String         @default("asaas")
-  externalId     String?        @unique // Asaas payment id
+  rentalId          String?
+  provider          String         @default("asaas")
+  externalId        String?        @unique // Asaas payment id
   // O que mandamos como externalReference na cobrança (nosso id/rental). Permite
   // o webhook casar de volta mesmo em cobranças criadas antes da integração.
   externalReference String?
-  purpose        PaymentPurpose @default(OTHER)
+  purpose           PaymentPurpose @default(OTHER)
   // Rótulo humano da parcela (ex.: "Entrada", "Saldo 1/3", "Aluguel 12/03").
-  label          String?
-  method         PaymentMethod
-  status         PaymentStatus  @default(PENDING)
-  amount         Decimal        @db.Decimal(10, 2) // valor ORIGINAL da cobrança
-  dueDate        DateTime? // vencimento ORIGINAL
+  label             String?
+  method            PaymentMethod
+  status            PaymentStatus  @default(PENDING)
+  amount            Decimal        @db.Decimal(10, 2) // valor ORIGINAL da cobrança
+  dueDate           DateTime? // vencimento ORIGINAL
   // Aluguel: a vigência (dia/semana/mês) que a cobrança paga, quando difere do
   // vencimento — a diária do feriado regerada para vencer no dia seguinte.
   // null = o próprio vencimento. Só local: o Asaas não conhece.
-  referenceDate  DateTime?
-  invoiceUrl     String?
+  referenceDate     DateTime?
+  invoiceUrl        String?
   // Elo direto com o cliente (deriva da rental, mas guardamos p/ métricas de
   // inadimplência sem join). null em cobranças antigas.
-  customerId      String?
+  customerId        String?
   // Multa (%) e juros (% ao mês) enviados ao provedor na criação. Default
   // 10% / 1% (aplicados a TODO fluxo de geração; editável no form).
-  finePercent     Decimal?      @db.Decimal(5, 2)
-  interestPercent Decimal?      @db.Decimal(5, 2)
+  finePercent       Decimal?       @db.Decimal(5, 2)
+  interestPercent   Decimal?       @db.Decimal(5, 2)
   // Liquidação (preenchido pelo webhook de pagamento): quanto e quando pagou.
   // Com amount+dueDate (originais) dá pra medir atraso e inadimplência.
-  paidValue       Decimal?      @db.Decimal(10, 2)
+  paidValue         Decimal?       @db.Decimal(10, 2)
   // Líquido efetivamente repassado pelo Asaas (paidValue − taxas de transação/
   // notificação). paidValue − netValue = quanto o Asaas reteve.
-  netValue        Decimal?      @db.Decimal(10, 2)
-  paidAt          DateTime?
+  netValue          Decimal?       @db.Decimal(10, 2)
+  paidAt            DateTime?
   // A baixa veio da distribuição dos pix registrados na locação (RentReceipt),
   // não de uma baixa manual nesta cobrança. Essas são refeitas a cada pix
   // lançado/excluído; as manuais e as do Asaas nunca são tocadas.
-  settledByReceipt Boolean      @default(false)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  settledByReceipt  Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   rental Rental? @relation(fields: [rentalId], references: [id])
 
@@ -1135,7 +1135,7 @@ model RentReceipt {
 model ReimbursementRequest {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
+  companyId        String?
   id               String              @id @default(cuid())
   customerId       String
   rentalId         String? // origem (a locação em que foi solicitado), se houver
@@ -1183,8 +1183,8 @@ model Transfer {
   companyId              String?
   id                     String                @id @default(cuid())
   sourceAccount          TransferSourceAccount
-  purpose                TransferPurpose        @default(ADHOC)
-  amount                 Decimal                @db.Decimal(10, 2)
+  purpose                TransferPurpose       @default(ADHOC)
+  amount                 Decimal               @db.Decimal(10, 2)
   pixKey                 String
   pixKeyType             PixKeyType
   pixOwnerName           String? // snapshot do titular (DICT)
@@ -1193,10 +1193,10 @@ model Transfer {
   reimbursementRequestId String?               @unique // quando cumpre um reembolso
   externalTransferId     String?               @unique // codigoSolicitacao (Inter) / id (Asaas)
   endToEnd               String? // p/ casar a linha no extrato
-  status                 TransferStatus         @default(PROCESSING)
+  status                 TransferStatus        @default(PROCESSING)
   createdByUserId        String?
-  createdAt              DateTime               @default(now())
-  updatedAt              DateTime               @updatedAt
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
 
   @@index([customerId])
   @@index([status])
@@ -1226,25 +1226,25 @@ model DocumentCategory {
 model Document {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id          String            @id @default(cuid())
-  ownerType   DocumentOwnerType
-  ownerId     String
-  categoryId  String?
-  filename    String
-  contentType String
-  size        Int
-  storageKey  String // key/path within the storage backend
-  url         String // public URL to fetch the file
-  provider    String? // e.g. "clicksign" for signature docs
-  externalId  String? // provider document id
+  companyId            String?
+  id                   String            @id @default(cuid())
+  ownerType            DocumentOwnerType
+  ownerId              String
+  categoryId           String?
+  filename             String
+  contentType          String
+  size                 Int
+  storageKey           String // key/path within the storage backend
+  url                  String // public URL to fetch the file
+  provider             String? // e.g. "clicksign" for signature docs
+  externalId           String? // provider document id
   // Who uploaded it from the customer portal (null = staff/agent upload).
   // Lets the portal allow a customer to edit/delete only their own uploads.
   uploadedByCustomerId String?
-  signedAt    DateTime?
-  createdAt   DateTime          @default(now())
+  signedAt             DateTime?
+  createdAt            DateTime          @default(now())
 
-  category DocumentCategory? @relation(fields: [categoryId], references: [id])
+  category   DocumentCategory? @relation(fields: [categoryId], references: [id])
   /// Text extracted from the PDF for the universal search (receipts/NF only).
   searchText DocumentText?
 
@@ -1277,7 +1277,7 @@ model WebhookEvent {
 model InspectionRequirement {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
+  companyId     String?
   id            String             @id @default(cuid())
   vehicleTypeId String
   kind          InspectionItemKind
@@ -1301,20 +1301,20 @@ model InspectionRequirement {
 model Inspection {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id                   String          @id @default(cuid())
-  vehicleId            String
-  rentalId             String?
-  type                 InspectionType  @default(FULL)
-  performedBy          InspectionActor @default(LESSOR)
-  performedByUserId    String?
+  companyId             String?
+  id                    String          @id @default(cuid())
+  vehicleId             String
+  rentalId              String?
+  type                  InspectionType  @default(FULL)
+  performedBy           InspectionActor @default(LESSOR)
+  performedByUserId     String?
   performedByCustomerId String?
-  mileage              Int? // km lido nesta vistoria
-  notes                String?
-  createdAt            DateTime        @default(now())
+  mileage               Int? // km lido nesta vistoria
+  notes                 String?
+  createdAt             DateTime        @default(now())
 
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  rental  Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  vehicle Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rental  Rental?          @relation(fields: [rentalId], references: [id], onDelete: SetNull)
   items   InspectionItem[]
 
   @@index([vehicleId])
@@ -1351,26 +1351,26 @@ model InspectionItem {
 model Maintenance {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id                String          @id @default(cuid())
-  vehicleId         String
-  rentalId          String?
-  type              MaintenanceType @default(CORRECTIVE)
-  performedAt       DateTime // dia da manutenção (permite retroativo)
-  services          String[] // códigos de serviço (troca de fluidos, peças…)
-  serviceDetails    Json? // especificação por serviço: { code: "Óleo 20w50" }
-  mileage           Int? // odômetro no momento
-  cost              Decimal?        @db.Decimal(10, 2)
-  provider          String? // oficina/prestador
-  description       String?
-  performedByUserId String? // staff que registrou (null se foi o cliente)
+  companyId             String?
+  id                    String          @id @default(cuid())
+  vehicleId             String
+  rentalId              String?
+  type                  MaintenanceType @default(CORRECTIVE)
+  performedAt           DateTime // dia da manutenção (permite retroativo)
+  services              String[] // códigos de serviço (troca de fluidos, peças…)
+  serviceDetails        Json? // especificação por serviço: { code: "Óleo 20w50" }
+  mileage               Int? // odômetro no momento
+  cost                  Decimal?        @db.Decimal(10, 2)
+  provider              String? // oficina/prestador
+  description           String?
+  performedByUserId     String? // staff que registrou (null se foi o cliente)
   // Cliente do portal que registrou a manutenção que ELE pagou (habilita pedir
   // reembolso). null = registro do staff. NÃO unifica com performedByUserId.
   performedByCustomerId String?
-  createdAt         DateTime        @default(now())
+  createdAt             DateTime        @default(now())
 
-  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
-  rental  Rental? @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
   reimbursementRequests ReimbursementRequest[]
 
   @@index([vehicleId])
@@ -1386,14 +1386,14 @@ model Maintenance {
 model Supplier {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id            String        @id @default(cuid())
+  companyId     String?
+  id            String                @id @default(cuid())
   name          String
-  scope         SupplierScope @default(VEHICLE)
-  monthlyAmount Decimal       @db.Decimal(10, 2)
-  active        Boolean       @default(true)
+  scope         SupplierScope         @default(VEHICLE)
+  monthlyAmount Decimal               @db.Decimal(10, 2)
+  active        Boolean               @default(true)
   // Uma conta por mês ou uma por veículo (só conta no escopo VEHICLE).
-  billing       SupplierBilling @default(SINGLE)
+  billing       SupplierBilling       @default(SINGLE)
   // Dia do vencimento, quando se sabe (1–31; mês curto vence no último dia).
   dueDay        Int?
   // Primeiro mês (dia 1, UTC) em que o custo existe — é dele que a conta do
@@ -1403,16 +1403,16 @@ model Supplier {
   endsOn        DateTime?
   // Moeda do valor (o dos vínculos com veículo também). Fora do real, as telas
   // e a projeção convertem pela cotação do dia + o acréscimo do cartão.
-  currency      Currency      @default(BRL)
+  currency      Currency              @default(BRL)
   // Como se paga (null = não informado) e, no cartão, qual deles.
   paymentMethod ExpensePaymentMethod?
   paymentCardId String?
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
 
   vehicles    VehicleSupplier[]
   expenses    Expense[]
-  paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+  paymentCard PaymentCard?      @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@map("suppliers")
@@ -1535,25 +1535,25 @@ model OAuthToken {
 // mostra "Confirmar"; o MCP devolve um token para `confirmar_acao`). Uso único,
 // expira em 10 min; só executa com a ferramenta ainda liberada para a pessoa.
 model AiPendingAction {
-  id         String    @id @default(cuid())
-  channel    String // chat | mcp
-  tool       String
-  userId     String
-  clientId   String?
-  grantId    String?
+  id        String    @id @default(cuid())
+  channel   String // chat | mcp
+  tool      String
+  userId    String
+  clientId  String?
+  grantId   String?
   /// MCP: hash do token de confirmação (o token em si nunca é guardado).
-  tokenHash  String?   @unique
-  input      Json
-  payload    Json
-  summary    String
-  details    Json
+  tokenHash String?   @unique
+  input     Json
+  payload   Json
+  summary   String
+  details   Json
   /// PENDING | RUNNING | DONE | FAILED | CANCELLED
-  status     String    @default("PENDING")
-  result     Json?
-  error      String?
-  expiresAt  DateTime
-  decidedAt  DateTime?
-  createdAt  DateTime  @default(now())
+  status    String    @default("PENDING")
+  result    Json?
+  error     String?
+  expiresAt DateTime
+  decidedAt DateTime?
+  createdAt DateTime  @default(now())
 
   @@index([userId, status])
   @@map("ai_pending_actions")
@@ -1636,7 +1636,7 @@ model AiUsage {
 // quando o custo é cobrado por veículo. Avulsa: supplierId null e description.
 model Expense {
   companyId       String?
-  id              String        @id @default(cuid())
+  id              String                @id @default(cuid())
   supplierId      String?
   vehicleId       String?
   // Mês a que a despesa se refere (dia 1, UTC).
@@ -1644,8 +1644,8 @@ model Expense {
   // Avulsa: o que foi (obrigatório). Custo fixo: null (o nome vem do custo).
   description     String?
   // Valor da conta (o que foi pago, ou o que falta pagar).
-  amount          Decimal       @db.Decimal(10, 2)
-  status          ExpenseStatus @default(OPEN)
+  amount          Decimal               @db.Decimal(10, 2)
+  status          ExpenseStatus         @default(OPEN)
   // Dia do pagamento (data de calendário, UTC) — só com status PAID.
   paidAt          DateTime?
   notes           String?
@@ -1655,17 +1655,17 @@ model Expense {
   // Moeda da conta. Fora do real, `foreignAmount` é o valor nela e
   // `exchangeRate` o R$ por unidade que saiu de fato (amount ÷ foreignAmount,
   // com IOF/spread dentro); `amount` segue sendo o R$.
-  currency        Currency      @default(BRL)
-  foreignAmount   Decimal?      @db.Decimal(10, 2)
-  exchangeRate    Decimal?      @db.Decimal(12, 6)
+  currency        Currency              @default(BRL)
+  foreignAmount   Decimal?              @db.Decimal(10, 2)
+  exchangeRate    Decimal?              @db.Decimal(12, 6)
   createdByUserId String?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
 
   paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
   // Custo com lançamento não se exclui (o histórico some junto): inativa.
-  supplier Supplier? @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  vehicle  Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  supplier    Supplier?    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  vehicle     Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@index([supplierId])
@@ -1696,18 +1696,18 @@ model VehicleSupplier {
 // Cartão com que a empresa paga contas (custo fixo, despesa avulsa). Só
 // cadastro: o número nunca entra, só os 4 últimos dígitos para reconhecer.
 model PaymentCard {
-  companyId    String?
-  id           String            @id @default(cuid())
-  name         String // "Nubank PJ", "Inter do Fulano"
-  lastDigits   String?
-  holderType   PaymentCardHolder @default(COMPANY)
+  companyId               String?
+  id                      String            @id @default(cuid())
+  name                    String // "Nubank PJ", "Inter do Fulano"
+  lastDigits              String?
+  holderType              PaymentCardHolder @default(COMPANY)
   // Quem da equipe é o titular (holderType USER).
-  holderUserId String?
+  holderUserId            String?
   // IOF + spread numa compra em moeda estrangeira (%), somado à cotação.
-  foreignSurchargePercent Decimal @default(0) @db.Decimal(5, 2)
-  active       Boolean           @default(true)
-  createdAt    DateTime          @default(now())
-  updatedAt    DateTime          @updatedAt
+  foreignSurchargePercent Decimal           @default(0) @db.Decimal(5, 2)
+  active                  Boolean           @default(true)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
 
   holderUser User?      @relation(fields: [holderUserId], references: [id], onDelete: SetNull)
   suppliers  Supplier[]
@@ -1738,7 +1738,7 @@ model ExchangeRate {
 model InspectionPolicy {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
+  companyId       String?
   id              String   @id @default(cuid())
   fullEveryDays   Int      @default(15)
   kmEveryDays     Int      @default(7)
@@ -1807,7 +1807,7 @@ enum SignatureSignerStatus {
 model SignatureRequest {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
+  companyId  String?
   id         String                 @id @default(cuid())
   documentId String // o PDF assinável (Document)
   name       String // nome do envelope no provedor
@@ -1820,22 +1820,22 @@ model SignatureRequest {
   remindInterval Int       @default(3) // lembrete automático, em dias
   autoClose      Boolean   @default(true) // fecha sozinho após a última assinatura
 
-  provider   String? // "clicksign"
-  externalId String? // id do ENVELOPE no provedor
+  provider           String? // "clicksign"
+  externalId         String? // id do ENVELOPE no provedor
   // Id do DOCUMENTO dentro do envelope. É por ELE que o webhook se identifica
   // (o evento fala de documento, não de envelope) — e é o que permite um
   // envelope com N documentos virar N pedidos aqui.
   externalDocumentId String?
-  sentAt     DateTime?
-  signedAt   DateTime?
+  sentAt             DateTime?
+  signedAt           DateTime?
 
   /// Quem revisou o resumo antes de criar o pedido, e quem enviou ao provedor.
   reviewedByUserId String?
   reviewedAt       DateTime?
   sentByUserId     String?
-  createdByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdByUserId  String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   signers SignatureRequestSigner[]
 
@@ -1851,7 +1851,7 @@ model SignatureRequestSigner {
   id        String @id @default(cuid())
   requestId String
 
-  name String
+  name          String
   // CPF — PII, cifrado em repouso no repositório (como Customer.document).
   documentation String?
   email         String
@@ -1859,8 +1859,8 @@ model SignatureRequestSigner {
 
   // Ordem de assinatura: 1 assina primeiro; mesma ordem assina em paralelo.
   // Vira o `group` do provedor.
-  order Int        @default(1)
-  role  SignerRole @default(LESSEE)
+  order  Int                   @default(1)
+  role   SignerRole            @default(LESSEE)
   // Canal do convite. A AUTENTICAÇÃO segue este mesmo canal (derivada no
   // domínio) — convidar por um e validar por outro não é caso real.
   notify SignerChannel         @default(EMAIL)
@@ -1930,14 +1930,14 @@ enum DebtKind {
 model Debt {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à empresa
   // única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId String?
-  id        String         @id @default(cuid())
+  companyId       String?
+  id              String             @id @default(cuid())
   // Credores: N por dívida (um casal que emprestou junto, dois sócios…).
   // Ver DebtLender — o valor NÃO é rateado entre eles, a dívida é uma só.
   // Valor originalmente emprestado.
-  principal Decimal @db.Decimal(10, 2)
+  principal       Decimal            @db.Decimal(10, 2)
   // Juros SIMPLES sobre o valor original, em % (opcional, null = sem juros).
-  interestPercent Decimal? @db.Decimal(5, 2)
+  interestPercent Decimal?           @db.Decimal(5, 2)
   // Se o % vale uma vez (TOTAL), ao mês (MONTHLY) ou ao ano (YEARLY).
   interestPeriod  DebtInterestPeriod @default(TOTAL)
   // Juros simples (lineares) ou compostos (juros sobre juros).
@@ -1945,7 +1945,7 @@ model Debt {
   // Incidem sobre o valor emprestado ou sobre o saldo devedor.
   interestBase    DebtInterestBase   @default(PRINCIPAL)
   // Natureza (rótulo na tela e no relatório) — NÃO infere custo nem dono.
-  kind            DebtKind @default(LOAN)
+  kind            DebtKind           @default(LOAN)
   // A quem a dívida se refere. null = dívida da empresa (capital de giro).
   // Preenchido NÃO significa financiamento: é só atribuição (ver `kind`).
   vehicleId       String?
@@ -1953,23 +1953,23 @@ model Debt {
   // explícita: empréstimo de sócio para capital de giro pode não ser custo da
   // operação, e financiamento de banco quase sempre é. Exige plano de parcelas
   // (dueDate + installments) — sem plano não existe valor mensal.
-  countsAsCost    Boolean  @default(false)
+  countsAsCost    Boolean            @default(false)
   borrowedAt      DateTime // dia do empréstimo (data de calendário, UTC)
   dueDate         DateTime? // combinado para pagar (com parcelas, é a 1ª)
   // Em quantas parcelas foi combinado pagar (1 = à vista). O plano em si é
   // DERIVADO (total ÷ parcelas, de mês em mês a partir de dueDate) — o
   // pagamento de verdade continua sendo DebtPayment.
-  installments    Int      @default(1)
+  installments    Int                @default(1)
   notes           String?
   createdByUserId String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
 
   payments DebtPayment[]
   lenders  DebtLender[]
   // O veículo pode ser excluído; a dívida continua existindo (o dinheiro foi
   // pego de verdade), só perde a atribuição.
-  vehicle  Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  vehicle  Vehicle?      @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
 
   @@index([companyId])
   @@index([vehicleId])
@@ -1980,16 +1980,16 @@ model Debt {
 // sócios, e o nome de todos precisa aparecer. Não há rateio — a obrigação é
 // única, estes são os nomes por trás dela.
 model DebtLender {
-  id     String         @id @default(cuid())
-  debtId String
-  type   DebtLenderType
+  id         String         @id @default(cuid())
+  debtId     String
+  type       DebtLenderType
   // Elo fino com quem já está na base (null quando type = OTHER).
   customerId String?
   supplierId String?
   userId     String?
   // Snapshot do nome: a lista não depende do cadastro continuar lá.
-  name      String
-  createdAt DateTime @default(now())
+  name       String
+  createdAt  DateTime       @default(now())
 
   debt Debt @relation(fields: [debtId], references: [id], onDelete: Cascade)
 
@@ -2009,9 +2009,9 @@ model DebtPayment {
   amount          Decimal  @db.Decimal(10, 2)
   // Quanto do `amount` foi multa/juros do atraso: saiu do caixa mas NÃO abate
   // a dívida (é taxa, não amortização).
-  surcharge       Decimal  @db.Decimal(10, 2) @default(0)
+  surcharge       Decimal  @default(0) @db.Decimal(10, 2)
   // Desconto obtido do credor: abate a dívida SEM ter saído do caixa.
-  discount        Decimal  @db.Decimal(10, 2) @default(0)
+  discount        Decimal  @default(0) @db.Decimal(10, 2)
   // Código de barras (44 dígitos canônicos) do boleto pago, quando houve um.
   // É por ele que o sistema reconhece um boleto já pago.
   barcode         String?
@@ -2043,15 +2043,15 @@ enum StatementSourceKind {
 // `interTransactionKey` — ver statement.entity.ts.
 model StatementNote {
   // Escopo de empresa (multi-tenant Fatia 3): nullable + backfill.
-  companyId      String?
-  id             String              @id @default(cuid())
-  source         StatementSourceKind
-  transactionKey String
-  note           String
+  companyId           String?
+  id                  String              @id @default(cuid())
+  source              StatementSourceKind
+  transactionKey      String
+  note                String
   // Snapshot da linha no momento em que a descrição foi escrita — serve de
   // auditoria (a chave sozinha não conta o que era aquele lançamento).
   transactionDate     DateTime? // data de calendário (UTC)
-  amount              Decimal?  @db.Decimal(12, 2)
+  amount              Decimal?            @db.Decimal(12, 2)
   originalDescription String?
   // Transferência entre as NOSSAS contas (Asaas ↔ Inter): o dinheiro trocou de
   // bolso, não é faturamento nem gasto. Fica fora dos totais do período, mas a
@@ -2060,8 +2060,8 @@ model StatementNote {
   // que NÃO é interna (a distinção importa se um dia a heurística auto-marcar).
   internal            Boolean?
   createdByUserId     String?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   @@unique([source, transactionKey])
   @@index([companyId])
@@ -2153,57 +2153,57 @@ enum PartnerContractStatus {
 // Pessoa ou empresa (`documentType`). O documento é cifrado (`fieldCipher`),
 // com índice cego para a unicidade, como o CPF do cliente.
 model Partner {
-  companyId     String?
-  id            String              @id @default(cuid())
-  name          String // nome ou razão social
-  tradeName     String? // nome fantasia (empresa)
-  documentType  PartnerDocumentType
-  document      String // cifrado
-  documentHash  String              @unique
-  email         String              @unique // login da área do parceiro
-  phone         String?
-  pixKey        String? // para o repasse, que é feito por fora
-  notes         String?
-  active        Boolean             @default(true)
+  companyId      String?
+  id             String              @id @default(cuid())
+  name           String // nome ou razão social
+  tradeName      String? // nome fantasia (empresa)
+  documentType   PartnerDocumentType
+  document       String // cifrado
+  documentHash   String              @unique
+  email          String              @unique // login da área do parceiro
+  phone          String?
+  pixKey         String? // para o repasse, que é feito por fora
+  notes          String?
+  active         Boolean             @default(true)
   // null = sem acesso ainda (a gestão define a senha inicial).
-  passwordHash  String?
-  tokenVersion  Int                 @default(0)
-  lastLoginAt   DateTime?
-  lastSeenAt    DateTime?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
-  contracts     PartnerContract[]
-  titledVehicles Vehicle[]          @relation("VehicleTitleHolder")
-  ownedVehicles  Vehicle[]          @relation("VehicleOwner")
+  passwordHash   String?
+  tokenVersion   Int                 @default(0)
+  lastLoginAt    DateTime?
+  lastSeenAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  contracts      PartnerContract[]
+  titledVehicles Vehicle[]           @relation("VehicleTitleHolder")
+  ownedVehicles  Vehicle[]           @relation("VehicleOwner")
 
   @@index([companyId])
   @@map("partners")
 }
 
 model PartnerContract {
-  companyId          String?
-  id                 String                   @id @default(cuid())
-  code               String                   @unique // PAR-XXXX
-  partnerId          String
-  type               PartnerContractType
-  status             PartnerContractStatus    @default(DRAFT)
+  companyId             String?
+  id                    String                   @id @default(cuid())
+  code                  String                   @unique // PAR-XXXX
+  partnerId             String
+  type                  PartnerContractType
+  status                PartnerContractStatus    @default(DRAFT)
   /// Investimento: em bens (as motos) ou em dinheiro.
-  contributionType   PartnerContributionType?
+  contributionType      PartnerContributionType?
   /// Aporte em dinheiro: valor e data da entrada.
-  contributionAmount Decimal?                 @db.Decimal(12, 2)
-  contributionDate   DateTime?
+  contributionAmount    Decimal?                 @db.Decimal(12, 2)
+  contributionDate      DateTime?
   /// Sobre o que o parceiro recebe e quanto (investimento).
-  shareBase          PartnerShareBase?
-  sharePercent       Decimal?                 @db.Decimal(5, 2)
+  shareBase             PartnerShareBase?
+  sharePercent          Decimal?                 @db.Decimal(5, 2)
   /// Taxa da empresa (administração; pode existir no investimento sobre o lucro).
-  adminFeePercent    Decimal?                 @db.Decimal(5, 2)
-  adminFeeFixed      Decimal?                 @db.Decimal(10, 2)
+  adminFeePercent       Decimal?                 @db.Decimal(5, 2)
+  adminFeeFixed         Decimal?                 @db.Decimal(10, 2)
   /// Management: SHARE (fee %, owner gets the rest) | FIXED (fixed payout per vehicle, pro rata of the days rented).
-  payoutMode            String                @default("SHARE")
+  payoutMode            String                   @default("SHARE")
   /// FIXED: per vehicle per month.
-  fixedPayout           Decimal?              @db.Decimal(10, 2)
+  fixedPayout           Decimal?                 @db.Decimal(10, 2)
   /// FIXED: the X% of the maintenance rule (see maintenanceMode).
-  maintenanceFeePercent Decimal?              @db.Decimal(5, 2)
+  maintenanceFeePercent Decimal?                 @db.Decimal(5, 2)
   /// FIXED: COST_SHARE (owner bears X% of the real cost) | COST_PLUS_FEE (the cost + X%).
   maintenanceMode       String?
   /// The calculator's scenario (motos, aluguel, ocupação, despesas por moto): a working note, not a term.
@@ -2211,28 +2211,28 @@ model PartnerContract {
   /// The text under review (living draft shared by the editor, the chat and MCP).
   textDraft             ContractDraft?
   /// Repasse (sempre por fora): recorrência, dia do mês (mensal) ou da semana (semanal/quinzenal, 0 = domingo).
-  payoutFrequency    PartnerPayoutFrequency   @default(MONTHLY)
-  payoutDay          Int?
-  payoutWeekday      Int?
+  payoutFrequency       PartnerPayoutFrequency   @default(MONTHLY)
+  payoutDay             Int?
+  payoutWeekday         Int?
   /// Quem paga cada despesa dos veículos do contrato.
-  maintenancePaidBy  PartnerCostPayer         @default(COMPANY)
-  insurancePaidBy    PartnerCostPayer         @default(COMPANY)
-  trackerPaidBy      PartnerCostPayer         @default(COMPANY)
-  taxesPaidBy        PartnerCostPayer         @default(COMPANY)
-  finesPaidBy        PartnerCostPayer         @default(RENTER)
-  startDate          DateTime
-  endDate            DateTime?
-  notes              String?
+  maintenancePaidBy     PartnerCostPayer         @default(COMPANY)
+  insurancePaidBy       PartnerCostPayer         @default(COMPANY)
+  trackerPaidBy         PartnerCostPayer         @default(COMPANY)
+  taxesPaidBy           PartnerCostPayer         @default(COMPANY)
+  finesPaidBy           PartnerCostPayer         @default(RENTER)
+  startDate             DateTime
+  endDate               DateTime?
+  notes                 String?
   /// O PDF do contrato (Document PARTNER_CONTRACT), o último gerado.
-  documentId          String?
-  documentGeneratedAt DateTime?
+  documentId            String?
+  documentGeneratedAt   DateTime?
   /// A versão que o parceiro aceitou (a que vai para assinatura e permite ativar).
-  acceptedVersionId   String?
-  versions            PartnerContractVersion[]
-  createdAt          DateTime                 @default(now())
-  updatedAt          DateTime                 @updatedAt
-  partner            Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  vehicles           PartnerContractVehicle[]
+  acceptedVersionId     String?
+  versions              PartnerContractVersion[]
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+  partner               Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  vehicles              PartnerContractVehicle[]
 
   @@index([partnerId])
   @@index([companyId])
@@ -2293,20 +2293,20 @@ model PartnerContractVersion {
 /// with its picture, for the staff and, later, a public catalogue page. Colours
 /// and how many units come from the fleet itself.
 model CatalogItem {
-  id          String   @id @default(cuid())
-  companyId   String?
-  modelId     String
-  year        Int
-  description String?
+  id               String   @id @default(cuid())
+  companyId        String?
+  modelId          String
+  year             Int
+  description      String?
   /// Uploaded picture (storage key, served by the public image route)…
-  imageKey    String?
+  imageKey         String?
   imageContentType String?
   /// …or a link to one elsewhere (https). The upload wins when both exist.
-  imageUrl    String?
-  active      Boolean  @default(true)
-  sortOrder   Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  imageUrl         String?
+  active           Boolean  @default(true)
+  sortOrder        Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   model    Model                @relation(fields: [modelId], references: [id], onDelete: Restrict)
   variants CatalogItemVariant[]
@@ -2374,7 +2374,6 @@ model LandingPageVersion {
   @@index([landingPageId, publishedAt(sort: Desc)])
   @@map("landing_page_versions")
 }
-
 
 // Smart search (Ctrl+K): one row per findable record, PROJECTED from the real
 // tables by SearchIndexService (never written by hand; diffed by `hash`).
@@ -2524,4 +2523,57 @@ model NotificationConfig {
   updatedAt    DateTime @updatedAt
 
   @@map("notification_config")
+}
+
+enum PaymentLinkStatus {
+  OPEN
+  PAID
+  CANCELED
+}
+
+/// Link público de pagamento do SALDO DEVEDOR de uma locação (checkout nosso,
+/// sem login): PIX (cobrança do Asaas com o saldo) ou cartão parcelado (juros do
+/// parcelamento por conta do pagador). Agrupa as cobranças em aberto da locação,
+/// que são removidas no Asaas (restauráveis lá) e ficam guardadas em
+/// `groupedCharges`. Expirado = OPEN com `expiresAt` no passado (derivado).
+model PaymentLink {
+  companyId          String?
+  id                 String            @id @default(cuid())
+  /// Credencial do link (opaco, 24 bytes base64url): quem tem, paga.
+  token              String            @unique
+  rentalId           String
+  customerId         String
+  /// O saldo cobrado (líquido): é o que abate o aluguel, pague como pagar.
+  amount             Decimal           @db.Decimal(12, 2)
+  description        String
+  /// A vigência a que o pagamento se refere (o início da conta), AAAA-MM-DD.
+  referenceDate      String
+  status             PaymentLinkStatus @default(OPEN)
+  expiresAt          DateTime
+  /// A cobrança PIX (nossa `Payment`, no Asaas) com o saldo.
+  pixPaymentId       String?
+  /// Como foi pago: PIX | CREDIT_CARD.
+  paidMethod         String?
+  paidAt             DateTime?
+  /// Cartão: parcelas, total cobrado (com juros) e o id da cobrança no Asaas.
+  installments       Int?
+  grossAmount        Decimal?          @db.Decimal(12, 2)
+  cardExternalId     String?
+  cardLast4          String?
+  cardBrand          String?
+  /// O registro local que abate o aluguel quando pago no cartão.
+  cardPaymentId      String?
+  /// As cobranças agrupadas (snapshot antes de removê-las):
+  /// [{paymentId, externalId, dueDate, amount, label, status}].
+  groupedCharges     Json              @default("[]")
+  /// Tentativas de cartão recusadas (trava contra teste de cartão).
+  failedCardAttempts Int               @default(0)
+  renewCount         Int               @default(0)
+  createdByUserId    String?
+  canceledAt         DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  @@index([rentalId])
+  @@map("payment_links")
 }

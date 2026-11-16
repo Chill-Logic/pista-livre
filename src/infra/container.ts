@@ -59,6 +59,8 @@ import { TransferService } from "@/core/transfers/transfer.service";
 import { DebtService } from "@/core/debts/debt.service";
 import { ExpenseService } from "@/core/expenses/expense.service";
 import { StatementService } from "@/core/statements/statement.service";
+import { PaymentLinkService } from "@/core/payment-links/payment-link.service";
+import { PrismaPaymentLinkRepository } from "./repositories/prisma-payment-link.repository";
 import { WalletService } from "@/core/wallet/wallet.service";
 import { UserService } from "@/core/users/user.service";
 import { SignatureRequestService } from "@/core/signatures/signature-request.service";
@@ -260,6 +262,8 @@ export interface Container {
   statements: StatementService;
   projectionReports: ProjectionReportService;
   rentStatements: RentStatementReportService;
+  /** Link público de pagamento do saldo devedor (checkout PIX/cartão). */
+  paymentLinks: PaymentLinkService;
   rentReceipts: RentReceiptService;
   customerDebts: CustomerDebtService;
   wallet: WalletService;
@@ -733,9 +737,29 @@ function build(): Container {
     (id) => billing.pushCustomerToAsaas(id),
     (id, ratePeriod) => asaasNotificationTemplates.applyToCustomer(id, templatePeriodFor(ratePeriod)),
   );
+  const rentStatements = new RentStatementReportService(
+    rentalRepo,
+    paymentRepo,
+    rentReceiptRepo,
+    customerDebts,
+    htmlPdf,
+  );
+  const paymentLinks = new PaymentLinkService(
+    new PrismaPaymentLinkRepository(prisma),
+    rentals,
+    billing,
+    paymentGateway,
+    rentStatements,
+  );
   onNotify = (event) => {
     notificationRouter.handle(event);
     asaasAutolink.handle(event);
+    // O PIX de um link de pagamento caiu → o link vira PAGO.
+    if (event.type === "payment.updated") {
+      paymentLinks.onPaymentUpdated(event.payload.paymentId).catch((error) =>
+        console.error("[payment-link] falha ao marcar o link pago", error),
+      );
+    }
   };
 
   return {
@@ -853,13 +877,8 @@ function build(): Container {
       htmlPdf,
     ),
     // Extrato da diária para o locatário (PDF): mesma conta da conciliação.
-    rentStatements: new RentStatementReportService(
-      rentalRepo,
-      paymentRepo,
-      rentReceiptRepo,
-      customerDebts,
-      htmlPdf,
-    ),
+    rentStatements,
+    paymentLinks,
     statements,
     reconciliation,
     wallet: new WalletService(walletMethodRepo, paymentReader),

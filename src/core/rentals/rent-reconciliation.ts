@@ -74,21 +74,26 @@ function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number 
 const isPaid = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";
 
 /**
- * Cobranças de aluguel do período (por vencimento) — o mesmo recorte para a
- * conciliação e para o extrato do cliente, senão os dois saldos discordam.
+ * Cobranças de aluguel do período — pela VIGÊNCIA que pagam (`referenceDate`,
+ * quando há) ou pelo vencimento. O mesmo recorte para a conciliação e para o
+ * extrato do cliente, senão os dois saldos discordam. A vigência importa na
+ * cobrança do saldo devedor: ela vence na validade do link (futuro), mas é
+ * referente ao início da conta — pela data de vencimento, um PIX pago hoje só
+ * abateria o saldo depois do vencimento.
  */
 export function rentChargesInPeriod(
   charges: Payment[],
   from: Date,
-  through: Date,
+  /** null = sem limite (pagamentos de locação encerrada, ver `paymentsThrough`). */
+  through: Date | null,
 ): (Payment & { dueDate: Date })[] {
   return (
     charges.filter(
       (c) => c.purpose === "RENT" && c.dueDate != null,
     ) as (Payment & { dueDate: Date })[]
   ).filter((c) => {
-    const d = utcDay(new Date(c.dueDate));
-    return d >= from && d <= through;
+    const d = utcDay(new Date(c.referenceDate ?? c.dueDate));
+    return d >= from && (through === null || d <= through);
   });
 }
 
@@ -124,10 +129,11 @@ export function paidRentInPeriod(
   rental: Rental,
   charges: Payment[],
   from: Date,
-  through: Date,
+  /** null = sem limite (locação encerrada: o saldo é pago depois do fim). */
+  through: Date | null,
   receipts: ReceiptLike[] = [],
 ): RentPaymentEntry[] {
-  const inWindow = (d: Date) => d >= from && d <= through;
+  const inWindow = (d: Date) => d >= from && (through === null || d <= through);
   const fromCharges = rentChargesInPeriod(charges, from, through)
     .filter((c) => isPaid(c) && !c.settledByReceipt)
     .map((c) => ({
@@ -198,7 +204,8 @@ export function reconcileRent(input: {
   }
 
   const inPeriod = rentChargesInPeriod(charges, from, through);
-  const entries = paidRentInPeriod(rental, charges, from, through, input.receipts);
+  // Pagamento depois do fim de uma locação encerrada também abate (ver paymentsThrough).
+  const entries = paidRentInPeriod(rental, charges, from, ledger.paymentsThrough, input.receipts);
   const payments = entries.filter((e) => e.kind === "payment");
   const credits = entries.filter((e) => e.kind === "credit");
   const openCharges = inPeriod.filter(isOpen);

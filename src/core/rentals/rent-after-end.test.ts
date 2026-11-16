@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { Payment } from "../payments/payment.entity";
+import type { Rental } from "./rental.entity";
+import { reconcileRent } from "./rent-reconciliation";
+import { buildRentStatement } from "./rent-statement";
+
+const day = (d: string) => new Date(`${d}T00:00:00Z`);
+
+// Diária de R$ 60 de 02/11 a 06/11 (encerrada), sem domingo de folga.
+const rental = {
+  id: "r1",
+  startDate: day("2026-11-02"),
+  endDate: day("2026-11-06"),
+  handoverAt: day("2026-11-02"),
+  rate: 60,
+  ratePeriod: "DAILY",
+  rentBillingTiming: "CYCLE_END",
+  billingSkipWeekdays: [],
+  billingWaivedDays: [],
+  rentCredits: [],
+  rateSegments: [],
+  rentReconcileFrom: day("2026-11-02"),
+} as unknown as Rental;
+
+const charge = (p: Partial<Payment>): Payment =>
+  ({
+    id: Math.random().toString(36),
+    rentalId: "r1",
+    purpose: "RENT",
+    status: "PENDING",
+    amount: 60,
+    paidValue: null,
+    paidAt: null,
+    referenceDate: null,
+    settledByReceipt: false,
+    ...p,
+  }) as unknown as Payment;
+
+describe("locação encerrada: pagamento depois do fim abate o saldo", () => {
+  const today = day("2026-11-20");
+  // Cobrança do saldo devedor: vence e é paga DEPOIS do fim da locação.
+  const settlement = charge({ dueDate: day("2026-11-27"), amount: 300, status: "RECEIVED", paidValue: 300, paidAt: day("2026-11-20") });
+
+  it("sem o pagamento, deve as 5 diárias", () => {
+    assert.equal(reconcileRent({ rental, charges: [], today })?.balance, 300);
+  });
+
+  it("com o pagamento feito depois do fim, o saldo zera (conciliação e extrato)", () => {
+    assert.equal(reconcileRent({ rental, charges: [settlement], today })?.balance, 0);
+    assert.equal(buildRentStatement({ rental, charges: [settlement], today })?.balance, 0);
+  });
+
+  it("pix registrado depois do fim também conta", () => {
+    const r = reconcileRent({
+      rental,
+      charges: [],
+      receipts: [{ amount: 120, receivedAt: day("2026-11-18") }],
+      today,
+    });
+    assert.equal(r?.balance, 180);
+  });
+});
+
+describe("cobrança do saldo numa locação ATIVA", () => {
+  const active = { ...rental, endDate: null } as unknown as Rental;
+  const today = day("2026-11-06");
+
+  it("vence no futuro (validade do link) mas, referente ao início, abate assim que paga", () => {
+    const owed = reconcileRent({ rental: active, charges: [], today })?.balance ?? 0;
+    assert.ok(owed > 0);
+    const saldo = charge({
+      dueDate: day("2026-11-13"),
+      referenceDate: day("2026-11-02"),
+      amount: owed,
+      status: "RECEIVED",
+      paidValue: owed,
+      paidAt: day("2026-11-06"),
+    });
+    assert.equal(reconcileRent({ rental: active, charges: [saldo], today })?.balance, 0);
+    // Pelo vencimento (sem o "referente a"), não abateria nada hoje.
+    const semReferencia = { ...saldo, referenceDate: null } as Payment;
+    assert.equal(reconcileRent({ rental: active, charges: [semReferencia], today })?.balance, owed);
+  });
+});

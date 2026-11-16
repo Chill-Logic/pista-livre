@@ -59,6 +59,10 @@ describe("manual: novas seções", () => {
     assert.equal(first("contato de emergência"), "contatos-de-emergencia");
     assert.equal(first("mais de um contato de emergência"), "contatos-de-emergencia");
   });
+  it("acha a cobrança do saldo devedor", () => {
+    assert.equal(first("cobrar o saldo devedor"), "cobrar-saldo-devedor");
+    assert.equal(first("link de pagamento"), "cobrar-saldo-devedor");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

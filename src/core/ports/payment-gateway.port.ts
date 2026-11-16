@@ -11,6 +11,47 @@ export interface CreateChargeInput {
   interestPercent?: number; // juros (% ao mês) após o vencimento
 }
 
+/**
+ * Cobrança no CARTÃO paga na hora (checkout do saldo devedor). O número e o CVV
+ * passam direto para o provedor e NUNCA são gravados nem logados.
+ */
+export interface CreateCardChargeInput {
+  asaasCustomerId: string;
+  /** Total cobrado (com os juros do parcelamento). */
+  totalValue: number;
+  installments: number;
+  dueDate: string; // ISO date
+  description: string;
+  /** NÃO é a locação: as parcelas não podem entrar no razão como aluguel. */
+  externalReference: string;
+  card: {
+    holderName: string;
+    number: string;
+    expiryMonth: string;
+    expiryYear: string;
+    ccv: string;
+  };
+  holderInfo: {
+    name: string;
+    email: string;
+    cpfCnpj: string;
+    postalCode: string;
+    addressNumber: string;
+    phone: string;
+  };
+  remoteIp: string;
+}
+
+export interface CreateCardChargeResult {
+  /** A 1ª parcela (ou a cobrança única). */
+  externalId: string;
+  /** O parcelamento no provedor, quando parcelado. */
+  installmentId: string | null;
+  status: string;
+  last4: string | null;
+  brand: string | null;
+}
+
 export interface CreateChargeResult {
   externalId: string;
   status: string;
@@ -157,6 +198,8 @@ export interface PaymentGateway {
   /** Push our profile onto an existing provider customer (source of truth = us). */
   updateCustomer(asaasCustomerId: string, data: AsaasCustomerData): Promise<void>;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
+  /** Cobra no cartão na hora (aprovado ou recusado já na resposta). */
+  createCardCharge(input: CreateCardChargeInput): Promise<CreateCardChargeResult>;
   /** Issue a service invoice (NFS-e) linked to the customer. */
   issueInvoice(input: {
     asaasCustomerId: string;
