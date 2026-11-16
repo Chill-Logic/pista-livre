@@ -9,7 +9,8 @@ const day = (d: string) => new Date(`${d}T00:00:00Z`);
 const rental = (patch: Partial<Rental> = {}): Rental =>
   ({
     id: "r1",
-    startDate: day("2026-11-11"),
+    // Retirou em 10/11: no pós-pago o aluguel conta do dia seguinte (11/11).
+    startDate: day("2026-11-10"),
     rate: 1400,
     ratePeriod: "MONTHLY",
     rentBillingTiming: "CYCLE_END",
@@ -43,7 +44,7 @@ describe("firstChargeProration", () => {
   it("com o trecho gravado, o extrato vê o pedaço e depois meses inteiros", () => {
     const r = rental();
     const p = firstChargeProration(r, day("2026-12-05"))!;
-    const planned = { ...r, rateSegments: [{ ...p.segment, from: r.startDate.toISOString().slice(0, 10), restart: undefined }, p.segment] } as unknown as Rental;
+    const planned = { ...r, rateSegments: [{ ...p.segment, from: "2026-11-11", restart: undefined }, p.segment] } as unknown as Rental;
     const [first, second] = rentCyclesFrom(planned, day("2026-11-11"), "CYCLE_END", 2);
     assert.equal(first.amount, 1166.67);
     assert.equal(first.end.toISOString().slice(0, 10), "2026-12-05");
@@ -58,7 +59,7 @@ describe("firstChargeProration", () => {
   });
 
   it("semanal maior que um ciclo: começou 13/11, vence 23/11 → semana + 4 dias", () => {
-    const r = rental({ startDate: day("2026-11-13"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
+    const r = rental({ startDate: day("2026-11-12"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
     const p = firstChargeProration(r, day("2026-11-23"));
     assert.ok(p);
     assert.equal(p.extended, true);
@@ -74,7 +75,7 @@ describe("firstChargeProration", () => {
   });
 
   it("pedaço curto continua igual (sem dias a descobrir)", () => {
-    const r = rental({ startDate: day("2026-11-13"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
+    const r = rental({ startDate: day("2026-11-12"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
     const p = firstChargeProration(r, day("2026-11-16"));
     assert.equal(p?.extended, false);
     assert.equal(p?.prorated, 257.14);
@@ -92,5 +93,13 @@ describe("firstChargeProration", () => {
     assert.equal(firstChargeProration(rental(), day("2026-12-10")), null);
     assert.equal(firstChargeProration(rental({ rentBillingTiming: "CYCLE_START" } as Partial<Rental>), day("2026-12-05")), null);
     assert.equal(firstChargeProration(rental({ ratePeriod: "DAILY", rate: 60 } as Partial<Rental>), day("2026-11-12")), null);
+  });
+
+  it("regra do dono: retirou na sexta 13/11, 1ª vence na sexta 20/11 → semana cheia, sem proporcional", () => {
+    const r = rental({ startDate: day("2026-11-13"), rate: 450, ratePeriod: "WEEKLY" } as Partial<Rental>);
+    assert.equal(firstChargeProration(r, day("2026-11-20")), null);
+    const p = firstChargeProration(r, day("2026-11-23"));
+    assert.equal(p?.days, 10);
+    assert.equal(p?.from, "2026-11-14");
   });
 });

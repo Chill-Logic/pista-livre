@@ -1,6 +1,5 @@
 import type { Rental } from "./rental.entity";
-import { billingStartOf } from "./rental.entity";
-import { isoDay, rateSegmentsOf, rentCycleAt, segmentOn, type RateSegment } from "./rate-segments";
+import { isoDay, rateSegmentsOf, rentCountStartOf, rentCycleAt, segmentOn, type RateSegment } from "./rate-segments";
 
 /**
  * 1ª cobrança proporcional. No pós-pago, a 1ª cobrança cobre do início da
@@ -80,7 +79,7 @@ function periodAfter(start: Date, period: RateSegment["ratePeriod"]): Date {
 export function firstChargeProration(rental: Rental, firstDue: Date): FirstChargeProration | null {
   if (rental.rentBillingTiming !== "CYCLE_END") return null;
   const due = utcDay(firstDue);
-  const start = utcDay(billingStartOf(rental));
+  const start = utcDay(rentCountStartOf(rental));
   if (due < start) return null;
   const seg = segmentOn(rental, due);
   if (seg.ratePeriod === "DAILY") return null;

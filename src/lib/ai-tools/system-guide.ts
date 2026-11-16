@@ -98,6 +98,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ],
     text: [
       "O aluguel conta a partir da RETIRADA do veículo, não da assinatura nem do início do contrato: quem assina hoje e pega a moto daqui a dois dias não paga esses dois dias.",
+      "No pós-pago semanal/mensal o primeiro ciclo fecha no mesmo dia da semana (ou do mês) da retirada: retirou na sexta 13, a semana fecha na sexta 20 (R$ cheio, sem proporcional). No pré-pago e na diária o dia da retirada já conta.",
+      "Na locação, \"Próximo vencimento\" mostra a próxima cobrança de aluguel em aberto, de verdade; sem cobrança emitida aparece \"Nenhuma cobrança em aberto\".",
       "Na locação, card Situação › \"Registrar retirada\": informe o dia em que o cliente levou o veículo (vem hoje). A locação fica Ativa e o veículo passa a Alugado. Depois de assinado e antes da retirada, o veículo fica Reservado.",
       "A vistoria de saída é opcional: o botão \"Fazer vistoria de saída\" abre a vistoria da locação; se ela já foi feita, fica ligada à retirada sozinha.",
       "Errou a data? Com a locação ativa, o mesmo card tem \"Corrigir retirada\". A 1ª cobrança proporcional e o acerto do aluguel usam essa data.",

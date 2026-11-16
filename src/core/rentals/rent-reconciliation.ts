@@ -16,6 +16,8 @@ export interface RentReconciliation {
   from: Date;
   /** O início foi definido à mão, não derivado das cobranças. */
   fromIsManual: boolean;
+  /** De onde vem o início: à mão, 1ª cobrança de aluguel ou a retirada. */
+  fromSource: "MANUAL" | "FIRST_CHARGE" | "HANDOVER";
   /** Recortado por um filtro de período (só a janela, não o contrato todo). */
   filtered: boolean;
   /** Até quando se conta: hoje (Brasília) ou o fim da locação, o que vier antes. */
@@ -208,6 +210,7 @@ export function reconcileRent(input: {
   return {
     from,
     fromIsManual: ledger.fromIsManual,
+    fromSource: ledger.fromSource,
     filtered: ledger.filtered,
     through,
     billableDays,

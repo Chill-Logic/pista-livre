@@ -1,5 +1,6 @@
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental, RentBillingTiming } from "./rental.entity";
+import { billingStartOf } from "./rental.entity";
 import { dueDayFor } from "../shared/business-day";
 
 /**
@@ -302,4 +303,19 @@ export function firstUncoveredDay(
 /** O dia, em yyyy-mm-dd. */
 export function isoDay(d: Date): string {
   return dayKey(d);
+}
+
+/**
+ * O primeiro dia que o aluguel conta. Pré-pago e diária: o próprio dia da
+ * retirada. Pós-pago semanal/mensal: o DIA SEGUINTE (regra do dono,
+ * 2026-11-15): retirou na sexta 13, o primeiro ciclo fecha na sexta 20 —
+ * 13→20 é uma semana, não 8 dias. Sem isso a 1ª cobrança saía "8 dias" e o
+ * ciclo vencia na quinta.
+ */
+export function rentCountStartOf(rental: Rental): Date {
+  const start = billingStartOf(rental);
+  const day = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate()));
+  if (rental.rentBillingTiming !== "CYCLE_END") return day;
+  if (segmentOn(rental, day).ratePeriod === "DAILY") return day;
+  return new Date(day.getTime() + 86_400_000);
 }

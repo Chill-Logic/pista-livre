@@ -1,3 +1,5 @@
+import { paymentAmounts } from "@/core/payments/payment.entity";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
 import {
   closingLegend,
   cycleDueLabel,
@@ -68,6 +70,9 @@ export async function statementView(rentalId: string, url: URL, staff = false, p
   const s = model.statement;
   return {
     available: true as const,
+    // "Próximo vencimento" = a cobrança de aluguel em aberto mais próxima, de
+    // verdade — não o ciclo estimado (dono, 2026-11-15). Null = nenhuma.
+    nextCharge: await nextOpenRentCharge(rentalId),
     customerName: model.customerName,
     vehicleLabel: model.vehicleLabel,
     plate: model.plate,
@@ -86,6 +91,28 @@ export async function statementView(rentalId: string, url: URL, staff = false, p
         payments: cyclePaymentLines(c, s),
       })),
     },
+  };
+}
+
+/** The earliest unpaid rent charge due today or later (null = none emitted). */
+async function nextOpenRentCharge(rentalId: string) {
+  const today = todayCalendarInBrasilia();
+  const open = (await container.billing.listStoredChargesByRental(rentalId))
+    .filter(
+      (c) =>
+        c.purpose === "RENT" &&
+        (c.status === "PENDING" || c.status === "OVERDUE") &&
+        c.dueDate != null &&
+        new Date(c.dueDate) >= today,
+    )
+    .sort((a, b) => new Date(a.dueDate as Date).getTime() - new Date(b.dueDate as Date).getTime());
+  const next = open[0];
+  if (!next) return null;
+  return {
+    id: next.id,
+    amount: paymentAmounts(next).amount,
+    dueDate: new Date(next.dueDate as Date).toISOString().slice(0, 10),
+    referenceDate: next.referenceDate ? new Date(next.referenceDate).toISOString().slice(0, 10) : null,
   };
 }
 

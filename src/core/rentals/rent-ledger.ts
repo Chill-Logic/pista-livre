@@ -2,12 +2,12 @@ import type { Payment } from "../payments/payment.entity";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import {
   isCycleDue,
+  rentCountStartOf,
   periodOn,
   rentCyclesFrom,
   type CycleDay,
 } from "./rate-segments";
 import type { Rental } from "./rental.entity";
-import { billingStartOf } from "./rental.entity";
 
 const DAY_MS = 86_400_000;
 const utcDay = (d: Date) =>
@@ -35,6 +35,8 @@ export interface CurrentCycle {
   /** O que já correu do ciclo até hoje (informativo — ainda não é devido). */
   accrued: number;
   amount: number;
+  /** Vencimento da conta, quando `due` foi antecipado (domingo/feriado). */
+  nominalDue?: Date;
 }
 
 export interface RentLedger {
@@ -43,6 +45,8 @@ export interface RentLedger {
   /** Fim da janela: hoje (Brasília) ou o fim da locação. */
   through: Date;
   fromIsManual: boolean;
+  /** De onde vem o início: "contar a partir de", 1ª cobrança ou a retirada (dia seguinte no pós-pago). */
+  fromSource: "MANUAL" | "FIRST_CHARGE" | "HANDOVER";
   filtered: boolean;
   /** Dias de ciclos JÁ DEVIDOS dentro da janela — é isso que entra no saldo. */
   dueDays: LedgerDay[];
@@ -60,11 +64,13 @@ export interface RentLedger {
  */
 function anchorOf(rental: Rental, charges: Payment[]): Date {
   if (rental.rentReconcileFrom) return utcDay(new Date(rental.rentReconcileFrom));
+  // A vigência da cobrança (referenceDate) — não o vencimento, que pode ter
+  // sido antecipado por domingo/feriado (a semana de 20/11 vence 19/11).
   const first = charges
     .filter((c) => c.purpose === "RENT" && c.dueDate != null)
-    .map((c) => utcDay(new Date(c.dueDate as Date)))
+    .map((c) => utcDay(new Date((c.referenceDate ?? c.dueDate) as Date)))
     .sort((a, b) => a.getTime() - b.getTime())[0];
-  if (!first) return utcDay(billingStartOf(rental));
+  if (!first) return utcDay(rentCountStartOf(rental));
   if (rental.rentBillingTiming === "CYCLE_START") return first;
   switch (periodOn(rental, first)) {
     case "WEEKLY":
@@ -158,6 +164,7 @@ export function buildRentLedger(input: {
           start: cycle.start,
           end: cycle.end,
           due: cycle.due,
+          nominalDue: cycle.nominalDue,
           period: cycle.period,
           accrued:
             Math.round(
@@ -175,6 +182,11 @@ export function buildRentLedger(input: {
     from,
     through,
     fromIsManual: rental.rentReconcileFrom != null,
+    fromSource: rental.rentReconcileFrom
+      ? "MANUAL"
+      : charges.some((c) => c.purpose === "RENT" && c.dueDate != null)
+        ? "FIRST_CHARGE"
+        : "HANDOVER",
     filtered:
       from.getTime() !== anchor.getTime() ||
       through.getTime() !== baseThrough.getTime(),
