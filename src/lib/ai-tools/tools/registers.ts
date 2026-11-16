@@ -213,6 +213,58 @@ export const REGISTER_TOOLS: AiTool[] = [
     },
   },
   {
+    name: "notificacoes_do_cliente",
+    title: "Notificações do cliente no Asaas",
+    description:
+      "Como o Asaas avisa este cliente das cobranças (lido ao vivo do Asaas): para cada aviso (cobrança criada, aviso de vencimento, linha digitável, atraso, pagamento recebido, cobrança alterada), se está ligado, por quais canais (e-mail, SMS, WhatsApp, ligação) e quantos dias antes do vencimento (aviso) ou depois (atraso). Só leitura: mudar é na ficha do cliente, card \"Notificações do Asaas\". Cliente não vinculado ao Asaas = lista vazia.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id do cliente" } },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id } = parse(byIdOrCode, input);
+      const c = await prisma.customer.findUnique({
+        where: { id },
+        select: { id: true, name: true, asaasCustomerId: true },
+      });
+      if (!c) throw new ValidationError("Cliente não encontrado.");
+      if (!c.asaasCustomerId) {
+        return { cliente: c.name, vinculado_ao_asaas: false, avisos: [] };
+      }
+      const EVENTS: Record<string, string> = {
+        PAYMENT_CREATED: "Cobrança criada",
+        PAYMENT_UPDATED: "Cobrança alterada",
+        PAYMENT_DUEDATE_WARNING: "Aviso de vencimento",
+        SEND_LINHA_DIGITAVEL: "Linha digitável do boleto",
+        PAYMENT_OVERDUE: "Cobrança vencida",
+        PAYMENT_RECEIVED: "Pagamento recebido",
+      };
+      const list = await container.billing.listNotifications(c.id);
+      return {
+        cliente: c.name,
+        vinculado_ao_asaas: true,
+        avisos: list.map((n) => ({
+          aviso: EVENTS[n.event] ?? n.event,
+          ligado: n.enabled,
+          canais: [
+            n.emailEnabledForCustomer && "e-mail",
+            n.smsEnabledForCustomer && "SMS",
+            n.whatsappEnabledForCustomer && "WhatsApp",
+            n.phoneCallEnabledForCustomer && "ligação",
+          ].filter(Boolean),
+          ...(n.event === "PAYMENT_DUEDATE_WARNING"
+            ? { dias_antes_do_vencimento: n.scheduleOffset }
+            : n.event === "PAYMENT_OVERDUE"
+              ? { dias_depois_do_vencimento: n.scheduleOffset }
+              : {}),
+        })),
+      };
+    },
+  },
+  {
     name: "buscar_veiculos",
     title: "Buscar veículos",
     description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento), o proprietário (a empresa ou um parceiro) e o KM ATUAL (a leitura mais recente entre vistorias e manutenções, com a data e de onde veio). Use para \"qual o km da moto X?\". Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
