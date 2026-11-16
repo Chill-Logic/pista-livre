@@ -219,7 +219,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "No mesmo card, \"Cobrança automática\" › Ligar: as próximas parcelas saem sozinhas, 3 dias antes de vencer (pelo mesmo canal do aluguel, Asaas ou fora dele). Parcela vencida que nunca foi cobrada fica com a equipe (botão \"Emitir cobrança\").",
       "A descrição de cada cobrança é numerada pelo sistema, não pelo texto digitado: \"CAUÇÃO — PARCELA 2/4\". A entrada já paga sai como \"Entrada\" e as parcelas contam sem ela; entrada ainda não paga conta como parcela (\"Parcela 1/5 (entrada)\").",
       "Ao habilitar a cobrança automática, se a data da 1ª cobrança não cai no dia combinado na locação, o diálogo avisa (as cobranças seguem de 7 em 7 dias a partir dessa data).",
-      "Vencimento que cai em domingo ou feriado nacional (semanal, mensal) vence no dia útil ANTERIOR, e a cobrança continua valendo pelo ciclo da data original (ex.: semana que vence em 20/11, Consciência Negra, vence em 19/11). Vale para a 1ª cobrança e para as automáticas; o diálogo de habilitar avisa.",
+      "Vencimento que cai em domingo ou feriado nacional (semanal, mensal) vai para o PRÓXIMO dia útil, como nos bancos, e a cobrança continua valendo pelo ciclo da data original (ex.: semana que vence em 20/11, Consciência Negra, vence em 21/11 — quem paga no dia 20 não leva multa). Vale para a 1ª cobrança e para as automáticas; o diálogo de habilitar avisa.",
       "Locação antiga, só para histórico: marque como retroativa.",
       "O veículo acompanha a locação: Em contratação (nada pago antes da assinatura), Reservado (algo pago antes de assinar, ou assinado e ainda não retirado), Alugado (retirado), Disponível (encerrada).",
     ].join("\n"),
