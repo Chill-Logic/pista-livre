@@ -121,10 +121,11 @@ export interface CreateChargeCommand {
  * live in a separate read port.
  */
 /**
- * PIX nascendo como boleto no Asaas (decisão do dono, 2026-11-16). Desligado
- * até a conta ter chave Pix: sem ela o Asaas não gera o QR do boleto.
+ * PIX nascendo como boleto no Asaas (decisão do dono, 2026-11-16): a fatura
+ * oferece Pix e boleto. Logo depois de criada, o QR do boleto pode levar uns
+ * instantes para existir (o checkout pede para atualizar a página).
  */
-const BOLETO_WITH_PIX = false;
+const BOLETO_WITH_PIX = true;
 
 export class BillingService {
   constructor(
@@ -248,10 +249,7 @@ export class BillingService {
     const result = await this.gateway.createCharge({
       asaasCustomerId,
       method: command.method,
-      // PIX como boleto no Asaas (o boleto traz o Pix junto), menos a diária —
-      // DESLIGADO (1.35.1): na conta de produção o boleto saiu SEM QR ("Não foi
-      // possível gerar o QR Code"), o que derruba o pix da tela e do checkout.
-      // Religar só depois de confirmar a chave Pix na conta do Asaas.
+      // PIX como boleto no Asaas (o boleto traz o Pix junto), menos a diária.
       withBoleto: BOLETO_WITH_PIX && command.method === "PIX" && !dailyRent,
       amount: command.amount,
       dueDate: command.dueDate,
@@ -540,6 +538,22 @@ export class BillingService {
    */
   listChargesForCustomer(customerId: string): Promise<Payment[]> {
     return this.payments.listByCustomer(customerId);
+  }
+
+  /**
+   * As cobranças do cliente para a FICHA dele, com o pix (QR + copia e cola)
+   * das que estão em aberto no Asaas — como a lista da locação. Sem isso a
+   * ficha não oferecia "Copiar pix"/"QR code".
+   */
+  async listChargesForCustomerWithPix(customerId: string): Promise<Payment[]> {
+    const charges = await this.payments.listByCustomer(customerId);
+    return Promise.all(
+      charges.map(async (c) => {
+        const open = c.status === "PENDING" || c.status === "OVERDUE";
+        if (!open || !c.externalId) return c;
+        return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };
+      }),
+    );
   }
 
   /**

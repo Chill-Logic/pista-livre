@@ -17,7 +17,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     await requireBearerStaff(req);
     const { id } = await params;
     await container.customers.getById(id); // 404
-    const charges = await container.billing.listChargesForCustomer(id);
+    const charges = await container.billing.listChargesForCustomerWithPix(id);
     return NextResponse.json({ items: await chargeDtos(charges) });
   },
 );
