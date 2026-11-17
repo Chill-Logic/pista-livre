@@ -56,6 +56,8 @@ export interface CreatePaymentData {
   cardPassFees?: boolean;
   cardPassInstallmentFee?: boolean;
   cardPassAnticipation?: boolean;
+  /** Multa/juros embutidos no valor (link do saldo devedor). */
+  surchargeIncluded?: number | null;
   /**
    * Liquidação já conhecida na criação — o caso do recebimento manual
    * retroativo ("pagou no nosso pix no dia X"). Nas cobranças do gateway isto

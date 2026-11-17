@@ -108,6 +108,8 @@ export interface CreateChargeCommand {
   /** Com repasse: o a mais do parcelado e a antecipação (padrão: sim). */
   cardPassInstallmentFee?: boolean;
   cardPassAnticipation?: boolean;
+  /** Multa/juros embutidos no valor (link do saldo devedor): não abatem aluguel. */
+  surchargeIncluded?: number | null;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -282,6 +284,7 @@ export class BillingService {
       cardPassFees: command.cardPassFees ?? true,
       cardPassInstallmentFee: command.cardPassInstallmentFee ?? true,
       cardPassAnticipation: command.cardPassAnticipation ?? true,
+      ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
     }).catch((error: unknown) => {
       console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
       throw new NotRecordedError(

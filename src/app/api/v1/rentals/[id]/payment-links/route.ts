@@ -23,6 +23,10 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { p
   return NextResponse.json({
     balance: preview.balance,
     charges: preview.charges,
+    uncharged: preview.uncharged,
+    adjustment: preview.adjustment,
+    surcharge: preview.surcharge,
+    total: preview.total,
     openLink: preview.openLink ? toPaymentLinkDto(preview.openLink) : null,
     items: items.map((l) => toPaymentLinkDto(l)),
   });

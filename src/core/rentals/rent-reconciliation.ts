@@ -63,12 +63,17 @@ export interface RentReconciliation {
  * quanto entrou no caixa); pago em dia, o excedente é adiantamento.
  */
 function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number {
-  const paid = p.paidValue ?? p.amount;
+  // Multa/juros embutidos (link do saldo devedor) não são aluguel: sem tirar,
+  // pagar o link viraria adiantamento da semana seguinte.
+  const embedded = p.surchargeIncluded ?? 0;
+  const paid = Math.max(0, (p.paidValue ?? p.amount) - embedded);
+  const principal = p.amount - embedded;
+  if (embedded > 0) return Math.min(paid, principal);
   if (periodOn(rental, utcDay(new Date(p.referenceDate ?? p.dueDate))) === "DAILY" || !p.paidAt) {
     return paid;
   }
   const late = utcDay(new Date(p.paidAt)) > utcDay(new Date(p.dueDate));
-  return late ? Math.min(paid, p.amount) : paid;
+  return late ? Math.min(paid, principal) : paid;
 }
 
 const isPaid = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";

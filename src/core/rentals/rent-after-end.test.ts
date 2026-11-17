@@ -109,3 +109,33 @@ describe("mensal encerrado no meio do ciclo: abonar o último dia", () => {
     assert.equal(buildRentStatement({ rental: waived, charges: [paidOctober], today })?.balance, 50);
   });
 });
+
+describe("link do saldo com multa/juros embutidos", () => {
+  // Semanal de R$ 400 (pós-pago) desde 02/11, encerrada em 15/11: deve 2 semanas = R$ 800.
+  const weekly = {
+    ...rental,
+    startDate: day("2026-11-02"),
+    endDate: day("2026-11-15"),
+    handoverAt: day("2026-11-02"),
+    rate: 400,
+    ratePeriod: "WEEKLY",
+    rentReconcileFrom: day("2026-11-02"),
+  } as unknown as Rental;
+  const today = day("2026-11-16");
+
+  it("pagar R$ 840,93 (com R$ 40,93 embutidos) quita os R$ 800 sem virar adiantamento", () => {
+    const link = charge({
+      dueDate: day("2026-11-23"),
+      referenceDate: day("2026-11-02"),
+      amount: 840.93,
+      surchargeIncluded: 40.93,
+      status: "RECEIVED",
+      paidValue: 840.93,
+      paidAt: day("2026-11-16"),
+    });
+    assert.equal(reconcileRent({ rental: weekly, charges: [link], today })?.balance, 0);
+    const statement = buildRentStatement({ rental: weekly, charges: [link], today });
+    assert.equal(statement?.balance, 0);
+    assert.equal(statement?.credit, 0);
+  });
+});

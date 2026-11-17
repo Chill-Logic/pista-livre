@@ -45,6 +45,7 @@ function toEntity(row: PaymentRow): Payment {
     cardPassFees: row.cardPassFees,
     cardPassInstallmentFee: row.cardPassInstallmentFee,
     cardPassAnticipation: row.cardPassAnticipation,
+    surchargeIncluded: row.surchargeIncluded ? row.surchargeIncluded.toNumber() : null,
     createdAt: row.createdAt,
   };
 }

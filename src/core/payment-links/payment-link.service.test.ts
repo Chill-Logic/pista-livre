@@ -194,6 +194,25 @@ const card = {
 };
 
 describe("PaymentLinkService — saldo devedor", () => {
+  it("multa e juros das vencidas agrupadas vão no link e ficam marcados como embutidos", async () => {
+    const t = setup();
+    // c1 venceu em 20/10 com multa de 10% e juros de 1% ao mês.
+    Object.assign(t.charges.find((c) => c.id === "c1")!, { finePercent: 10, interestPercent: 1 });
+    const preview = await t.service.preview("r1");
+    assert.ok(preview.surcharge > 6, `multa+juros ${preview.surcharge}`);
+    assert.equal(preview.total, Math.round((preview.balance + preview.surcharge) * 100) / 100);
+    await t.service.create({ rentalId: "r1", userId: null });
+    assert.equal(t.created[0].amount, preview.total);
+    assert.equal(t.created[0].surchargeIncluded, preview.surcharge);
+  });
+
+  it("prévia: a lista fecha no saldo (o que não está listado vem no ajuste)", async () => {
+    const t = setup();
+    const preview = await t.service.preview("r1");
+    const listed = preview.charges.reduce((s, c) => s + c.amount, 0);
+    assert.equal(Math.round((listed + preview.adjustment) * 100) / 100, preview.balance);
+  });
+
   it("gera: PIX do saldo sem multa, referente ao início, agrupa só as em aberto e congela o início", async () => {
     const t = setup();
     const link = await t.service.create({ rentalId: "r1", userId: "u1" });

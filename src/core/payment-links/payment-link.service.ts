@@ -23,6 +23,7 @@ import {
   paymentLinkState,
 } from "./payment-link.entity";
 import type { PaymentLinkRepository } from "./payment-link.repository";
+import { type UnchargedPeriod, unchargedPeriods } from "./uncharged-cycles";
 import {
   cardAnticipationOrDefault,
   cardFeeBandsOrDefault,
@@ -55,6 +56,18 @@ const PURPOSE_LABEL: Record<string, string> = {
 export interface PaymentLinkPreview {
   balance: number;
   charges: GroupedCharge[];
+  /** O que está no saldo sem cobrança emitida (ex.: o último pedaço do mensal). */
+  uncharged: UnchargedPeriod[];
+  /**
+   * Saldo − (cobranças listadas + sem cobrança): negativo = já pago em parte
+   * (abate o que está listado); positivo = em aberto fora da lista. Com ele a
+   * lista da prévia fecha no saldo.
+   */
+  adjustment: number;
+  /** Multa e juros já corridos nas cobranças vencidas agrupadas (vão no link). */
+  surcharge: number;
+  /** O valor do link: saldo + multa/juros das vencidas. */
+  total: number;
   openLink: PaymentLink | null;
 }
 
@@ -197,6 +210,16 @@ export class PaymentLinkService {
     );
   }
 
+  /**
+   * Multa e juros já corridos (hoje) nas cobranças que o link agrupa: removê-las
+   * não pode perdoar o atraso. A diária não tem (0%). Conta do servidor.
+   */
+  private surchargeOf(charges: Payment[]): number {
+    const now = this.now();
+    const total = charges.reduce((s, c) => s + paymentAmounts(c, now).surcharge, 0);
+    return Math.round(total * 100) / 100;
+  }
+
   private snapshot(c: Payment): GroupedCharge {
     return {
       paymentId: c.id,
@@ -214,14 +237,24 @@ export class PaymentLinkService {
 
   async preview(rentalId: string): Promise<PaymentLinkPreview> {
     const rental = await this.rentals.getById(rentalId);
-    const [balance, charges, links] = await Promise.all([
-      this.balanceOf(rentalId),
+    const [model, charges, links] = await Promise.all([
+      this.statements.buildModel(rentalId, { mode: "OLDEST", omitDebts: true }),
       this.billing.listStoredChargesByRental(rentalId),
       this.repo.listByRental(rentalId),
     ]);
+    const groupable = this.groupable(rental, charges);
+    const grouped = groupable.map((c) => this.snapshot(c));
+    const surcharge = this.surchargeOf(groupable);
+    const uncharged = unchargedPeriods(model.statement, charges);
+    const listed = [...grouped, ...uncharged].reduce((s, item) => s + item.amount, 0);
+    const adjustment = Math.round((model.statement.balance - listed) * 100) / 100;
     return {
-      balance,
-      charges: this.groupable(rental, charges).map((c) => this.snapshot(c)),
+      balance: model.statement.balance,
+      charges: grouped,
+      uncharged,
+      adjustment: Math.abs(adjustment) < 0.01 ? 0 : adjustment,
+      surcharge,
+      total: Math.round((model.statement.balance + surcharge) * 100) / 100,
       openLink: this.openBalanceLinkOf(links),
     };
   }
@@ -252,7 +285,12 @@ export class PaymentLinkService {
       );
     }
     const balance = await this.balanceOf(rental.id);
-    const amount = Math.round((input.amount ?? balance) * 100) / 100;
+    const surcharge = this.surchargeOf(
+      this.groupable(rental, await this.billing.listStoredChargesByRental(rental.id)),
+    );
+    const amount = Math.round((input.amount ?? balance + surcharge) * 100) / 100;
+    // A parte do valor acima do saldo é multa/juros (até o que correu): não abate aluguel.
+    const surchargeIncluded = Math.round(Math.min(surcharge, Math.max(0, amount - balance)) * 100) / 100;
     if (!(amount > 0)) throw new ValidationError("Não há saldo devedor para cobrar nesta locação.");
 
     // Congela o início da conta: remover a 1ª cobrança de aluguel não pode
@@ -281,6 +319,7 @@ export class PaymentLinkService {
       referenceDate,
       finePercent: 0,
       interestPercent: 0,
+      surchargeIncluded: surchargeIncluded > 0 ? surchargeIncluded : null,
       acceptsCard: input.acceptsCard ?? false,
       cardInstallments: input.cardInstallments ?? false,
       cardPassFees: input.cardPassFees ?? true,

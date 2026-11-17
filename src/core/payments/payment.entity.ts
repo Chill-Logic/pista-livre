@@ -117,6 +117,8 @@ export interface Payment {
   cardPassInstallmentFee: boolean;
   /** Com repasse: a taxa de antecipação também vai para o cliente. */
   cardPassAnticipation: boolean;
+  /** Multa/juros embutidos no valor (link do saldo): não abatem aluguel. */
+  surchargeIncluded?: number | null;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

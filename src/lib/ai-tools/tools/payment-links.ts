@@ -65,7 +65,10 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
       return {
         locacao: rental.code,
         saldo_devedor_hoje: preview.balance,
+        multa_e_juros_das_vencidas: preview.surcharge,
+        valor_de_um_link_novo: preview.total,
         cobrancas_que_seriam_agrupadas: preview.charges.length,
+        no_saldo_sem_cobranca: preview.uncharged.map((u) => ({ de: u.from, ate: u.to, valor: u.amount })),
         links: links.map((l) => ({
           situacao: {
             OPEN: "aberto",
@@ -177,7 +180,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           `A ${rental.code} já tem um link aberto (vale até ${preview.openLink.expiresAt ? brDay(preview.openLink.expiresAt) : "—"}): renove ou cancele na tela da locação.`,
         );
       }
-      const amount = data.valor ?? preview.balance;
+      const amount = data.valor ?? preview.total;
       if (!(amount > 0))
         throw new ValidationError(
           `A ${rental.code} não tem saldo devedor para cobrar.`,
@@ -188,8 +191,10 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           Locação: rental.code,
           Cliente: rental.customer.name,
           Valor: data.valor
-            ? `${brl(amount)} (saldo do sistema: ${brl(preview.balance)})`
-            : brl(amount),
+            ? `${brl(amount)} (o sistema calcula ${brl(preview.total)})`
+            : preview.surcharge > 0
+              ? `${brl(amount)} (saldo ${brl(preview.balance)} + multa e juros das vencidas ${brl(preview.surcharge)})`
+              : brl(amount),
           "Formas de pagamento": data.aceita_cartao
             ? data.aceita_parcelamento
               ? "PIX ou cartão parcelado"
