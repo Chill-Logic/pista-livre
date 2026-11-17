@@ -63,6 +63,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("cobrar o saldo devedor"), "cobrar-saldo-devedor");
     assert.equal(first("link de pagamento"), "cobrar-saldo-devedor");
   });
+  it("acha a taxa de manutenção", () => {
+    assert.equal(first("qual a nossa taxa de manutenção"), "analise-de-manutencao");
+    assert.equal(first("qual moto gasta mais de manutenção"), "analise-de-manutencao");
+    assert.equal(first("custo por km"), "analise-de-manutencao");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

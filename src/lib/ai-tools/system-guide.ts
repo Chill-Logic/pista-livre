@@ -323,6 +323,27 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "analise-de-manutencao",
+    area: "Locação e contrato",
+    title: "Taxa de manutenção: análise por moto, modelo, cliente, mês…",
+    keywords: [
+      "taxa de manutenção", "nossa taxa de manutenção", "análise de manutenção", "analise de manutencao", "custo de manutenção",
+      "quanto gasta de manutenção", "qual moto gasta mais", "qual modelo gasta mais", "cliente que quebra moto", "custo por km",
+      "r$ por km", "custo por moto", "manutenção por mês", "% da receita", "percentual da receita", "gasto por oficina",
+      "preventiva ou corretiva", "manutenção por serviço", "quem pagou a manutenção",
+    ],
+    text: [
+      "Frota › Taxa de manutenção (ou o botão \"Análise\" em Frota › Manutenções; o painel mostra o resumo dos últimos 12 meses no card \"Taxa de manutenção\").",
+      "Escolha o período e \"Agrupar por\": moto, modelo, ano, dono (empresa ou parceiro), cliente, locação, mês, tempo de locação, tipo, serviço, oficina ou quem pagou.",
+      "Cada linha mostra as quatro réguas, calculadas no servidor: custo total, R$ por moto-mês (o custo dividido pelos meses que as motos daquela linha ficaram na frota), R$ por km e % da receita (o custo sobre o aluguel recebido das locações, sem caução). \"Ordenar por\" escolhe a régua do gráfico e da ordem da tabela.",
+      "Manutenção sem locação ligada é encaixada na locação que estava rodando na moto naquele dia; dias sem locação aparecem como \"Sem locação (moto parada)\".",
+      "O R$ por km só conta onde há leitura de odômetro (km da vistoria ou da manutenção): o km entre duas leituras é espalhado pelos dias entre elas. A tela diz quantas motos têm km medido; quanto mais vistorias com km, mais confiável.",
+      "Em tipo, serviço, oficina e quem pagou o denominador é a frota inteira (essas linhas não repartem a frota). No serviço, uma manutenção com vários serviços tem o custo dividido igualmente entre eles.",
+      "Clicar numa linha abre as manutenções por trás dela, cada uma com link para o detalhe.",
+      "O assistente responde as mesmas contas (\"qual a nossa taxa de manutenção por modelo?\") e manda o link da tela.",
+    ].join("\n"),
+  },
+  {
     id: "crm",
     area: "Comercial",
     title: "CRM: leads, funil e links de campanha",

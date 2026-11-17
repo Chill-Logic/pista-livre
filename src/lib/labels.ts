@@ -453,6 +453,9 @@ export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
   OTHER: "Outros",
 };
 
+/** Quem pagou a manutenção (análise de manutenção). A fonte é o core. */
+export { MAINTENANCE_PAYER_LABELS } from "@/core/analytics/maintenance-analysis";
+
 export function maintenanceServiceLabel(service: string): string {
   return MAINTENANCE_SERVICE_LABELS[service] ?? service;
 }

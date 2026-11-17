@@ -441,10 +441,20 @@ recebe eventos; cai na expiração do token).
   quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
 - Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
+- `GET /maintenances/analysis?groupBy=&from=&to=&key=` (1.40.0) → a **taxa de manutenção**: `{ dimension, from, to, totals,
+  rows[], fleetWide, kmCoverage{vehicles,withKm}, maintenances?[] }`. `groupBy` ∈ vehicle|model|year|owner|customer|rental|
+  month|tenure|type|service|provider|payer (sem ele: só `totals`); período `from`/`to` YYYY-MM-DD (padrão: últimos 12 meses,
+  até 6 anos). Medidas (totais e cada linha): `count, withoutCost, cost, fleetMonths, costPerVehicleMonth, km, kmCost, kmCount,
+  costPerKm, revenue, revenueShare` (% com 1 casa; null sem denominador). Linha: `key, label, detail, link{kind:vehicle|customer|
+  rental, id}|null`. Conta dia a dia por veículo (`core/analytics/maintenance-analysis.ts`): manutenção sem locação vai para a
+  locação que rodava no dia; `key=none` = sem locação/oficina/serviço; km entre duas leituras do odômetro é espalhado pelos dias;
+  receita = cobranças recebidas das locações, sem caução. Em type/service/provider/payer (`fleetWide`) o denominador é a frota
+  inteira; no serviço o custo é dividido entre os serviços da manutenção. `key=<linha>` devolve também `maintenances[]`
+  `{ id, performedAt, vehicleLabel, plate, type, services, cost, provider, description, payer, rentalCode, customerName }`.
 - `GET /inspections?q=&type=&performedBy=&vehicleId=&rentalId=`
 - `GET /inspections/:id` → `{ …, performedByName, vehicle{id,plate,label}, rental{id,code,customer{id,name}}|null,
   photos[{key,label,document|null}], checks[{key,label,ok,note}] }`
-- `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated} }`
+- `GET /dashboard` → `{ analytics, delinquency, funnel, birthdays, balances{asaas,bank,consolidated}, maintenanceRate{from,to,totals,kmCoverage} }` (`maintenanceRate` = totais de `/maintenances/analysis` nos últimos 12 meses, 1.40.0)
   (saldo indisponível = `null`, nunca 0)
 
 ### Financeiro (leitura + anotação do extrato — cobrança/baixa/NF chegam no bloco B)

@@ -5,6 +5,15 @@ import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { searchDocuments } from "@/lib/document-tree";
+import {
+  MAINTENANCE_PAYER_LABELS,
+  defaultAnalysisPeriod,
+  analysisPeriodError,
+  type AnalysisDimension,
+  type AnalysisMeasures,
+} from "@/core/analytics/maintenance-analysis";
+import { todayISOInBrasilia } from "@/core/shared/date";
+import { loadMaintenanceAnalysis } from "@/infra/analytics/maintenance-analysis-source";
 import { documentLink } from "./company";
 import {
   DOCUMENT_OWNER_LABELS,
@@ -106,6 +115,39 @@ const searchReimbursements = z.object({
   cliente: z.string().trim().max(80).optional(),
   de: isoDay.optional(),
   ate: isoDay.optional(),
+});
+
+/** "agrupar_por" da análise de manutenção (como a equipe fala) → dimensão. */
+const ANALYSIS_GROUPS: Record<string, AnalysisDimension> = {
+  moto: "vehicle",
+  modelo: "model",
+  ano: "year",
+  dono: "owner",
+  cliente: "customer",
+  locacao: "rental",
+  mes: "month",
+  tempo_de_locacao: "tenure",
+  tipo: "type",
+  servico: "service",
+  oficina: "provider",
+  quem_pagou: "payer",
+};
+const maintenanceAnalysisInput = z.object({
+  agrupar_por: z.enum(Object.keys(ANALYSIS_GROUPS) as [string, ...string[]]).optional(),
+  de: isoDay.optional(),
+  ate: isoDay.optional(),
+  limite: z.number().int().min(1).max(50).optional(),
+});
+const measuresOut = (m: AnalysisMeasures) => ({
+  manutencoes: m.count,
+  sem_valor_informado: m.withoutCost,
+  custo: m.cost,
+  meses_de_moto: m.fleetMonths,
+  custo_por_moto_mes: m.costPerVehicleMonth,
+  km_rodados: m.km,
+  custo_por_km: m.costPerKm,
+  receita: m.revenue,
+  percentual_da_receita: m.revenueShare,
 });
 
 const DATE_RANGE = {
@@ -210,6 +252,52 @@ export const OPERATIONS_TOOLS: AiTool[] = [
           valor: money(r.amount),
           pedido_em: brDay(r.createdAt),
         })),
+      };
+    },
+  },
+  {
+    name: "analise_de_manutencao",
+    title: "Análise de manutenção (taxa de manutenção)",
+    description:
+      "Use para \"qual a nossa taxa de manutenção\", \"qual moto/modelo/cliente gasta mais\", \"quanto da receita vai para manutenção\", \"custo por km\". Números prontos do servidor (não some nem divida): custo, R$ por moto-mês, R$ por km (só onde há leitura de odômetro) e % da receita das locações (aluguel recebido, sem caução). agrupar_por: moto, modelo, ano, dono (empresa ou parceiro), cliente, locacao, mes, tempo_de_locacao, tipo, servico, oficina, quem_pagou; sem ele, só o total da frota. Em tipo/servico/oficina/quem_pagou o denominador é a frota inteira. No serviço, o custo de uma manutenção com vários serviços é dividido igualmente entre eles. de/ate AAAA-MM-DD (padrão: últimos 12 meses); limite padrão 20 (máx. 50). Mande também o link da tela.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        agrupar_por: {
+          type: "string",
+          enum: Object.keys(ANALYSIS_GROUPS),
+          description: "Como cortar (sem ele: total da frota)",
+        },
+        ...DATE_RANGE,
+        limite: { type: "number", description: "Quantas linhas (1 a 50, padrão 20)" },
+      },
+    },
+    async run(input) {
+      const q = parse(maintenanceAnalysisInput, input);
+      const fallback = defaultAnalysisPeriod(todayISOInBrasilia());
+      const from = q.de ?? fallback.from;
+      const to = q.ate ?? fallback.to;
+      const error = analysisPeriodError(from, to);
+      if (error) throw new ValidationError(error);
+      const dimension = q.agrupar_por ? ANALYSIS_GROUPS[q.agrupar_por] : null;
+      const a = await loadMaintenanceAnalysis({ dimension, from, to });
+      const params = new URLSearchParams({ de: from, ate: to });
+      if (dimension) params.set("por", dimension);
+      return {
+        periodo: { de: a.from, ate: a.to },
+        frota: measuresOut(a.totals),
+        motos_com_km_medido: `${a.kmCoverage.withKm} de ${a.kmCoverage.vehicles}`,
+        denominador_da_frota_inteira: a.fleetWide,
+        linhas: a.rows.slice(0, q.limite ?? LIST_LIMIT).map((r) => ({
+          grupo: r.label,
+          detalhe: r.detail,
+          ...measuresOut(r),
+        })),
+        total_de_linhas: a.rows.length,
+        link: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/manutencoes/analise?${params}`,
+        quem_pagou_rotulos: dimension === "payer" ? MAINTENANCE_PAYER_LABELS : undefined,
       };
     },
   },
