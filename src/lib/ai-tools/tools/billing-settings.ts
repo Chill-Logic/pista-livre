@@ -245,7 +245,7 @@ export const BILLING_SETTINGS_WRITE_TOOLS: AiTool[] = [
   {
     name: "cartao_da_cobranca",
     title: "Cartão no link de pagamento de uma cobrança",
-    description: `Liga ou desliga o cartão no link de pagamento de uma cobrança (o PIX vale sempre) e como ele funciona: aceita_parcelamento (padrão: não, só à vista); repassar_taxas (a taxa do cartão vai para o cliente; padrão: sim — false = ele paga só o valor e a empresa absorve); com repassar_taxas, repassar_parcelamento (o que o parcelado cobra a mais que o à vista) e repassar_antecipacao (a taxa de antecipação). Campo ausente = mantém. Pegue o id da cobrança em buscar_cobrancas; depois, o link sai em link_de_pagamento_da_cobranca. ${CONFIRM_NOTE}`,
+    description: `Liga ou desliga o cartão no link de pagamento de uma cobrança (o PIX vale sempre) e como ele funciona: aceita_parcelamento (padrão: não, só à vista); repassar_taxas (a taxa do cartão vai para o cliente; padrão: sim — false = ele paga só o valor e a empresa absorve); com repassar_taxas, repassar_parcelamento (o que o parcelado cobra a mais que o à vista) e repassar_antecipacao (a taxa de antecipação; padrão: não — marque só quando a empresa for antecipar aquela venda). Campo ausente = mantém. Pegue o id da cobrança em buscar_cobrancas; depois, o link sai em link_de_pagamento_da_cobranca. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {

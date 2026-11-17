@@ -283,7 +283,7 @@ export class BillingService {
       cardInstallments: (command.acceptsCard ?? false) && (command.cardInstallments ?? false),
       cardPassFees: command.cardPassFees ?? true,
       cardPassInstallmentFee: command.cardPassInstallmentFee ?? true,
-      cardPassAnticipation: command.cardPassAnticipation ?? true,
+      cardPassAnticipation: command.cardPassAnticipation ?? false,
       ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
     }).catch((error: unknown) => {
       console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);

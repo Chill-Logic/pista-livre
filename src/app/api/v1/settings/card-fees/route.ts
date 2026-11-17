@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { cardInstallmentOptions } from "@/core/payment-links/payment-link.entity";
+import {
+  cardInstallmentOptions,
+  NO_ANTICIPATION,
+} from "@/core/payment-links/payment-link.entity";
 import { withReceived } from "@/core/payment-links/provider-card-fees";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -22,7 +25,8 @@ async function view() {
     example: {
       amount: EXAMPLE_AMOUNT,
       options: withReceived(
-        cardInstallmentOptions(EXAMPLE_AMOUNT, bands, 0, anticipation),
+        // Como a cobrança nasce por padrão: sem a antecipação repassada.
+        cardInstallmentOptions(EXAMPLE_AMOUNT, bands, 0, NO_ANTICIPATION),
         asaas,
       ),
     },

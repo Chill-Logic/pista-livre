@@ -166,7 +166,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
         },
         repassar_antecipacao: {
           type: "boolean",
-          description: "Com repasse: a taxa de antecipação (padrão: sim)",
+          description: "Com repasse: a taxa de antecipação (padrão: não — marque só se for antecipar)",
         },
       },
       required: ["locacao"],
@@ -205,7 +205,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
                 "Taxas do cartão":
                   data.repassar_taxas === false
                     ? "a empresa absorve (o cliente paga só o valor)"
-                    : `repassadas ao cliente${data.repassar_parcelamento === false ? " (menos o a mais do parcelado)" : ""}${data.repassar_antecipacao === false ? " (menos a antecipação)" : ""}`,
+                    : `repassadas ao cliente${data.repassar_parcelamento === false ? " (menos o a mais do parcelado)" : ""}${data.repassar_antecipacao === true ? " (com a antecipação)" : ""}`,
               }
             : {}),
           Validade: "7 dias (renovável na tela da locação)",
@@ -227,7 +227,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
             (data.aceita_parcelamento ?? false),
           cardPassFees: data.repassar_taxas ?? true,
           cardPassInstallmentFee: data.repassar_parcelamento ?? true,
-          cardPassAnticipation: data.repassar_antecipacao ?? true,
+          cardPassAnticipation: data.repassar_antecipacao ?? false,
         },
       };
     },
@@ -256,7 +256,7 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
         cardInstallments: cardInstallments ?? false,
         cardPassFees: cardPassFees ?? true,
         cardPassInstallmentFee: cardPassInstallmentFee ?? true,
-        cardPassAnticipation: cardPassAnticipation ?? true,
+        cardPassAnticipation: cardPassAnticipation ?? false,
         userId: ctx.userId,
       });
       return {

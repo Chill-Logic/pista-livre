@@ -1,7 +1,8 @@
-import type {
-  CardAnticipation,
-  CardFeeBand,
-  CardInstallmentOption,
+import {
+  anticipationPercent,
+  type CardAnticipation,
+  type CardFeeBand,
+  type CardInstallmentOption,
 } from "./payment-link.entity";
 
 /** As taxas de cartão da conta como o provedor (Asaas) devolve, em %. */
@@ -91,11 +92,25 @@ export function receivedAfterProviderFees(
 export function withReceived(
   options: CardInstallmentOption[],
   provider: ProviderCardFees | null,
-): (CardInstallmentOption & { received: number | null })[] {
-  return options.map((o) => ({
-    ...o,
-    received: provider
+): (CardInstallmentOption & {
+  received: number | null;
+  receivedAnticipating: number | null;
+})[] {
+  return options.map((o) => {
+    const received = provider
       ? receivedAfterProviderFees(o.total, o.installments, provider.bands)
-      : null,
-  }));
+      : null;
+    // Antecipando, o Asaas tira a antecipação dele (a taxa real, não a da tabela).
+    const receivedAnticipating =
+      provider && received != null
+        ? Math.round(
+            (received -
+              (o.total *
+                anticipationPercent(o.installments, provider.anticipation)) /
+                100) *
+              100,
+          ) / 100
+        : null;
+    return { ...o, received, receivedAnticipating };
+  });
 }

@@ -85,7 +85,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
           cardInstallments: body.cardInstallments === true,
           cardPassFees: body.cardPassFees !== false,
           cardPassInstallmentFee: body.cardPassInstallmentFee !== false,
-          cardPassAnticipation: body.cardPassAnticipation !== false,
+          cardPassAnticipation: body.cardPassAnticipation === true,
         });
         return chargeDtoById(payment.id);
       });

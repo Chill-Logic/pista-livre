@@ -4,7 +4,10 @@ import {
   parseCardAnticipation,
   parseCardFeeBands,
 } from "@/core/payment-links/card-fee-config";
-import { cardInstallmentOptions } from "@/core/payment-links/payment-link.entity";
+import {
+  cardInstallmentOptions,
+  NO_ANTICIPATION,
+} from "@/core/payment-links/payment-link.entity";
 import { withReceived } from "@/core/payment-links/provider-card-fees";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -13,7 +16,8 @@ import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 export const OPTIONS = preflight;
 
 /**
- * POST /api/v1/settings/card-fees/preview {bands?, anticipation?, amount?} →
+ * POST /api/v1/settings/card-fees/preview {bands?, anticipation?, amount?,
+ * passAnticipation?} →
  * {amount, options[]}: a tabela de Configurações › Juros do cartão aplicada a
  * um valor SEM salvar (a tela mostra o efeito enquanto a pessoa digita; a
  * conta é do servidor). Ausente = o que está salvo; amount padrão R$ 1.000.
@@ -25,6 +29,8 @@ export const POST = apiRoute(async (req) => {
     bands?: unknown;
     anticipation?: unknown;
     amount?: unknown;
+    /** Repassar a antecipação no exemplo (padrão: não, como a cobrança nasce). */
+    passAnticipation?: unknown;
   };
   const amount =
     body.amount == null ? 1000 : Math.round(Number(body.amount) * 100) / 100;
@@ -47,7 +53,12 @@ export const POST = apiRoute(async (req) => {
   return NextResponse.json({
     amount,
     options: withReceived(
-      cardInstallmentOptions(amount, bands, 0, anticipation),
+      cardInstallmentOptions(
+        amount,
+        bands,
+        0,
+        body.passAnticipation === true ? anticipation : NO_ANTICIPATION,
+      ),
       asaas,
     ),
   });

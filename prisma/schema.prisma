@@ -1070,7 +1070,7 @@ model Payment {
   /// Com "repassar taxas": repassa também o que o PARCELADO cobra a mais que o
   /// à vista, e a taxa de ANTECIPAÇÃO (cada uma desligável; dono, 16/11).
   cardPassInstallmentFee Boolean   @default(true)
-  cardPassAnticipation   Boolean   @default(true)
+  cardPassAnticipation   Boolean   @default(false)
   /// Multa/juros EMBUTIDOS no valor (link do saldo devedor: o valor já leva os
   /// das cobranças vencidas que agrupou). Não abatem aluguel ao serem pagos.
   surchargeIncluded Decimal?     @db.Decimal(12, 2)

@@ -117,7 +117,7 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
         cardInstallments: Boolean(cmd.cardInstallments),
         cardPassFees: cmd.cardPassFees !== false,
         cardPassInstallmentFee: cmd.cardPassInstallmentFee !== false,
-        cardPassAnticipation: cmd.cardPassAnticipation !== false,
+        cardPassAnticipation: cmd.cardPassAnticipation === true,
       });
       charges.push(p);
       return p;

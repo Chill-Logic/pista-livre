@@ -345,7 +345,7 @@ export class PaymentLinkService {
       cardInstallments: input.cardInstallments ?? false,
       cardPassFees: input.cardPassFees ?? true,
       cardPassInstallmentFee: input.cardPassInstallmentFee ?? true,
-      cardPassAnticipation: input.cardPassAnticipation ?? true,
+      cardPassAnticipation: input.cardPassAnticipation ?? false,
     });
 
     const charges = this.groupable(rental, await this.billing.listStoredChargesByRental(rental.id)).filter(
