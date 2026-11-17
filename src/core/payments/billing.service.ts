@@ -229,12 +229,14 @@ export class BillingService {
     const rentalId = command.rentalId ?? null;
     const externalReference = rentalId;
 
-    const { finePercent, interestPercent } =
+    const { finePercent, interestPercent, dailyRent } =
       await this.surchargePercents(command);
 
     const result = await this.gateway.createCharge({
       asaasCustomerId,
       method: command.method,
+      // PIX nasce como boleto no Asaas (o boleto traz o Pix junto), menos a diária.
+      withBoleto: command.method === "PIX" && !dailyRent,
       amount: command.amount,
       dueDate: command.dueDate,
       description: command.description,
@@ -288,7 +290,7 @@ export class BillingService {
    */
   private async surchargePercents(
     command: CreateChargeCommand,
-  ): Promise<{ finePercent: number; interestPercent: number }> {
+  ): Promise<{ finePercent: number; interestPercent: number; dailyRent: boolean }> {
     if (command.purpose === "RENT" && command.rentalId) {
       const rental = await this.rentals.findById(command.rentalId);
       if (rental) {
@@ -298,13 +300,14 @@ export class BillingService {
           ? periodOn(rental, new Date(`${command.dueDate}T00:00:00Z`))
           : rental.ratePeriod;
         if (isSurchargeFreeCharge(command.purpose, period)) {
-          return { finePercent: 0, interestPercent: 0 };
+          return { finePercent: 0, interestPercent: 0, dailyRent: true };
         }
       }
     }
     return {
       finePercent: command.finePercent ?? DEFAULT_FINE_PERCENT,
       interestPercent: command.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+      dailyRent: false,
     };
   }
 

@@ -81,9 +81,12 @@ export function asaasChargeRow(
     key: c.id,
     title: c.description,
     methodLabel:
-      c.billingType && c.billingType !== "UNDEFINED"
-        ? paymentMethodLabel(c.billingType)
-        : "A definir",
+      // Nosso PIX nasce como boleto no Asaas (o boleto traz o Pix): para nós é PIX.
+      local?.method === "PIX" && c.billingType === "BOLETO"
+        ? paymentMethodLabel("PIX")
+        : c.billingType && c.billingType !== "UNDEFINED"
+          ? paymentMethodLabel(c.billingType)
+          : "A definir",
     dueDate: c.dueDate,
     status,
     amounts: rowAmounts(c, status, local, discount),

@@ -51,6 +51,8 @@ export function toPortalChargeDto(
 ) {
   return {
     id: row.key,
+    /** Our payment id ("Pagar" → POST /me/charges/:paymentId/pay-link); null = not ours. */
+    paymentId: row.payment?.id ?? null,
     title: row.title,
     methodLabel: row.methodLabel,
     dueDate: row.dueDate,

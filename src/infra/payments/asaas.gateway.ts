@@ -464,7 +464,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     }>("/payments", {
       body: {
         customer: input.asaasCustomerId,
-        billingType: BILLING_TYPE[input.method],
+        billingType:
+          input.method === "PIX" && input.withBoleto ? "BOLETO" : BILLING_TYPE[input.method],
         value: input.amount,
         dueDate: input.dueDate,
         description: input.description,

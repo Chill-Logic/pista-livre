@@ -9,6 +9,13 @@ export interface CreateChargeInput {
   externalReference?: string; // our rental id (omitted for avulsa)
   finePercent?: number; // multa (% do valor) após o vencimento
   interestPercent?: number; // juros (% ao mês) após o vencimento
+  /**
+   * PIX que nasce como BOLETO no provedor: no Asaas o boleto já traz o QR do
+   * Pix, então o cliente escolhe (decisão do dono, 2026-11-16). Para nós a
+   * forma continua "PIX". Fica de fora o aluguel da diária (boleto compensa em
+   * 1–3 dias úteis e a diária pareceria atrasada).
+   */
+  withBoleto?: boolean;
 }
 
 /**
