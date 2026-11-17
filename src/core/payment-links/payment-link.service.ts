@@ -24,6 +24,7 @@ import {
 } from "./payment-link.entity";
 import type { PaymentLinkRepository } from "./payment-link.repository";
 import { type UnchargedPeriod, unchargedPeriods } from "./uncharged-cycles";
+import { type ProviderAccountFees, type ProviderCardFees, providerCardFees } from "./provider-card-fees";
 import {
   cardAnticipationOrDefault,
   cardFeeBandsOrDefault,
@@ -131,7 +132,27 @@ export class PaymentLinkService {
     /** Nome do cliente (link de cobrança avulsa, sem locação). */
     private readonly customerName: ((id: string) => Promise<string | null>) | null = null,
     private readonly now: () => Date = () => new Date(),
+    /** As taxas de cartão da conta no provedor (para o "você recebe"). */
+    private readonly providerFees: (() => Promise<ProviderAccountFees | null>) | null = null,
   ) {}
+
+  private providerFeesCache: { at: number; value: ProviderCardFees | null } | null = null;
+
+  /**
+   * As taxas do Asaas para a tela (cache de 10 min: a prévia chama a cada
+   * digitação). null = o Asaas não respondeu.
+   */
+  async providerCardFees(): Promise<ProviderCardFees | null> {
+    if (!this.providerFees) return null;
+    const nowMs = this.now().getTime();
+    if (this.providerFeesCache && nowMs - this.providerFeesCache.at < 10 * 60_000) {
+      return this.providerFeesCache.value;
+    }
+    const raw = await this.providerFees();
+    const value = raw ? providerCardFees(raw, isoDay(todayCalendarInBrasilia(this.now()))) : null;
+    this.providerFeesCache = { at: nowMs, value };
+    return value;
+  }
 
   // ─── juros do cartão (Configurações) ───────────────────────────────────────
 

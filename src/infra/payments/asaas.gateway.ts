@@ -1,5 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
-import { ProviderError, UnauthorizedError, ValidationError } from "@/core/shared/errors";
+import {
+  ProviderError,
+  UnauthorizedError,
+  ValidationError,
+} from "@/core/shared/errors";
 import type {
   AsaasCustomerData,
   CreateCardChargeInput,
@@ -140,7 +144,9 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     return { items, hasMore: Boolean(res.hasMore) };
   }
 
-  async customerNotificationsDisabled(asaasCustomerId: string): Promise<boolean> {
+  async customerNotificationsDisabled(
+    asaasCustomerId: string,
+  ): Promise<boolean> {
     const res = await this.request<{ notificationDisabled?: boolean }>(
       `/customers/${asaasCustomerId}`,
       { method: "GET" },
@@ -296,6 +302,81 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       asaasCustomerId: p.customer ?? null,
     }));
     return { items, hasMore: Boolean(res.hasMore) };
+  }
+
+  async getAccountCardFees(): Promise<
+    import("@/core/payment-links/provider-card-fees").ProviderAccountFees | null
+  > {
+    try {
+      type Card = {
+        operationValue?: number;
+        oneInstallmentPercentage?: number;
+        upToSixInstallmentsPercentage?: number;
+        upToTwelveInstallmentsPercentage?: number;
+        upToTwentyOneInstallmentsPercentage?: number;
+        discountOneInstallmentPercentage?: number | null;
+        discountUpToSixInstallmentsPercentage?: number | null;
+        discountUpToTwelveInstallmentsPercentage?: number | null;
+        discountUpToTwentyOneInstallmentsPercentage?: number | null;
+        discountExpiration?: string | null;
+      };
+      const res = await this.request<{
+        payment?: { creditCard?: Card };
+        anticipation?: {
+          creditCard?: {
+            detachedMonthlyFeeValue?: number;
+            installmentMonthlyFeeValue?: number;
+          };
+        };
+      }>("/myAccount/fees/", { method: "GET" });
+      const c = res.payment?.creditCard;
+      if (!c) return null;
+      const n = (v: unknown) =>
+        typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0;
+      const hasDiscount =
+        c.discountOneInstallmentPercentage != null && c.discountExpiration;
+      return {
+        regular: {
+          one: n(c.oneInstallmentPercentage),
+          upToSix: n(c.upToSixInstallmentsPercentage),
+          upToTwelve: n(c.upToTwelveInstallmentsPercentage),
+          upToTwentyOne: n(c.upToTwentyOneInstallmentsPercentage),
+        },
+        discount: hasDiscount
+          ? {
+              one: n(c.discountOneInstallmentPercentage),
+              upToSix: n(
+                c.discountUpToSixInstallmentsPercentage ??
+                  c.upToSixInstallmentsPercentage,
+              ),
+              upToTwelve: n(
+                c.discountUpToTwelveInstallmentsPercentage ??
+                  c.upToTwelveInstallmentsPercentage,
+              ),
+              upToTwentyOne: n(
+                c.discountUpToTwentyOneInstallmentsPercentage ??
+                  c.upToTwentyOneInstallmentsPercentage,
+              ),
+            }
+          : null,
+        discountExpiration: hasDiscount
+          ? String(c.discountExpiration).slice(0, 10)
+          : null,
+        operationValue: n(c.operationValue),
+        anticipation: {
+          single: n(res.anticipation?.creditCard?.detachedMonthlyFeeValue),
+          installments: n(
+            res.anticipation?.creditCard?.installmentMonthlyFeeValue,
+          ),
+        },
+      };
+    } catch (e) {
+      console.warn(
+        "[asaas] taxas da conta indisponíveis:",
+        (e as Error).message,
+      );
+      return null;
+    }
   }
 
   async getPixQrCode(chargeId: string): Promise<PixQrCode | null> {
@@ -465,7 +546,9 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       body: {
         customer: input.asaasCustomerId,
         billingType:
-          input.method === "PIX" && input.withBoleto ? "BOLETO" : BILLING_TYPE[input.method],
+          input.method === "PIX" && input.withBoleto
+            ? "BOLETO"
+            : BILLING_TYPE[input.method],
         value: input.amount,
         dueDate: input.dueDate,
         description: input.description,
@@ -494,13 +577,18 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
    * `request` só registra o caminho em falha de rede, e o erro do Asaas sai
    * pela descrição dele, que não traz o cartão.
    */
-  async createCardCharge(input: CreateCardChargeInput): Promise<CreateCardChargeResult> {
+  async createCardCharge(
+    input: CreateCardChargeInput,
+  ): Promise<CreateCardChargeResult> {
     const many = input.installments > 1;
     const payment = await this.request<{
       id: string;
       status: string;
       installment?: string | null;
-      creditCard?: { creditCardNumber?: string | null; creditCardBrand?: string | null } | null;
+      creditCard?: {
+        creditCardNumber?: string | null;
+        creditCardBrand?: string | null;
+      } | null;
     }>("/payments", {
       body: {
         customer: input.asaasCustomerId,
@@ -509,7 +597,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         description: input.description,
         externalReference: input.externalReference,
         ...(many
-          ? { installmentCount: input.installments, totalValue: input.totalValue }
+          ? {
+              installmentCount: input.installments,
+              totalValue: input.totalValue,
+            }
           : { value: input.totalValue }),
         creditCard: input.card,
         creditCardHolderInfo: input.holderInfo,
@@ -751,9 +842,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
           value: body.payment.value,
           dueDate: body.payment.dueDate ?? null,
           paidDate:
-            body.payment.paymentDate ??
-            body.payment.clientPaymentDate ??
-            null,
+            body.payment.paymentDate ?? body.payment.clientPaymentDate ?? null,
           paidValue: body.payment.value ?? null,
           netValue: body.payment.netValue ?? null,
         },
@@ -815,7 +904,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         "Content-Type": "application/json",
         access_token: config.apiKey,
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body:
+        options.body !== undefined ? JSON.stringify(options.body) : undefined,
       // Read-through / on-demand: never serve a cached provider response from
       // Next's Data Cache (it would replay stale results, incl. old errors).
       cache: "no-store",

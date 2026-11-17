@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cardInstallmentOptions } from "@/core/payment-links/payment-link.entity";
+import { withReceived } from "@/core/payment-links/provider-card-fees";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
@@ -11,21 +12,29 @@ const EXAMPLE_AMOUNT = 1000;
 async function view() {
   const bands = await container.paymentLinks.cardFeeBands();
   const anticipation = await container.paymentLinks.cardAnticipation();
+  const asaas = await container.paymentLinks.providerCardFees();
   return {
     bands,
     anticipation,
+    /** As taxas da conta no Asaas (null = não respondeu). */
+    asaas,
     isDefault: await container.paymentLinks.cardFeeBandsAreDefault(),
     example: {
       amount: EXAMPLE_AMOUNT,
-      options: cardInstallmentOptions(EXAMPLE_AMOUNT, bands, 0, anticipation),
+      options: withReceived(
+        cardInstallmentOptions(EXAMPLE_AMOUNT, bands, 0, anticipation),
+        asaas,
+      ),
     },
   };
 }
 
 /**
  * GET /api/v1/settings/card-fees → {bands[{from, to, percent,
- * fixedPerInstallment}], anticipation{single, installments}, isDefault,
- * example{amount, options[]}}: os juros do
+ * fixedPerInstallment}], anticipation{single, installments}, asaas{bands,
+ * regularBands, promoUntil, anticipation} | null, isDefault, example{amount,
+ * options[{…, received}]}} — `received` = o que a empresa recebe depois da
+ * taxa REAL do Asaas (sem antecipação): os juros do
  * cartão no link de pagamento (Configurações › Juros do cartão).
  */
 export const GET = apiRoute(async (req) => {
@@ -42,7 +51,10 @@ export const GET = apiRoute(async (req) => {
  */
 export const PUT = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as { bands?: unknown; anticipation?: unknown };
+  const body = (await req.json().catch(() => ({}))) as {
+    bands?: unknown;
+    anticipation?: unknown;
+  };
   await container.paymentLinks.saveCardFeeBands(body.bands ?? null);
   if (body.anticipation !== undefined) {
     await container.paymentLinks.saveCardAnticipation(body.anticipation);

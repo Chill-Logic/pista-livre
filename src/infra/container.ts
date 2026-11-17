@@ -753,6 +753,8 @@ function build(): Container {
     rentStatements,
     new PrismaCardFeeConfigRepository(prisma),
     async (id) => (await customerRepo.findById(id))?.name ?? null,
+    undefined,
+    () => paymentReader.getAccountCardFees(),
   );
   onNotify = (event) => {
     notificationRouter.handle(event);

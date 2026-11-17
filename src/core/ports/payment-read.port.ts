@@ -138,6 +138,11 @@ export interface PaymentReadPort {
     items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
     hasMore: boolean;
   }>;
+  /**
+   * As taxas de cartão da conta no provedor (Asaas `GET /myAccount/fees`),
+   * com promoção e antecipação. null = o provedor não respondeu.
+   */
+  getAccountCardFees(): Promise<import("../payment-links/provider-card-fees").ProviderAccountFees | null>;
   /** Pix QR for a charge, or null if it can't be paid by pix / on error. */
   getPixQrCode(chargeId: string): Promise<PixQrCode | null>;
   /**

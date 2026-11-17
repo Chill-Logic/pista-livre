@@ -5,6 +5,7 @@ import {
   parseCardFeeBands,
 } from "@/core/payment-links/card-fee-config";
 import { cardInstallmentOptions } from "@/core/payment-links/payment-link.entity";
+import { withReceived } from "@/core/payment-links/provider-card-fees";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -42,8 +43,12 @@ export const POST = apiRoute(async (req) => {
           await container.paymentLinks.cardAnticipation(),
         )
       : parseCardAnticipation(body.anticipation);
+  const asaas = await container.paymentLinks.providerCardFees();
   return NextResponse.json({
     amount,
-    options: cardInstallmentOptions(amount, bands, 0, anticipation),
+    options: withReceived(
+      cardInstallmentOptions(amount, bands, 0, anticipation),
+      asaas,
+    ),
   });
 });
