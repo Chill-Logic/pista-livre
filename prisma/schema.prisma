@@ -1067,6 +1067,10 @@ model Payment {
   /// No cartão, as taxas (e os juros do parcelamento) vão para o cliente.
   /// Desligado = o cliente paga só o valor e a empresa absorve (dono, 16/11).
   cardPassFees      Boolean        @default(true)
+  /// Com "repassar taxas": repassa também o que o PARCELADO cobra a mais que o
+  /// à vista, e a taxa de ANTECIPAÇÃO (cada uma desligável; dono, 16/11).
+  cardPassInstallmentFee Boolean   @default(true)
+  cardPassAnticipation   Boolean   @default(true)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

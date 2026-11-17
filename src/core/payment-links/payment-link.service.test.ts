@@ -73,6 +73,8 @@ const charge = (p: Partial<Payment>): Payment =>
     externalId: "pay_x",
     acceptsCard: false,
     cardPassFees: true,
+    cardPassInstallmentFee: true,
+    cardPassAnticipation: true,
     rentalId: "r1",
     customerId: "cu1",
     finePercent: 0,
@@ -114,6 +116,8 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
         acceptsCard: Boolean(cmd.acceptsCard),
         cardInstallments: Boolean(cmd.cardInstallments),
         cardPassFees: cmd.cardPassFees !== false,
+        cardPassInstallmentFee: cmd.cardPassInstallmentFee !== false,
+        cardPassAnticipation: cmd.cardPassAnticipation !== false,
       });
       charges.push(p);
       return p;
@@ -234,6 +238,26 @@ describe("PaymentLinkService — saldo devedor", () => {
     assert.ok(view.cardOptions.every((o) => o.total === 1048.59 && o.interest === 0));
     await t.service.payWithCard(link.token, card);
     assert.equal(t.links[0].grossAmount, 1048.59);
+  });
+
+  it("repassa a taxa do cartão mas não o a mais do parcelamento: 3× cobra como o à vista", async () => {
+    const t = setup();
+    const full = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true, cardInstallments: true });
+    const fullView = await t.service.publicView(full.token);
+    const t2 = setup();
+    const link = await t2.service.create({
+      rentalId: "r1",
+      userId: null,
+      acceptsCard: true,
+      cardInstallments: true,
+      cardPassInstallmentFee: false,
+    });
+    const view = await t2.service.publicView(link.token);
+    const three = view.cardOptions.find((o) => o.installments === 3)!;
+    const fullThree = fullView.cardOptions.find((o) => o.installments === 3)!;
+    // Taxas padrão: 1× 0% → sem o a mais do parcelado, só o fixo de R$ 0,49 por parcela.
+    assert.equal(three.total, Math.ceil((1048.59 + 0.49 * 3) * 100) / 100);
+    assert.ok(three.total < fullThree.total);
   });
 
   it("cartão sem 'aceitar parcelamento': só à vista; parcelado é barrado", async () => {

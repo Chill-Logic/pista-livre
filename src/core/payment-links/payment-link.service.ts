@@ -150,17 +150,27 @@ export class PaymentLinkService {
   }
 
   /**
-   * Como o cartão desta cobrança é precificado: com "repassar taxas" (padrão),
-   * a tabela de Configurações + a antecipação; sem, as mesmas parcelas a 0% —
-   * o cliente paga só o valor e a empresa absorve.
+   * Como o cartão desta cobrança é precificado — o que vai para o cliente:
+   * - "repassar taxas": a taxa do cartão à vista (o % da faixa de 1× + o fixo);
+   * - + "parcelamento": o que a faixa da parcela cobra a mais que o à vista;
+   * - + "antecipação": a taxa de antecipação de Configurações.
+   * Sem repasse, as mesmas parcelas a 0%: o cliente paga só o valor.
    */
   private async cardPricing(
     charge: Payment,
   ): Promise<[readonly CardFeeBand[], number, CardAnticipation]> {
     const bands = await this.cardFeeBands();
-    if (charge.cardPassFees) return [bands, 5, await this.cardAnticipation()];
     const max = bands[bands.length - 1]?.to ?? 1;
-    return [[{ from: 1, to: max, percent: 0, fixedPerInstallment: 0 }], 5, NO_ANTICIPATION];
+    if (!charge.cardPassFees) {
+      return [[{ from: 1, to: max, percent: 0, fixedPerInstallment: 0 }], 5, NO_ANTICIPATION];
+    }
+    const base = bands.find((b) => b.from <= 1 && 1 <= b.to)?.percent ?? 0;
+    const effective = bands.map((b) => ({
+      ...b,
+      percent: charge.cardPassInstallmentFee ? b.percent : Math.min(b.percent, base),
+    }));
+    const anticipation = charge.cardPassAnticipation ? await this.cardAnticipation() : NO_ANTICIPATION;
+    return [effective, 5, anticipation];
   }
 
   /** As faixas de juros do cartão em vigor (Configurações, ou a padrão). */
@@ -229,6 +239,9 @@ export class PaymentLinkService {
     cardInstallments?: boolean;
     /** No cartão, as taxas vão para o cliente (padrão: sim). */
     cardPassFees?: boolean;
+    /** Com repasse: o a mais do parcelado e a antecipação (padrão: sim). */
+    cardPassInstallmentFee?: boolean;
+    cardPassAnticipation?: boolean;
     userId: string | null;
   }): Promise<PaymentLink> {
     const rental = await this.rentals.getById(input.rentalId);
@@ -271,6 +284,8 @@ export class PaymentLinkService {
       acceptsCard: input.acceptsCard ?? false,
       cardInstallments: input.cardInstallments ?? false,
       cardPassFees: input.cardPassFees ?? true,
+      cardPassInstallmentFee: input.cardPassInstallmentFee ?? true,
+      cardPassAnticipation: input.cardPassAnticipation ?? true,
     });
 
     const charges = this.groupable(rental, await this.billing.listStoredChargesByRental(rental.id)).filter(

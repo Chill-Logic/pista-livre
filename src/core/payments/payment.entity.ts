@@ -113,6 +113,10 @@ export interface Payment {
   cardInstallments: boolean;
   /** No cartão, as taxas vão para o cliente (desligado = a empresa absorve). */
   cardPassFees: boolean;
+  /** Com repasse: o a mais do parcelado sobre o à vista também vai para o cliente. */
+  cardPassInstallmentFee: boolean;
+  /** Com repasse: a taxa de antecipação também vai para o cliente. */
+  cardPassAnticipation: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

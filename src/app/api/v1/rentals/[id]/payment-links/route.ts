@@ -51,6 +51,8 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
       acceptsCard: body.acceptsCard === true,
       cardInstallments: body.cardInstallments === true,
       cardPassFees: body.cardPassFees !== false,
+      cardPassInstallmentFee: body.cardPassInstallmentFee !== false,
+      cardPassAnticipation: body.cardPassAnticipation !== false,
       userId: staff.id,
     });
     return NextResponse.json(toPaymentLinkDto(link), { status: 201 });

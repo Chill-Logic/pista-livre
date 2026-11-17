@@ -105,6 +105,9 @@ export interface CreateChargeCommand {
   cardInstallments?: boolean;
   /** No cartão, repassa as taxas ao cliente (padrão: sim). */
   cardPassFees?: boolean;
+  /** Com repasse: o a mais do parcelado e a antecipação (padrão: sim). */
+  cardPassInstallmentFee?: boolean;
+  cardPassAnticipation?: boolean;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -270,6 +273,8 @@ export class BillingService {
       acceptsCard: command.acceptsCard ?? false,
       cardInstallments: (command.acceptsCard ?? false) && (command.cardInstallments ?? false),
       cardPassFees: command.cardPassFees ?? true,
+      cardPassInstallmentFee: command.cardPassInstallmentFee ?? true,
+      cardPassAnticipation: command.cardPassAnticipation ?? true,
     }).catch((error: unknown) => {
       console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
       throw new NotRecordedError(
@@ -549,8 +554,12 @@ export class BillingService {
     acceptsCard: boolean,
     /** Ausente = mantém; sem cartão, nunca parcela. */
     cardInstallments?: boolean,
-    /** Ausente = mantém. */
-    cardPassFees?: boolean,
+    /** Ausente = mantém (as três partes do repasse). */
+    pass: {
+      fees?: boolean;
+      installmentFee?: boolean;
+      anticipation?: boolean;
+    } = {},
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
@@ -561,7 +570,9 @@ export class BillingService {
         : cardInstallments !== undefined
           ? { cardInstallments }
           : {}),
-      ...(cardPassFees !== undefined ? { cardPassFees } : {}),
+      ...(pass.fees !== undefined ? { cardPassFees: pass.fees } : {}),
+      ...(pass.installmentFee !== undefined ? { cardPassInstallmentFee: pass.installmentFee } : {}),
+      ...(pass.anticipation !== undefined ? { cardPassAnticipation: pass.anticipation } : {}),
     });
     this.events.publish({
       type: "payment.updated",

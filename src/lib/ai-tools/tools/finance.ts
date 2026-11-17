@@ -124,6 +124,8 @@ function toPayment(row: PaymentRow): Payment {
     acceptsCard: row.acceptsCard,
     cardInstallments: row.cardInstallments,
     cardPassFees: row.cardPassFees,
+    cardPassInstallmentFee: row.cardPassInstallmentFee,
+    cardPassAnticipation: row.cardPassAnticipation,
     createdAt: row.createdAt,
   };
 }

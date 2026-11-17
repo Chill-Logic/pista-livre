@@ -39,6 +39,8 @@ export function toChargeDto(c: Payment, attachments: Document[], discount = 0) {
     acceptsCard: c.acceptsCard,
     cardInstallments: c.cardInstallments,
     cardPassFees: c.cardPassFees,
+    cardPassInstallmentFee: c.cardPassInstallmentFee,
+    cardPassAnticipation: c.cardPassAnticipation,
     amounts: paymentAmounts(c, new Date(), discount),
     invoiceUrl: c.invoiceUrl,
     pix: c.pix ?? null,

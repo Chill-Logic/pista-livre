@@ -83,6 +83,8 @@ export const POST = apiRoute(async (req) => {
         acceptsCard: body.acceptsCard === true,
         cardInstallments: body.cardInstallments === true,
         cardPassFees: body.cardPassFees !== false,
+        cardPassInstallmentFee: body.cardPassInstallmentFee !== false,
+        cardPassAnticipation: body.cardPassAnticipation !== false,
       });
       return chargeDtoById(payment.id);
     });

@@ -9,7 +9,8 @@ export const OPTIONS = preflight;
 
 /**
  * PUT /api/v1/charges/:paymentId/accepts-card {acceptsCard, cardInstallments?,
- * cardPassFees?} (`cardPassFees` = as taxas do cartão vão para o cliente)
+ * cardPassFees?, cardPassInstallmentFee?, cardPassAnticipation?} (repasse ao
+ * cliente: a taxa do cartão; com ela, o a mais do parcelado e a antecipação)
  * → a cobrança. `cardInstallments` = no cartão, oferece parcelar (ausente =
  * mantém; sem cartão, sempre false). Liga
  * ou desliga o cartão no link de pagamento dela (juros do parcelamento por
@@ -24,7 +25,11 @@ export const PUT = apiRoute<{ params: Promise<{ paymentId: string }> }>(async (r
   }
   const installments =
     typeof body.cardInstallments === "boolean" ? body.cardInstallments : undefined;
-  const passFees = typeof body.cardPassFees === "boolean" ? body.cardPassFees : undefined;
-  await container.billing.setAcceptsCard(paymentId, body.acceptsCard, installments, passFees);
+  const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+  await container.billing.setAcceptsCard(paymentId, body.acceptsCard, installments, {
+    fees: flag(body.cardPassFees),
+    installmentFee: flag(body.cardPassInstallmentFee),
+    anticipation: flag(body.cardPassAnticipation),
+  });
   return NextResponse.json(await chargeDtoById(paymentId));
 });
