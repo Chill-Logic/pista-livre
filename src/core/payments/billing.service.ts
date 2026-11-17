@@ -120,6 +120,12 @@ export interface CreateChargeCommand {
  * holds the write-side orchestration. Read-through queries (balance, statements)
  * live in a separate read port.
  */
+/**
+ * PIX nascendo como boleto no Asaas (decisão do dono, 2026-11-16). Desligado
+ * até a conta ter chave Pix: sem ela o Asaas não gera o QR do boleto.
+ */
+const BOLETO_WITH_PIX = false;
+
 export class BillingService {
   constructor(
     private readonly gateway: PaymentGateway,
@@ -242,8 +248,11 @@ export class BillingService {
     const result = await this.gateway.createCharge({
       asaasCustomerId,
       method: command.method,
-      // PIX nasce como boleto no Asaas (o boleto traz o Pix junto), menos a diária.
-      withBoleto: command.method === "PIX" && !dailyRent,
+      // PIX como boleto no Asaas (o boleto traz o Pix junto), menos a diária —
+      // DESLIGADO (1.35.1): na conta de produção o boleto saiu SEM QR ("Não foi
+      // possível gerar o QR Code"), o que derruba o pix da tela e do checkout.
+      // Religar só depois de confirmar a chave Pix na conta do Asaas.
+      withBoleto: BOLETO_WITH_PIX && command.method === "PIX" && !dailyRent,
       amount: command.amount,
       dueDate: command.dueDate,
       description: command.description,
