@@ -378,8 +378,12 @@ export class BillingService {
       referenceDate: referenceDateOf(command),
       invoiceUrl: null,
       // Mesma multa/juros das demais cobranças: o atraso de quem paga por fora
-      // acumula igual ao de quem paga pelo Asaas.
-      ...(await this.surchargePercents(command)),
+      // acumula igual ao de quem paga pelo Asaas. Só os dois percentuais — o
+      // resto do retorno (ex.: `dailyRent`) não é coluna da tabela.
+      ...(await this.surchargePercents(command).then(({ finePercent, interestPercent }) => ({
+        finePercent,
+        interestPercent,
+      }))),
       ...(settled
         ? {
             paidValue,
