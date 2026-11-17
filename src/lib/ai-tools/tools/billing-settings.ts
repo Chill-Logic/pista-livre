@@ -113,7 +113,7 @@ export const BILLING_SETTINGS_WRITE_TOOLS: AiTool[] = [
   {
     name: "abonar_dia",
     title: "Abonar (ou desfazer o abono de) um dia do aluguel",
-    description: `Abona um dia de uma locação: o dia não é cobrado nem conta no saldo. Na diária some a diária; no semanal/mensal some a fração do dia (valor ÷ dias do ciclo) — ex.: locação mensal encerrada com a moto devolvida cedo no último dia. desfazer = volta a cobrar o dia. Abone ANTES de gerar o link de pagamento do saldo (o link guarda o valor de quando foi gerado). Confira o saldo depois em situacao_do_aluguel. ${CONFIRM_NOTE}`,
+    description: `Abona um dia de uma locação: o dia não é cobrado nem conta no saldo. Na diária some a diária; no semanal/mensal some a fração do dia (valor ÷ dias do ciclo) — ex.: locação mensal encerrada com o veículo devolvido cedo no último dia. desfazer = volta a cobrar o dia. Abone ANTES de gerar o link de pagamento do saldo (o link guarda o valor de quando foi gerado). Confira o saldo depois em situacao_do_aluguel. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {

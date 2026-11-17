@@ -181,7 +181,7 @@ export interface RentCycle {
  * - Diária: o ciclo é o dia; dia que não cobra ou abonado deve 0.
  * - Semana/mês/ano: os dias até o fim natural do período; cada dia deve o
  *   valor ÷ dias do ciclo (então o ciclo inteiro dá o valor exato, inclusive
- *   num mês de 28 ou 31 dias). Dia abonado deve 0 (ex.: devolveu a moto cedo
+ *   num mês de 28 ou 31 dias). Dia abonado deve 0 (ex.: devolveu o veículo cedo
  *   no último dia de uma locação mensal encerrada). Uma troca de PERIODICIDADE no meio corta o
  *   ciclo ali — o pedaço é cobrado proporcional.
  * - Vence no fim do ciclo (pós-pago) ou no começo (pré-pago). Fora da

@@ -44,7 +44,7 @@ export default async function QueroAlugarPage() {
       <div className="mb-6 text-center">
         <h1 className="text-2xl font-bold text-primary">{companyName}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Alugue sua moto ou veículo com a gente. Deixe seu contato que a gente
+          Alugue seu veículo com a gente. Deixe seu contato que a gente
           te chama!
         </p>
       </div>

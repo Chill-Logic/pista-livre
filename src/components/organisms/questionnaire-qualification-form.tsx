@@ -77,7 +77,7 @@ export function QuestionnaireQualificationForm({
         }))}
       />
 
-      <FormField label="4. Seu objetivo final é ter uma moto própria?">
+      <FormField label="4. Seu objetivo final é ter um veículo próprio?">
         <div className="flex gap-4">
           <label className="flex items-center gap-2 text-sm">
             <input

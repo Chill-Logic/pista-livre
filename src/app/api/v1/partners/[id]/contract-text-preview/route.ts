@@ -13,7 +13,7 @@ const FIELD: Record<string, string> = {
   payoutFrequency: "Recorrência do repasse",
   payoutDay: "Dia do repasse",
   payoutWeekday: "Dia da semana do repasse",
-  fixedPayout: "Repasse por moto",
+  fixedPayout: "Repasse por veículo",
   sharePercent: "Percentual do parceiro",
   contributionType: "Aporte",
   contributionAmount: "Valor do aporte",

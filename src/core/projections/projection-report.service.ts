@@ -224,8 +224,8 @@ function avgRent(
 }
 
 /**
- * Quantas motos alugadas pagam o custo que NÃO depende de ocupação
- * (fornecedores + financiamento da frota inteira + overhead). Cada moto alugada
+ * Quantos veículos alugados pagam o custo que NÃO depende de ocupação
+ * (fornecedores + financiamento da frota inteira + overhead). Cada veículo alugado
  * contribui com o aluguel menos a própria manutenção.
  */
 function breakEven(
@@ -258,7 +258,7 @@ function realMaintenanceAvg(d: DashboardData): number {
 /**
  * Cenários. O modelo é linear: faturamento e manutenção acompanham a ocupação,
  * fornecedores/financiamento/overhead não — é exatamente isso que o contador
- * precisa enxergar, porque é o que derruba a margem quando a moto para.
+ * precisa enxergar, porque é o que derruba a margem quando o veículo para.
  */
 function scenarios(
   totals: ProjectionTotals,

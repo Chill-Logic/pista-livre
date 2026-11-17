@@ -119,7 +119,7 @@ const searchReimbursements = z.object({
 
 /** "agrupar_por" da análise de manutenção (como a equipe fala) → dimensão. */
 const ANALYSIS_GROUPS: Record<string, AnalysisDimension> = {
-  moto: "vehicle",
+  veiculo: "vehicle",
   modelo: "model",
   ano: "year",
   dono: "owner",
@@ -142,7 +142,7 @@ const measuresOut = (m: AnalysisMeasures) => ({
   manutencoes: m.count,
   sem_valor_informado: m.withoutCost,
   custo: m.cost,
-  meses_de_moto: m.fleetMonths,
+  meses_de_veiculo: m.fleetMonths,
   custo_por_moto_mes: m.costPerVehicleMonth,
   km_rodados: m.km,
   custo_por_km: m.costPerKm,
@@ -259,7 +259,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "analise_de_manutencao",
     title: "Análise de manutenção (taxa de manutenção)",
     description:
-      "Use para \"qual a nossa taxa de manutenção\", \"qual moto/modelo/cliente gasta mais\", \"quanto da receita vai para manutenção\", \"custo por km\". Números prontos do servidor (não some nem divida): custo, R$ por moto-mês, R$ por km (só onde há leitura de odômetro) e % da receita das locações (aluguel recebido, sem caução). agrupar_por: moto, modelo, ano, dono (empresa ou parceiro), cliente, locacao, mes, tempo_de_locacao, tipo, servico, oficina, quem_pagou; sem ele, só o total da frota. Em tipo/servico/oficina/quem_pagou o denominador é a frota inteira. No serviço, o custo de uma manutenção com vários serviços é dividido igualmente entre eles. de/ate AAAA-MM-DD (padrão: últimos 12 meses); limite padrão 20 (máx. 50). Mande também o link da tela.",
+      "Use para \"qual a nossa taxa de manutenção\", \"qual veículo/modelo/cliente gasta mais\", \"quanto da receita vai para manutenção\", \"custo por km\". Números prontos do servidor (não some nem divida): custo, R$ por veículo-mês, R$ por km (só onde há leitura de odômetro) e % da receita das locações (aluguel recebido, sem caução). agrupar_por: veiculo, modelo, ano, dono (empresa ou parceiro), cliente, locacao, mes, tempo_de_locacao, tipo, servico, oficina, quem_pagou; sem ele, só o total da frota. Em tipo/servico/oficina/quem_pagou o denominador é a frota inteira. No serviço, o custo de uma manutenção com vários serviços é dividido igualmente entre eles. de/ate AAAA-MM-DD (padrão: últimos 12 meses); limite padrão 20 (máx. 50). Mande também o link da tela.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -288,7 +288,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
       return {
         periodo: { de: a.from, ate: a.to },
         frota: measuresOut(a.totals),
-        motos_com_km_medido: `${a.kmCoverage.withKm} de ${a.kmCoverage.vehicles}`,
+        veiculos_com_km_medido: `${a.kmCoverage.withKm} de ${a.kmCoverage.vehicles}`,
         denominador_da_frota_inteira: a.fleetWide,
         linhas: a.rows.slice(0, q.limite ?? LIST_LIMIT).map((r) => ({
           grupo: r.label,
@@ -353,7 +353,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "ver_vistoria",
     title: "Ver vistoria",
     description:
-      "Use depois de buscar_vistorias, com o id, para o detalhe de UMA vistoria: data, tipo, km, observações, quem fez, veículo, locação e cliente, as checagens (item, ok ou não, observação), as leituras, o link da página da vistoria (com a galeria de fotos) e cada foto com o seu link (abre no sistema, só logado). Para \"fotos da última vistoria da moto X\": buscar_vistorias com o veículo, pegue a mais recente e chame esta; mande o link da página (e os das fotos, se pedirem uma específica).",
+      "Use depois de buscar_vistorias, com o id, para o detalhe de UMA vistoria: data, tipo, km, observações, quem fez, veículo, locação e cliente, as checagens (item, ok ou não, observação), as leituras, o link da página da vistoria (com a galeria de fotos) e cada foto com o seu link (abre no sistema, só logado). Para \"fotos da última vistoria do veículo X\": buscar_vistorias com o veículo, pegue a mais recente e chame esta; mande o link da página (e os das fotos, se pedirem uma específica).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -526,7 +526,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "buscar_documentos",
     title: "Buscar documentos",
     description:
-      "Use para saber se um documento existe e onde está guardado (ex.: \"tem a CNH do João?\", \"o CRLV da moto ABC1D23\"). Devolve até 20, mais recentes primeiro, os dados do arquivo (nome, pasta: tipo de dono › dono › categoria, categoria, tamanho, tipo e datas) e o `link` da página que abre o arquivo no sistema (Ver/Baixar, só para quem está logado) — mande esse link quando a pessoa pedir o documento. Nunca o conteúdo. `busca` procura no nome do arquivo, no dono e na categoria; `dono` restringe pelo dono (nome do cliente, código da locação, placa) ou pelo tipo de pasta (Clientes, Locações, Veículos…).",
+      "Use para saber se um documento existe e onde está guardado (ex.: \"tem a CNH do João?\", \"o CRLV do veículo ABC1D23\"). Devolve até 20, mais recentes primeiro, os dados do arquivo (nome, pasta: tipo de dono › dono › categoria, categoria, tamanho, tipo e datas) e o `link` da página que abre o arquivo no sistema (Ver/Baixar, só para quem está logado) — mande esse link quando a pessoa pedir o documento. Nunca o conteúdo. `busca` procura no nome do arquivo, no dono e na categoria; `dono` restringe pelo dono (nome do cliente, código da locação, placa) ou pelo tipo de pasta (Clientes, Locações, Veículos…).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {

@@ -19,7 +19,7 @@ const yyyymmdd = (d: Date) => d.toISOString().slice(0, 10).replaceAll("-", "");
 
 /**
  * `extrato-<cliente>-<placa>-<de>-a-<até>-<yyyymmddhhmmss>-<modelo>.pdf`: quem,
- * qual moto, que período, QUANDO saiu (Brasília — dois extratos do mesmo
+ * qual veículo, que período, QUANDO saiu (Brasília — dois extratos do mesmo
  * cliente no mesmo dia não colidem) e em que modelo, para quem recebe no
  * WhatsApp saber o que está abrindo.
  */

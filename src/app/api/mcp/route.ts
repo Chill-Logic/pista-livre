@@ -96,7 +96,7 @@ export async function POST(req: Request) {
     {
       capabilities: { tools: {} },
       instructions: [
-        "Ferramentas do sistema de gestão da locadora Pista Livre (motos para motofrete), em nome do usuário que autorizou este acesso, com as permissões dele.",
+        "Ferramentas do sistema de gestão da locadora de veículos Pista Livre, em nome do usuário que autorizou este acesso, com as permissões dele.",
         "Para responder, encadeie: buscar (por nome, placa, código, período ou situação) → ver (o detalhe pelo id) → histórico (pagamentos, meses, parcelas, atividades). Totais em dinheiro vêm prontos das ferramentas (resumo_financeiro, contas_do_mes, dívidas, resultado_por_cliente…): repasse, nunca some nem calcule valores você mesmo.",
         "Escritas (se liberadas) acontecem em dois passos: a ferramenta devolve uma prévia e um token; mostre a prévia, peça um \"sim\" explícito e só então chame confirmar_acao com o token.",
         "Cadastro por documentos: leia a CNH/RG/comprovante que a pessoa anexou na conversa com você e use cadastrar_cliente e criar_locacao_rascunho. Para guardar os arquivos no cadastro, peça que ela os envie no sistema (listar_anexos_enviados devolve o link e os anexo_id). Não invente dados: o que estiver ilegível, pergunte.",

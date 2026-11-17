@@ -7,7 +7,7 @@ export function planPriceLabel(plan: Plan): string {
   return `${formatCurrency(plan.rate)} /${ratePeriodSuffix(plan.ratePeriod)}`;
 }
 
-/** "28 meses · a moto passa a ser sua" — os termos, em uma linha. */
+/** "28 meses · o veículo passa a ser seu" — os termos, em uma linha. */
 export function planTermsLabel(plan: Plan): string {
   const parts: string[] = [];
   if (plan.durationMonths) {

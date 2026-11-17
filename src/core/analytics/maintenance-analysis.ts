@@ -1,16 +1,16 @@
 /**
  * Análise de manutenção: o custo das manutenções cortado por qualquer
- * dimensão (moto, modelo, ano, cliente, locação, mês, tempo de locação, tipo,
- * serviço, oficina, dono da moto, quem pagou) e medido por quatro réguas:
- * custo total, R$ por moto-mês, R$ por km e % da receita.
+ * dimensão (veículo, modelo, ano, cliente, locação, mês, tempo de locação, tipo,
+ * serviço, oficina, dono do veículo, quem pagou) e medido por quatro réguas:
+ * custo total, R$ por veículo-mês, R$ por km e % da receita.
  *
  * Pura: recebe os fatos já buscados e só classifica e soma (em centavos).
  *
- * A conta é feita DIA A DIA por moto: cada dia em que a moto estava na frota
- * vira um "moto-dia", que sabe a locação que estava rodando (ou nenhuma) e
- * quantos km a moto andou nele (o km entre duas leituras do odômetro é
+ * A conta é feita DIA A DIA por veículo: cada dia em que o veículo estava na frota
+ * vira um "veículo-dia", que sabe a locação que estava rodando (ou nenhuma) e
+ * quantos km o veículo andou nele (o km entre duas leituras do odômetro é
  * espalhado igualmente pelos dias entre elas). Assim toda dimensão que reparte
- * a frota (moto, modelo, cliente, mês…) tem o seu próprio denominador. As que
+ * a frota (veículo, modelo, cliente, mês…) tem o seu próprio denominador. As que
  * descrevem a manutenção (tipo, serviço, oficina, quem pagou) não repartem a
  * frota: o denominador delas é o da frota inteira no período.
  */
@@ -123,7 +123,7 @@ export interface AnalysisMeasures {
   /** Manutenções sem valor informado. */
   withoutCost: number;
   cost: number;
-  /** Meses de moto na frota (moto-dias ÷ 30,4375), 2 casas. */
+  /** Meses de veículo na frota (veículo-dias ÷ 30,4375), 2 casas. */
   fleetMonths: number;
   /** cost ÷ fleetMonths (null sem exposição). */
   costPerVehicleMonth: number | null;
@@ -173,7 +173,7 @@ export interface MaintenanceAnalysis {
   rows: AnalysisRow[];
   /** O denominador das linhas é o da frota inteira (tipo, serviço…). */
   fleetWide: boolean;
-  /** Motos com km medido no período / motos na frota no período. */
+  /** Veículos com km medido no período / veículos na frota no período. */
   kmCoverage: { vehicles: number; withKm: number };
   /** Só com `groupKey`. */
   maintenances?: AnalysisMaintenanceItem[];
@@ -223,7 +223,7 @@ export const TENURE_BUCKETS = [
 ] as const;
 
 export const NONE_KEY = "none";
-const NO_RENTAL_LABEL = "Sem locação (moto parada)";
+const NO_RENTAL_LABEL = "Sem locação (veículo parado)";
 const MONTHS_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 // ------------------------------------------------------------------ days ---
@@ -324,7 +324,7 @@ export function analyzeMaintenance(input: MaintenanceAnalysisInput): Maintenance
   const vehicles = new Map(input.vehicles.map((v) => [v.id, v]));
   const rentals = new Map(input.rentals.map((r) => [r.id, r]));
 
-  // Locações por moto, a mais recente primeiro (sobreposição: vale a mais nova).
+  // Locações por veículo, a mais recente primeiro (sobreposição: vale a mais nova).
   const rentalsByVehicle = new Map<string, AnalysisRental[]>();
   for (const r of input.rentals) {
     const list = rentalsByVehicle.get(r.vehicleId) ?? [];
@@ -341,7 +341,7 @@ export function analyzeMaintenance(input: MaintenanceAnalysisInput): Maintenance
     return null;
   };
 
-  // Km por moto-dia: o km entre duas leituras é espalhado pelos dias entre elas.
+  // Km por veículo-dia: o km entre duas leituras é espalhado pelos dias entre elas.
   const kmByVehicleDay = new Map<string, Map<number, number>>();
   const readingsByVehicle = new Map<string, Map<number, number>>();
   for (const r of input.readings) {
@@ -368,7 +368,7 @@ export function analyzeMaintenance(input: MaintenanceAnalysisInput): Maintenance
   const resolveRental = (m: { vehicleId: string; rentalId: string | null }, dayN: number) =>
     (m.rentalId ? rentals.get(m.rentalId) : undefined) ?? rentalOn(m.vehicleId, dayN);
 
-  /** Chave da fatia da frota (moto-dia) na dimensão; null = dimensão da frota inteira. */
+  /** Chave da fatia da frota (veículo-dia) na dimensão; null = dimensão da frota inteira. */
   const sliceKey = (
     vehicle: AnalysisVehicle,
     dayK: string,
@@ -408,7 +408,7 @@ export function analyzeMaintenance(input: MaintenanceAnalysisInput): Maintenance
   };
   const fleetWide = dimension == null || isFleetWideDimension(dimension);
 
-  // 1) Exposição: moto-dias e km.
+  // 1) Exposição: veículo-dias e km.
   let fleetVehicles = 0;
   let withKm = 0;
   for (const v of input.vehicles) {

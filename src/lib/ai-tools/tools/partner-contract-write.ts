@@ -41,8 +41,8 @@ const termFields = {
   percentual_do_parceiro: z.number().min(0).max(100).optional(),
   forma_de_repasse: z.enum(PARTNER_PAYOUT_MODES).optional(),
   taxa_percentual: z.number().min(0).max(100).optional(),
-  taxa_fixa_por_moto: z.number().min(0).optional(),
-  repasse_por_moto: z.number().min(0).optional(),
+  taxa_fixa_por_veiculo: z.number().min(0).optional(),
+  repasse_por_veiculo: z.number().min(0).optional(),
   taxa_de_manutencao_percentual: z.number().min(0).max(100).optional(),
   forma_da_manutencao: z.enum(["parte_do_custo", "custo_mais_taxa"]).optional(),
   recorrencia: z.enum(PARTNER_PAYOUT_FREQUENCIES).optional(),
@@ -58,7 +58,7 @@ const termFields = {
 };
 const scenarioField = z
   .object({
-    motos: z.number().int().min(0).max(1000).optional(),
+    veiculos: z.number().int().min(0).max(1000).optional(),
     aluguel: z.number().min(0).optional(),
     cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
     ocupacao_percentual: z.number().min(0).max(100).optional(),
@@ -110,8 +110,8 @@ const FORM_FIELD: Record<string, string> = {
   percentual_do_parceiro: "sharePercent",
   forma_de_repasse: "payoutMode",
   taxa_percentual: "adminFeePercent",
-  taxa_fixa_por_moto: "adminFeeFixed",
-  repasse_por_moto: "fixedPayout",
+  taxa_fixa_por_veiculo: "adminFeeFixed",
+  repasse_por_veiculo: "fixedPayout",
   taxa_de_manutencao_percentual: "maintenanceFeePercent",
   forma_da_manutencao: "maintenanceMode",
   recorrencia: "payoutFrequency",
@@ -157,7 +157,7 @@ function applyTerms(base: ReturnType<typeof termsOf> | null, d: TermFields) {
   const type = set(d.tipo, base?.type ?? "MANAGEMENT");
   const mode =
     type === "MANAGEMENT"
-      ? (d.forma_de_repasse ?? (d.repasse_por_moto != null ? "FIXED" : (base?.payoutMode ?? "SHARE")))
+      ? (d.forma_de_repasse ?? (d.repasse_por_veiculo != null ? "FIXED" : (base?.payoutMode ?? "SHARE")))
       : "SHARE";
   return {
     type,
@@ -168,9 +168,9 @@ function applyTerms(base: ReturnType<typeof termsOf> | null, d: TermFields) {
     shareBase: set(d.base, base?.shareBase ?? undefined),
     sharePercent: set(d.percentual_do_parceiro, base?.sharePercent ?? undefined),
     adminFeePercent: set(d.taxa_percentual, base?.adminFeePercent ?? undefined),
-    adminFeeFixed: set(d.taxa_fixa_por_moto, base?.adminFeeFixed ?? undefined),
+    adminFeeFixed: set(d.taxa_fixa_por_veiculo, base?.adminFeeFixed ?? undefined),
     payoutMode: mode,
-    fixedPayout: set(d.repasse_por_moto, base?.fixedPayout ?? undefined),
+    fixedPayout: set(d.repasse_por_veiculo, base?.fixedPayout ?? undefined),
     maintenanceFeePercent: set(d.taxa_de_manutencao_percentual, base?.maintenanceFeePercent ?? undefined),
     maintenanceMode:
       d.forma_da_manutencao === "custo_mais_taxa"
@@ -199,7 +199,7 @@ function applyScenario(base: PartnerCalculatorScenario | null, s: ScenarioField)
   if (!s) return base;
   const keep = <T>(said: T | undefined, current: T | null | undefined) => (said === undefined ? (current ?? null) : said);
   return {
-    count: keep(s.motos, base?.count),
+    count: keep(s.veiculos, base?.count),
     rate: keep(s.aluguel, base?.rate),
     period: keep(s.cobrado, base?.period),
     occupancy: keep(s.ocupacao_percentual, base?.occupancy),
@@ -255,9 +255,9 @@ function remunerationOf(c: Pick<PartnerContract, "type" | "sharePercent" | "shar
         : pct
           ? `, menos ${pct}% do custo da manutenção do mês`
           : "";
-    return `Repasse de até ${brl(c.fixedPayout ?? 0)} por moto/mês, proporcional aos dias alugados${maintenance}`;
+    return `Repasse de até ${brl(c.fixedPayout ?? 0)} por veículo/mês, proporcional aos dias alugados${maintenance}`;
   }
-  return [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por moto/mês` : null]
+  return [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por veículo/mês` : null]
     .filter(Boolean)
     .join(" + ");
 }
@@ -266,7 +266,7 @@ function scenarioText(s: PartnerCalculatorScenario | null) {
   if (!s) return null;
   return (
     [
-      s.count != null ? `${s.count} moto(s)` : null,
+      s.count != null ? `${s.count} veículo(s)` : null,
       s.rate != null ? `aluguel ${brl(s.rate)}${s.period ? ` ${PERIOD_LABEL[s.period]}` : ""}` : null,
       s.occupancy != null ? `ocupação ${s.occupancy}%` : null,
       s.costs.insurance != null ? `seguro ${brl(s.costs.insurance)}/mês` : null,
@@ -281,7 +281,7 @@ const announce = (c: PartnerContract, via: string) =>
   container.eventBus.publish({ type: "partner_contract.updated", payload: { id: c.id, partnerId: c.partnerId, via } });
 
 const TERMS_HELP =
-  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_moto) e o proprietário recebe o resto; FIXED = o proprietário recebe ATÉ repasse_por_moto (R$ por moto por mês, o teto) PROPORCIONAL aos dias em que a moto ficou alugada, menos a parte dele na manutenção REAL do mês e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor total pago, mesmo com a moto parada); IPVA/licenciamento com quem_paga PARTNER é pago direto pelo proprietário (não sai do repasse); deduções maiores que o repasse viram saldo abatido no repasse seguinte; o que o locatário paga acima do repasse fica com a empresa. A manutenção no FIXED: a empresa faz e paga a oficina, e forma_da_manutencao diz quanto o proprietário arca — parte_do_custo = taxa_de_manutencao_percentual % do custo (a empresa arca com o resto) | custo_mais_taxa = o custo inteiro + taxa_de_manutencao_percentual %; se não estiver claro qual, pergunte (\"10% da manutenção\" é ambíguo). Na calculadora, manutencao_mes é uma SIMULAÇÃO do gasto de oficina do mês (não é termo). \"Repasse fixo de 1k por moto\" é FIXED com repasse_por_moto 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (motos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por moto por mês; IPVA por ano).";
+  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_veiculo) e o proprietário recebe o resto; FIXED = o proprietário recebe ATÉ repasse_por_veiculo (R$ por veículo por mês, o teto) PROPORCIONAL aos dias em que o veículo ficou alugada, menos a parte dele na manutenção REAL do mês e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor total pago, mesmo com o veículo parado); IPVA/licenciamento com quem_paga PARTNER é pago direto pelo proprietário (não sai do repasse); deduções maiores que o repasse viram saldo abatido no repasse seguinte; o que o locatário paga acima do repasse fica com a empresa. A manutenção no FIXED: a empresa faz e paga a oficina, e forma_da_manutencao diz quanto o proprietário arca — parte_do_custo = taxa_de_manutencao_percentual % do custo (a empresa arca com o resto) | custo_mais_taxa = o custo inteiro + taxa_de_manutencao_percentual %; se não estiver claro qual, pergunte (\"10% da manutenção\" é ambíguo). Na calculadora, manutencao_mes é uma SIMULAÇÃO do gasto de oficina do mês (não é termo). \"Repasse fixo de 1k por veículo\" é FIXED com repasse_por_veiculo 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (veículos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por veículo por mês; IPVA por ano).";
 
 /**
  * A partner contract worked on by conversation, as a LIVING DRAFT (owner's
@@ -294,9 +294,9 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
     name: "preparar_contrato_de_parceiro",
     title: "Preparar contrato de parceiro (rascunho)",
     description: [
-      "Cria o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado), com o cenário da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente. NÃO trave por dado opcional que faltou (ex.: o % de manutenção, o valor do seguro, as motos): proponha com o que está claro, deixe o resto em branco e, na resposta, diga o que ficou faltando — a pessoa completa na tela ou no rascunho vivo. Só pergunte antes quando faltar o obrigatório (parceiro, tipo, início, e o repasse por moto no repasse fixo).",
+      "Cria o contrato (RASCUNHO) de um parceiro a partir do que a pessoa disse ou colou (ex.: a conversa do WhatsApp com o combinado), com o cenário da calculadora \"Quanto o parceiro recebe?\". Preencha só o que foi dito — nunca invente. NÃO trave por dado opcional que faltou (ex.: o % de manutenção, o valor do seguro, os veículos): proponha com o que está claro, deixe o resto em branco e, na resposta, diga o que ficou faltando — a pessoa completa na tela ou no rascunho vivo. Só pergunte antes quando faltar o obrigatório (parceiro, tipo, início, e o repasse por veículo no repasse fixo).",
       TERMS_HELP,
-      "Cláusulas que NÃO são campos (aviso prévio, transferência das motos, sinistro/seguro, rescisão por onerosidade, reavaliação periódica…): resuma em observacoes, uma por linha; depois de criado, escreva-as no texto do contrato (rascunho_id que volta) com inserir_trecho/substituir_trecho.",
+      "Cláusulas que NÃO são campos (aviso prévio, transferência dos veículos, sinistro/seguro, rescisão por onerosidade, reavaliação periódica…): resuma em observacoes, uma por linha; depois de criado, escreva-as no texto do contrato (rascunho_id que volta) com inserir_trecho/substituir_trecho.",
       "Não grava na hora: a pessoa confirma (ou preenche na tela). Depois de criado, o contrato é um RASCUNHO VIVO: continue refinando com ajustar_contrato_de_parceiro e as ferramentas de texto, sem nova confirmação, até a pessoa enviar.",
     ].join(" "),
     kind: "write",
@@ -388,7 +388,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       const draft = await container.contractDrafts.openForPartnerContract(created.id, { via: ctx.channel, userId: ctx.userId });
       announce(withScenario, ctx.channel);
       return {
-        mensagem: `Rascunho ${created.code} criado. É um rascunho vivo: siga ajustando termos, calculadora e texto por aqui (ajustar_contrato_de_parceiro + ferramentas de texto com o rascunho_id), sem nova confirmação. Antes de enviar, inclua as motos. Quem envia (revisão do parceiro ou assinatura) é a pessoa, na tela do contrato.`,
+        mensagem: `Rascunho ${created.code} criado. É um rascunho vivo: siga ajustando termos, calculadora e texto por aqui (ajustar_contrato_de_parceiro + ferramentas de texto com o rascunho_id), sem nova confirmação. Antes de enviar, inclua os veículos. Quem envia (revisão do parceiro ou assinatura) é a pessoa, na tela do contrato.`,
         contrato_id: created.id,
         codigo: created.code,
         rascunho_id: draft.id,
@@ -401,9 +401,9 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
     name: "ajustar_contrato_de_parceiro",
     title: "Ajustar contrato de parceiro (rascunho vivo)",
     description: [
-      "Ajusta um contrato de parceiro em RASCUNHO, direto (sem confirmação), enquanto nada foi enviado ao parceiro nem para assinatura: termos, cenário da calculadora, inclusão de motos e, se pedido, refazer o texto a partir dos termos. Passe só o que muda. Sem nenhum campo, só devolve o estado atual (termos, calculadora, rascunho_id do texto e quanto o parceiro recebe no mês).",
+      "Ajusta um contrato de parceiro em RASCUNHO, direto (sem confirmação), enquanto nada foi enviado ao parceiro nem para assinatura: termos, cenário da calculadora, inclusão de veículos e, se pedido, refazer o texto a partir dos termos. Passe só o que muda. Sem nenhum campo, só devolve o estado atual (termos, calculadora, rascunho_id do texto e quanto o parceiro recebe no mês).",
       TERMS_HELP,
-      "incluir_veiculos: motos do contrato (placa, aluguel_oferecido, cobrado, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórias antes de enviar.",
+      "incluir_veiculos: veículos do contrato (placa, aluguel_oferecido, cobrado, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórias antes de enviar.",
       "Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho com o rascunho_id), para texto e cadastro dizerem o mesmo; refazer_texto: true remonta o texto inteiro a partir dos termos (o anterior fica no histórico — perde ajustes feitos à mão).",
       "Enviar para revisão do parceiro ou para assinatura é sempre da pessoa, na tela do contrato.",
     ].join(" "),
@@ -421,7 +421,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
             type: "object",
             properties: {
               placa: { type: "string" },
-              aluguel_oferecido: { type: "number", description: "Por quanto a empresa aluga essa moto" },
+              aluguel_oferecido: { type: "number", description: "Por quanto a empresa aluga esse veículo" },
               cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
               entrada: { type: "string", description: "AAAA-MM-DD (padrão: início do contrato)" },
             },
@@ -448,7 +448,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       for (const v of d.incluir_veiculos ?? []) {
         const plate = v.placa.toUpperCase().replace(/[^A-Z0-9]/g, "");
         const vehicle = await prisma.vehicle.findFirst({ where: { plate }, select: { id: true, plate: true } });
-        if (!vehicle) throw new ValidationError(`Moto ${v.placa} não encontrada (busque com buscar_veiculos).`);
+        if (!vehicle) throw new ValidationError(`Veículo ${v.placa} não encontrado (busque com buscar_veiculos).`);
         await container.partners.addVehicle(id, {
           vehicleId: vehicle.id,
           offerRate: v.aluguel_oferecido,
@@ -479,7 +479,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         ),
         repasse: label(PARTNER_PAYOUT_FREQUENCY_LABELS, contract.payoutFrequency),
         inicio: contract.startDate,
-        motos: contract.vehicles.filter((v) => !v.leftAt).length,
+        veiculos: contract.vehicles.filter((v) => !v.leftAt).length,
         motos_incluidas_agora: added.length ? added : undefined,
         calculadora: scenarioText(contract.calculatorScenario),
         no_mes: monthOf(contract),
@@ -496,15 +496,15 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
 function termsSchemaProperties() {
   return {
     tipo: { type: "string", enum: [...PARTNER_CONTRACT_TYPES] },
-    aporte: { type: "string", enum: ["ASSETS", "CASH"], description: "Investimento: motos (ASSETS) ou dinheiro (CASH)" },
+    aporte: { type: "string", enum: ["ASSETS", "CASH"], description: "Investimento: veículos (ASSETS) ou dinheiro (CASH)" },
     valor_do_aporte: { type: "number" },
     data_do_aporte: { type: "string", description: "AAAA-MM-DD" },
     base: { type: "string", enum: [...PARTNER_SHARE_BASES], description: "Investimento: % sobre a receita (REVENUE) ou o lucro (PROFIT)" },
     percentual_do_parceiro: { type: "number" },
-    forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "Administração: SHARE (taxa da empresa) ou FIXED (repasse fixo por moto)" },
+    forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "Administração: SHARE (taxa da empresa) ou FIXED (repasse fixo por veículo)" },
     taxa_percentual: { type: "number", description: "SHARE: % da receita que fica com a empresa" },
-    taxa_fixa_por_moto: { type: "number", description: "SHARE: R$ por moto por mês que fica com a empresa" },
-    repasse_por_moto: { type: "number", description: "FIXED: R$ por moto por mês para o proprietário" },
+    taxa_fixa_por_veiculo: { type: "number", description: "SHARE: R$ por veículo por mês que fica com a empresa" },
+    repasse_por_veiculo: { type: "number", description: "FIXED: R$ por veículo por mês para o proprietário" },
     taxa_de_manutencao_percentual: { type: "number", description: "FIXED: o X% da regra da manutenção (ver forma_da_manutencao)" },
     forma_da_manutencao: {
       type: "string",
@@ -531,7 +531,7 @@ function calculatorSchemaProperty() {
     type: "object",
     description: "Cenário de \"Quanto o parceiro recebe?\" (só o que foi dito)",
     properties: {
-      motos: { type: "integer" },
+      veiculos: { type: "integer" },
       aluguel: { type: "number", description: "Quanto o locatário paga por período" },
       cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
       ocupacao_percentual: { type: "number" },

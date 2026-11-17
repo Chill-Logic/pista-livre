@@ -113,8 +113,8 @@ describe("analyzeMaintenance", () => {
     const idle = out.rows.find((r) => r.key === "none")!;
     assert.equal(ana.cost, 80);
     assert.equal(idle.cost, 50);
-    assert.equal(idle.label, "Sem locação (moto parada)");
-    // 10 dias parada + 20 alugada = 30 moto-dias.
+    assert.equal(idle.label, "Sem locação (veículo parado)");
+    // 10 dias parada + 20 alugada = 30 veículo-dias.
     assert.equal(Math.round((ana.fleetMonths + idle.fleetMonths) * 100), 99);
   });
 

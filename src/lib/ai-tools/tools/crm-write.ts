@@ -74,7 +74,7 @@ export const CRM_WRITE_TOOLS: AiTool[] = [
         telefone: { type: "string", description: "Telefone com DDD" },
         email: { type: "string", description: "E-mail (opcional)" },
         origem: { type: "string", enum: STAFF_LEAD_ORIGINS.map((o) => o.key), description: "Como chegou" },
-        veiculo_desejado: { type: "string", description: "Moto que ele quer (opcional)" },
+        veiculo_desejado: { type: "string", description: "Veículo que ele quer (opcional)" },
         observacao: { type: "string", description: "Anotação inicial (opcional)" },
       },
       required: ["nome", "telefone", "origem"],

@@ -124,7 +124,7 @@ export const partnerContractSchema = z
       if (c.sharePercent == null) ctx.addIssue({ code: "custom", path: ["sharePercent"], message: "Informe o percentual" });
     } else if (c.payoutMode === "FIXED") {
       if (!c.fixedPayout) {
-        ctx.addIssue({ code: "custom", path: ["fixedPayout"], message: "Informe o repasse por moto" });
+        ctx.addIssue({ code: "custom", path: ["fixedPayout"], message: "Informe o repasse por veículo" });
       }
     } else if (c.adminFeePercent == null && c.adminFeeFixed == null) {
       ctx.addIssue({ code: "custom", path: ["adminFeePercent"], message: "Informe a taxa (percentual, fixa ou as duas)" });

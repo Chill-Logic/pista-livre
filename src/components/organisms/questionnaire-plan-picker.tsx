@@ -87,7 +87,7 @@ export function QuestionnairePlanPicker({
                     variant="success"
                     className="shrink-0 whitespace-nowrap"
                   >
-                    Ao final a moto é sua
+                    Ao final o veículo é seu
                   </Badge>
                 ) : null}
               </div>

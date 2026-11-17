@@ -17,7 +17,7 @@ export const OPTIONS = preflight;
  * O custo das manutenções agrupado por `groupBy` (vehicle, model, year, owner,
  * customer, rental, month, tenure, type, service, provider, payer; sem ele, só
  * os totais) no período (`from`/`to` YYYY-MM-DD; padrão: últimos 12 meses).
- * Cada linha traz as quatro réguas prontas: custo, R$/moto-mês, R$/km e % da
+ * Cada linha traz as quatro réguas prontas: custo, R$/veículo-mês, R$/km e % da
  * receita. `key` = uma linha: devolve também as manutenções por trás dela.
  */
 export const GET = apiRoute(async (req) => {

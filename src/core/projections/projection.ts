@@ -113,7 +113,7 @@ function line(
   weeks: number,
   months: number,
 ): ProjectionLine {
-  // Moto parada não gera manutenção (ninguém roda com ela), mas segue custando
+  // Veículo parado não gera manutenção (ninguém roda com ela), mas segue custando
   // fornecedor e financiamento — é essa assimetria que torna a frota ociosa cara.
   const revenue = row.active ? row.rent * weeks * qty : 0;
   const maintenance = (row.active ? row.maint * months : 0) * qty;

@@ -279,7 +279,7 @@ export const REGISTER_TOOLS: AiTool[] = [
   {
     name: "buscar_veiculos",
     title: "Buscar veículos",
-    description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento), o proprietário (a empresa ou um parceiro) e o KM ATUAL (a leitura mais recente entre vistorias e manutenções, com a data e de onde veio). Use para \"qual o km da moto X?\". Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
+    description: "Lista veículos (até 20) pela placa, marca ou modelo, com o titular (nome no documento), o proprietário (a empresa ou um parceiro) e o KM ATUAL (a leitura mais recente entre vistorias e manutenções, com a data e de onde veio). Use para \"qual o km do veículo X?\". Filtro opcional de situação (AVAILABLE, RENTED, MAINTENANCE, INACTIVE).",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {

@@ -556,7 +556,7 @@ export const COMMERCIAL_TOOLS: AiTool[] = [
     name: "painel",
     title: "Números do painel",
     description:
-      "Use para perguntas gerais sobre a operação (\"como estamos?\", \"quantas motos alugadas?\", \"quanto está em atraso?\", \"quanto gastamos de manutenção?\"). Devolve os números do painel da gestão, já calculados pelo servidor: frota por situação, locações ativas, custos fixos mensais, manutenções (total, 90 dias, por tipo, veículos que mais custaram), vistorias, inadimplência (em atraso, a vencer, por finalidade, clientes devendo), funil do CRM e aniversariantes do dia. Não traz saldo de contas. Não some valores: repasse. Para aprofundar: funil_crm, buscar_leads ou buscar_clientes/ver_cliente.",
+      "Use para perguntas gerais sobre a operação (\"como estamos?\", \"quantos veículos alugados?\", \"quanto está em atraso?\", \"quanto gastamos de manutenção?\"). Devolve os números do painel da gestão, já calculados pelo servidor: frota por situação, locações ativas, custos fixos mensais, manutenções (total, 90 dias, por tipo, veículos que mais custaram), vistorias, inadimplência (em atraso, a vencer, por finalidade, clientes devendo), funil do CRM e aniversariantes do dia. Não traz saldo de contas. Não some valores: repasse. Para aprofundar: funil_crm, buscar_leads ou buscar_clientes/ver_cliente.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: { type: "object", properties: {} },
@@ -646,7 +646,7 @@ export const COMMERCIAL_TOOLS: AiTool[] = [
     name: "projecao",
     title: "Projeção da operação",
     description:
-      "Use para simulações de resultado: \"quanto lucramos em 12 meses?\", \"e se o aluguel fosse R$ 500?\", \"e se comprarmos mais 5 motos?\", \"e se a frota inteira estiver alugada?\". É a mesma conta da tela Projeções e do Relatório, feita pelo servidor: faturamento, manutenção, fornecedores, financiamento, custo fixo da empresa, custos, lucro e margem no horizonte, e o resultado por veículo. Parte da frota real; aceita `sim` (o link da tela) e ajustes: meses (1–120), aluguel semanal e manutenção mensal padrão, custo fixo mensal, `aplicar_a_todos` (usa o aluguel e a manutenção padrão em todos os veículos, como o botão da tela), `todos_alugados` e veículos hipotéticos. Não some nem recalcule: repasse os números. Para comparar cenários, chame de novo com outros parâmetros.",
+      "Use para simulações de resultado: \"quanto lucramos em 12 meses?\", \"e se o aluguel fosse R$ 500?\", \"e se comprarmos mais 5 veículos?\", \"e se a frota inteira estiver alugada?\". É a mesma conta da tela Projeções e do Relatório, feita pelo servidor: faturamento, manutenção, fornecedores, financiamento, custo fixo da empresa, custos, lucro e margem no horizonte, e o resultado por veículo. Parte da frota real; aceita `sim` (o link da tela) e ajustes: meses (1–120), aluguel semanal e manutenção mensal padrão, custo fixo mensal, `aplicar_a_todos` (usa o aluguel e a manutenção padrão em todos os veículos, como o botão da tela), `todos_alugados` e veículos hipotéticos. Não some nem recalcule: repasse os números. Para comparar cenários, chame de novo com outros parâmetros.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {

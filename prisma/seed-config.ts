@@ -291,7 +291,7 @@ export async function seedConfig(
     "<p>Segue um resumo da proposta. É um documento de apresentação; os termos completos ficam no contrato de locação.</p>",
     "<h2>Condições</h2>",
     "<ul>",
-    "{{#if proposal.cautionTotal}}<li>Caução de <strong>{{proposal.cautionTotal}}</strong> para retirar a moto.</li>{{/if}}",
+    "{{#if proposal.cautionTotal}}<li>Caução de <strong>{{proposal.cautionTotal}}</strong> para retirar o veículo.</li>{{/if}}",
     "<li>Aluguel {{proposal.ratePeriod}} de <strong>{{proposal.rate}}</strong>.</li>",
     "{{#if proposal.startDate}}<li>Início previsto: {{proposal.startDate}}.</li>{{/if}}",
     "</ul>",
@@ -318,7 +318,7 @@ export async function seedConfig(
     {
       key: "seguro",
       label: "Seguro + rastreador",
-      html: "<p>Moto com <strong>seguro + rastreador</strong> inclusos.</p>",
+      html: "<p>Veículo com <strong>seguro + rastreador</strong> inclusos.</p>",
     },
     {
       key: "franquia",

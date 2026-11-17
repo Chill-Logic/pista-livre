@@ -47,7 +47,7 @@ export interface RentLedger {
   /**
    * Até quando um PAGAMENTO conta: o próprio `through`, salvo na locação já
    * encerrada sem filtro, em que NÃO tem limite (null) — o saldo de quem
-   * devolveu a moto é pago DEPOIS do fim (a cobrança do saldo devedor vence na
+   * devolveu o veículo é pago DEPOIS do fim (a cobrança do saldo devedor vence na
    * validade do link), e antes esse pagamento caía fora da janela e não abatia.
    */
   paymentsThrough: Date | null;

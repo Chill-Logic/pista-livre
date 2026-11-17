@@ -17,7 +17,7 @@ import {
   type MaintenancePayer,
 } from "@/core/analytics/maintenance-analysis";
 
-/** Locações que de fato rodaram (a moto saiu com o cliente). */
+/** Locações que de fato rodaram (o veículo saiu com o cliente). */
 const RAN = ["ACTIVE", "RETURNED"] as const;
 const SETTLED = ["RECEIVED", "CONFIRMED"] as const;
 

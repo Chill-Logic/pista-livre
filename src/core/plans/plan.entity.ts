@@ -28,7 +28,7 @@ export interface Plan {
 
 /** Itens inclusos que a operação oferece hoje — sugestões no form de plano. */
 export const SUGGESTED_PLAN_HIGHLIGHTS = [
-  "Documentação anual da moto regularizada",
+  "Documentação anual do veículo regularizada",
   "Revisões e trocas de óleo inclusas",
   "Manutenções necessárias durante o contrato",
 ] as const;
