@@ -19,6 +19,7 @@ import { RECONCILIATION_TOOLS } from "./tools/reconciliation";
 import { SEARCH_TOOLS } from "./tools/search";
 import { STATEMENT_TOOLS, STATEMENT_WRITE_TOOLS } from "./tools/statement";
 import { PAYMENT_LINK_TOOLS, PAYMENT_LINK_WRITE_TOOLS } from "./tools/payment-links";
+import { BILLING_SETTINGS_TOOLS, BILLING_SETTINGS_WRITE_TOOLS } from "./tools/billing-settings";
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 
 export type { AiTool } from "./shared";
@@ -35,7 +36,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastros", REGISTER_TOOLS],
   ["Empresa", COMPANY_TOOLS],
   ["Contratos", CONTRACT_TOOLS],
-  ["Financeiro", [...FINANCE_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS]],
+  ["Financeiro", [...FINANCE_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
   ["Operação", OPERATIONS_TOOLS],
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],
@@ -45,6 +46,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],
+  ["Cobrança e cliente (escrita)", BILLING_SETTINGS_WRITE_TOOLS],
   ["Parceiros (escrita)", PARTNER_CONTRACT_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Busca", SEARCH_TOOLS],

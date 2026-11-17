@@ -6,9 +6,12 @@ import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { type AiTool, parse } from "../shared";
 
-const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const brDay = (d: Date | string) => new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/");
-const payUrl = (token: string) => `${env.SPA_CLIENTE_URL.replace(/\/$/, "")}/pagar/${encodeURIComponent(token)}`;
+const brl = (v: number) =>
+  v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const brDay = (d: Date | string) =>
+  new Date(d).toISOString().slice(0, 10).split("-").reverse().join("/");
+const payUrl = (token: string) =>
+  `${env.SPA_CLIENTE_URL.replace(/\/$/, "")}/pagar/${encodeURIComponent(token)}`;
 const CONFIRM_NOTE =
   "Não grava na hora: devolve uma prévia, e a ação só acontece depois que a pessoa confirmar.";
 
@@ -17,7 +20,10 @@ async function rentalOf(locacao: string) {
     where: { OR: [{ id: locacao }, { code: locacao.toUpperCase() }] },
     select: { id: true, code: true, customer: { select: { name: true } } },
   });
-  if (!rental) throw new ValidationError("Locação não encontrada (use o id ou o código LOC-...).");
+  if (!rental)
+    throw new ValidationError(
+      "Locação não encontrada (use o id ou o código LOC-...).",
+    );
   return rental;
 }
 
@@ -27,6 +33,8 @@ const input = z.object({
   aceita_cartao: z.boolean().optional(),
   aceita_parcelamento: z.boolean().optional(),
   repassar_taxas: z.boolean().optional(),
+  repassar_parcelamento: z.boolean().optional(),
+  repassar_antecipacao: z.boolean().optional(),
 });
 
 /** Link de pagamento do saldo devedor (checkout PIX/cartão, sem login). */
@@ -41,7 +49,9 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
     defaultOff: true,
     inputSchema: {
       type: "object",
-      properties: { locacao: { type: "string", description: "Id ou código (LOC-...)" } },
+      properties: {
+        locacao: { type: "string", description: "Id ou código (LOC-...)" },
+      },
       required: ["locacao"],
     },
     async run(raw) {
@@ -57,11 +67,21 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
         saldo_devedor_hoje: preview.balance,
         cobrancas_que_seriam_agrupadas: preview.charges.length,
         links: links.map((l) => ({
-          situacao: { OPEN: "aberto", EXPIRED: "vencido", PAID: "pago", CANCELED: "cancelado" }[paymentLinkState(l, now)],
+          situacao: {
+            OPEN: "aberto",
+            EXPIRED: "vencido",
+            PAID: "pago",
+            CANCELED: "cancelado",
+          }[paymentLinkState(l, now)],
           valor: l.amount,
           vale_ate: l.expiresAt ? l.expiresAt.toISOString().slice(0, 10) : null,
           link: l.status === "OPEN" ? payUrl(l.token) : null,
-          pago_com: l.paidMethod === "PIX" ? "PIX" : l.paidMethod === "CREDIT_CARD" ? `cartão ${l.installments}×` : null,
+          pago_com:
+            l.paidMethod === "PIX"
+              ? "PIX"
+              : l.paidMethod === "CREDIT_CARD"
+                ? `cartão ${l.installments}×`
+                : null,
           pago_em: l.paidAt ? l.paidAt.toISOString().slice(0, 10) : null,
           total_no_cartao: l.grossAmount,
           cobrancas_agrupadas: l.groupedCharges.length,
@@ -80,12 +100,23 @@ export const PAYMENT_LINK_TOOLS: AiTool[] = [
     defaultOff: true,
     inputSchema: {
       type: "object",
-      properties: { cobranca_id: { type: "string", description: "Id da cobrança (de buscar_cobrancas)" } },
+      properties: {
+        cobranca_id: {
+          type: "string",
+          description: "Id da cobrança (de buscar_cobrancas)",
+        },
+      },
       required: ["cobranca_id"],
     },
     async run(raw, ctx) {
-      const { cobranca_id } = parse(z.object({ cobranca_id: z.string().trim().min(1).max(60) }), raw);
-      const link = await container.paymentLinks.linkForCharge(cobranca_id, ctx.userId);
+      const { cobranca_id } = parse(
+        z.object({ cobranca_id: z.string().trim().min(1).max(60) }),
+        raw,
+      );
+      const link = await container.paymentLinks.linkForCharge(
+        cobranca_id,
+        ctx.userId,
+      );
       const charge = await container.billing.findPaymentById(cobranca_id);
       return {
         link: payUrl(link.token),
@@ -107,15 +138,32 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
       type: "object",
       properties: {
         locacao: { type: "string", description: "Id ou código (LOC-...)" },
-        valor: { type: "number", description: "Só se a pessoa pedir um valor diferente do saldo" },
-        aceita_cartao: { type: "boolean", description: "Oferecer cartão no link (padrão: não, só PIX)" },
+        valor: {
+          type: "number",
+          description: "Só se a pessoa pedir um valor diferente do saldo",
+        },
+        aceita_cartao: {
+          type: "boolean",
+          description: "Oferecer cartão no link (padrão: não, só PIX)",
+        },
         aceita_parcelamento: {
           type: "boolean",
-          description: "Com cartão: deixar parcelar (padrão: não, só cartão à vista)",
+          description:
+            "Com cartão: deixar parcelar (padrão: não, só cartão à vista)",
         },
         repassar_taxas: {
           type: "boolean",
-          description: "Com cartão: as taxas vão para o cliente (padrão: sim). false = a empresa absorve",
+          description:
+            "Com cartão: as taxas vão para o cliente (padrão: sim). false = a empresa absorve",
+        },
+        repassar_parcelamento: {
+          type: "boolean",
+          description:
+            "Com repasse: o que o parcelado cobra a mais que o à vista (padrão: sim)",
+        },
+        repassar_antecipacao: {
+          type: "boolean",
+          description: "Com repasse: a taxa de antecipação (padrão: sim)",
         },
       },
       required: ["locacao"],
@@ -130,39 +178,71 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
         );
       }
       const amount = data.valor ?? preview.balance;
-      if (!(amount > 0)) throw new ValidationError(`A ${rental.code} não tem saldo devedor para cobrar.`);
+      if (!(amount > 0))
+        throw new ValidationError(
+          `A ${rental.code} não tem saldo devedor para cobrar.`,
+        );
       return {
         summary: `Gerar o link de pagamento de ${brl(amount)} para ${rental.customer.name} (${rental.code})`,
         details: {
           Locação: rental.code,
           Cliente: rental.customer.name,
-          Valor: data.valor ? `${brl(amount)} (saldo do sistema: ${brl(preview.balance)})` : brl(amount),
+          Valor: data.valor
+            ? `${brl(amount)} (saldo do sistema: ${brl(preview.balance)})`
+            : brl(amount),
           "Formas de pagamento": data.aceita_cartao
             ? data.aceita_parcelamento
-              ? "PIX ou cartão parcelado (juros por conta do cliente)"
+              ? "PIX ou cartão parcelado"
               : "PIX ou cartão à vista"
             : "Só PIX (para aceitar cartão, peça)",
+          ...(data.aceita_cartao
+            ? {
+                "Taxas do cartão":
+                  data.repassar_taxas === false
+                    ? "a empresa absorve (o cliente paga só o valor)"
+                    : `repassadas ao cliente${data.repassar_parcelamento === false ? " (menos o a mais do parcelado)" : ""}${data.repassar_antecipacao === false ? " (menos a antecipação)" : ""}`,
+              }
+            : {}),
           Validade: "7 dias (renovável na tela da locação)",
           "Cobranças agrupadas (removidas no Asaas)": preview.charges.length
-            ? preview.charges.map((c) => `${c.dueDate ? brDay(c.dueDate) : "?"} · ${brl(c.amount)}`).join(", ")
+            ? preview.charges
+                .map(
+                  (c) =>
+                    `${c.dueDate ? brDay(c.dueDate) : "?"} · ${brl(c.amount)}`,
+                )
+                .join(", ")
             : "nenhuma",
         },
         payload: {
           rentalId: rental.id,
           amount: data.valor ?? null,
           acceptsCard: data.aceita_cartao ?? false,
-          cardInstallments: (data.aceita_cartao ?? false) && (data.aceita_parcelamento ?? false),
+          cardInstallments:
+            (data.aceita_cartao ?? false) &&
+            (data.aceita_parcelamento ?? false),
           cardPassFees: data.repassar_taxas ?? true,
+          cardPassInstallmentFee: data.repassar_parcelamento ?? true,
+          cardPassAnticipation: data.repassar_antecipacao ?? true,
         },
       };
     },
     async execute(payload, ctx) {
-      const { rentalId, amount, acceptsCard, cardInstallments, cardPassFees } = payload as {
+      const {
+        rentalId,
+        amount,
+        acceptsCard,
+        cardInstallments,
+        cardPassFees,
+        cardPassInstallmentFee,
+        cardPassAnticipation,
+      } = payload as {
         rentalId: string;
         amount: number | null;
         acceptsCard: boolean;
         cardInstallments?: boolean;
         cardPassFees?: boolean;
+        cardPassInstallmentFee?: boolean;
+        cardPassAnticipation?: boolean;
       };
       const link = await container.paymentLinks.create({
         rentalId,
@@ -170,12 +250,16 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
         acceptsCard,
         cardInstallments: cardInstallments ?? false,
         cardPassFees: cardPassFees ?? true,
+        cardPassInstallmentFee: cardPassInstallmentFee ?? true,
+        cardPassAnticipation: cardPassAnticipation ?? true,
         userId: ctx.userId,
       });
       return {
         link: payUrl(link.token),
         valor: link.amount,
-        vale_ate: link.expiresAt ? link.expiresAt.toISOString().slice(0, 10) : null,
+        vale_ate: link.expiresAt
+          ? link.expiresAt.toISOString().slice(0, 10)
+          : null,
         cobrancas_agrupadas: link.groupedCharges.length,
       };
     },
