@@ -26,6 +26,7 @@ const input = z.object({
   valor: z.number().positive().optional(),
   aceita_cartao: z.boolean().optional(),
   aceita_parcelamento: z.boolean().optional(),
+  repassar_taxas: z.boolean().optional(),
 });
 
 /** Link de pagamento do saldo devedor (checkout PIX/cartão, sem login). */
@@ -112,6 +113,10 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           type: "boolean",
           description: "Com cartão: deixar parcelar (padrão: não, só cartão à vista)",
         },
+        repassar_taxas: {
+          type: "boolean",
+          description: "Com cartão: as taxas vão para o cliente (padrão: sim). false = a empresa absorve",
+        },
       },
       required: ["locacao"],
     },
@@ -147,21 +152,24 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           amount: data.valor ?? null,
           acceptsCard: data.aceita_cartao ?? false,
           cardInstallments: (data.aceita_cartao ?? false) && (data.aceita_parcelamento ?? false),
+          cardPassFees: data.repassar_taxas ?? true,
         },
       };
     },
     async execute(payload, ctx) {
-      const { rentalId, amount, acceptsCard, cardInstallments } = payload as {
+      const { rentalId, amount, acceptsCard, cardInstallments, cardPassFees } = payload as {
         rentalId: string;
         amount: number | null;
         acceptsCard: boolean;
         cardInstallments?: boolean;
+        cardPassFees?: boolean;
       };
       const link = await container.paymentLinks.create({
         rentalId,
         amount,
         acceptsCard,
         cardInstallments: cardInstallments ?? false,
+        cardPassFees: cardPassFees ?? true,
         userId: ctx.userId,
       });
       return {

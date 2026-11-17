@@ -8,7 +8,8 @@ import { chargeDtoById } from "../../charge-dto";
 export const OPTIONS = preflight;
 
 /**
- * PUT /api/v1/charges/:paymentId/accepts-card {acceptsCard, cardInstallments?}
+ * PUT /api/v1/charges/:paymentId/accepts-card {acceptsCard, cardInstallments?,
+ * cardPassFees?} (`cardPassFees` = as taxas do cartão vão para o cliente)
  * → a cobrança. `cardInstallments` = no cartão, oferece parcelar (ausente =
  * mantém; sem cartão, sempre false). Liga
  * ou desliga o cartão no link de pagamento dela (juros do parcelamento por
@@ -23,6 +24,7 @@ export const PUT = apiRoute<{ params: Promise<{ paymentId: string }> }>(async (r
   }
   const installments =
     typeof body.cardInstallments === "boolean" ? body.cardInstallments : undefined;
-  await container.billing.setAcceptsCard(paymentId, body.acceptsCard, installments);
+  const passFees = typeof body.cardPassFees === "boolean" ? body.cardPassFees : undefined;
+  await container.billing.setAcceptsCard(paymentId, body.acceptsCard, installments, passFees);
   return NextResponse.json(await chargeDtoById(paymentId));
 });

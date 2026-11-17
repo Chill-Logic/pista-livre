@@ -72,6 +72,7 @@ const charge = (p: Partial<Payment>): Payment =>
     label: null,
     externalId: "pay_x",
     acceptsCard: false,
+    cardPassFees: true,
     rentalId: "r1",
     customerId: "cu1",
     finePercent: 0,
@@ -112,6 +113,7 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
         amount: cmd.amount as number,
         acceptsCard: Boolean(cmd.acceptsCard),
         cardInstallments: Boolean(cmd.cardInstallments),
+        cardPassFees: cmd.cardPassFees !== false,
       });
       charges.push(p);
       return p;
@@ -216,6 +218,22 @@ describe("PaymentLinkService — saldo devedor", () => {
     assert.equal(view.cardOptions.length, 0);
     assert.ok(view.pix);
     await assert.rejects(() => t.service.payWithCard(link.token, card), /não aceita cartão/);
+  });
+
+  it("sem 'repassar taxas': o cliente paga só o valor, mesmo parcelado", async () => {
+    const t = setup();
+    const link = await t.service.create({
+      rentalId: "r1",
+      userId: null,
+      acceptsCard: true,
+      cardInstallments: true,
+      cardPassFees: false,
+    });
+    const view = await t.service.publicView(link.token);
+    assert.ok(view.cardOptions.length > 1);
+    assert.ok(view.cardOptions.every((o) => o.total === 1048.59 && o.interest === 0));
+    await t.service.payWithCard(link.token, card);
+    assert.equal(t.links[0].grossAmount, 1048.59);
   });
 
   it("cartão sem 'aceitar parcelamento': só à vista; parcelado é barrado", async () => {

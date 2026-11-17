@@ -14,6 +14,7 @@ import {
   type CardInstallmentOption,
   type GroupedCharge,
   MAX_FAILED_CARD_ATTEMPTS,
+  NO_ANTICIPATION,
   type PaymentLink,
   type PaymentLinkState,
   cardInstallmentOption,
@@ -148,6 +149,20 @@ export class PaymentLinkService {
     return this.cardAnticipation();
   }
 
+  /**
+   * Como o cartão desta cobrança é precificado: com "repassar taxas" (padrão),
+   * a tabela de Configurações + a antecipação; sem, as mesmas parcelas a 0% —
+   * o cliente paga só o valor e a empresa absorve.
+   */
+  private async cardPricing(
+    charge: Payment,
+  ): Promise<[readonly CardFeeBand[], number, CardAnticipation]> {
+    const bands = await this.cardFeeBands();
+    if (charge.cardPassFees) return [bands, 5, await this.cardAnticipation()];
+    const max = bands[bands.length - 1]?.to ?? 1;
+    return [[{ from: 1, to: max, percent: 0, fixedPerInstallment: 0 }], 5, NO_ANTICIPATION];
+  }
+
   /** As faixas de juros do cartão em vigor (Configurações, ou a padrão). */
   async cardFeeBands(): Promise<readonly CardFeeBand[]> {
     return cardFeeBandsOrDefault(this.cardFees ? await this.cardFees.get() : null);
@@ -212,6 +227,8 @@ export class PaymentLinkService {
     acceptsCard?: boolean;
     /** No cartão, oferece parcelar (padrão: só à vista). */
     cardInstallments?: boolean;
+    /** No cartão, as taxas vão para o cliente (padrão: sim). */
+    cardPassFees?: boolean;
     userId: string | null;
   }): Promise<PaymentLink> {
     const rental = await this.rentals.getById(input.rentalId);
@@ -253,6 +270,7 @@ export class PaymentLinkService {
       interestPercent: 0,
       acceptsCard: input.acceptsCard ?? false,
       cardInstallments: input.cardInstallments ?? false,
+      cardPassFees: input.cardPassFees ?? true,
     });
 
     const charges = this.groupable(rental, await this.billing.listStoredChargesByRental(rental.id)).filter(
@@ -414,7 +432,7 @@ export class PaymentLinkService {
       pix,
       cardOptions:
         state === "OPEN" && charge?.acceptsCard
-          ? cardInstallmentOptions(amount, await this.cardFeeBands(), 5, await this.cardAnticipation())
+          ? cardInstallmentOptions(amount, ...(await this.cardPricing(charge)))
               // Sem "aceitar parcelamento", só o cartão à vista.
               .filter((o) => charge.cardInstallments || o.installments === 1)
           : [],
@@ -454,12 +472,8 @@ export class PaymentLinkService {
     const amount = this.amountDue(link, charge);
     let option: CardInstallmentOption;
     try {
-      option = cardInstallmentOption(
-        amount,
-        input.installments,
-        await this.cardFeeBands(),
-        await this.cardAnticipation(),
-      );
+      const [bands, , anticipation] = await this.cardPricing(charge);
+      option = cardInstallmentOption(amount, input.installments, bands, anticipation);
     } catch {
       throw new ValidationError("Número de parcelas inválido.");
     }

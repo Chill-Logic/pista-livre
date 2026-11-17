@@ -1,0 +1,1 @@
+ALTER TABLE "payments" ADD COLUMN "cardPassFees" BOOLEAN NOT NULL DEFAULT true;

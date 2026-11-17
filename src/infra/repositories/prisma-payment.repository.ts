@@ -42,6 +42,7 @@ function toEntity(row: PaymentRow): Payment {
     settledByReceipt: row.settledByReceipt,
     acceptsCard: row.acceptsCard,
     cardInstallments: row.cardInstallments,
+    cardPassFees: row.cardPassFees,
     createdAt: row.createdAt,
   };
 }
@@ -373,6 +374,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       referenceDate?: Date | null;
       acceptsCard?: boolean;
       cardInstallments?: boolean;
+      cardPassFees?: boolean;
       method?: PaymentMethod;
     },
   ): Promise<PaymentSummary> {
@@ -394,6 +396,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.cardInstallments !== undefined
           ? { cardInstallments: data.cardInstallments }
           : {}),
+        ...(data.cardPassFees !== undefined ? { cardPassFees: data.cardPassFees } : {}),
         ...(data.method !== undefined ? { method: data.method } : {}),
       },
       select: { id: true, rentalId: true, customerId: true, status: true },

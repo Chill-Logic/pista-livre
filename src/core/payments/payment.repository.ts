@@ -52,6 +52,8 @@ export interface CreatePaymentData {
   acceptsCard?: boolean;
   /** No cartão, oferece parcelar (padrão: não, só à vista). */
   cardInstallments?: boolean;
+  /** No cartão, repassa as taxas ao cliente (padrão: sim). */
+  cardPassFees?: boolean;
   /**
    * Liquidação já conhecida na criação — o caso do recebimento manual
    * retroativo ("pagou no nosso pix no dia X"). Nas cobranças do gateway isto
@@ -128,6 +130,7 @@ export interface PaymentRepository {
       referenceDate?: Date | null;
       acceptsCard?: boolean;
       cardInstallments?: boolean;
+      cardPassFees?: boolean;
       method?: PaymentMethod;
     },
   ): Promise<PaymentSummary>;

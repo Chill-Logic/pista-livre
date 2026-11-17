@@ -1064,6 +1064,9 @@ model Payment {
   /// No cartão, o link oferece PARCELAR (senão, só à vista). Desligado por
   /// padrão: cobrança pequena não parcela (dono, 16/11).
   cardInstallments  Boolean        @default(false)
+  /// No cartão, as taxas (e os juros do parcelamento) vão para o cliente.
+  /// Desligado = o cliente paga só o valor e a empresa absorve (dono, 16/11).
+  cardPassFees      Boolean        @default(true)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

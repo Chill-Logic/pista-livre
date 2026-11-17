@@ -111,6 +111,8 @@ export interface Payment {
   acceptsCard: boolean;
   /** No cartão, o link oferece parcelar (senão, só à vista). */
   cardInstallments: boolean;
+  /** No cartão, as taxas vão para o cliente (desligado = a empresa absorve). */
+  cardPassFees: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

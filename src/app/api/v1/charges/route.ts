@@ -82,6 +82,7 @@ export const POST = apiRoute(async (req) => {
         // Link de pagamento com cartão (juros do pagador): desligado por padrão.
         acceptsCard: body.acceptsCard === true,
         cardInstallments: body.cardInstallments === true,
+        cardPassFees: body.cardPassFees !== false,
       });
       return chargeDtoById(payment.id);
     });
