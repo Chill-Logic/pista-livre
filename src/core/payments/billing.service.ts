@@ -101,6 +101,8 @@ export interface CreateChargeCommand {
   referenceDate?: string | null;
   /** O link de pagamento oferece cartão (juros por conta do pagador). Padrão: não. */
   acceptsCard?: boolean;
+  /** No cartão, oferece parcelar (padrão: não, só à vista). */
+  cardInstallments?: boolean;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -264,6 +266,7 @@ export class BillingService {
       finePercent,
       interestPercent,
       acceptsCard: command.acceptsCard ?? false,
+      cardInstallments: (command.acceptsCard ?? false) && (command.cardInstallments ?? false),
     }).catch((error: unknown) => {
       console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
       throw new NotRecordedError(
@@ -538,10 +541,22 @@ export class BillingService {
    * updated at Asaas. Edits coming FROM Asaas arrive via PAYMENT_UPDATED instead.
    */
   /** Liga/desliga o cartão no link de pagamento da cobrança (qualquer uma, em aberto). */
-  async setAcceptsCard(paymentId: string, acceptsCard: boolean): Promise<void> {
+  async setAcceptsCard(
+    paymentId: string,
+    acceptsCard: boolean,
+    /** Ausente = mantém; sem cartão, nunca parcela. */
+    cardInstallments?: boolean,
+  ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
-    const updated = await this.payments.updateDetails(paymentId, { acceptsCard });
+    const updated = await this.payments.updateDetails(paymentId, {
+      acceptsCard,
+      ...(!acceptsCard
+        ? { cardInstallments: false }
+        : cardInstallments !== undefined
+          ? { cardInstallments }
+          : {}),
+    });
     this.events.publish({
       type: "payment.updated",
       payload: {

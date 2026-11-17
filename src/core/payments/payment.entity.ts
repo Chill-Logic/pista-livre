@@ -109,6 +109,8 @@ export interface Payment {
   settledByReceipt: boolean;
   /** O link de pagamento oferece cartão (juros por conta do pagador). */
   acceptsCard: boolean;
+  /** No cartão, o link oferece parcelar (senão, só à vista). */
+  cardInstallments: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

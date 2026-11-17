@@ -25,6 +25,7 @@ const input = z.object({
   locacao: z.string().trim().min(1).max(60),
   valor: z.number().positive().optional(),
   aceita_cartao: z.boolean().optional(),
+  aceita_parcelamento: z.boolean().optional(),
 });
 
 /** Link de pagamento do saldo devedor (checkout PIX/cartão, sem login). */
@@ -107,6 +108,10 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
         locacao: { type: "string", description: "Id ou código (LOC-...)" },
         valor: { type: "number", description: "Só se a pessoa pedir um valor diferente do saldo" },
         aceita_cartao: { type: "boolean", description: "Oferecer cartão no link (padrão: não, só PIX)" },
+        aceita_parcelamento: {
+          type: "boolean",
+          description: "Com cartão: deixar parcelar (padrão: não, só cartão à vista)",
+        },
       },
       required: ["locacao"],
     },
@@ -128,23 +133,37 @@ export const PAYMENT_LINK_WRITE_TOOLS: AiTool[] = [
           Cliente: rental.customer.name,
           Valor: data.valor ? `${brl(amount)} (saldo do sistema: ${brl(preview.balance)})` : brl(amount),
           "Formas de pagamento": data.aceita_cartao
-            ? "PIX ou cartão (juros do parcelamento por conta do cliente)"
+            ? data.aceita_parcelamento
+              ? "PIX ou cartão parcelado (juros por conta do cliente)"
+              : "PIX ou cartão à vista"
             : "Só PIX (para aceitar cartão, peça)",
           Validade: "7 dias (renovável na tela da locação)",
           "Cobranças agrupadas (removidas no Asaas)": preview.charges.length
             ? preview.charges.map((c) => `${c.dueDate ? brDay(c.dueDate) : "?"} · ${brl(c.amount)}`).join(", ")
             : "nenhuma",
         },
-        payload: { rentalId: rental.id, amount: data.valor ?? null, acceptsCard: data.aceita_cartao ?? false },
+        payload: {
+          rentalId: rental.id,
+          amount: data.valor ?? null,
+          acceptsCard: data.aceita_cartao ?? false,
+          cardInstallments: (data.aceita_cartao ?? false) && (data.aceita_parcelamento ?? false),
+        },
       };
     },
     async execute(payload, ctx) {
-      const { rentalId, amount, acceptsCard } = payload as {
+      const { rentalId, amount, acceptsCard, cardInstallments } = payload as {
         rentalId: string;
         amount: number | null;
         acceptsCard: boolean;
+        cardInstallments?: boolean;
       };
-      const link = await container.paymentLinks.create({ rentalId, amount, acceptsCard, userId: ctx.userId });
+      const link = await container.paymentLinks.create({
+        rentalId,
+        amount,
+        acceptsCard,
+        cardInstallments: cardInstallments ?? false,
+        userId: ctx.userId,
+      });
       return {
         link: payUrl(link.token),
         valor: link.amount,

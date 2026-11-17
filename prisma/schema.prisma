@@ -1061,6 +1061,9 @@ model Payment {
   /// O link de pagamento desta cobrança oferece CARTÃO (juros por conta do
   /// pagador). Desligado por padrão; qualquer cobrança pode ligar (dono, 16/11).
   acceptsCard       Boolean        @default(false)
+  /// No cartão, o link oferece PARCELAR (senão, só à vista). Desligado por
+  /// padrão: cobrança pequena não parcela (dono, 16/11).
+  cardInstallments  Boolean        @default(false)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

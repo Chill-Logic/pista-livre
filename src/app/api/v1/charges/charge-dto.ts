@@ -37,6 +37,7 @@ export function toChargeDto(c: Payment, attachments: Document[], discount = 0) {
     settledByReceipt: c.settledByReceipt,
     /** O link de pagamento oferece cartão (juros por conta do pagador). */
     acceptsCard: c.acceptsCard,
+    cardInstallments: c.cardInstallments,
     amounts: paymentAmounts(c, new Date(), discount),
     invoiceUrl: c.invoiceUrl,
     pix: c.pix ?? null,

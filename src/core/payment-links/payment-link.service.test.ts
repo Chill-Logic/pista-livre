@@ -111,6 +111,7 @@ function setup(opts: { cardStatus?: string; cardThrows?: Error } = {}) {
         externalId: `pay_new${created.length}`,
         amount: cmd.amount as number,
         acceptsCard: Boolean(cmd.acceptsCard),
+        cardInstallments: Boolean(cmd.cardInstallments),
       });
       charges.push(p);
       return p;
@@ -217,9 +218,22 @@ describe("PaymentLinkService — saldo devedor", () => {
     await assert.rejects(() => t.service.payWithCard(link.token, card), /não aceita cartão/);
   });
 
-  it("cartão aprovado: a PRÓPRIA cobrança fica paga no cartão pelo saldo (sem juros) e sai do Asaas", async () => {
+  it("cartão sem 'aceitar parcelamento': só à vista; parcelado é barrado", async () => {
     const t = setup();
     const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
+    const view = await t.service.publicView(link.token);
+    assert.deepEqual(view.cardOptions.map((o) => o.installments), [1]);
+    await assert.rejects(() => t.service.payWithCard(link.token, card), /só cartão à vista/);
+  });
+
+  it("cartão aprovado: a PRÓPRIA cobrança fica paga no cartão pelo saldo (sem juros) e sai do Asaas", async () => {
+    const t = setup();
+    const link = await t.service.create({
+      rentalId: "r1",
+      userId: null,
+      acceptsCard: true,
+      cardInstallments: true,
+    });
     const view = await t.service.payWithCard(link.token, card);
     assert.equal(view.state, "PAID");
     assert.deepEqual(t.settled, [{ id: link.pixPaymentId, paidValue: 1048.59 }]);
@@ -231,7 +245,7 @@ describe("PaymentLinkService — saldo devedor", () => {
 
   it("cartão recusado: conta a tentativa e não dá baixa", async () => {
     const t = setup({ cardThrows: Object.assign(new Error("Transação não autorizada."), { code: "PROVIDER_ERROR" }) });
-    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true, cardInstallments: true });
     await assert.rejects(() => t.service.payWithCard(link.token, card), /Pagamento recusado: Transação não autorizada/);
     assert.equal(t.links[0].failedCardAttempts, 1);
     assert.equal(t.links[0].status, "OPEN");
@@ -240,7 +254,7 @@ describe("PaymentLinkService — saldo devedor", () => {
 
   it("depois de 5 recusas o cartão trava naquele link", async () => {
     const t = setup();
-    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true, cardInstallments: true });
     t.links[0].failedCardAttempts = 5;
     await assert.rejects(() => t.service.payWithCard(link.token, card), /Muitas tentativas/);
   });
@@ -265,7 +279,7 @@ describe("PaymentLinkService — saldo devedor", () => {
 
   it("página pública mostra só o 1º nome", async () => {
     const t = setup();
-    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true });
+    const link = await t.service.create({ rentalId: "r1", userId: null, acceptsCard: true, cardInstallments: true });
     const view = await t.service.publicView(link.token);
     assert.equal(view.firstName, "Daniel");
     assert.equal(view.cardOptions.length, 12);
@@ -288,6 +302,7 @@ describe("PaymentLinkService — link de uma cobrança", () => {
   it("aceitando cartão: paga pelo devido de hoje, a cobrança fica paga no cartão e sai do Asaas", async () => {
     const t = setup();
     t.charges.find((c) => c.id === "c1")!.acceptsCard = true;
+    t.charges.find((c) => c.id === "c1")!.cardInstallments = true;
     const link = await t.service.linkForCharge("c1", null);
     const view = await t.service.payWithCard(link.token, card);
     assert.equal(view.state, "PAID");

@@ -122,6 +122,7 @@ function toPayment(row: PaymentRow): Payment {
     paidAt: row.paidAt,
     settledByReceipt: row.settledByReceipt,
     acceptsCard: row.acceptsCard,
+    cardInstallments: row.cardInstallments,
     createdAt: row.createdAt,
   };
 }

@@ -210,6 +210,8 @@ export class PaymentLinkService {
     rentalId: string;
     amount?: number | null;
     acceptsCard?: boolean;
+    /** No cartão, oferece parcelar (padrão: só à vista). */
+    cardInstallments?: boolean;
     userId: string | null;
   }): Promise<PaymentLink> {
     const rental = await this.rentals.getById(input.rentalId);
@@ -250,6 +252,7 @@ export class PaymentLinkService {
       finePercent: 0,
       interestPercent: 0,
       acceptsCard: input.acceptsCard ?? false,
+      cardInstallments: input.cardInstallments ?? false,
     });
 
     const charges = this.groupable(rental, await this.billing.listStoredChargesByRental(rental.id)).filter(
@@ -412,6 +415,8 @@ export class PaymentLinkService {
       cardOptions:
         state === "OPEN" && charge?.acceptsCard
           ? cardInstallmentOptions(amount, await this.cardFeeBands(), 5, await this.cardAnticipation())
+              // Sem "aceitar parcelamento", só o cartão à vista.
+              .filter((o) => charge.cardInstallments || o.installments === 1)
           : [],
       cardBlocked: link.failedCardAttempts >= MAX_FAILED_CARD_ATTEMPTS,
       paidMethod: link.paidMethod,
@@ -438,6 +443,9 @@ export class PaymentLinkService {
     if (state === "PAID") throw new ConflictError("Este pagamento já foi feito.");
     if (state !== "OPEN") throw new ValidationError("Este link expirou. Peça um novo à locadora.");
     if (!charge?.acceptsCard) throw new ValidationError("Esta cobrança não aceita cartão. Pague por PIX.");
+    if (input.installments > 1 && !charge.cardInstallments) {
+      throw new ValidationError("Esta cobrança aceita só cartão à vista.");
+    }
     if (link.failedCardAttempts >= MAX_FAILED_CARD_ATTEMPTS) {
       throw new ValidationError(
         "Muitas tentativas recusadas neste link. Pague por PIX ou fale com a locadora.",

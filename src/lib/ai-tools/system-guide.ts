@@ -252,11 +252,14 @@ export const SYSTEM_GUIDE: GuideSection[] = [
   {
     id: "nova-cobranca",
     area: "Cobrança e financeiro",
-    title: "Cobrança avulsa ou parcelada",
-    keywords: ["nova cobrança", "cobrança avulsa", "parcelar", "caução", "cobrar multa", "boleto", "pix"],
+    title: "Emitir cobrança (PIX ou cartão)",
+    keywords: ["nova cobrança", "cobrança avulsa", "emitir cobrança", "parcelar", "caução", "cobrar multa", "boleto", "pix", "cartão", "forma de pagamento", "pagar no portal"],
     text: [
-      "Na locação, seção Cobranças › \"Nova cobrança\": finalidade (aluguel, caução, multa, outro), forma (pix/boleto), valor, vencimento; dá para parcelar.",
-      "Sem locação (só cliente): Financeiro › Visão geral › emitir cobrança avulsa.",
+      "Na locação, seção Cobranças › \"Nova cobrança\"; sem locação, Financeiro › Visão geral › \"Emitir cobrança\" (ou na ficha do cliente). Escolha finalidade, forma, valor e vencimento.",
+      "Forma PIX: o cliente paga por PIX (no Asaas a cobrança sai como boleto, que já vem com o PIX; o aluguel da diária sai só PIX).",
+      "Forma Cartão de crédito: a mesma cobrança, mas o link de pagamento também aceita cartão. Só à vista, a menos que você marque \"Aceitar parcelamento\" (aí parcela, com os juros por conta do cliente). Cobrança pequena: deixe sem parcelar.",
+      "Não existe mais \"Parcelar em várias vezes\": quem quiser parcelar paga no cartão. A caução parcelada continua pelo card Caução.",
+      "No portal, cada cobrança em aberto tem o botão \"Pagar\", que abre o checkout (PIX, ou cartão se a cobrança aceitar).",
     ].join("\n"),
   },
   {

@@ -97,6 +97,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         interestPercent: percent(body.interestPercent, "interestPercent"),
         // Link de pagamento com cartão (juros do pagador): desligado por padrão.
         acceptsCard: body.acceptsCard === true,
+        cardInstallments: body.cardInstallments === true,
       });
       return NextResponse.json(await chargeDtoById(payment.id), { status: 201 });
     }, apiErrorResponse);
