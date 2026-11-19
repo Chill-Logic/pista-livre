@@ -9,6 +9,7 @@ import { reconcileRent } from "@/core/rentals/rent-reconciliation";
 import { nextRentDueDate } from "@/core/rentals/rent-schedule";
 import { maxMonthDay } from "@/core/rentals/due-change";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
+import { isRentVoid } from "@/core/rentals/rent-ledger";
 import { todayCalendarInBrasilia, todayISOInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 
@@ -128,6 +129,8 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
     receipts: { items: receipts.receipts, credit: receipts.credit },
     /** null outside the reconciled case (same as the gestão hides the card). */
     reconciliation,
+    /** Cancelled/withdrawn rental: no rent and no debt (a reissue carries them). */
+    rentVoid: isRentVoid(rental),
     paidThrough: statement?.paidThrough ?? null,
     debtPart: Math.round(debtPart * 100) / 100,
     /** The "Cobranças" list order: `charge` → the item of GET .../charges by `chargeId`. */

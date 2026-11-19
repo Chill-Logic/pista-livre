@@ -114,12 +114,14 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "quanto falta pagar", "falta pagar", "saldo devedor", "quanto ele deve", "está em dia", "em dia",
       "próximo vencimento", "proximo vencimento", "total pago", "quanto já pagou", "situação da locação",
+      "locação cancelada", "cancelada com débito", "contrato reemitido",
     ],
     text: [
       "Abra a locação: logo abaixo do resumo aparecem três números, os mesmos do extrato do aluguel.",
       "\"Falta pagar\" (em vermelho, com \"em aberto desde\") quando há aluguel vencido sem pagamento; \"Em dia\" com \"pago até\" quando não há. Só conta o que já venceu.",
       "\"Próximo vencimento\": o valor e o dia do ciclo em curso. \"Total pago\": tudo o que entrou de aluguel (com o crédito, se sobrou adiantamento).",
       "Para ver dia a dia ou mês a mês, \"Ver extrato\" (ou o botão Extrato no topo da locação).",
+      "Locação Cancelada ou Desistência não gera aluguel nem débito: o acerto fica zerado. Quando o contrato é cancelado e reemitido, a conta segue na locação nova.",
     ].join("\n"),
   },
   {

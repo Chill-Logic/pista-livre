@@ -10,6 +10,15 @@ import {
 import type { Rental } from "./rental.entity";
 
 const DAY_MS = 86_400_000;
+
+/**
+ * Locação cancelada ou desistida não gera aluguel: quando é substituída
+ * (reemitida), os débitos dela vão para a nova — contar aqui seria cobrar
+ * duas vezes. Sem razão de dias, o acerto, o extrato e os débitos ficam vazios.
+ */
+export const RENT_VOID_STATUSES: readonly Rental["status"][] = ["CANCELLED", "WITHDRAWN"];
+export const isRentVoid = (rental: Pick<Rental, "status">) =>
+  RENT_VOID_STATUSES.includes(rental.status);
 const utcDay = (d: Date) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
@@ -116,6 +125,7 @@ export function buildRentLedger(input: {
   period?: { from?: Date | null; through?: Date | null };
 }): RentLedger | null {
   const { rental, charges, today } = input;
+  if (isRentVoid(rental)) return null;
   const anchor = anchorOf(rental, charges);
   const end = rental.endDate ? utcDay(new Date(rental.endDate)) : null;
   const ended = end != null && end <= today;
