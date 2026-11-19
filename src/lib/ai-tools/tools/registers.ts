@@ -101,7 +101,7 @@ export const REGISTER_TOOLS: AiTool[] = [
     name: "ver_locacao",
     title: "Ver locação",
     description:
-      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, cliente e veículo.",
+      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, as notas da equipe (título, texto, quem escreveu, quando e quantos arquivos), cliente e veículo.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -119,6 +119,18 @@ export const REGISTER_TOOLS: AiTool[] = [
         },
       });
       if (!r) throw new ValidationError("Locação não encontrada.");
+      const notes = await prisma.note.findMany({
+        where: { ownerType: "RENTAL", ownerId: r.id },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      });
+      const noteFiles = notes.length
+        ? await prisma.document.groupBy({
+            by: ["ownerId"],
+            where: { ownerType: "NOTE", ownerId: { in: notes.map((n) => n.id) } },
+            _count: true,
+          })
+        : [];
       return {
         id: r.id,
         codigo: r.code,
@@ -137,6 +149,13 @@ export const REGISTER_TOOLS: AiTool[] = [
             }
           : null,
         observacoes: r.notes,
+        notas: notes.map((n) => ({
+          titulo: n.title,
+          texto: n.body,
+          autor: n.authorName,
+          em: n.createdAt.toISOString(),
+          arquivos: noteFiles.find((f) => f.ownerId === n.id)?._count ?? 0,
+        })),
         cliente: { id: r.customer.id, nome: r.customer.name, telefone: r.customer.phone, email: r.customer.email },
         veiculo: { id: r.vehicle.id, descricao: vehicleLabel(r.vehicle) },
       };

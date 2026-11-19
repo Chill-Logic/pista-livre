@@ -32,6 +32,8 @@ import {
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { PaymentCardService } from "@/core/payment-cards/payment-card.service";
+import { NoteService } from "@/core/notes/note.service";
+import { FfmpegAudioTranscoder } from "./audio/ffmpeg-audio-transcoder";
 import { ExchangeRateService } from "@/core/exchange-rates/exchange-rate.service";
 import { PartnerService } from "@/core/partners/partner.service";
 import { PartnerContractDocumentService } from "@/core/partners/partner-contract-document.service";
@@ -133,6 +135,7 @@ import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.r
 import { PrismaSupplierRepository } from "./repositories/prisma-supplier.repository";
 import { PrismaExpenseRepository } from "./repositories/prisma-expense.repository";
 import { PrismaPaymentCardRepository } from "./repositories/prisma-payment-card.repository";
+import { PrismaNoteRepository } from "./repositories/prisma-note.repository";
 import { PrismaExchangeRateRepository } from "./repositories/prisma-exchange-rate.repository";
 import {
   AwesomeApiProvider,
@@ -244,6 +247,7 @@ export interface Container {
   brands: BrandService;
   models: ModelService;
   documents: DocumentService;
+  notes: NoteService;
   documentCategories: DocumentCategoryService;
   users: UserService;
   webhooks: WebhookService;
@@ -486,6 +490,7 @@ function build(): Container {
     pdf,
     eventBus,
     fieldCipher, // FileEncryptor — cifra bytes de docs sensíveis (COMPANY) em repouso
+    new FfmpegAudioTranscoder(), // áudio vira MP3 (o .ogg do WhatsApp não toca no iPhone)
   );
 
   const proposalTemplateRepo = new PrismaProposalTemplateRepository(prisma);
@@ -847,6 +852,7 @@ function build(): Container {
     brands: new BrandService(brandRepo),
     models: new ModelService(modelRepo),
     documents: documentService,
+    notes: new NoteService(new PrismaNoteRepository(prisma), documentService),
     documentCategories: new DocumentCategoryService(documentCategoryRepo),
     users: new UserService(userRepo, hasher),
     webhooks: new WebhookService(webhookRepo),

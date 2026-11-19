@@ -323,6 +323,26 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "notas",
+    area: "Locação e contrato",
+    title: "Notas da equipe na locação e no cliente (texto, arquivos e áudio)",
+    keywords: [
+      "nota", "notas", "anotação", "anotar", "observação", "lembrete", "combinado com o cliente", "ocorrência",
+      "registrar conversa", "anexar print", "nota com arquivo", "nota na locação", "nota no cliente",
+      "áudio", "audio do whatsapp", "anexar áudio", "ouvir áudio",
+    ],
+    text: [
+      "Na locação ou na ficha do cliente, card \"Notas\" › \"Nova nota\".",
+      "A nota tem título (opcional), o texto e, se quiser, arquivos: clique em \"Anexar arquivos\", arraste ou cole um print com Ctrl+V. Precisa de pelo menos um dos três.",
+      "Na ficha do cliente aparecem as notas dele e as de cada locação dele, com a origem marcada (ex.: Locação LOC-…).",
+      "Áudio também vale (inclusive o .ogg do WhatsApp, em qualquer anexo do sistema): ao salvar, ele vira MP3 e toca direto na tela, no botão de play, em qualquer celular ou computador.",
+      "Só a equipe vê as notas; o cliente não vê nada delas no portal.",
+      "Cada nota mostra quem escreveu e quando. Quem escreveu (ou um administrador) edita o título e o texto, anexa mais arquivos ou exclui a nota; excluir apaga os arquivos dela também.",
+      "Os arquivos das notas também aparecem em Configurações › Documentos, na pasta \"Notas\".",
+      "O assistente lê as notas (\"o que anotaram sobre o Fulano?\") e escreve uma nota quando você pede (\"anota na LOC-… que ele vai atrasar\"), com prévia e confirmação; dá para mandar o print ou o PDF junto no chat.",
+    ].join("\n"),
+  },
+  {
     id: "analise-de-manutencao",
     area: "Locação e contrato",
     title: "Taxa de manutenção: análise por veículo, modelo, cliente, mês…",

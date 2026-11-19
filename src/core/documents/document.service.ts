@@ -3,11 +3,14 @@ import type { EventBus } from "../ports/event-bus.port";
 import type { FileStorage } from "../ports/storage.port";
 import type { FileEncryptor } from "../ports/file-encryptor.port";
 import type { PdfGenerator } from "../ports/pdf-generator.port";
+import type { AudioTranscoder } from "../ports/audio-transcoder.port";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
 import {
   MAX_DOCUMENT_BYTES,
   isAllowedDocumentType,
+  isAudioFile,
+  isMp3,
   sanitizeFilename,
   type Document,
   type DocumentOwnerType,
@@ -52,6 +55,8 @@ export class DocumentService {
     private readonly pdf: PdfGenerator,
     private readonly events: EventBus,
     private readonly encryptor: FileEncryptor,
+    /** Converts audio to MP3 so it plays everywhere (absent = keep as sent). */
+    private readonly audio?: AudioTranscoder,
   ) {}
 
   private encryptFor(ownerType: DocumentOwnerType, body: Buffer): Buffer {
@@ -60,7 +65,33 @@ export class DocumentService {
       : body;
   }
 
-  async attach(input: AttachDocumentInput): Promise<Document> {
+  /**
+   * An audio file becomes MP3 (a WhatsApp .ogg doesn't play on Safari/iPhone).
+   * Without the converter, or if it fails, the file stays as it came.
+   */
+  private async playable<T extends { filename: string; contentType: string; body: Buffer }>(
+    file: T,
+  ): Promise<T> {
+    if (!this.audio || !isAudioFile(file.contentType, file.filename)) return file;
+    if (isMp3(file.contentType, file.filename)) {
+      return { ...file, contentType: "audio/mpeg" };
+    }
+    const mp3 = await this.audio.toMp3(file).catch(() => null);
+    if (!mp3) return file;
+    const base = file.filename.replace(/\.[^.]+$/, "") || "audio";
+    return { ...file, filename: `${base}.mp3`, contentType: "audio/mpeg", body: mp3 };
+  }
+
+  async attach(original: AttachDocumentInput): Promise<Document> {
+    if (!isAllowedDocumentType(original.contentType, original.filename)) {
+      throw new ValidationError(
+        `Tipo de arquivo não suportado: ${original.contentType}`,
+      );
+    }
+    if (original.body.byteLength > MAX_DOCUMENT_BYTES) {
+      throw new ValidationError("O arquivo excede o limite de 15 MB");
+    }
+    const input = await this.playable(original);
     if (!isAllowedDocumentType(input.contentType, input.filename)) {
       throw new ValidationError(
         `Tipo de arquivo não suportado: ${input.contentType}`,
@@ -157,9 +188,10 @@ export class DocumentService {
       if (input.file.body.byteLength > MAX_DOCUMENT_BYTES) {
         throw new ValidationError("O arquivo excede o limite de 15 MB");
       }
-      filename = renamed ?? input.file.filename;
-      contentType = input.file.contentType;
-      body = this.encryptFor(doc.ownerType, input.file.body);
+      const file = await this.playable(input.file);
+      filename = renamed ?? file.filename;
+      contentType = file.contentType;
+      body = this.encryptFor(doc.ownerType, file.body);
     } else {
       // Re-homing only (category change): bytes stay as stored (already encrypted
       // for sensitive owners) — don't re-encrypt.

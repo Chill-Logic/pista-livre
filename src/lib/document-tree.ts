@@ -54,6 +54,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   AI_ATTACHMENT: { seg: "anexos-da-ia" },
   USER: { seg: "usuarios" },
   PARTNER: { seg: "parceiros" },
+  NOTE: { seg: "notas" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
@@ -117,6 +118,7 @@ async function loadIndex() {
     debtPayments,
     customerDebts,
     expenses,
+    notes,
   ] = await Promise.all([
     container.customers.byIds(idsOf("CUSTOMER")),
     container.rentals.byIds(idsOf("RENTAL")),
@@ -132,6 +134,7 @@ async function loadIndex() {
     container.debts.paymentsByIds(idsOf("DEBT_PAYMENT")),
     container.customerDebts.byIds(idsOf("CUSTOMER_DEBT")),
     container.expenses.byIds(idsOf("EXPENSE")),
+    container.notes.byIds(idsOf("NOTE")),
   ]);
   const partnerContracts = idsOf("PARTNER_CONTRACT").length
     ? await Promise.all([container.partners.listContracts(), container.partners.list()])
@@ -217,6 +220,12 @@ async function loadIndex() {
       ]),
     ),
   };
+  nameByType.NOTE = new Map(
+    notes.map((n) => [
+      n.id,
+      `${n.title || n.body.trim().split("\n")[0].slice(0, 60) || "Nota"} · ${formatDate(n.createdAt)}`,
+    ]),
+  );
   const ownerName = (t: string, id: string) => nameByType[t]?.get(id) ?? id;
   const parentName = (t: ParentOwnerType, id: string) =>
     nameByType[t]?.get(id) ?? (t === "VEHICLE" ? "Veículo" : "Lead");

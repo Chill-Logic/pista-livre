@@ -312,6 +312,7 @@ enum DocumentOwnerType {
   AI_ATTACHMENT // anexo enviado ao chat da IA (dono = quem enviou); vira CUSTOMER etc. ao ser usado
   USER // documentos do usuário da gestão (contrato de trabalho, RG...)
   PARTNER // documentos do parceiro (RG, comprovante, contrato social...)
+  NOTE // anexos de uma nota (Note)
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -2601,4 +2602,33 @@ model PaymentLink {
 
   @@index([rentalId])
   @@map("payment_links")
+}
+
+// A quem uma nota pertence (polimórfico, como o Document). Comece pela
+// locação; outros donos entram aqui (ALTER TYPE ... ADD VALUE).
+enum NoteOwnerType {
+  RENTAL
+  CUSTOMER
+}
+
+// Nota interna da equipe sobre um registro (só a gestão vê). Texto livre e,
+// se quiser, anexos (Document ownerType=NOTE, ownerId = id da nota).
+model Note {
+  companyId    String?
+  id           String        @id @default(cuid())
+  ownerType    NoteOwnerType
+  ownerId      String
+  title        String?
+  body         String        @default("")
+  // Quem escreveu (null se o usuário foi excluído) + o nome congelado.
+  authorUserId String?
+  authorName   String
+  // Quando o texto foi editado pela última vez (null = nunca).
+  editedAt     DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([ownerType, ownerId])
+  @@index([companyId])
+  @@map("notes")
 }

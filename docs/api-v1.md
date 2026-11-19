@@ -759,6 +759,25 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
 - `POST /documents` (multipart/form-data: `ownerType`, `ownerId`, `categoryId?`, `file`) → 201 + Documento + `ownerType,
   ownerId`. **Um arquivo por request** (como a gestão). Dono inexistente → 422 `fields.ownerId`; sem arquivo → 422
   `fields.file`; tipo/tamanho (15 MB; PDF, imagens, office) → 422; categoria de outro dono → 422.
+  **Áudio** (1.41.0) vale em qualquer dono: `.ogg`/`.opus` (WhatsApp), `.m4a`, `.mp3`, `.wav`, `.webm`, `.amr` — o servidor
+  converte para **MP3** com o ffmpeg (o Safari não toca Ogg) e guarda o `.mp3` (`contentType: audio/mpeg`); sem ffmpeg, fica
+  como veio. O mesmo vale ao trocar o arquivo (`PATCH`).
+
+### Notas (1.41.0)
+
+Notas internas da equipe, polimórficas (`Note`: `ownerType` RENTAL|CUSTOMER + `ownerId`). **Só staff**: o cliente nunca vê.
+Arquivos = Documento com `ownerType=NOTE`, `ownerId` = id da nota (o `/api/files` nega ao cliente).
+
+- `GET /notes?ownerType=&ownerId=&related=0|1` → `{ items }`, mais recentes primeiro. `related` (padrão 1) traz as notas dos
+  registros ligados: no CUSTOMER, as de cada locação dele. Item: `{ id, ownerType, ownerId, origin{type,id,label}, title|null,
+  body, author{id,name}, editedAt|null, createdAt, canEdit, documents[] }` (`canEdit` = quem escreveu ou ADMIN).
+- `POST /notes` (multipart: `ownerType`, `ownerId`, `title?`, `body?`, `files` repetível) → 201 + nota. Precisa de título,
+  texto ou arquivo (422 `fields.body`); título até 160, texto até 20.000. Arquivo que falha desfaz a nota inteira. Mais
+  arquivos depois: `POST /documents` com `ownerType=NOTE`.
+- `PUT /notes/:id` `{ title?, body? }` → nota (marca `editedAt`). `DELETE /notes/:id` → 204 (+ arquivos). Os dois só para
+  quem escreveu ou ADMIN (senão 403). Excluir a locação/o cliente apaga as notas dele.
+- IA/MCP: `notas` (leitura; do cliente vêm as das locações) e `anotar` (escrita com prévia e confirmação, aceita `anexo_ids`
+  dos arquivos mandados no chat). `ver_locacao` traz as notas da locação.
 - `GET /documents/:id` → `{...Documento, ownerType, ownerId}` (staff) — a página que abre um arquivo por link.
 - `PATCH /documents/:id` — JSON `{ categoryId?, filename? }` (renomear/recategorizar; `categoryId: null` = sem
   categoria; omitido = mantém) ou multipart com `file` para trocar o arquivo. Trocar o arquivo de documento em

@@ -86,6 +86,8 @@ async function customerCanRead(
       case "DEBT_PAYMENT":
       // Despesa da operação: comprovante interno.
       case "EXPENSE":
+      // Nota interna da equipe: o cliente nunca vê.
+      case "NOTE":
         return false;
     }
   } catch {

@@ -68,6 +68,10 @@ describe("manual: novas seções", () => {
     assert.equal(first("qual moto gasta mais de manutenção"), "analise-de-manutencao");
     assert.equal(first("custo por km"), "analise-de-manutencao");
   });
+  it("acha as notas", () => {
+    assert.equal(first("anotar na locação"), "notas");
+    assert.equal(first("nota com arquivo"), "notas");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

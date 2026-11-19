@@ -2,9 +2,11 @@
 FROM node:22-slim AS base
 # OpenSSL for Prisma's query engine; Chromium + fonts for contract PDF
 # generation (Puppeteer). fonts-liberation provides Arial-metric fonts.
+# ffmpeg converts audio attachments (a WhatsApp .ogg) to MP3, which every
+# browser plays (Safari/iPhone does not play Ogg).
 RUN apt-get update -y \
     && apt-get install -y --no-install-recommends \
-       openssl chromium fonts-liberation fonts-dejavu-core \
+       openssl chromium fonts-liberation fonts-dejavu-core ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 # Use the system Chromium instead of Puppeteer downloading its own.

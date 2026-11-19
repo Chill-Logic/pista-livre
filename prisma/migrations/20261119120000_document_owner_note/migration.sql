@@ -1,0 +1,1 @@
+ALTER TYPE "DocumentOwnerType" ADD VALUE IF NOT EXISTS 'NOTE';

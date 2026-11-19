@@ -63,6 +63,7 @@ export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
     const docs = await container.documents.listByOwner("RENTAL", id);
     await container.rentals.delete(id); // 404 / 409
     for (const doc of docs) await container.documents.delete(doc.id);
+    await container.notes.deleteAllOf("RENTAL", id);
     return new Response(null, { status: 204 });
   },
 );

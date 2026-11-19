@@ -39,6 +39,7 @@ const OWNER_EXISTS: Record<DocumentOwnerType, (id: string) => Promise<unknown>> 
   AI_ATTACHMENT: async () => null,
   USER: (id) => prisma.user.findUnique({ where: { id }, select: { id: true } }),
   PARTNER: (id) => prisma.partner.findUnique({ where: { id }, select: { id: true } }),
+  NOTE: (id) => prisma.note.findUnique({ where: { id }, select: { id: true } }),
 };
 
 /** The gestão doesn't check; an attachment to nothing would be an orphan file. */

@@ -543,6 +543,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   AI_ATTACHMENT: "Anexos enviados à IA",
   USER: "Usuários",
   PARTNER: "Parceiros",
+  NOTE: "Notas",
 };
 
 export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {

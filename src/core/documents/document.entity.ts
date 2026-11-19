@@ -22,6 +22,8 @@ export const DOCUMENT_OWNER_TYPES = [
   "USER",
   /** Partner's papers (ID, proof of address, articles of association...). */
   "PARTNER",
+  /** Attachments of a staff note (Note); staff only. */
+  "NOTE",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];
@@ -70,6 +72,38 @@ export const ALLOWED_DOCUMENT_TYPES = [
   "application/x-pkcs12",
 ] as const;
 
+// Audio (a WhatsApp voice note is .ogg/.opus): any attachment may be one. On
+// upload it is converted to MP3 (AudioTranscoder), the format every browser
+// plays — Safari/iPhone does not play Ogg.
+export const ALLOWED_AUDIO_TYPES = [
+  "audio/ogg",
+  "audio/opus",
+  "audio/mpeg",
+  "audio/mp3",
+  "audio/mp4",
+  "audio/x-m4a",
+  "audio/m4a",
+  "audio/aac",
+  "audio/wav",
+  "audio/x-wav",
+  "audio/wave",
+  "audio/webm",
+  "audio/amr",
+  "audio/3gpp",
+] as const;
+export const AUDIO_EXTENSIONS = [
+  ".ogg",
+  ".oga",
+  ".opus",
+  ".mp3",
+  ".m4a",
+  ".aac",
+  ".wav",
+  ".webm",
+  ".amr",
+  ".3gp",
+] as const;
+
 // Certificados/chaves/txt costumam chegar com MIME vazio ou "octet-stream", então
 // validamos TAMBÉM por extensão (o MIME sozinho não pega).
 export const ALLOWED_DOCUMENT_EXTENSIONS = [
@@ -82,13 +116,30 @@ export const ALLOWED_DOCUMENT_EXTENSIONS = [
   ".csr",
   ".p12",
   ".pfx",
+  ...AUDIO_EXTENSIONS,
 ] as const;
 
 // UI `accept` hints. `image/*` reliably surfaces the camera on mobile; server
 // validation still uses the lists above.
 export const IMAGE_ACCEPT = "image/*";
 export const FILE_ACCEPT =
-  "image/*,application/pdf,text/plain,.txt,.pem,.crt,.cer,.der,.key,.csr,.p12,.pfx";
+  "image/*,audio/*,application/pdf,text/plain,.txt,.pem,.crt,.cer,.der,.key,.csr,.p12,.pfx,.ogg,.opus";
+
+/** An audio file, by MIME or by extension (WhatsApp sends .ogg as octet-stream). */
+export function isAudioFile(contentType: string, filename?: string): boolean {
+  if (contentType.startsWith("audio/")) return true;
+  const lower = (filename ?? "").toLowerCase();
+  return (AUDIO_EXTENSIONS as readonly string[]).some((ext) => lower.endsWith(ext));
+}
+
+/** Already MP3: no conversion needed. */
+export function isMp3(contentType: string, filename?: string): boolean {
+  return (
+    contentType === "audio/mpeg" ||
+    contentType === "audio/mp3" ||
+    (filename ?? "").toLowerCase().endsWith(".mp3")
+  );
+}
 
 export function isAllowedImageType(contentType: string): boolean {
   return (ALLOWED_IMAGE_TYPES as readonly string[]).includes(contentType);
@@ -111,6 +162,9 @@ export function isAllowedDocumentType(
   filename?: string,
 ): boolean {
   if ((ALLOWED_DOCUMENT_TYPES as readonly string[]).includes(contentType)) {
+    return true;
+  }
+  if ((ALLOWED_AUDIO_TYPES as readonly string[]).includes(contentType)) {
     return true;
   }
   return hasAllowedExtension(filename);
