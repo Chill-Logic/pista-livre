@@ -5,6 +5,14 @@ import { notesDto } from "../note-dto";
 
 export const OPTIONS = preflight;
 
+/** GET /api/v1/notes/:id → the note (same item as the list), 404 if gone. Staff only. */
+export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
+  const staff = await requireBearerStaff(req);
+  const { id } = await params;
+  const [dto] = await notesDto([await container.notes.get(id)], staff);
+  return NextResponse.json(dto);
+});
+
 /** PUT /api/v1/notes/:id { title?, body? } → the note. Author or admin (else 403). */
 export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);

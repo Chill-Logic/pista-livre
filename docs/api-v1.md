@@ -772,8 +772,10 @@ Arquivos = Documento com `ownerType=NOTE`, `ownerId` = id da nota (o `/api/files
   registros ligados: no CUSTOMER, as de cada locação dele. Item: `{ id, ownerType, ownerId, origin{type,id,label}, title|null,
   body, author{id,name}, editedAt|null, createdAt, canEdit, documents[] }` (`canEdit` = quem escreveu ou ADMIN).
 - `POST /notes` (multipart: `ownerType`, `ownerId`, `title?`, `body?`, `files` repetível) → 201 + nota. Precisa de título,
-  texto ou arquivo (422 `fields.body`); título até 160, texto até 20.000. Arquivo que falha desfaz a nota inteira. Mais
+  texto ou arquivo (422 `fields.body`); título até 160, texto até 100.000. Arquivo que falha desfaz a nota inteira. Mais
   arquivos depois: `POST /documents` com `ownerType=NOTE`.
+- `GET /notes/:id` → a nota (o mesmo item da lista; 404 se não existe). O texto é **Markdown** (até 100.000 caracteres;
+  o webapp mostra ~120 no card e o resto na tela da nota).
 - `PUT /notes/:id` `{ title?, body? }` → nota (marca `editedAt`). `DELETE /notes/:id` → 204 (+ arquivos). Os dois só para
   quem escreveu ou ADMIN (senão 403). Excluir a locação/o cliente apaga as notas dele.
 - IA/MCP: `notas` (leitura; do cliente vêm as das locações) e `anotar` (escrita com prévia e confirmação, aceita `anexo_ids`

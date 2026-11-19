@@ -334,12 +334,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     text: [
       "Na locação ou na ficha do cliente, card \"Notas\" › \"Nova nota\".",
       "A nota tem título (opcional), o texto e, se quiser, arquivos: clique em \"Anexar arquivos\", arraste ou cole um print com Ctrl+V. Precisa de pelo menos um dos três.",
+      "O texto aceita Markdown (# título, **negrito**, - lista, > citação) e pode ser longo (até 100 mil caracteres: cabe a transcrição inteira de uma ligação). O card mostra o começo; clique na nota para abrir a tela dela, com o texto formatado, os arquivos e o player do áudio.",
       "Na ficha do cliente aparecem as notas dele e as de cada locação dele, com a origem marcada (ex.: Locação LOC-…).",
       "Áudio também vale (inclusive o .ogg do WhatsApp, em qualquer anexo do sistema): ao salvar, ele vira MP3 e toca direto na tela, no botão de play, em qualquer celular ou computador.",
       "Só a equipe vê as notas; o cliente não vê nada delas no portal.",
       "Cada nota mostra quem escreveu e quando. Quem escreveu (ou um administrador) edita o título e o texto, anexa mais arquivos ou exclui a nota; excluir apaga os arquivos dela também.",
       "Os arquivos das notas também aparecem em Configurações › Documentos, na pasta \"Notas\".",
-      "O assistente lê as notas (\"o que anotaram sobre o Fulano?\") e escreve uma nota quando você pede (\"anota na LOC-… que ele vai atrasar\"), com prévia e confirmação; dá para mandar o print ou o PDF junto no chat.",
+      "O assistente lê as notas (\"o que anotaram sobre o Fulano?\") e escreve uma nota quando você pede (\"anota na LOC-… que ele vai atrasar\"), com prévia e confirmação; dá para mandar o print ou o PDF junto no chat. Pelo MCP (Claude Code, Codex) também vai áudio: o link_para_enviar_arquivo aceita o .ogg do WhatsApp.",
     ].join("\n"),
   },
   {

@@ -29,6 +29,27 @@ export function sniffAttachmentType(body: Buffer): AgentAttachmentType | "heic" 
   return null;
 }
 
+/**
+ * An audio file by its first bytes (a WhatsApp voice note is Ogg): its
+ * extension, or null. The model doesn't hear it — it is only kept to be filed
+ * (a note, a record), and the documents service turns it into MP3.
+ */
+export function sniffAudio(body: Buffer): { ext: string; type: string } | null {
+  const ascii = (from: number, to: number) => (body.length >= to ? body.toString("ascii", from, to) : "");
+  if (ascii(0, 4) === "OggS") return { ext: "ogg", type: "audio/ogg" };
+  if (ascii(0, 3) === "ID3" || (body.length >= 2 && body[0] === 0xff && (body[1] & 0xe0) === 0xe0)) {
+    return { ext: "mp3", type: "audio/mpeg" };
+  }
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WAVE") return { ext: "wav", type: "audio/wav" };
+  if (body.length >= 4 && body.readUInt32BE(0) === 0x1a45dfa3) return { ext: "webm", type: "audio/webm" };
+  if (ascii(0, 5) === "#!AMR") return { ext: "amr", type: "audio/amr" };
+  if (ascii(4, 8) === "ftyp" && /^(M4A |M4B |mp42|isom|dash)/.test(ascii(8, 12))) {
+    return { ext: "m4a", type: "audio/mp4" };
+  }
+  return null;
+}
+const AUDIO_MAX_BYTES = 15 * 1024 * 1024;
+
 const EXTENSION: Record<AgentAttachmentType, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -55,7 +76,20 @@ export async function saveAiAttachment(
   if (type === "heic") {
     throw new ValidationError("Foto em HEIC (iPhone) não é lida pela IA. Envie em JPG ou PNG (no iPhone: Ajustes › Câmera › Formatos › Mais compatível).");
   }
-  if (!type) throw new ValidationError("Envie uma imagem (JPG, PNG, WebP) ou um PDF.");
+  if (!type) {
+    const audio = sniffAudio(file.body);
+    if (!audio) throw new ValidationError("Envie uma imagem (JPG, PNG, WebP), um PDF ou um áudio.");
+    if (file.body.byteLength > AUDIO_MAX_BYTES) throw new ValidationError("Áudio acima de 15 MB.");
+    const base = file.filename.replace(/\.[^./\\]+$/, "").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80);
+    return container.documents.attach({
+      ownerType: "AI_ATTACHMENT",
+      ownerId: userId,
+      categoryId: null,
+      filename: `${base || "audio"}.${audio.ext}`,
+      contentType: audio.type,
+      body: file.body,
+    });
+  }
   const max = type === "application/pdf" ? PDF_MAX_BYTES : IMAGE_MAX_BYTES;
   if (file.body.byteLength > max) {
     throw new ValidationError(type === "application/pdf" ? "PDF acima de 15 MB." : "Imagem acima de 5 MB.");
@@ -84,6 +118,8 @@ export async function loadAiAttachments(ids: string[]): Promise<AgentAttachment[
   for (const id of unique) {
     const doc = byId.get(id);
     if (!doc) throw new ValidationError("Um dos anexos não existe mais. Envie de novo.");
+    // Audio is only filed, never read by the model.
+    if (doc.contentType.startsWith("audio/")) continue;
     const data = await container.documents.readFile(doc.storageKey);
     if (!data) throw new ValidationError(`Não foi possível ler o anexo "${doc.filename}".`);
     const type = sniffAttachmentType(data);

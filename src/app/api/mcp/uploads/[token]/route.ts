@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     return reply(429, { error: "Muitos envios em pouco tempo. Aguarde um minuto." });
   }
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) {
-    return reply(413, { error: "Arquivo grande demais (imagem até 5 MB, PDF até 15 MB)." });
+    return reply(413, { error: "Arquivo grande demais (imagem até 5 MB, PDF e áudio até 15 MB)." });
   }
 
   const url = new URL(req.url);
@@ -60,7 +60,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
 
   try {
     const doc = await saveAiAttachment(user.id, file);
-    const out = { anexo_id: doc.id, nome: doc.filename, tipo: doc.contentType === "application/pdf" ? "PDF" : "imagem" };
+    const out = {
+      anexo_id: doc.id,
+      nome: doc.filename,
+      tipo: doc.contentType === "application/pdf" ? "PDF" : doc.contentType.startsWith("audio/") ? "áudio" : "imagem",
+    };
     await container.aiPermissions.audit({
       channel: "mcp", method: "attachment.upload", userId: user.id, ...meta,
       input: { token: "***", nome: file.filename, bytes: file.body.byteLength }, output: out, ok: true,

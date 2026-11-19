@@ -37,7 +37,7 @@ export const ATTACHMENT_TOOLS: AiTool[] = [
     name: "link_para_enviar_arquivo",
     title: "Link para enviar arquivo",
     description:
-      "Só para quem consegue rodar comandos (Claude Code, Codex, scripts): devolve um link de envio que vale 10 minutos, em nome da pessoa, para mandar fotos/PDFs (recibo, nota, comprovante, CNH) direto do computador, sem passar o arquivo pela conversa. Mande UM arquivo por chamada com curl (exemplo na resposta); cada envio devolve o anexo_id para usar em registrar_manutencao, lancar_debito_cliente, cadastrar_cliente ou anexar_documentos_ao_cliente. Imagem JPG/PNG/WebP até 5 MB ou PDF até 15 MB. Sem terminal, peça para a pessoa enviar pela página de listar_anexos_enviados.",
+      "Só para quem consegue rodar comandos (Claude Code, Codex, scripts): devolve um link de envio que vale 10 minutos, em nome da pessoa, para mandar fotos, PDFs e áudios (recibo, nota, comprovante, CNH, áudio do WhatsApp) direto do computador, sem passar o arquivo pela conversa. Mande UM arquivo por chamada com curl (exemplo na resposta); cada envio devolve o anexo_id para usar em registrar_manutencao, lancar_debito_cliente, cadastrar_cliente, anexar_documentos_ao_cliente ou anotar. Imagem JPG/PNG/WebP até 5 MB, PDF até 15 MB ou áudio (.ogg/.opus do WhatsApp, .mp3, .m4a, .wav, .webm, .amr) até 15 MB — o áudio é guardado como MP3 e só serve para arquivar (você não ouve o conteúdo). Sem terminal, peça para a pessoa enviar pela página de listar_anexos_enviados.",
     kind: "read",
     channels: ["mcp"],
     inputSchema: { type: "object", properties: {} },

@@ -23,4 +23,5 @@ export interface Note {
 }
 
 export const NOTE_TITLE_MAX = 160;
-export const NOTE_BODY_MAX = 20_000;
+/** A whole call transcript fits (a 30-min call is ~30k characters). */
+export const NOTE_BODY_MAX = 100_000;

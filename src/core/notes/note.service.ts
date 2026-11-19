@@ -67,6 +67,12 @@ export class NoteService {
     return this.notes.listByOwners([{ type: ownerType, id: ownerId }, ...related]);
   }
 
+  async get(id: string): Promise<Note> {
+    const note = await this.notes.findById(id);
+    if (!note) throw new NotFoundError("Nota", id);
+    return note;
+  }
+
   byIds(ids: string[]): Promise<Note[]> {
     return ids.length ? this.notes.byIds(ids) : Promise.resolve([]);
   }
