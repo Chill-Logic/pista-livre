@@ -43,6 +43,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("quanto falta pagar"), "situacao-da-locacao");
     assert.equal(first("próximo vencimento"), "situacao-da-locacao");
   });
+  it("acha o saldo de locação encerrada e a transferência para débito", () => {
+    assert.equal(first("transferir saldo para débito"), "saldo-de-locacao-encerrada");
+    assert.equal(first("locação encerrada com saldo"), "saldo-de-locacao-encerrada");
+    assert.equal(first("locação cancelada"), "situacao-da-locacao");
+  });
   it("acha o extrato bancário e a transferência interna", () => {
     assert.equal(first("transferência interna"), "extrato-bancario");
     assert.equal(first("extrato do inter"), "extrato-bancario");

@@ -445,6 +445,11 @@ export class RentalService {
   /** Desfaz um desconto (lançado errado). */
   async removeRentCredit(id: string, creditId: string): Promise<Rental> {
     const rental = await this.getById(id); // 404 if missing
+    if (rental.rentCredits.some((c) => c.id === creditId && c.debtId)) {
+      throw new ValidationError(
+        "Este desconto é o saldo transferido para um débito do cliente. Para desfazer, exclua o débito na ficha do cliente.",
+      );
+    }
     return this.repo.setRentCredits(
       id,
       rental.rentCredits.filter((c) => c.id !== creditId),

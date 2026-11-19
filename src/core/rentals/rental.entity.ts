@@ -170,6 +170,12 @@ export interface RentCredit {
   reason: string | null;
   /** O motivo aparece no extrato do cliente (o staff decide). */
   showInReport: boolean;
+  /**
+   * Saldo TRANSFERIDO para um débito do cliente (`CustomerDebt.id`): o
+   * desconto zera a locação e o débito passa a ser o único lugar do valor.
+   * Só sai excluindo o débito.
+   */
+  debtId?: string | null;
 }
 
 /** O motivo do abono vai para o extrato do cliente? */

@@ -20,6 +20,10 @@ export async function customerDebtsView(customerId: string) {
     totalBalance: overview.totalBalance,
     /** Debt share per week today, summing the active rentals. */
     weeklyShare: overview.weeklyShare,
+    /** Debts + the open rent of ENDED rentals: everything the customer owes. */
+    totalOwed: overview.totalOwed,
+    /** Open rent of ended rentals — derived from the ledger, never stored. */
+    rentBalances: overview.rentBalances,
     items: overview.standings.map((s, i, all) => ({
       id: s.debt.id,
       origin: s.debt.origin,
@@ -33,6 +37,8 @@ export async function customerDebtsView(customerId: string) {
       paidDirect: s.paidDirect,
       balance: s.balance,
       settledAt: s.settledAt,
+      /** The rental whose balance was transferred into this debt (null = registered by hand). */
+      transferredFrom: overview.transferredFrom[s.debt.id] ?? null,
       /**
        * "~N semana(s) para quitar" — only the FIRST open debt of the queue is
        * being paid down now, at the weekly debt share; null otherwise.

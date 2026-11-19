@@ -294,6 +294,22 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "saldo-de-locacao-encerrada",
+    area: "Cobrança e financeiro",
+    title: "Saldo de locação encerrada: aparece nos débitos do cliente e pode ser transferido",
+    keywords: [
+      "locação encerrada com saldo", "encerrou devendo", "saldo da locação encerrada", "transferir saldo",
+      "transferir para débito", "virar débito", "débitos do cliente", "acordo", "parcelar o saldo", "aluguel em aberto",
+    ],
+    text: [
+      "Locação encerrada com aluguel em aberto aparece sozinha na ficha do cliente, card \"Débitos do cliente\", como \"Aluguel em aberto · LOC-…\". O valor é o do extrato da locação, calculado na hora, e entra no saldo devedor do topo.",
+      "Não é um débito gravado: pix registrado, baixa ou link de \"Cobrar o saldo devedor\" pagos na locação diminuem essa linha sozinhos.",
+      "Para tirar o saldo da locação (acordo, ou abater pela diária de uma locação nova), clique \"Transferir para débito\" na linha. O sistema cria um débito \"Acerto de contas\" com o saldo e lança na locação um desconto do mesmo valor (\"Saldo transferido para débito do cliente\"). A locação zera e o valor fica só no débito.",
+      "O débito transferido mostra de qual locação veio e o valor dele não se edita. Para desfazer, exclua o débito: o desconto sai junto e o saldo volta para a locação. O desconto também não sai pela tela de descontos.",
+      "O desconto da transferência não é dinheiro que entrou, então não abate a parte de débito das diárias (um sinistro não baixa por causa dele).",
+    ].join("\n"),
+  },
+  {
     id: "extrato",
     area: "Cobrança e financeiro",
     title: "Extrato do aluguel para o cliente",

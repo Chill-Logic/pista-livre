@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import type { PaymentRepository } from "../payments/payment.repository";
 import { segmentOn, weeklyDebtShare } from "../rentals/rate-segments";
 import type { RentReceiptRepository } from "../rentals/rent-receipt.repository";
 import { buildRentStatement } from "../rentals/rent-statement";
 import type { RentalRepository } from "../rentals/rental.repository";
-import { todayCalendarInBrasilia } from "../shared/date";
+import type { Rental } from "../rentals/rental.entity";
+import { todayCalendarInBrasilia, todayISOInBrasilia } from "../shared/date";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import {
   amortizeCustomerDebts,
@@ -29,6 +31,32 @@ export interface CustomerDebtsOverview {
   weeklyShare: number;
   /** Cada pedaço de diária que foi para débito, por locação e dia. */
   applied: AppliedContribution[];
+  /**
+   * Aluguel em aberto das locações ENCERRADAS — derivado do razão, nunca
+   * gravado: pagar na locação (pix, baixa, link) diminui sozinho. Transferir
+   * para um débito zera a locação e o valor passa a viver só no débito.
+   */
+  rentBalances: RentBalance[];
+  /** Débitos + aluguel em aberto das encerradas: tudo o que o cliente deve. */
+  totalOwed: number;
+  /** Débito → a locação de onde o saldo foi transferido. */
+  transferredFrom: Record<string, { rentalId: string; code: string }>;
+}
+
+export interface RentBalance {
+  rentalId: string;
+  code: string;
+  endDate: Date | null;
+  balance: number;
+}
+
+/** A locação cujo saldo virou este débito (o desconto que aponta para ele). */
+function transferOrigin(rentals: Rental[], debtId: string) {
+  for (const r of rentals) {
+    const credit = r.rentCredits.find((c) => c.debtId === debtId);
+    if (credit) return { rental: r, credit };
+  }
+  return null;
 }
 
 export interface CustomerDebtInput {
@@ -66,14 +94,35 @@ export class CustomerDebtService {
     // a parte de débito vem da linha do tempo de valores, em qualquer
     // periodicidade.
     const contributions: DebtContribution[] = [];
+    const rentBalances: RentBalance[] = [];
     for (const rental of rentals) {
       const [charges, receipts] = await Promise.all([
         this.payments.listByRental(rental.id),
         this.receipts.listByRental(rental.id),
       ]);
       const statement = buildRentStatement({ rental, charges, receipts, today });
+      // O saldo transferido para débito não é dinheiro que entrou: ele zera a
+      // locação, mas não pode pagar a parte de débito das diárias (senão o
+      // Sinistro baixaria com um pagamento que não existiu).
+      const transfers = rental.rentCredits.some((c) => c.debtId);
+      const paidDays = transfers
+        ? buildRentStatement({
+            rental: { ...rental, rentCredits: rental.rentCredits.filter((c) => !c.debtId) },
+            charges,
+            receipts,
+            today,
+          })?.days
+        : statement?.days;
+      if (paidDays) contributions.push(...rentDebtContributions(rental.id, paidDays));
       if (statement) {
-        contributions.push(...rentDebtContributions(rental.id, statement.days));
+        if (rental.status === "RETURNED" && statement.balance > CENT) {
+          rentBalances.push({
+            rentalId: rental.id,
+            code: rental.code,
+            endDate: rental.endDate,
+            balance: statement.balance,
+          });
+        }
       }
     }
 
@@ -94,6 +143,19 @@ export class CustomerDebtService {
       totalBalance: Math.round(standings.reduce((s, d) => s + d.balance, 0) * 100) / 100,
       weeklyShare,
       applied,
+      rentBalances,
+      totalOwed:
+        Math.round(
+          (standings.reduce((s, d) => s + d.balance, 0) +
+            rentBalances.reduce((s, r) => s + r.balance, 0)) *
+            100,
+        ) / 100,
+      transferredFrom: Object.fromEntries(
+        debts.flatMap((d) => {
+          const origin = transferOrigin(rentals, d.id);
+          return origin ? [[d.id, { rentalId: origin.rental.id, code: origin.rental.code }]] : [];
+        }),
+      ),
     };
   }
 
@@ -121,6 +183,12 @@ export class CustomerDebtService {
     const debt = await this.repo.findById(id);
     if (!debt) throw new NotFoundError("Débito", id);
     const data = validate(input);
+    const origin = transferOrigin(await this.rentals.listByCustomer(debt.customerId), id);
+    if (origin && Math.abs(data.amount - debt.amount) > CENT) {
+      throw new ValidationError(
+        `Este débito é o saldo transferido da ${origin.rental.code}: o valor não muda. Para refazer, exclua o débito (o saldo volta para a locação) e transfira de novo.`,
+      );
+    }
     // O valor não pode ficar abaixo do que já foi pago — o histórico de
     // abatimento é dos pagamentos, não deste número.
     const { standings } = await this.overview(debt.customerId);
@@ -137,7 +205,85 @@ export class CustomerDebtService {
   async delete(id: string): Promise<CustomerDebt> {
     const debt = await this.repo.findById(id);
     if (!debt) throw new NotFoundError("Débito", id);
+    // Saldo transferido de uma locação: o desconto que o zerava sai junto e
+    // o valor volta para a locação — nunca fica em dois lugares nem em nenhum.
+    const origin = transferOrigin(await this.rentals.listByCustomer(debt.customerId), id);
+    if (origin) {
+      await this.rentals.setRentCredits(
+        origin.rental.id,
+        origin.rental.rentCredits.filter((c) => c.id !== origin.credit.id),
+      );
+    }
     await this.repo.delete(id);
+    return debt;
+  }
+
+  /**
+   * Transfere o aluguel em aberto de uma locação ENCERRADA para um débito do
+   * cliente (acordo, ou abater pela diária de uma locação nova). Duas
+   * escritas que são uma coisa só: cria o débito com o saldo do razão (o
+   * servidor calcula, nunca quem chama a API) e lança na locação um desconto
+   * do mesmo valor apontando para ele. Excluir o débito desfaz as duas.
+   */
+  async transferRentBalance(
+    rentalId: string,
+    input: { startsAt?: string | null; notes?: string | null },
+    createdByUserId: string | null,
+  ): Promise<CustomerDebt> {
+    const rental = await this.rentals.findById(rentalId);
+    if (!rental) throw new NotFoundError("Locação", rentalId);
+    if (rental.status !== "RETURNED") {
+      throw new ValidationError("Só dá para transferir o saldo de uma locação encerrada");
+    }
+    const [charges, receipts] = await Promise.all([
+      this.payments.listByRental(rental.id),
+      this.receipts.listByRental(rental.id),
+    ]);
+    const statement = buildRentStatement({
+      rental,
+      charges,
+      receipts,
+      today: todayCalendarInBrasilia(),
+    });
+    const amount = statement?.balance ?? 0;
+    if (!(amount > CENT)) {
+      throw new ValidationError("Esta locação não tem saldo de aluguel em aberto");
+    }
+
+    const today = todayISOInBrasilia();
+    const startsAt = input.startsAt?.trim() || today;
+    const endDay = (rental.endDate ?? new Date()).toISOString().slice(0, 10);
+    const debt = await this.repo.create({
+      customerId: rental.customer.id,
+      ...validate({
+        origin: "SETTLEMENT",
+        description: `Saldo de aluguel da ${rental.code}`,
+        amount,
+        incurredAt: endDay,
+        startsAt,
+        notes: input.notes,
+      }),
+      createdByUserId,
+    });
+    try {
+      await this.rentals.setRentCredits(
+        rental.id,
+        [
+          ...rental.rentCredits,
+          {
+            id: randomUUID(),
+            date: today,
+            amount,
+            reason: "Saldo transferido para débito do cliente",
+            showInReport: true,
+            debtId: debt.id,
+          },
+        ].sort((a, b) => a.date.localeCompare(b.date)),
+      );
+    } catch (err) {
+      await this.repo.delete(debt.id); // sem o desconto, o débito duplicaria o saldo
+      throw err;
+    }
     return debt;
   }
 
