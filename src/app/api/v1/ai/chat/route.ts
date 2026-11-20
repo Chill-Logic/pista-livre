@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
 import type { AiUsageOrigin } from "@/core/ai-usage/ai-usage.entity";
-import type { AiToolDocument } from "@/core/ai-tools/ai-tool.entity";
-import { ValidationError } from "@/core/shared/errors";
+import type { AiToolContext, AiToolDocument } from "@/core/ai-tools/ai-tool.entity";
+import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
 import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter";
 import { container } from "@/infra/container";
-import type { AiPendingActionView } from "@/lib/ai-tools/actions";
-import { runAiTool } from "@/lib/ai-tools/runner";
+import { type AiPendingActionView, cancelAction, confirmAction } from "@/lib/ai-tools/actions";
+import { type AiToolOutcome, runAiTool } from "@/lib/ai-tools/runner";
+import {
+  CANCEL_PENDING_TOOL,
+  CONFIRM_PENDING_TOOL,
+  choicesAsText,
+  pendingActionTools,
+  pendingActionsContext,
+  pendingIdFrom,
+  whatsappRules,
+} from "@/lib/ai-tools/whatsapp-surface";
 import { apiErrorResponse, apiRoute, preflight, requireStaffOrService } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
@@ -56,21 +65,6 @@ const CONVERSATION_RULES = [
   "Conversa COLADA (WhatsApp, e-mail): \"@Nome\" é só a marcação de quem foi mencionado (em geral alguém da equipe, às vezes quem está falando com você) — não é um registro, contrato ou cliente para buscar. Horários e nomes no começo das linhas ([14:25, 13/11/2026] Karina Souza:) dizem quem falou; o conteúdo é o combinado.",
   "Nas suas respostas anteriores aparece entre colchetes o que você consultou nelas. Não reavalie nem corrija respostas anteriores sem a pessoa pedir; se precisar de um dado de novo, consulte de novo.",
 ].join("\n");
-
-/**
- * The WhatsApp bot (`surface: "whatsapp"`, through the bridge): a group of the
- * team or a private chat, read on the phone. Goes in the variable context (after
- * the cache mark), so the fixed prompt stays cached.
- */
-const WHATSAPP_RULES = (name: string) =>
-  [
-    `CANAL: WhatsApp (grupo da equipe ou conversa privada), falando com ${name}. O histórico traz as mensagens do grupo como "[hora] Nome: texto"; responda só ao pedido de agora.`,
-    "FORMATO: curto, como numa conversa de WhatsApp. Sem tabelas e sem títulos; listas curtas com •. Negrito com *assim*. Dado para copiar (e-mail, PIX, CNPJ, link, código) em linha própria, sozinho.",
-    "Não há tela nem botões aqui: não diga \"clique\", \"veja na tela\" nem \"Preencher na tela\". Para algo que precisa ser feito no sistema, diga onde (ex.: Locações › LOC-…).",
-    "Ações que gravam ainda não são confirmadas por aqui: diga o que seria feito e peça para a pessoa confirmar no sistema.",
-    "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
-    "Diga sempre \"veículo\", nunca \"moto\".",
-  ].join("\n");
 
 /** "quinta-feira, 12/11/2026": the model has no clock. */
 function todayLabel(): string {
@@ -272,14 +266,33 @@ export const POST = apiRoute(async (req) => {
   const actions: AiPendingActionView[] = [];
   // What the agent read, for "Mostrar onde vi isso".
   const reads: { tool: string; input: unknown; result: unknown }[] = [];
-  const ctx = { channel: "chat" as const, userId: staff.id, clientId: staff.clientId, document };
+  // WhatsApp only through a service app (the bridge): the person's own login
+  // keeps the screen's flow (buttons), whatever the body says.
+  const surface: "whatsapp" | "app" = body.surface === "whatsapp" && staff.clientId ? "whatsapp" : "app";
+  const ctx: AiToolContext = {
+    channel: "chat",
+    userId: staff.id,
+    clientId: staff.clientId,
+    document,
+    ...(surface === "whatsapp" ? { surface: "whatsapp" as const } : {}),
+  };
   const meta = requestMeta(req);
   const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
   const conversation = await withAttachments(readHistory(body.history), attachmentIds);
-  const surface = body.surface === "whatsapp" ? "whatsapp" : "app";
+  // What this person asked for through the bot and still has to approve (or not).
+  const pending =
+    surface === "whatsapp"
+      ? await prisma.aiPendingAction.findMany({
+          where: { userId: staff.id, clientId: staff.clientId, status: "PENDING", expiresAt: { gt: new Date() } },
+          orderBy: { createdAt: "desc" },
+          take: 5,
+          select: { id: true, summary: true, expiresAt: true, createdAt: true },
+        })
+      : [];
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
-    surface === "whatsapp" ? WHATSAPP_RULES(staff.name) : describePage(page),
+    surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
+    pendingActionsContext(pending),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
@@ -289,6 +302,35 @@ export const POST = apiRoute(async (req) => {
     .join(" ");
 
   const titles = new Map(tools.map((t) => [t.name, t.title]));
+  /**
+   * WhatsApp: the person approved (or refused) by talking. Only an action of the
+   * list above — this person's, asked through this app, pending, unexpired —
+   * and `confirmAction` checks all of it again (and runs it at most once).
+   */
+  const decidePending = async (name: string, input: unknown): Promise<AiToolOutcome> => {
+    const actionId = pendingIdFrom(input, pending);
+    if (!actionId) {
+      return { ok: false, result: null, content: "Esse acao_id não está entre as ações aguardando a aprovação desta pessoa." };
+    }
+    try {
+      if (name === CANCEL_PENDING_TOOL) {
+        await cancelAction(actionId, staff.id, meta);
+        return { ok: true, result: { cancelada: true }, content: JSON.stringify({ cancelada: true, nada_foi_feito: true }) };
+      }
+      const done = await confirmAction(
+        { id: actionId },
+        { channel: "chat", userId: staff.id, clientId: staff.clientId, allowed },
+        meta,
+      );
+      return {
+        ok: true,
+        result: done.result,
+        content: JSON.stringify({ feito: true, resumo: done.summary, resultado: done.result }),
+      };
+    } catch (e) {
+      return { ok: false, result: null, content: isDomainError(e) ? e.message : "Não consegui concluir a ação." };
+    }
+  };
   const work = async (emit: (event: ChatEvent) => void) => {
   let call = 0;
   // In parallel with the answer: did the person ask where the data is, or to
@@ -309,8 +351,14 @@ export const POST = apiRoute(async (req) => {
     history: conversation.history,
     message,
     attachments: conversation.attachments,
-    tools: tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
+    tools: [
+      ...tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
+      ...(pending.length > 0 ? pendingActionTools() : []),
+    ],
     execute: async (name, input) => {
+      if (name === CONFIRM_PENDING_TOOL || name === CANCEL_PENDING_TOOL) {
+        return decidePending(name, input);
+      }
       const id = String(++call);
       emit({ type: "tool", id, tool: name, title: titles.get(name) ?? name, status: "running" });
       const outcome = await runAiTool(name, input, ctx, allowed, meta);
@@ -388,6 +436,8 @@ export const POST = apiRoute(async (req) => {
     /** Options the AI offered as buttons (a click sends the option's text). */
     choices: confirmation?.choices ?? choicesOffered(reads),
   };
+  // No buttons on WhatsApp: the options go numbered in the text itself.
+  if (surface === "whatsapp") response.reply = choicesAsText(response.reply, response.choices);
   await container.aiPermissions.audit({
     channel: "chat",
     method: "message",

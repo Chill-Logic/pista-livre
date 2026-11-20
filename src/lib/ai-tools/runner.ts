@@ -57,7 +57,9 @@ export async function runAiTool(
               nada_foi_gravado_ainda: true,
               acao_pendente: { id: action.id, ...preview },
               instrucao:
-                "A tela mostra esta ação com os botões Confirmar e Cancelar. Diga à pessoa o que será feito e que ela precisa confirmar; não diga que já foi feito.",
+                ctx.surface === "whatsapp"
+                  ? "Aqui não há botões: mostre à pessoa, em poucas linhas, o que será feito e pergunte se pode fazer. Quando ela aprovar (na próxima mensagem), a ação aparece na lista de aguardando aprovação; não diga que já foi feito."
+                  : "A tela mostra esta ação com os botões Confirmar e Cancelar. Diga à pessoa o que será feito e que ela precisa confirmar; não diga que já foi feito.",
             };
         outcome = {
           ok: true,

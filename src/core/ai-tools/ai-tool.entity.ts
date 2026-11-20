@@ -62,6 +62,8 @@ export interface AiToolContext {
   clientId: string | null;
   /** Only in the chat: the open document. */
   document?: AiToolDocument;
+  /** The chat through the WhatsApp bot: no screen, writes are approved by talking. */
+  surface?: "whatsapp";
 }
 
 export type AiAuditChannel = AiChannel | "oauth" | "admin";

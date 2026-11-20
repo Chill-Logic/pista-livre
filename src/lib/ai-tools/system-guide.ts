@@ -527,6 +527,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "whatsapp", "bot", "bot do whatsapp", "livrinho no whatsapp", "grupo dos sócios", "app de serviço",
       "token do bot", "bot não responde", "qr code do whatsapp", "trocar número do bot", "número banido",
+      "confirmar pelo whatsapp", "aprovar ação no whatsapp",
     ],
     text: [
       "O Livrinho também responde num grupo do WhatsApp: é o mesmo assistente do sistema, com outra porta de entrada. No grupo, chame começando a mensagem com um dos gatilhos (ex.: \"livrinho,\"), marcando o número dele ou respondendo a uma mensagem dele. No privado, é só mandar a mensagem.",
@@ -536,6 +537,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Na mesma aba: leia o QR code com o celular do bot (WhatsApp › Dispositivos conectados), marque os grupos em que ele responde, ajuste a lista de gatilhos e ligue ou desligue o privado.",
       "Número banido ou trocado: Trocar número gera um QR novo para o outro celular; grupos, gatilho e token continuam. Só falta pôr o número novo nos grupos.",
       "Token vazado: Reconectar gera outro na hora e o anterior para. Bloquear o app em Integrações › Aplicativos desliga o bot para todo mundo.",
+      "Ações (lançar débito, anotar, abonar dia…): ele mostra o resumo e pergunta se pode fazer. Responda \"sim\", \"pode\", \"manda\" para fazer, ou \"não\" para desistir; para mudar algo, é só dizer o quê. No grupo, responda à mensagem dele (ou comece com o gatilho); no privado, basta escrever. O pedido vale 10 minutos, só quem pediu aprova e as ferramentas de escrita precisam estar liberadas para a pessoa em Integrações › Permissões.",
+      "Quando ele oferece opções (\"qual destes você quis dizer?\"), elas vêm numeradas: responda com o número ou o nome.",
       "O que ele fez fica na Auditoria com o nome da pessoa e do app.",
     ].join("\n"),
   },
