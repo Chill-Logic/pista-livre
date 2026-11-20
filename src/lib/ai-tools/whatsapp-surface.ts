@@ -83,11 +83,17 @@ export interface ChatChoices {
   options: string[];
 }
 
-/** Buttons don't exist on WhatsApp: the options go in the text, numbered. */
+/**
+ * Buttons don't exist on WhatsApp: the options go in the text, numbered. The
+ * model tends to ask the same question in its own words right before (the rule
+ * alone didn't stop it): a reply that already asks something gives way to the
+ * options' question, so it is asked once.
+ */
 export function choicesAsText(reply: string, choices: ChatChoices | null | undefined): string {
   if (!choices?.options?.length) return reply;
+  const lead = reply.trim();
+  const question = choices.question?.trim();
+  const keepLead = lead && !(question && lead.includes("?")) && lead !== question;
   const list = choices.options.map((o, i) => `${i + 1}. ${o}`).join("\n");
-  return [reply.trim(), choices.question?.trim(), list, "Responda com o número ou o nome."]
-    .filter(Boolean)
-    .join("\n\n");
+  return [keepLead ? lead : "", question, list, "Responda com o número ou o nome."].filter(Boolean).join("\n\n");
 }

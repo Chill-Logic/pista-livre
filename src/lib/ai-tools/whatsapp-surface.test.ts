@@ -72,6 +72,23 @@ describe("WhatsApp: opções viram texto", () => {
     );
   });
 
+  it("a pergunta não sai duas vezes quando a IA já perguntou no texto", () => {
+    assert.equal(
+      choicesAsText('Não achei "Danyel" exatamente. Encontrei Daniel Ribeiro. É esse o cliente?', {
+        question: "Não achei esse nome exatamente. É este cliente?",
+        options: ["Daniel Ribeiro das Flores", "Nenhum desses"],
+      }),
+      "Não achei esse nome exatamente. É este cliente?\n\n1. Daniel Ribeiro das Flores\n2. Nenhum desses\n\nResponda com o número ou o nome.",
+    );
+  });
+
+  it("sem pergunta das opções, o texto da IA fica (é ele que pergunta)", () => {
+    assert.equal(
+      choicesAsText("Qual dos dois?", { options: ["A", "B"] }),
+      "Qual dos dois?\n\n1. A\n2. B\n\nResponda com o número ou o nome.",
+    );
+  });
+
   it("resposta vazia (só as opções) ainda sai legível", () => {
     assert.equal(
       choicesAsText("", { question: "Qual?", options: ["A", "B"] }),
