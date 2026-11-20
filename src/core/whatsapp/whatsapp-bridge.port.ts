@@ -1,0 +1,58 @@
+/**
+ * The WhatsApp bridge (the `whatsapp-bridge` service): it relays the group's
+ * messages to our AI chat. Through this port we manage OUR bot there (the key
+ * only reaches that bot): where it answers, its triggers, its number and the
+ * token it uses to call us.
+ */
+
+/** "open" = paired; "connecting"/"close" = needs a QR; "none" = no number yet. */
+export type WhatsAppConnectionState = "open" | "connecting" | "close" | "none" | "unknown";
+
+export interface WhatsAppBot {
+  name: string;
+  connector: string;
+  /** Where the bridge calls us. */
+  backendUrl: string | null;
+  hasBackendToken: boolean;
+  allowedGroupIds: string[];
+  /** Text prefixes that call the bot ("livrinho,"); @mention and reply always do. */
+  triggers: string[];
+  active: boolean;
+  /** Answers private chats (only the team; anyone else hears "no permission"). */
+  directMessages: boolean;
+  number: { phone: string | null; createdAt: string } | null;
+  state: WhatsAppConnectionState;
+}
+
+export interface WhatsAppGroup {
+  id: string;
+  subject: string;
+  size: number | null;
+}
+
+export interface WhatsAppQr {
+  connected: boolean;
+  phone: string | null;
+  /** Data URL of the QR code, while not connected. */
+  qr: string | null;
+}
+
+export interface WhatsAppBotPatch {
+  backendUrl?: string;
+  backendToken?: string;
+  allowedGroupIds?: string[];
+  triggers?: string[];
+  active?: boolean;
+  directMessages?: boolean;
+}
+
+export interface WhatsAppBridgePort {
+  getBot(): Promise<WhatsAppBot>;
+  updateBot(patch: WhatsAppBotPatch): Promise<WhatsAppBot>;
+  qr(): Promise<WhatsAppQr>;
+  groups(): Promise<WhatsAppGroup[]>;
+  /** New number for the bot (ban or planned swap): everything else stays. */
+  newNumber(logoutPrevious: boolean): Promise<WhatsAppBot>;
+  /** Unpairs the current number. */
+  logout(): Promise<void>;
+}

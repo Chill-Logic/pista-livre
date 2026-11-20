@@ -48,6 +48,7 @@ export class CompanyService {
       tradeName,
       document,
       whatsapp: normalizeWhatsapp(input.whatsapp),
+      pixKey: input.pixKey?.trim() ? input.pixKey.trim().slice(0, 140) : null,
     });
   }
 }

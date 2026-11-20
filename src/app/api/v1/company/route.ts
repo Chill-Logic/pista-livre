@@ -15,7 +15,7 @@ const nullable = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() :
 
 /**
  * PUT /api/v1/company {document (CNPJ, numeric or the new alphanumeric),
- * legalName, tradeName, representative?, email?, phone?, whatsapp? (digits
+ * legalName, tradeName, representative?, email?, phone?, pixKey?, whatsapp? (digits
  * with country code — the questionnaire's hand-off), address{line, number,
  * complement, neighborhood, city, state, zip}} → the GET body. Replaces; core
  * validation → 422 with `fields`.
@@ -33,6 +33,7 @@ export const PUT = apiRoute(async (req) => {
     email: nullable(b.email),
     phone: nullable(b.phone),
     whatsapp: nullable(b.whatsapp),
+    pixKey: nullable(b.pixKey),
     addressLine: nullable(a.line),
     addressNumber: nullable(a.number),
     neighborhood: nullable(a.neighborhood),

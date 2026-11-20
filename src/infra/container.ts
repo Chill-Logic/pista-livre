@@ -5,6 +5,8 @@ import { VehicleService } from "@/core/vehicles/vehicle.service";
 import { VehicleDocumentService } from "@/core/vehicles/vehicle-document.service";
 import { CompanyService } from "@/core/companies/company.service";
 import { IntegrationService } from "@/core/integrations/integration.service";
+import { WhatsAppService } from "@/core/whatsapp/whatsapp.service";
+import { HttpWhatsAppBridge } from "@/infra/whatsapp/http-whatsapp-bridge";
 import { CrmService } from "@/core/crm/crm.service";
 import { PlanService } from "@/core/plans/plan.service";
 import { CatalogService } from "@/core/catalog/catalog.service";
@@ -262,6 +264,8 @@ export interface Container {
   aiPermissions: AiPermissionService;
   /** OAuth 2.1 authorization server of the MCP (apps, consents, tokens). */
   oauth: OAuthService;
+  /** Integrações › WhatsApp: the Livrinho in a WhatsApp group (through the bridge). */
+  whatsapp: WhatsAppService;
   /** Provider/model/key of the AI integration (null = off). */
   resolveAiConfig: () => Promise<AiConfig | null>;
   statements: StatementService;
@@ -448,6 +452,37 @@ function build(): Container {
   const contractAssistant: ContractAssistant = new LlmContractAssistant(
     resolveAiConfig,
     (params) => aiUsage.record(params),
+  );
+
+  // WhatsApp bridge: address + bot key from Empresa › Integrações (no env).
+  const resolveWhatsAppConfig = async () => {
+    const company = await companyRepo.getCurrent();
+    const cfg = company ? await integrationRepo.findConfig(company.id, "whatsapp") : null;
+    if (!cfg?.bridgeUrl || !cfg.botKey) return null;
+    return {
+      bridgeUrl: cfg.bridgeUrl,
+      botKey: cfg.botKey,
+      backendUrl: cfg.backendUrl ?? "",
+      serviceClientId: cfg.serviceClientId ?? "",
+      accessClientId: cfg.accessClientId ?? "",
+      accessClientSecret: cfg.accessClientSecret ?? "",
+    };
+  };
+  const oauth = new OAuthService(new PrismaOAuthRepository(prisma));
+  const whatsapp = new WhatsAppService(
+    new HttpWhatsAppBridge(resolveWhatsAppConfig),
+    {
+      get: resolveWhatsAppConfig,
+      setServiceClientId: async (id) => {
+        const company = await companyRepo.getCurrent();
+        if (!company) return;
+        const integration = (await integrationRepo.listByCompany(company.id)).find((i) => i.provider === "whatsapp");
+        const cfg = (await integrationRepo.findConfig(company.id, "whatsapp")) ?? {};
+        await integrationRepo.upsert(company.id, "whatsapp", { ...cfg, serviceClientId: id }, integration?.active ?? true);
+      },
+    },
+    oauth,
+    env.APP_URL,
   );
 
   const resolveInterConfig = async () => {
@@ -865,7 +900,8 @@ function build(): Container {
     debts,
     aiUsage,
     aiPermissions: new AiPermissionService(new PrismaAiPermissionRepository(prisma), aiToolInfos),
-    oauth: new OAuthService(new PrismaOAuthRepository(prisma)),
+    oauth,
+    whatsapp,
     resolveAiConfig,
     // Conta do mês: custos fixos, parcelas das dívidas e avulsas (organização;
     // o dinheiro sai por fora).

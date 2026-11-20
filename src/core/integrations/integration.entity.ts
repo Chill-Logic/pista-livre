@@ -5,7 +5,7 @@
  * dynamic form. Adding a new provider (Inter/C6) = a new catalog entry + its
  * adapter reading the config.
  */
-export type IntegrationProvider = "asaas" | "clicksign" | "inter" | "ai";
+export type IntegrationProvider = "asaas" | "clicksign" | "inter" | "ai" | "whatsapp";
 
 export interface IntegrationFieldDef {
   key: string;
@@ -74,6 +74,49 @@ export const INTEGRATION_CATALOG: IntegrationProviderDef[] = [
         label: "Webhook Secret (HMAC)",
         secret: true,
         required: false,
+      },
+    ],
+  },
+  {
+    provider: "whatsapp",
+    label: "WhatsApp — Livrinho no grupo",
+    hint: "A ponte do WhatsApp (whatsapp-bridge) e a chave do bot dela. Depois de salvar, conecte e escolha os grupos na aba WhatsApp.",
+    fields: [
+      {
+        key: "bridgeUrl",
+        label: "Endereço da ponte",
+        secret: false,
+        required: true,
+        placeholder: "http://localhost:3100",
+      },
+      {
+        key: "botKey",
+        label: "Chave do bot (wbk_…)",
+        secret: true,
+        required: true,
+        help: "Gerada na ponte para este bot: só mexe nele. Fica cifrada no banco e nunca é reexibida.",
+      },
+      {
+        key: "backendUrl",
+        label: "Endereço deste sistema para a ponte",
+        secret: false,
+        required: false,
+        placeholder: "Vazio = o endereço do sistema",
+        help: "Por onde a ponte chama o Livrinho. No Railway, o endereço interno do serviço.",
+      },
+      {
+        key: "accessClientId",
+        label: "Cloudflare Access — Client ID",
+        secret: false,
+        required: false,
+        help: "Só quando a ponte está atrás de um túnel da Cloudflare com Access (token de serviço). Vazio = sem Access.",
+      },
+      {
+        key: "accessClientSecret",
+        label: "Cloudflare Access — Client Secret",
+        secret: true,
+        required: false,
+        help: "O segredo do mesmo token de serviço. Fica cifrado e nunca é reexibido.",
       },
     ],
   },

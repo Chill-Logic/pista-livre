@@ -31,3 +31,18 @@ export function formatBrPhone(value: string): string {
   const cut = rest.length === 9 ? 5 : 4;
   return `(${ddd}) ${rest.slice(0, cut)}-${rest.slice(cut)}`;
 }
+
+/**
+ * The same Brazilian number however it came: with or without +55, formatted or
+ * not, and with or without the mobile 9th digit (WhatsApp still identifies some
+ * older mobiles without it: "552193710218" is "(21) 99371-0218").
+ */
+export function samePhone(a: string, b: string): boolean {
+  const key = (value: string) => {
+    const d = phoneDigits(value);
+    // 10 digits whose number starts with 6–9 is a mobile missing its 9.
+    return d.length === 10 && /[6-9]/.test(d[2]) ? `${d.slice(0, 2)}9${d.slice(2)}` : d;
+  };
+  const x = key(a);
+  return x.length >= 10 && x === key(b);
+}

@@ -562,6 +562,8 @@ model Company {
   // briefing do questionário. Separado do `phone` porque o contato de
   // atendimento raramente é o telefone cadastral.
   whatsapp         String?
+  // Chave PIX da empresa (a que a equipe passa para o cliente; o Livrinho responde com ela).
+  pixKey           String?
   /// Juros do cartão no link de pagamento: [{from, to, percent, fixedPerInstallment}].
   /// null = as taxas padrão (as da Dalila), em CARD_FEE_BANDS.
   cardFeeBands     Json?
@@ -1482,6 +1484,12 @@ model OAuthClient {
   name         String
   redirectUris String[]
   blocked      Boolean   @default(false)
+  /// oauth = app de uma pessoa (MCP, PKCE) | service = interface que age em nome
+  /// de quem fala com ela (bot do WhatsApp): token próprio + telefone da pessoa.
+  kind         String    @default("oauth")
+  /// Só service: o segredo que assina os pedidos (HMAC), cifrado com o
+  /// fieldCipher — o backend precisa lê-lo para conferir a assinatura.
+  secretCipher String?
   createdAt    DateTime  @default(now())
   lastUsedAt   DateTime?
 

@@ -1,9 +1,17 @@
-/** An app registered to use the MCP server (public client: PKCE, no secret). */
+export type OAuthClientKind = "oauth" | "service";
+
+/**
+ * An app that uses the AI on someone's behalf. `oauth`: registered to use the MCP
+ * server (public client: PKCE, no secret), one person per grant. `service`: an
+ * interface created by the admin (the WhatsApp bot) that holds a token and acts as
+ * whoever is talking to it, identified by their phone.
+ */
 export interface OAuthClient {
   id: string;
   name: string;
   redirectUris: string[];
   blocked: boolean;
+  kind: OAuthClientKind;
   createdAt: Date;
   lastUsedAt: Date | null;
 }

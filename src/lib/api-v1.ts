@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import {
   DomainError,
+  ForbiddenError,
   isDomainError,
   isNotFoundError,
   UnauthorizedError,
 } from "@/core/shared/errors";
 import { normalizePageQuery } from "@/core/shared/pagination";
+import { samePhone } from "@/core/shared/phone";
+import { SIGNATURE_MAX_AGE_MS, verifyServiceSignature } from "@/core/oauth/service-signature";
 import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
@@ -287,6 +290,70 @@ function touchLastSeen(kind: "user" | "customer" | "partner", id: string): void 
         ? container.customers.touchLastSeen(id)
         : container.partners.touchLastSeen(id);
   touch.catch((error: unknown) => console.warn("[api/v1] touchLastSeen failed", error));
+}
+
+/** Staff behind a request that may come through a service app (see below). */
+export type ActingStaff = StaffSession & { clientId: string | null };
+
+/**
+ * Signatures already used (replay guard), kept on `globalThis` (one process on
+ * Railway; the route graphs don't share module scope).
+ */
+const usedSignatures: Map<string, number> = ((globalThis as { __plUsedSignatures?: Map<string, number> })
+  .__plUsedSignatures ??= new Map());
+
+function claimSignature(signature: string, now: number): boolean {
+  for (const [sig, expires] of usedSignatures) if (expires < now) usedSignatures.delete(sig);
+  if (usedSignatures.has(signature)) return false;
+  usedSignatures.set(signature, now + SIGNATURE_MAX_AGE_MS * 2);
+  return true;
+}
+
+/**
+ * The staff user behind the request: their own Bearer (`clientId: null`) or a
+ * SERVICE APP — an interface like the WhatsApp bot — acting as the person whose
+ * phone it sends in `X-Acting-Phone` (`clientId` = the app, for the audit).
+ * The app SIGNS each request (`core/oauth/service-signature.ts`): its secret
+ * never travels, a changed phone/body breaks the signature, and a captured
+ * request can't be replayed. Only routes that call this accept it.
+ */
+export async function requireStaffOrService(req: Request): Promise<ActingStaff> {
+  const signature = req.headers.get("x-locari-signature");
+  if (!signature) return { ...(await requireBearerStaff(req)), clientId: null };
+
+  const clientId = req.headers.get("x-locari-client") ?? "";
+  const phone = req.headers.get("x-acting-phone") ?? "";
+  const secret = clientId ? await container.oauth.serviceSecret(clientId) : null;
+  if (!secret) throw new UnauthorizedError("Aplicativo de serviço inválido ou bloqueado");
+  const now = Date.now();
+  const check = verifyServiceSignature(
+    secret,
+    {
+      timestamp: req.headers.get("x-locari-timestamp") ?? "",
+      method: req.method,
+      path: new URL(req.url).pathname,
+      phone,
+      body: await req.clone().text(),
+    },
+    signature,
+    now,
+  );
+  if (check === "expired") throw new UnauthorizedError("Assinatura expirada (confira o relógio do servidor)");
+  if (check !== "ok") throw new UnauthorizedError("Assinatura inválida");
+  if (!claimSignature(signature, now)) throw new UnauthorizedError("Pedido repetido");
+  const client = { id: clientId };
+  // Few staff users: compare in the app, where the 9th digit and +55 are handled.
+  const users = await prisma.user.findMany({
+    where: { phone: { not: null } },
+    select: { id: true, name: true, email: true, role: true, phone: true },
+  });
+  const matches = users.filter((u) => samePhone(phone, u.phone ?? ""));
+  // None, or two people with the same phone: nobody (never guess who is talking).
+  // 403, not 401: the app is fine, this person (customer, partner, stranger) may not use it.
+  if (matches.length !== 1) throw new ForbiddenError("Telefone sem usuário da equipe");
+  const { id, name, email, role } = matches[0];
+  touchLastSeen("user", id);
+  return { id, name, email, role, clientId: client.id };
 }
 
 /** Bearer equivalent of `assertStaff`: the staff user, or 401. */

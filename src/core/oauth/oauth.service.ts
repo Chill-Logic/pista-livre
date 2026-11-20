@@ -9,6 +9,7 @@ import {
   type OAuthTokenPair,
 } from "./oauth.entity";
 import type { OAuthRepository } from "./oauth.repository";
+import { formatServiceToken } from "./service-signature";
 
 const CODE_TTL_MS = 5 * 60 * 1000;
 const ACCESS_TTL_S = 60 * 60;
@@ -211,6 +212,36 @@ export class OAuthService {
     return { userId: grant.userId, clientId: grant.clientId, grantId: grant.id, scope: grant.scope };
   }
 
+  // --- service apps (an interface that acts as whoever talks to it) ---
+
+  /**
+   * Creates a service app. The token (`pls_<id>.<secret>`) is shown ONCE; the
+   * secret is kept encrypted because the backend needs it to check signatures.
+   */
+  async createServiceClient(name: string): Promise<{ client: OAuthClient; token: string }> {
+    const client = await this.repo.createServiceClient({ name });
+    const secret = randomBytes(32).toString("base64url");
+    await this.repo.setClientSecret(client.id, secret);
+    return { client, token: formatServiceToken(client.id, secret) };
+  }
+
+  /** New token for a service app; the old one stops working at once. */
+  async rotateServiceSecret(id: string): Promise<string> {
+    const client = await this.repo.findClient(id);
+    if (!client || client.kind !== "service") throw new NotFoundError("OAuthClient", id);
+    const secret = randomBytes(32).toString("base64url");
+    await this.repo.setClientSecret(id, secret);
+    return formatServiceToken(id, secret);
+  }
+
+  /** The signing secret of a service app that may call us (null = unknown/blocked). */
+  async serviceSecret(clientId: string): Promise<string | null> {
+    const found = await this.repo.findServiceSecret(clientId);
+    if (!found || found.client.blocked) return null;
+    await this.repo.touchClient(clientId);
+    return found.secret;
+  }
+
   // --- management (admin: everyone; a person: their own) ---
 
   listClients(): Promise<OAuthClientView[]> {
@@ -238,7 +269,9 @@ export class OAuthService {
 
   private async clientUsable(clientId: string): Promise<void> {
     const client = await this.repo.findClient(clientId);
-    if (!client || client.blocked) throw new OAuthError("invalid_client", "Aplicativo bloqueado ou removido.", 401);
+    if (!client || client.blocked || client.kind !== "oauth") {
+      throw new OAuthError("invalid_client", "Aplicativo bloqueado ou removido.", 401);
+    }
   }
 
   private async issue(grantId: string, scope: string): Promise<OAuthTokenPair> {

@@ -15,6 +15,8 @@ export interface Company {
   phone: string | null;
   /** WhatsApp comercial, só dígitos com DDI (ex.: 5521999998888). */
   whatsapp: string | null;
+  /** Chave PIX da empresa, como digitada (CNPJ, e-mail, telefone ou aleatória). */
+  pixKey: string | null;
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;
@@ -35,6 +37,7 @@ export interface UpdateCompanyInput {
   email: string | null;
   phone: string | null;
   whatsapp: string | null;
+  pixKey: string | null;
   addressLine: string | null;
   addressNumber: string | null;
   neighborhood: string | null;

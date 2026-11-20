@@ -1,0 +1,112 @@
+import { ProviderError, ValidationError } from "@/core/shared/errors";
+import type {
+  WhatsAppBot,
+  WhatsAppBotPatch,
+  WhatsAppBridgePort,
+  WhatsAppConnectionState,
+  WhatsAppGroup,
+  WhatsAppQr,
+} from "@/core/whatsapp/whatsapp-bridge.port";
+
+const TIMEOUT_MS = 20_000;
+const STATES: WhatsAppConnectionState[] = ["open", "connecting", "close", "none", "unknown"];
+
+type BridgeBot = {
+  name: string;
+  connector: string;
+  backendUrl: string | null;
+  hasBackendToken: boolean;
+  allowedGroupIds: string[];
+  triggers: string[];
+  active: boolean;
+  directMessages: boolean;
+  number: { phone: string | null; createdAt: string } | null;
+  state?: string;
+};
+
+const toBot = (b: BridgeBot): WhatsAppBot => ({
+  name: b.name,
+  connector: b.connector,
+  backendUrl: b.backendUrl,
+  hasBackendToken: b.hasBackendToken,
+  allowedGroupIds: b.allowedGroupIds ?? [],
+  triggers: b.triggers ?? [],
+  active: b.active,
+  directMessages: b.directMessages ?? true,
+  number: b.number ? { phone: b.number.phone, createdAt: b.number.createdAt } : null,
+  state: STATES.includes(b.state as WhatsAppConnectionState) ? (b.state as WhatsAppConnectionState) : "unknown",
+});
+
+/**
+ * The bridge's per-bot API (`/bot`, Bearer = the bot's management key). The
+ * address and the key come from Empresa › Integrações › WhatsApp, per call.
+ */
+export class HttpWhatsAppBridge implements WhatsAppBridgePort {
+  constructor(
+    private readonly config: () => Promise<{
+      bridgeUrl: string;
+      botKey: string;
+      /** Cloudflare Access service token, when the bridge sits behind a tunnel. */
+      accessClientId?: string;
+      accessClientSecret?: string;
+    } | null>,
+  ) {}
+
+  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const cfg = await this.config();
+    if (!cfg) throw new ValidationError("Configure a integração do WhatsApp (endereço da ponte e chave do bot).");
+    let res: Response;
+    try {
+      res = await fetch(`${cfg.bridgeUrl.replace(/\/+$/, "")}/bot${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${cfg.botKey}`,
+          "content-type": "application/json",
+          ...(cfg.accessClientId && cfg.accessClientSecret
+            ? { "CF-Access-Client-Id": cfg.accessClientId, "CF-Access-Client-Secret": cfg.accessClientSecret }
+            : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw new ProviderError("A ponte do WhatsApp não respondeu. Confira o endereço e se ela está no ar.");
+    }
+    const data = (await res.json().catch(() => null)) as T & { message?: unknown };
+    if (res.status === 401) throw new ValidationError("A ponte recusou a chave do bot. Confira a chave na integração.");
+    if (res.status === 403 || res.redirected) {
+      throw new ValidationError("O Cloudflare Access barrou a chamada. Confira o Client ID e o Secret na integração.");
+    }
+    if (res.status === 409) {
+      throw new ValidationError(typeof data?.message === "string" ? data.message : "O bot está sem número na ponte.");
+    }
+    if (!res.ok) throw new ProviderError(`A ponte do WhatsApp respondeu ${res.status}.`);
+    return data;
+  }
+
+  async getBot(): Promise<WhatsAppBot> {
+    return toBot(await this.call<BridgeBot>("GET", ""));
+  }
+
+  async updateBot(patch: WhatsAppBotPatch): Promise<WhatsAppBot> {
+    await this.call<BridgeBot>("PATCH", "", patch);
+    return this.getBot(); // with the connection state
+  }
+
+  qr(): Promise<WhatsAppQr> {
+    return this.call<WhatsAppQr>("GET", "/qr");
+  }
+
+  groups(): Promise<WhatsAppGroup[]> {
+    return this.call<WhatsAppGroup[]>("GET", "/groups");
+  }
+
+  async newNumber(logoutPrevious: boolean): Promise<WhatsAppBot> {
+    await this.call<BridgeBot>("POST", "/numbers", { logoutPrevious });
+    return this.getBot();
+  }
+
+  async logout(): Promise<void> {
+    await this.call("POST", "/logout");
+  }
+}

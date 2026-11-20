@@ -13,7 +13,7 @@ export const COMPANY_TOOLS: AiTool[] = [
     name: "ver_empresa",
     title: "Ver dados da empresa",
     description:
-      "Dados da própria locadora: razão social, nome fantasia, CNPJ, representante legal, e-mail, telefone, WhatsApp e endereço, mais os documentos da empresa (contrato social, cartão CNPJ, alvarás…) com o link de cada um. Use para \"qual o e-mail/telefone da empresa?\" e \"onde acho o cartão CNPJ?\": passe o link do documento e diga que ele também está em Configurações › Empresa › Documentos.",
+      "Dados da própria locadora: razão social, nome fantasia, CNPJ, representante legal, e-mail, telefone, WhatsApp, chave PIX e endereço, mais os documentos da empresa (contrato social, cartão CNPJ, alvarás…) com o link de cada um. Use para \"qual o e-mail/telefone/PIX da empresa?\" e \"onde acho o cartão CNPJ?\": passe o link do documento e diga que ele também está em Configurações › Empresa › Documentos.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: { type: "object", properties: {} },
@@ -42,6 +42,7 @@ export const COMPANY_TOOLS: AiTool[] = [
         email: company.email,
         telefone: company.phone,
         whatsapp: company.whatsapp,
+        chave_pix: company.pixKey,
         endereco: address || null,
         tela: `${spa()}/gestao/empresa`,
         onde_fica: "Configurações › Empresa (dados no topo, documentos no fim da página)",

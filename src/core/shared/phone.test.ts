@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatBrPhone, isValidBrPhone, phoneDigits } from "./phone";
+import { formatBrPhone, isValidBrPhone, phoneDigits, samePhone } from "./phone";
 
 describe("phone", () => {
   it("accepts the number with or without the country code", () => {
@@ -21,5 +21,22 @@ describe("phone", () => {
     assert.equal(isValidBrPhone("(21) 3456-7890"), true);
     assert.equal(isValidBrPhone("(21) 88765-4321"), false);
     assert.equal(isValidBrPhone("(21) 9765-4321"), false);
+  });
+});
+
+describe("samePhone", () => {
+  it("matches the WhatsApp number with the stored one", () => {
+    assert.equal(samePhone("5521993710218", "21993710218"), true);
+    assert.equal(samePhone("5521993710218", "(21) 99371-0218"), true);
+  });
+
+  it("matches a mobile WhatsApp sends without the 9th digit", () => {
+    assert.equal(samePhone("552193710218", "(21) 99371-0218"), true);
+  });
+
+  it("does not match other numbers or empty values", () => {
+    assert.equal(samePhone("5521993710218", "21993710219"), false);
+    assert.equal(samePhone("", ""), false);
+    assert.equal(samePhone("2133334444", "21933334444"), false);
   });
 });

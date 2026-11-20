@@ -487,9 +487,9 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "empresa",
     area: "Configurações",
     title: "Dados e documentos da empresa",
-    keywords: ["empresa", "cnpj", "cartão cnpj", "contrato social", "endereço da empresa", "telefone da empresa", "e-mail da empresa"],
+    keywords: ["empresa", "cnpj", "chave pix", "pix da empresa", "cartão cnpj", "contrato social", "endereço da empresa", "telefone da empresa", "e-mail da empresa"],
     text: [
-      "Configurações › Empresa: dados cadastrais e contato (Editar) e, no fim da página, os documentos (contrato social, cartão CNPJ…). Integrações (Asaas, Clicksign, IA) também ficam ali.",
+      "Configurações › Empresa: dados cadastrais, contato e chave PIX (Editar) e, no fim da página, os documentos (contrato social, cartão CNPJ…). Integrações (Asaas, Clicksign, IA) também ficam ali.",
     ].join("\n"),
   },
   {
@@ -518,6 +518,25 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Configurações › Usuários: equipe (admin × agente), com telefone opcional. Na tela do usuário, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato de trabalho): clique, arraste ou cole o arquivo.",
       "Permissões da IA (o que cada um pode pedir ao assistente): Configurações › Integrações › Permissões.",
       "Quanto a IA custou: Configurações › Empresa › Uso da IA.",
+    ].join("\n"),
+  },
+  {
+    id: "livrinho-no-whatsapp",
+    area: "Configurações",
+    title: "Livrinho no grupo do WhatsApp (app de serviço)",
+    keywords: [
+      "whatsapp", "bot", "bot do whatsapp", "livrinho no whatsapp", "grupo dos sócios", "app de serviço",
+      "token do bot", "bot não responde", "qr code do whatsapp", "trocar número do bot", "número banido",
+    ],
+    text: [
+      "O Livrinho também responde num grupo do WhatsApp: é o mesmo assistente do sistema, com outra porta de entrada. No grupo, chame começando a mensagem com um dos gatilhos (ex.: \"livrinho,\"), marcando o número dele ou respondendo a uma mensagem dele. No privado, é só mandar a mensagem.",
+      "No privado ele só atende quem é da equipe; cliente, parceiro ou número desconhecido recebe uma vez por dia o aviso de que não tem permissão.",
+      "Ele responde como quem escreveu, com as permissões dessa pessoa: o telefone do WhatsApp precisa estar no cadastro do usuário (Configurações › Usuários). Telefone sem usuário não recebe resposta.",
+      "Para ligar (admin): em Configurações › Empresa › Integrações, preencha \"WhatsApp — Livrinho no grupo\" com o endereço da ponte e a chave do bot. Depois, em Configurações › Integrações › WhatsApp, clique em Conectar: o sistema cria o app \"Bot do WhatsApp\" e entrega o token direto para a ponte (ninguém vê nem cola token).",
+      "Na mesma aba: leia o QR code com o celular do bot (WhatsApp › Dispositivos conectados), marque os grupos em que ele responde, ajuste a lista de gatilhos e ligue ou desligue o privado.",
+      "Número banido ou trocado: Trocar número gera um QR novo para o outro celular; grupos, gatilho e token continuam. Só falta pôr o número novo nos grupos.",
+      "Token vazado: Reconectar gera outro na hora e o anterior para. Bloquear o app em Integrações › Aplicativos desliga o bot para todo mundo.",
+      "O que ele fez fica na Auditoria com o nome da pessoa e do app.",
     ].join("\n"),
   },
   {

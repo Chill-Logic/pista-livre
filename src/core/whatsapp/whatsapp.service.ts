@@ -1,0 +1,140 @@
+import type { OAuthService } from "../oauth/oauth.service";
+import { ValidationError } from "../shared/errors";
+import type { WhatsAppBot, WhatsAppBridgePort, WhatsAppGroup, WhatsAppQr } from "./whatsapp-bridge.port";
+
+/** The integration's stored config (Empresa › Integrações › WhatsApp). */
+export interface WhatsAppConfig {
+  bridgeUrl: string;
+  botKey: string;
+  /** Where the bridge reaches this system; empty = APP_URL. */
+  backendUrl: string;
+  /** The service app the bridge calls us as (set by `connect`). */
+  serviceClientId: string;
+}
+
+export interface WhatsAppConfigStore {
+  /** null = the integration was never filled in. */
+  get(): Promise<WhatsAppConfig | null>;
+  setServiceClientId(id: string): Promise<void>;
+}
+
+export interface WhatsAppStatus {
+  /** Bridge address and bot key filled in. */
+  configured: boolean;
+  /** The bridge has a token of ours and calls this system. */
+  linked: boolean;
+  bot: WhatsAppBot | null;
+}
+
+export const SERVICE_APP_NAME = "Bot do WhatsApp";
+
+const TRIGGER_MAX = 40;
+const TRIGGERS_MAX = 10;
+
+/**
+ * Integrações › WhatsApp: the Livrinho in a WhatsApp group, managed from here.
+ * Connecting creates (or reuses) the service app, issues its token and hands it
+ * straight to the bridge, server to server — nobody sees or pastes it.
+ */
+export class WhatsAppService {
+  constructor(
+    private readonly bridge: WhatsAppBridgePort,
+    private readonly config: WhatsAppConfigStore,
+    private readonly oauth: Pick<OAuthService, "createServiceClient" | "rotateServiceSecret">,
+    private readonly defaultBackendUrl: string,
+  ) {}
+
+  async status(): Promise<WhatsAppStatus> {
+    const cfg = await this.config.get();
+    if (!cfg) return { configured: false, linked: false, bot: null };
+    const bot = await this.bridge.getBot();
+    const linked = Boolean(cfg.serviceClientId) && bot.hasBackendToken && bot.backendUrl === this.backendUrl(cfg);
+    return { configured: true, linked, bot };
+  }
+
+  /**
+   * Links the bridge to this system: a fresh token for the service app (created
+   * on the first time) goes to the bridge with our address. Also how a leaked
+   * token is replaced — the previous one stops at once.
+   */
+  async connect(): Promise<WhatsAppStatus> {
+    const cfg = await this.required();
+    let token: string | null = null;
+    if (cfg.serviceClientId) {
+      token = await this.oauth.rotateServiceSecret(cfg.serviceClientId).catch((e: unknown) => {
+        if ((e as { code?: string })?.code === "NOT_FOUND") return null; // removed: create a new one
+        throw e;
+      });
+    }
+    if (!token) {
+      const created = await this.oauth.createServiceClient(SERVICE_APP_NAME);
+      await this.config.setServiceClientId(created.client.id);
+      token = created.token;
+    }
+    await this.bridge.updateBot({ backendUrl: this.backendUrl(cfg), backendToken: token });
+    return this.status();
+  }
+
+  /** Where the bot answers, its triggers, private chats and on/off. */
+  async updateSettings(input: {
+    allowedGroupIds?: unknown;
+    triggers?: unknown;
+    active?: unknown;
+    directMessages?: unknown;
+  }): Promise<WhatsAppBot> {
+    await this.required();
+    const patch: { allowedGroupIds?: string[]; triggers?: string[]; active?: boolean; directMessages?: boolean } = {};
+    if (input.allowedGroupIds !== undefined) {
+      if (!Array.isArray(input.allowedGroupIds) || input.allowedGroupIds.some((g) => typeof g !== "string" || !g.endsWith("@g.us"))) {
+        throw new ValidationError("Grupos inválidos");
+      }
+      patch.allowedGroupIds = [...new Set(input.allowedGroupIds as string[])];
+    }
+    if (input.triggers !== undefined) {
+      if (!Array.isArray(input.triggers) || input.triggers.some((t) => typeof t !== "string")) {
+        throw new ValidationError("Gatilhos inválidos", { triggers: "Gatilhos inválidos" });
+      }
+      const triggers = [...new Set((input.triggers as string[]).map((t) => t.trim()).filter(Boolean))];
+      if (triggers.some((t) => t.length > TRIGGER_MAX)) {
+        throw new ValidationError(`Cada gatilho tem até ${TRIGGER_MAX} caracteres`, { triggers: "Gatilho grande demais" });
+      }
+      if (triggers.length > TRIGGERS_MAX) {
+        throw new ValidationError(`Até ${TRIGGERS_MAX} gatilhos`, { triggers: "Gatilhos demais" });
+      }
+      patch.triggers = triggers;
+    }
+    if (input.active !== undefined) patch.active = input.active === true;
+    if (input.directMessages !== undefined) patch.directMessages = input.directMessages === true;
+    return this.bridge.updateBot(patch);
+  }
+
+  async qr(): Promise<WhatsAppQr> {
+    await this.required();
+    return this.bridge.qr();
+  }
+
+  async groups(): Promise<WhatsAppGroup[]> {
+    await this.required();
+    return this.bridge.groups();
+  }
+
+  async newNumber(logoutPrevious: boolean): Promise<WhatsAppBot> {
+    await this.required();
+    return this.bridge.newNumber(logoutPrevious);
+  }
+
+  async logout(): Promise<void> {
+    await this.required();
+    await this.bridge.logout();
+  }
+
+  private backendUrl(cfg: WhatsAppConfig): string {
+    return (cfg.backendUrl || this.defaultBackendUrl).replace(/\/+$/, "");
+  }
+
+  private async required(): Promise<WhatsAppConfig> {
+    const cfg = await this.config.get();
+    if (!cfg) throw new ValidationError("Preencha a integração do WhatsApp (endereço da ponte e chave do bot) em Configurações › Empresa › Integrações.");
+    return cfg;
+  }
+}

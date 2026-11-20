@@ -77,6 +77,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("anotar na locação"), "notas");
     assert.equal(first("nota com arquivo"), "notas");
   });
+  it("acha o Livrinho no WhatsApp", () => {
+    assert.equal(first("bot do whatsapp"), "livrinho-no-whatsapp");
+    assert.equal(first("token do bot"), "livrinho-no-whatsapp");
+    assert.equal(first("trocar número do bot"), "livrinho-no-whatsapp");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

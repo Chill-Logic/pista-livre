@@ -17,6 +17,7 @@ function toEntity(row: Row): Company {
     email: row.email,
     phone: row.phone,
     whatsapp: row.whatsapp,
+    pixKey: row.pixKey,
     addressLine: row.addressLine,
     addressNumber: row.addressNumber,
     neighborhood: row.neighborhood,

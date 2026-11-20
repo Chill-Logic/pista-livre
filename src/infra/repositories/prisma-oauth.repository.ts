@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type {
   OAuthClient,
   OAuthClientView,
@@ -15,6 +16,7 @@ const toClient = (r: ClientRow): OAuthClient => ({
   name: r.name,
   redirectUris: r.redirectUris,
   blocked: r.blocked,
+  kind: r.kind === "service" ? "service" : "oauth",
   createdAt: r.createdAt,
   lastUsedAt: r.lastUsedAt,
 });
@@ -37,6 +39,20 @@ export class PrismaOAuthRepository implements OAuthRepository {
 
   async createClient(data: { name: string; redirectUris: string[] }): Promise<OAuthClient> {
     return toClient(await this.db.oAuthClient.create({ data }));
+  }
+
+  async createServiceClient(data: { name: string }): Promise<OAuthClient> {
+    return toClient(await this.db.oAuthClient.create({ data: { ...data, kind: "service", redirectUris: [] } }));
+  }
+
+  async setClientSecret(id: string, secret: string): Promise<void> {
+    await this.db.oAuthClient.update({ where: { id }, data: { secretCipher: fieldCipher.encrypt(secret) } });
+  }
+
+  async findServiceSecret(id: string): Promise<{ client: OAuthClient; secret: string } | null> {
+    const row = await this.db.oAuthClient.findUnique({ where: { id } });
+    if (!row || row.kind !== "service" || !row.secretCipher) return null;
+    return { client: toClient(row), secret: fieldCipher.decrypt(row.secretCipher) };
   }
 
   async findClient(id: string): Promise<OAuthClient | null> {

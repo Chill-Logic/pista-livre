@@ -23,6 +23,7 @@ export async function companyView() {
     email: c.email,
     phone: c.phone,
     whatsapp: c.whatsapp,
+    pixKey: c.pixKey,
     address: {
       line: c.addressLine,
       number: c.addressNumber,

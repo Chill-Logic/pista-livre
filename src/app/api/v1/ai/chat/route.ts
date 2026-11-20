@@ -8,7 +8,7 @@ import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter"
 import { container } from "@/infra/container";
 import type { AiPendingActionView } from "@/lib/ai-tools/actions";
 import { runAiTool } from "@/lib/ai-tools/runner";
-import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
+import { apiErrorResponse, apiRoute, preflight, requireStaffOrService } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
@@ -56,6 +56,21 @@ const CONVERSATION_RULES = [
   "Conversa COLADA (WhatsApp, e-mail): \"@Nome\" é só a marcação de quem foi mencionado (em geral alguém da equipe, às vezes quem está falando com você) — não é um registro, contrato ou cliente para buscar. Horários e nomes no começo das linhas ([14:25, 13/11/2026] Karina Souza:) dizem quem falou; o conteúdo é o combinado.",
   "Nas suas respostas anteriores aparece entre colchetes o que você consultou nelas. Não reavalie nem corrija respostas anteriores sem a pessoa pedir; se precisar de um dado de novo, consulte de novo.",
 ].join("\n");
+
+/**
+ * The WhatsApp bot (`surface: "whatsapp"`, through the bridge): a group of the
+ * team or a private chat, read on the phone. Goes in the variable context (after
+ * the cache mark), so the fixed prompt stays cached.
+ */
+const WHATSAPP_RULES = (name: string) =>
+  [
+    `CANAL: WhatsApp (grupo da equipe ou conversa privada), falando com ${name}. O histórico traz as mensagens do grupo como "[hora] Nome: texto"; responda só ao pedido de agora.`,
+    "FORMATO: curto, como numa conversa de WhatsApp. Sem tabelas e sem títulos; listas curtas com •. Negrito com *assim*. Dado para copiar (e-mail, PIX, CNPJ, link, código) em linha própria, sozinho.",
+    "Não há tela nem botões aqui: não diga \"clique\", \"veja na tela\" nem \"Preencher na tela\". Para algo que precisa ser feito no sistema, diga onde (ex.: Locações › LOC-…).",
+    "Ações que gravam ainda não são confirmadas por aqui: diga o que seria feito e peça para a pessoa confirmar no sistema.",
+    "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
+    "Diga sempre \"veículo\", nunca \"moto\".",
+  ].join("\n");
 
 /** "quinta-feira, 12/11/2026": the model has no clock. */
 function todayLabel(): string {
@@ -190,7 +205,8 @@ async function withAttachments(history: HistoryInput[], current: string[]) {
  * goes to Uso da IA; every tool call and the message itself to the audit.
  */
 export const POST = apiRoute(async (req) => {
-  const staff = await requireBearerStaff(req);
+  // The person's own Bearer, or a service app (WhatsApp bot) acting as them.
+  const staff = await requireStaffOrService(req);
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const mode: ChatMode =
@@ -256,13 +272,14 @@ export const POST = apiRoute(async (req) => {
   const actions: AiPendingActionView[] = [];
   // What the agent read, for "Mostrar onde vi isso".
   const reads: { tool: string; input: unknown; result: unknown }[] = [];
-  const ctx = { channel: "chat" as const, userId: staff.id, clientId: null, document };
+  const ctx = { channel: "chat" as const, userId: staff.id, clientId: staff.clientId, document };
   const meta = requestMeta(req);
   const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
   const conversation = await withAttachments(readHistory(body.history), attachmentIds);
+  const surface = body.surface === "whatsapp" ? "whatsapp" : "app";
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
-    describePage(page),
+    surface === "whatsapp" ? WHATSAPP_RULES(staff.name) : describePage(page),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
@@ -375,6 +392,7 @@ export const POST = apiRoute(async (req) => {
     channel: "chat",
     method: "message",
     userId: staff.id,
+    clientId: staff.clientId,
     ...meta,
     input: { mode, message, rentalId, leadId, partnerContractId, page, attachmentIds },
     output: {
