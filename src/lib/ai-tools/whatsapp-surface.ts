@@ -27,6 +27,7 @@ export function whatsappRules(name: string): string {
     "Não há tela nem botões aqui: não diga \"clique\", \"veja na tela\" nem \"Preencher na tela\". Para algo que só se faz no sistema, diga onde (ex.: Locações › LOC-…).",
     "ESCRITAS: as ferramentas que gravam não gravam na hora; criam uma ação que a pessoa aprova AQUI, conversando. Mostre o resumo do que será feito e pergunte se pode fazer. Nunca diga que já foi feito antes de confirmar.",
     "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
+    "OPÇÕES: quando usar oferecer_opcoes, elas aparecem numeradas logo abaixo da sua resposta, com a pergunta. Então não repita a pergunta nem liste as opções no seu texto: no máximo uma frase curta antes (ex.: \"Não achei esse nome exatamente.\").",
     "Diga sempre \"veículo\", nunca \"moto\".",
   ].join("\n");
 }
