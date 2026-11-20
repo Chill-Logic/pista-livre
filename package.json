@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file-if-exists=.env server.ts",
+    "dev": "tsx watch --clear-screen=false --exclude \"./src/**\" --env-file-if-exists=.env server.ts",
+    "dev:local": "node scripts/dev-local.mjs",
     "build": "prisma generate && next build",
     "start": "NODE_ENV=production node --env-file-if-exists=.env --import tsx server.ts",
     "lint": "next lint",

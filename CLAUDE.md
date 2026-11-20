@@ -291,6 +291,8 @@ docker compose up dev              # DEV: hot reload (bind-mount + next dev, mig
 docker compose up production       # PROD: build cheia (paridade com Railway)
 docker compose down                # derruba tudo (simétrico)
 ```
+- **No Windows, prefira `npm run dev:local`** (`scripts/dev-local.mjs`): só o `db` fica no Docker; aplica as migrations, gera o client e sobe o dev na máquina (`-- --seed` roda o seed antes). O banco é sempre o do compose (`localhost:5434`, ou `DEV_DATABASE_URL`). Motivo (medido em 2026-11-20): com o código no `C:\`, o `up dev` lê cada arquivo por montagem 9p (~100 ms/arquivo) e os watchers por polling varrem tudo — ~7 min para subir e 90 s na 1ª chamada, contra ~40 s e 2,6 s na máquina. A porta 3000 precisa estar livre (`docker compose stop production`).
+- O `tsx watch` do `dev` ignora `src/**` (`--exclude`): só `server.ts` reinicia o processo; as rotas recarregam pelo HMR do Next. Mudou job/socket em `src`, reinicie à mão.
 - `-d` p/ background; `--build` na 1ª vez de cada modo (ou ao mudar deps / rodar prod após editar). **Sempre nomeie o modo** — `up` sem argumento tentaria subir os dois apps (conflito na :3000). DB local em `:5433`. Login: `admin@pistalivre.dev` / `admin123`.
 - Migrations (sem `migrate dev`, interativo): `prisma migrate diff ... --script` (ver gotcha) + `npm run db:deploy`.
 - Dentro do container: `docker compose exec dev sh -c "npx tsc --noEmit"`, `... npx next lint --dir src`, `... npm run db:seed`.
