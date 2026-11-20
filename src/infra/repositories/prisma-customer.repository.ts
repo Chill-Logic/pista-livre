@@ -332,16 +332,22 @@ export class PrismaCustomerRepository implements CustomerRepository {
   // Raw SQL because Prisma can't filter by month/day of a DateTime. `birthDate`
   // is a calendar date stored at midnight UTC in a `timestamp` column, so the
   // extracted parts ARE the UTC parts — no timezone conversion here (the caller
-  // already resolved "today" in Brasília). Test customers stay out of the feed.
+  // already resolved "today" in Brasília). Test customers stay out of the feed,
+  // and so does anyone without an ACTIVE rental (owner's call, 2026-11-20: a
+  // customer who isn't renting now gives the team no follow-up).
   async findBirthdays(month: number, day: number): Promise<BirthdayPerson[]> {
     return this.db.$queryRaw<BirthdayPerson[]>`
-      SELECT "id", "name", "birthDate"
-      FROM "customers"
-      WHERE "birthDate" IS NOT NULL
-        AND "isTest" = false
-        AND EXTRACT(MONTH FROM "birthDate")::int = ${month}
-        AND EXTRACT(DAY FROM "birthDate")::int = ${day}
-      ORDER BY "name" ASC
+      SELECT c."id", c."name", c."birthDate"
+      FROM "customers" c
+      WHERE c."birthDate" IS NOT NULL
+        AND c."isTest" = false
+        AND EXTRACT(MONTH FROM c."birthDate")::int = ${month}
+        AND EXTRACT(DAY FROM c."birthDate")::int = ${day}
+        AND EXISTS (
+          SELECT 1 FROM "rentals" r
+          WHERE r."customerId" = c."id" AND r."status" = 'ACTIVE'
+        )
+      ORDER BY c."name" ASC
     `;
   }
 
