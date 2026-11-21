@@ -10,7 +10,9 @@ export type AiSessionType =
   /** The assistant outside an editor (any screen), with attachments. */
   | "assistant_chat"
   /** A customer document (CNH, RG, comprovante) read to prefill the form. */
-  | "customer_document_read";
+  | "customer_document_read"
+  /** WhatsApp group: is this message (no trigger) still for the bot? */
+  | "whatsapp_continuation";
 
 /**
  * Where the cost came from (`AiUsage.originType` + `originId`). A draft that

@@ -64,6 +64,11 @@ export interface AiToolContext {
   document?: AiToolDocument;
   /** The chat through the WhatsApp bot: no screen, writes are approved by talking. */
   surface?: "whatsapp";
+  /**
+   * WhatsApp group the message came from (`wa:<clientId>:<chatId>`): a write
+   * proposed here can be decided by someone else of the team, only here.
+   */
+  conversationKey?: string;
 }
 
 export type AiAuditChannel = AiChannel | "oauth" | "admin";

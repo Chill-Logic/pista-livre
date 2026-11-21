@@ -413,6 +413,7 @@ export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
   connection_test: "Teste de conexão",
   vehicle_document_read: "Leitura do documento do veículo",
   assistant_chat: "Assistente (fora do editor)",
+  whatsapp_continuation: "WhatsApp: a conversa é com o bot?",
   customer_document_read: "Leitura de documento do cliente",
 };
 

@@ -12,6 +12,8 @@ import {
   CANCEL_PENDING_TOOL,
   CONFIRM_PENDING_TOOL,
   choicesAsText,
+  conversationKeyOf,
+  mayDecideFor,
   pendingActionTools,
   pendingActionsContext,
   pendingIdFrom,
@@ -22,6 +24,7 @@ import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
+import { classifyContinuation } from "@/lib/ai-tools/whatsapp-continuation";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { describePage } from "./page-context";
@@ -236,6 +239,34 @@ export const POST = apiRoute(async (req) => {
   if (!config) {
     throw new ValidationError("A IA não está configurada. Peça ao administrador para configurar em Empresa › Integrações.");
   }
+  // WhatsApp only through a service app (the bridge): the person's own login
+  // keeps the screen's flow (buttons), whatever the body says.
+  const surface: "whatsapp" | "app" = body.surface === "whatsapp" && staff.clientId ? "whatsapp" : "app";
+  // The group the message came from (null in private): a write proposed there
+  // can be decided by someone else of the team, only there.
+  const conversationKey = surface === "whatsapp" ? conversationKeyOf(staff.clientId, body.conversation) : null;
+  // Group, no trigger, right after the bot answered this person: the bridge
+  // asks whether the message still is for the bot. A small model decides; no
+  // means silence (nothing else runs, nothing is audited as a message).
+  const addressed = !(conversationKey && body.addressed === false);
+  if (!addressed) {
+    const forBot = await classifyContinuation(
+      config,
+      { history: readHistory(body.history), speaker: staff.name, message },
+      (usage) =>
+        container.aiUsage.record({
+          trace: { userId: staff.id, origin: { type: "ASSISTANT", id: null } },
+          sessionType: "whatsapp_continuation",
+          provider: config.provider,
+          usage,
+        }),
+    );
+    if (!forBot) return NextResponse.json({ reply: "", silent: true });
+  }
+  // The bot's message this one replies to carried these action ids (the bridge echoes them).
+  const repliedTo = Array.isArray(body.replyToRefs)
+    ? body.replyToRefs.filter((r): r is string => typeof r === "string").slice(0, 10)
+    : [];
   const tools = await container.aiPermissions.effectiveTools(staff.id, staff.role, "chat");
   if (tools.length === 0) throw new ValidationError("Você não tem ferramentas de IA liberadas. Fale com o administrador.");
   const allowed = new Set(tools.map((t) => t.name));
@@ -266,33 +297,28 @@ export const POST = apiRoute(async (req) => {
   const actions: AiPendingActionView[] = [];
   // What the agent read, for "Mostrar onde vi isso".
   const reads: { tool: string; input: unknown; result: unknown }[] = [];
-  // WhatsApp only through a service app (the bridge): the person's own login
-  // keeps the screen's flow (buttons), whatever the body says.
-  const surface: "whatsapp" | "app" = body.surface === "whatsapp" && staff.clientId ? "whatsapp" : "app";
   const ctx: AiToolContext = {
     channel: "chat",
     userId: staff.id,
     clientId: staff.clientId,
     document,
     ...(surface === "whatsapp" ? { surface: "whatsapp" as const } : {}),
+    ...(conversationKey ? { conversationKey } : {}),
   };
   const meta = requestMeta(req);
   const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
   const conversation = await withAttachments(readHistory(body.history), attachmentIds);
-  // What this person asked for through the bot and still has to approve (or not).
-  const pending =
-    surface === "whatsapp"
-      ? await prisma.aiPendingAction.findMany({
-          where: { userId: staff.id, clientId: staff.clientId, status: "PENDING", expiresAt: { gt: new Date() } },
-          orderBy: { createdAt: "desc" },
-          take: 5,
-          select: { id: true, summary: true, expiresAt: true, createdAt: true },
-        })
-      : [];
+  // What waits for a "sim": in private, what this person asked; in a group,
+  // what anyone asked in THIS group that this person may decide (same level
+  // or above, tool granted to them too).
+  const pending = surface === "whatsapp" ? await decidablePending(staff, conversationKey, allowed) : [];
+  // A group message that only continues the conversation never approves (a
+  // "sim" to a colleague mustn't run anything): reply to the bot or call it.
+  const canDecide = addressed;
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
-    pendingActionsContext(pending),
+    pendingActionsContext(pending, { canDecide, repliedTo }),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
@@ -312,20 +338,27 @@ export const POST = apiRoute(async (req) => {
     if (!actionId) {
       return { ok: false, result: null, content: "Esse acao_id não está entre as ações aguardando a aprovação desta pessoa." };
     }
+    const onBehalf = conversationKey ? { conversationKey, approverRole: staff.role } : undefined;
     try {
       if (name === CANCEL_PENDING_TOOL) {
-        await cancelAction(actionId, staff.id, meta);
+        await cancelAction(actionId, staff.id, meta, onBehalf);
         return { ok: true, result: { cancelada: true }, content: JSON.stringify({ cancelada: true, nada_foi_feito: true }) };
       }
       const done = await confirmAction(
         { id: actionId },
         { channel: "chat", userId: staff.id, clientId: staff.clientId, allowed },
         meta,
+        { onBehalf },
       );
       return {
         ok: true,
         result: done.result,
-        content: JSON.stringify({ feito: true, resumo: done.summary, resultado: done.result }),
+        content: JSON.stringify({
+          feito: true,
+          resumo: done.summary,
+          resultado: done.result,
+          ...(done.requestedBy ? { pedida_por: done.requestedBy, aprovada_por: staff.name } : {}),
+        }),
       };
     } catch (e) {
       return { ok: false, result: null, content: isDomainError(e) ? e.message : "Não consegui concluir a ação." };
@@ -353,7 +386,7 @@ export const POST = apiRoute(async (req) => {
     attachments: conversation.attachments,
     tools: [
       ...tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
-      ...(pending.length > 0 ? pendingActionTools() : []),
+      ...(pending.length > 0 && canDecide ? pendingActionTools() : []),
     ],
     execute: async (name, input) => {
       if (name === CONFIRM_PENDING_TOOL || name === CANCEL_PENDING_TOOL) {
@@ -444,7 +477,16 @@ export const POST = apiRoute(async (req) => {
     userId: staff.id,
     clientId: staff.clientId,
     ...meta,
-    input: { mode, message, rentalId, leadId, partnerContractId, page, attachmentIds },
+    input: {
+      mode,
+      message,
+      rentalId,
+      leadId,
+      partnerContractId,
+      page,
+      attachmentIds,
+      ...(conversationKey ? { conversa: conversationKey, chamadoDireto: addressed } : {}),
+    },
     output: {
       reply: response.reply,
       changed: response.changed,
@@ -487,6 +529,48 @@ export const POST = apiRoute(async (req) => {
     },
   });
 });
+
+/**
+ * The pending writes this message may decide. Private (no group): the
+ * person's own, as always. Group: anyone's asked in this group, when the
+ * person may decide for them (`mayDecideFor`) and holds the tool too — the
+ * same rules `confirmAction` checks again.
+ */
+async function decidablePending(
+  staff: { id: string; role: string; clientId: string | null },
+  conversationKey: string | null,
+  allowed: ReadonlySet<string>,
+) {
+  const select = { id: true, summary: true, expiresAt: true, createdAt: true, userId: true, tool: true };
+  const live = { status: "PENDING", expiresAt: { gt: new Date() } };
+  if (!conversationKey) {
+    const rows = await prisma.aiPendingAction.findMany({
+      where: { ...live, userId: staff.id, clientId: staff.clientId },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select,
+    });
+    return rows.map((r) => ({ ...r, requestedBy: null }));
+  }
+  const rows = await prisma.aiPendingAction.findMany({
+    where: { ...live, conversationKey },
+    orderBy: { createdAt: "desc" },
+    take: 10,
+    select,
+  });
+  const people = await prisma.user.findMany({
+    where: { id: { in: [...new Set(rows.map((r) => r.userId))] } },
+    select: { id: true, name: true, role: true },
+  });
+  const byId = new Map(people.map((p) => [p.id, p]));
+  return rows
+    .filter((r) => {
+      const requester = byId.get(r.userId);
+      return !!requester && allowed.has(r.tool) && mayDecideFor(staff, requester, true);
+    })
+    .slice(0, 5)
+    .map((r) => ({ ...r, requestedBy: r.userId === staff.id ? null : (byId.get(r.userId)?.name ?? null) }));
+}
 
 /** A live event of the chat (Accept: text/event-stream). */
 type ChatEvent = {

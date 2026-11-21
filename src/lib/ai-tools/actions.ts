@@ -5,6 +5,7 @@ import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import type { AiToolRequestMeta } from "./runner";
+import { mayDecideFor } from "./whatsapp-surface";
 import type { AiProposalForm, AiWriteProposal, AiWriteTool } from "./shared";
 
 /** Long enough to read and say "sim"; short enough not to linger. */
@@ -50,6 +51,7 @@ export async function proposeAction(
       summary: proposal.summary,
       details: json(proposal.details),
       expiresAt: new Date(Date.now() + ACTION_TTL_MS),
+      conversationKey: ctx.conversationKey ?? null,
     },
   });
   return {
@@ -74,6 +76,42 @@ export interface AiActionCaller {
 }
 
 /**
+ * WhatsApp group: someone of the team deciding an action another person asked
+ * for in that same group ("pode, eu confirmo pelo Jhonathan").
+ */
+export interface OnBehalfOf {
+  conversationKey: string;
+  approverRole: string;
+}
+
+/**
+ * Is the caller the one who asked, or allowed to decide for them? Allowed only
+ * in the group where it was asked, at the same level or above, and the
+ * requester must still hold the tool (the action runs as them).
+ */
+async function decider(
+  row: { userId: string; tool: string; conversationKey: string | null; channel: string },
+  callerId: string,
+  onBehalf: OnBehalfOf | undefined,
+): Promise<{ ok: true; requester: { id: string; name: string } | null } | { ok: false; message: string }> {
+  if (row.userId === callerId) return { ok: true, requester: null };
+  if (!onBehalf || !row.conversationKey || row.conversationKey !== onBehalf.conversationKey) {
+    return { ok: false, message: "Ação não encontrada." };
+  }
+  const requester = await prisma.user.findUnique({ where: { id: row.userId }, select: { id: true, name: true, role: true } });
+  if (!requester) return { ok: false, message: "Ação não encontrada." };
+  const same = row.conversationKey === onBehalf.conversationKey;
+  if (!mayDecideFor({ id: callerId, role: onBehalf.approverRole }, requester, same)) {
+    return { ok: false, message: `Só quem pediu (${requester.name}) ou alguém de nível igual ou acima pode decidir esta ação.` };
+  }
+  const theirs = await container.aiPermissions.effectiveTools(requester.id, requester.role, row.channel as AiChannel);
+  if (!theirs.some((t) => t.name === row.tool)) {
+    return { ok: false, message: `${requester.name} não tem mais a ferramenta "${row.tool}" liberada.` };
+  }
+  return { ok: true, requester: { id: requester.id, name: requester.name } };
+}
+
+/**
  * Runs a pending action once the person confirmed. Only the person who asked
  * (and, on MCP, the same authorization), only while PENDING and not expired,
  * only with the tool still granted. Taken atomically (PENDING → RUNNING), so a
@@ -89,8 +127,8 @@ export async function confirmAction(
    * (e.g. the MCP): the channel/authorization match is replaced by the login.
    * Still only who asked, once, unexpired, tool still granted on that channel.
    */
-  opts: { fromScreen?: boolean } = {},
-): Promise<{ id: string; tool: string; summary: string; result: unknown }> {
+  opts: { fromScreen?: boolean; onBehalf?: OnBehalfOf } = {},
+): Promise<{ id: string; tool: string; summary: string; result: unknown; requestedBy?: string }> {
   const started = Date.now();
   const where = "id" in ref ? { id: ref.id } : { tokenHash: hashToken(ref.token) };
   const row = await prisma.aiPendingAction.findUnique({ where });
@@ -105,12 +143,13 @@ export async function confirmAction(
 
   if (
     !row ||
-    row.userId !== caller.userId ||
     row.channel !== caller.channel ||
     (caller.channel === "mcp" && !opts.fromScreen && row.grantId !== (meta.grantId ?? null))
   ) {
     return fail("Ação não encontrada.", null);
   }
+  const who = await decider(row, caller.userId, opts.onBehalf);
+  if (!who.ok) return fail(who.message, who.message === "Ação não encontrada." ? null : row.id);
   if (row.status !== "PENDING") return fail("Esta ação já foi decidida.");
   if (row.expiresAt <= new Date()) {
     await prisma.aiPendingAction.updateMany({ where: { id: row.id, status: "PENDING" }, data: { status: "CANCELLED", error: "expirada" } });
@@ -126,7 +165,8 @@ export async function confirmAction(
   });
   if (taken.count !== 1) return fail("Esta ação já foi decidida.");
 
-  const ctx: AiToolContext = { channel: caller.channel, userId: caller.userId, clientId: caller.clientId };
+  // On someone's behalf, it runs as who asked (the record is theirs); who approved goes to the audit.
+  const ctx: AiToolContext = { channel: caller.channel, userId: row.userId, clientId: caller.clientId };
   let result: unknown = null;
   let error: string | null = null;
   try {
@@ -142,18 +182,37 @@ export async function confirmAction(
   await container.aiPermissions.audit({
     channel: caller.channel, method: "action.confirm", tool: row.tool, userId: caller.userId,
     clientId: caller.clientId, grantId: meta.grantId ?? null, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
-    input: { actionId: row.id, summary: row.summary, payload: row.payload, ...(opts.fromScreen ? { confirmadaNaTela: true } : {}) },
+    input: {
+      actionId: row.id,
+      summary: row.summary,
+      payload: row.payload,
+      ...(opts.fromScreen ? { confirmadaNaTela: true } : {}),
+      ...(who.requester ? { pedidaPor: who.requester.id, aprovadaNoLugarDe: who.requester.name } : {}),
+    },
     output: error ? null : result,
     ok: !error, error, durationMs: Date.now() - started,
   });
   if (error) throw new ValidationError(error);
-  return { id: row.id, tool: row.tool, summary: row.summary, result };
+  return {
+    id: row.id,
+    tool: row.tool,
+    summary: row.summary,
+    result,
+    ...(who.requester ? { requestedBy: who.requester.name } : {}),
+  };
 }
 
 /** "Cancelar" on the chat: the action is dropped (only by who asked). Audited. */
-export async function cancelAction(id: string, userId: string, meta: AiToolRequestMeta): Promise<void> {
+export async function cancelAction(
+  id: string,
+  userId: string,
+  meta: AiToolRequestMeta,
+  onBehalf?: OnBehalfOf,
+): Promise<void> {
   const row = await prisma.aiPendingAction.findUnique({ where: { id } });
-  if (!row || row.userId !== userId) throw new ValidationError("Ação não encontrada.");
+  if (!row) throw new ValidationError("Ação não encontrada.");
+  const who = await decider(row, userId, onBehalf);
+  if (!who.ok) throw new ValidationError(who.message);
   const done = await prisma.aiPendingAction.updateMany({
     where: { id, status: "PENDING" },
     data: { status: "CANCELLED", decidedAt: new Date() },
@@ -161,7 +220,8 @@ export async function cancelAction(id: string, userId: string, meta: AiToolReque
   await container.aiPermissions.audit({
     channel: row.channel as AiChannel, method: "action.cancel", tool: row.tool, userId,
     clientId: row.clientId, ip: meta.ip ?? null, userAgent: meta.userAgent ?? null,
-    input: { actionId: id, summary: row.summary }, ok: done.count === 1,
+    input: { actionId: id, summary: row.summary, ...(who.requester ? { pedidaPor: who.requester.id, recusadaNoLugarDe: who.requester.name } : {}) },
+    ok: done.count === 1,
     error: done.count === 1 ? null : "Esta ação já foi decidida.",
   });
   if (done.count !== 1) throw new ValidationError("Esta ação já foi decidida.");

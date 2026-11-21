@@ -15,6 +15,38 @@ export interface PendingForPrompt {
   summary: string;
   expiresAt: Date;
   createdAt: Date;
+  /** Someone else of the group asked (null/absent = the person talking now). */
+  requestedBy?: string | null;
+}
+
+/** Who outranks whom. Unknown roles rank lowest (never above anyone). */
+const ROLE_RANK: Record<string, number> = { AGENT: 1, ADMIN: 2 };
+
+/**
+ * May this person approve (or refuse) an action someone else asked for? Only
+ * in the same group, and at the same level or above ("o agente aprova o
+ * pedido de outro agente; o admin aprova o de qualquer um"). The tool itself
+ * is checked apart: both must hold it.
+ */
+export function mayDecideFor(
+  approver: { id: string; role: string },
+  requester: { id: string; role: string },
+  sameConversation: boolean,
+): boolean {
+  if (approver.id === requester.id) return true;
+  if (!sameConversation) return false;
+  return (ROLE_RANK[approver.role] ?? 0) >= (ROLE_RANK[requester.role] ?? Number.POSITIVE_INFINITY);
+}
+
+/**
+ * The group a WhatsApp message came from, as the pending actions keep it
+ * (`wa:<clientId>:<chatId>`). Null for a private chat: there each one decides
+ * only what they asked.
+ */
+export function conversationKeyOf(clientId: string | null, conversation: unknown): string | null {
+  const c = conversation as { id?: unknown; group?: unknown } | null;
+  if (!clientId || !c || c.group !== true || typeof c.id !== "string" || !c.id.trim()) return null;
+  return `wa:${clientId}:${c.id.trim().slice(0, 120)}`;
 }
 
 const hhmm = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
@@ -22,7 +54,7 @@ const hhmm = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", h
 /** The rules of the channel (variable context, after the cache mark). */
 export function whatsappRules(name: string): string {
   return [
-    `CANAL: WhatsApp (grupo da equipe ou conversa privada), falando com ${name}. O histórico traz as mensagens do grupo como "[hora] Nome: texto"; responda só ao pedido de agora.`,
+    `CANAL: WhatsApp (grupo da equipe ou conversa privada), falando com ${name}. O histórico traz as mensagens do grupo como "[hora] Nome: texto"; responda só ao pedido de agora, que é de ${name} (no grupo, outras pessoas podem ter falado antes).`,
     "FORMATO: curto, como numa conversa de WhatsApp. Sem tabelas e sem títulos; listas curtas com •. Negrito com *assim*. Dado para copiar (e-mail, PIX, CNPJ, link, código) em linha própria, sozinho.",
     "Não há tela nem botões aqui: não diga \"clique\", \"veja na tela\" nem \"Preencher na tela\". Para algo que só se faz no sistema, diga onde (ex.: Locações › LOC-…).",
     "ESCRITAS: as ferramentas que gravam não gravam na hora; criam uma ação que a pessoa aprova AQUI, conversando. Mostre o resumo do que será feito e pergunte se pode fazer. Nunca diga que já foi feito antes de confirmar.",
@@ -36,14 +68,40 @@ export function whatsappRules(name: string): string {
  * The person's actions waiting for a "sim", with how to decide them. Empty when
  * there are none (then the confirm/cancel tools aren't offered either).
  */
-export function pendingActionsContext(pending: PendingForPrompt[]): string {
+export interface PendingContextOptions {
+  /**
+   * May this message decide? False for a group message that only continues the
+   * conversation (no trigger, no reply to the bot): then the bot says how to
+   * approve instead of approving.
+   */
+  canDecide?: boolean;
+  /** The acao_id of the proposal this message replies to, when it does. */
+  repliedTo?: string[];
+}
+
+export function pendingActionsContext(pending: PendingForPrompt[], opts: PendingContextOptions = {}): string {
   if (pending.length === 0) return "";
+  const { canDecide = true, repliedTo = [] } = opts;
   const lines = pending.map(
-    (p) => `• acao_id ${p.id}: ${p.summary} (pedida às ${hhmm.format(p.createdAt)}, vale até ${hhmm.format(p.expiresAt)})`,
+    (p) =>
+      `• acao_id ${p.id}: ${p.summary} (pedida ${p.requestedBy ? `por ${p.requestedBy} ` : ""}às ${hhmm.format(p.createdAt)}, vale até ${hhmm.format(p.expiresAt)})` +
+      (repliedTo.includes(p.id) ? " ← a mensagem de agora responde a esta proposta" : ""),
   );
+  const others = pending.some((p) => p.requestedBy);
+  const head = others
+    ? "AÇÕES AGUARDANDO APROVAÇÃO NESTE GRUPO (quem fala agora pode decidir no lugar de quem pediu):"
+    : "AÇÕES AGUARDANDO A APROVAÇÃO DESTA PESSOA (pedidas por ela aqui no WhatsApp):";
+  if (!canDecide) {
+    return [
+      head,
+      ...lines,
+      "Esta mensagem não decide nada: no grupo, para aprovar ou recusar, é preciso responder à sua mensagem com a proposta ou chamar você pelo nome. Se ela parecer aprovar ou recusar, diga isso em uma frase curta.",
+    ].join("\n");
+  }
   return [
-    "AÇÕES AGUARDANDO A APROVAÇÃO DESTA PESSOA (pedidas por ela aqui no WhatsApp):",
+    head,
     ...lines,
+    ...(others ? ['Ao concluir a de outra pessoa, diga quem pediu e quem aprovou (ex.: "Feito. Pedido por Fulano, aprovado por Beltrano.").'] : []),
     `Se a mensagem de agora APROVA claramente uma delas ("sim", "pode", "manda", "faz", "confirmo", "manda bala", "bora"…), chame ${CONFIRM_PENDING_TOOL} com o acao_id e conte o resultado.`,
     `Se recusa ("não", "deixa", "cancela", "espera"), chame ${CANCEL_PENDING_TOOL}. Se pede para mudar algo, cancele e proponha de novo com a mudança.`,
     "Se houver mais de uma e não der para saber qual, pergunte. Se a mensagem fala de outra coisa, não decida nada: responda ao que foi pedido.",

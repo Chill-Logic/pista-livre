@@ -4,6 +4,8 @@ import {
   CANCEL_PENDING_TOOL,
   CONFIRM_PENDING_TOOL,
   choicesAsText,
+  conversationKeyOf,
+  mayDecideFor,
   pendingActionTools,
   pendingActionsContext,
   pendingIdFrom,
@@ -94,5 +96,66 @@ describe("WhatsApp: opções viram texto", () => {
       choicesAsText("", { question: "Qual?", options: ["A", "B"] }),
       "Qual?\n\n1. A\n2. B\n\nResponda com o número ou o nome.",
     );
+  });
+});
+
+describe("WhatsApp: decidir no lugar de quem pediu", () => {
+  const jhon = { id: "u1", role: "ADMIN" };
+  const gabriel = { id: "u2", role: "ADMIN" };
+  const karina = { id: "u3", role: "AGENT" };
+  const leo = { id: "u4", role: "AGENT" };
+
+  it("quem pediu sempre decide, em qualquer conversa", () => {
+    assert.equal(mayDecideFor(karina, karina, false), true);
+  });
+
+  it("no mesmo grupo, nível igual ou acima decide pelo outro", () => {
+    assert.equal(mayDecideFor(gabriel, jhon, true), true);
+    assert.equal(mayDecideFor(leo, karina, true), true);
+    assert.equal(mayDecideFor(jhon, karina, true), true);
+  });
+
+  it("agente não decide o pedido de um admin", () => {
+    assert.equal(mayDecideFor(karina, jhon, true), false);
+  });
+
+  it("fora do grupo onde foi pedida, só quem pediu", () => {
+    assert.equal(mayDecideFor(gabriel, jhon, false), false);
+  });
+
+  it("papel desconhecido nunca fica acima de ninguém", () => {
+    assert.equal(mayDecideFor({ id: "x", role: "PARTNER" }, karina, true), false);
+    assert.equal(mayDecideFor(jhon, { id: "y", role: "OWNER" }, true), false);
+  });
+
+  it("a chave da conversa só existe em grupo e com app de serviço", () => {
+    assert.equal(conversationKeyOf("app1", { id: "123@g.us", group: true }), "wa:app1:123@g.us");
+    assert.equal(conversationKeyOf("app1", { id: "5521@s.whatsapp.net", group: false }), null);
+    assert.equal(conversationKeyOf(null, { id: "123@g.us", group: true }), null);
+    assert.equal(conversationKeyOf("app1", undefined), null);
+  });
+
+  it("no grupo, a lista diz quem pediu, marca a proposta respondida e pede os dois nomes", () => {
+    const text = pendingActionsContext(
+      [
+        { id: "a1", summary: "Anotar no cliente Fulano", requestedBy: "Jhonathan", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") },
+        { id: "a2", summary: "Lançar débito", requestedBy: null, createdAt: at("2026-11-21T13:01:00Z"), expiresAt: at("2026-11-21T13:11:00Z") },
+      ],
+      { repliedTo: ["a1"] },
+    );
+    assert.match(text, /NESTE GRUPO/);
+    assert.match(text, /acao_id a1: Anotar no cliente Fulano \(pedida por Jhonathan às 10:00/);
+    assert.match(text, /acao_id a1.*← a mensagem de agora responde a esta proposta/);
+    assert.doesNotMatch(text, /acao_id a2.*← a mensagem/);
+    assert.match(text, /Pedido por Fulano, aprovado por Beltrano/);
+  });
+
+  it("mensagem que só continua a conversa no grupo não decide", () => {
+    const text = pendingActionsContext(
+      [{ id: "a1", summary: "Anotar", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") }],
+      { canDecide: false },
+    );
+    assert.match(text, /não decide nada/);
+    assert.doesNotMatch(text, new RegExp(CONFIRM_PENDING_TOOL));
   });
 });
