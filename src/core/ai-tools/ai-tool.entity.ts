@@ -69,6 +69,8 @@ export interface AiToolContext {
    * proposed here can be decided by someone else of the team, only here.
    */
   conversationKey?: string;
+  /** WhatsApp private chat (only the person reads the answer). Unknown = treated as not private. */
+  privateChat?: boolean;
 }
 
 export type AiAuditChannel = AiChannel | "oauth" | "admin";

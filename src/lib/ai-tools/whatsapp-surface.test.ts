@@ -3,9 +3,11 @@ import { describe, it } from "node:test";
 import {
   CANCEL_PENDING_TOOL,
   CONFIRM_PENDING_TOOL,
+  chatIdOfConversationKey,
   choicesAsText,
   conversationKeyOf,
   decidedActionsContext,
+  groupReadScope,
   mayDecideFor,
   pendingActionTools,
   pendingActionsContext,
@@ -185,5 +187,31 @@ describe("WhatsApp: o que já foi decidido na conversa", () => {
     );
     assert.match(text, /NÃO PODE APROVAR NEM RECUSAR/);
     assert.match(text, /Não diga que entendeu como aprovação/);
+  });
+});
+
+describe("WhatsApp: ler grupos sem vazar para quem lê a resposta", () => {
+  const key = "wa:app1:120363406495860957@g.us";
+
+  it("a chave da conversa devolve o id do grupo", () => {
+    assert.equal(chatIdOfConversationKey(key), "120363406495860957@g.us");
+    assert.equal(chatIdOfConversationKey(null), null);
+    assert.equal(chatIdOfConversationKey("lixo"), null);
+  });
+
+  it("dentro de um grupo, só aquele grupo, peça o que pedir", () => {
+    assert.deepEqual(groupReadScope({ surface: "whatsapp", conversationKey: key }, "livreto"), {
+      scope: "here",
+      group: "120363406495860957@g.us",
+    });
+  });
+
+  it("no privado do bot, nas telas e no MCP, os grupos da pessoa", () => {
+    assert.deepEqual(groupReadScope({ surface: "whatsapp", privateChat: true }, "livreto"), { scope: "mine", group: "livreto" });
+    assert.deepEqual(groupReadScope({}, undefined), { scope: "mine", group: undefined });
+  });
+
+  it("WhatsApp sem dizer de que conversa veio: não lê nada", () => {
+    assert.deepEqual(groupReadScope({ surface: "whatsapp" }, "livreto"), { scope: "denied" });
   });
 });

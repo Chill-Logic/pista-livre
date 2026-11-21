@@ -43,6 +43,32 @@ export function mayDecideFor(
  * (`wa:<clientId>:<chatId>`). Null for a private chat: there each one decides
  * only what they asked.
  */
+/**
+ * The group id inside a conversation key (`wa:<clientId>:<chatId>` → chatId).
+ * Used to keep a group's answer about THAT group only: whatever the bot says
+ * there, everyone in the group reads.
+ */
+export function chatIdOfConversationKey(key: string | null | undefined): string | null {
+  const m = key ? /^wa:[^:]+:(.+)$/.exec(key) : null;
+  return m ? m[1] : null;
+}
+
+/**
+ * Which groups a "what was said in the group" read may cover, by who will READ
+ * the answer: in a group, only that group (everyone there reads it); in the
+ * person's private chat, the screens or the MCP, the person's groups; a
+ * WhatsApp message whose chat is unknown, none (never assume it's private).
+ */
+export function groupReadScope(
+  ctx: { surface?: "whatsapp"; conversationKey?: string; privateChat?: boolean },
+  asked: string | undefined,
+): { scope: "here"; group: string } | { scope: "mine"; group: string | undefined } | { scope: "denied" } {
+  if (ctx.surface !== "whatsapp") return { scope: "mine", group: asked };
+  const here = chatIdOfConversationKey(ctx.conversationKey);
+  if (here) return { scope: "here", group: here };
+  return ctx.privateChat === true ? { scope: "mine", group: asked } : { scope: "denied" };
+}
+
 export function conversationKeyOf(clientId: string | null, conversation: unknown): string | null {
   const c = conversation as { id?: unknown; group?: unknown } | null;
   if (!clientId || !c || c.group !== true || typeof c.id !== "string" || !c.id.trim()) return null;
@@ -60,6 +86,7 @@ export function whatsappRules(name: string): string {
     "ESCRITAS: as ferramentas que gravam não gravam na hora; criam uma ação que a pessoa aprova AQUI, conversando. Mostre o resumo do que será feito e pergunte se pode fazer. Nunca diga que já foi feito antes de confirmar.",
     "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
     "OPÇÕES: quando usar oferecer_opcoes, elas aparecem numeradas logo abaixo da sua resposta, com a pergunta. Então não repita a pergunta nem liste as opções no seu texto: no máximo uma frase curta antes (ex.: \"Não achei esse nome exatamente.\").",
+    "No grupo, todos leem a sua resposta: nunca cite outros grupos (nem o nome) nem o que se disse neles.",
     "Diga sempre \"veículo\", nunca \"moto\".",
   ].join("\n");
 }

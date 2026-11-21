@@ -3,6 +3,7 @@ import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { type AiTool, parse } from "../shared";
+import { groupReadScope } from "../whatsapp-surface";
 
 const input = z.object({
   grupo: z.string().trim().max(120).optional(),
@@ -24,7 +25,7 @@ export const WHATSAPP_TOOLS: AiTool[] = [
     name: "conversa_do_grupo",
     title: "Ler a conversa do grupo do WhatsApp",
     description:
-      'Use para "o que o Leo disse nos últimos áudios?", "resume o que falaram no grupo hoje", "o que a Karina mandou no grupo?". Lê as últimas mensagens dos grupos do WhatsApp em que o Livrinho está liberado E a pessoa participa (a ponte confere no próprio WhatsApp): autor, texto e horário; áudios já vêm transcritos, marcados "(áudio)" — a transcrição é automática e pode ter erros. Guardadas por 7 dias. grupo = pedaço do nome (vazio = todos os grupos da pessoa); autor = pedaço do nome de quem falou; quantidade = até 100 (padrão 40). Num resumo, diga de que grupo veio.',
+      'Use para "o que o Leo disse nos últimos áudios?", "resume o que falaram no grupo hoje", "o que a Karina mandou no grupo?". Lê as últimas mensagens dos grupos do WhatsApp em que o Livrinho está liberado E a pessoa participa (a ponte confere no próprio WhatsApp): autor, texto e horário; áudios já vêm transcritos, marcados "(áudio)" — a transcrição é automática e pode ter erros. Guardadas por 7 dias. Dentro de um grupo do WhatsApp, lê SÓ aquele grupo (nunca cite outros grupos ali: todos do grupo leem a resposta); no privado, nas telas e no MCP, os grupos da pessoa. grupo = pedaço do nome (vazio = todos os grupos da pessoa); autor = pedaço do nome de quem falou; quantidade = até 100 (padrão 40).',
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -36,7 +37,15 @@ export const WHATSAPP_TOOLS: AiTool[] = [
       },
     },
     async run(raw, ctx) {
-      const { grupo, autor, quantidade } = parse(input, raw);
+      const { grupo: asked, autor, quantidade } = parse(input, raw);
+      // In a group, the answer is read by everyone there: only THAT group, ever
+      // (another group's name or content would leak to people who aren't in it).
+      const scope = groupReadScope(ctx, asked);
+      if (scope.scope === "denied") {
+        return { aviso: "Não sei de que conversa veio este pedido; por segurança, não leio grupos aqui." };
+      }
+      const here = scope.scope === "here";
+      const grupo = scope.group;
       const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { phone: true } });
       if (!user?.phone) {
         throw new ValidationError(
@@ -48,11 +57,16 @@ export const WHATSAPP_TOOLS: AiTool[] = [
         author: autor,
         limit: quantidade ?? 40,
       });
-      if (groups.length === 0) {
-        return { grupos: [], aviso: "Você não está em nenhum grupo em que o Livrinho esteja liberado." };
-      }
-      if (read.length === 0) {
-        return { aviso: `Nenhum dos seus grupos tem "${grupo}" no nome.`, seus_grupos: groups.map((g) => g.subject) };
+      if (here) {
+        // Never a word about the person's other groups here.
+        if (read.length === 0) return { aviso: "Não consigo ler este grupo agora." };
+      } else {
+        if (groups.length === 0) {
+          return { grupos: [], aviso: "Você não está em nenhum grupo em que o Livrinho esteja liberado." };
+        }
+        if (read.length === 0) {
+          return { aviso: `Nenhum dos seus grupos tem "${grupo}" no nome.`, seus_grupos: groups.map((g) => g.subject) };
+        }
       }
       return {
         grupos: read.map((g) => ({
