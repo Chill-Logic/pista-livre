@@ -29,10 +29,28 @@ export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
 /**
  * Default late fee (multa, % of the charge) and monthly interest (juros, % ao
  * mês) applied to EVERY generated charge. Editable per charge in the UI; the
- * automated flows (rent billing) fall back to these.
+ * automated flows (rent billing) fall back to these. The contract clause reads
+ * the SAME numbers ({{rental.finePercent}}/{{rental.interestPercent}}), so the
+ * contract and the charge never disagree.
+ *
+ * 2% since 21/11/2026 (owner's decision): the CDC caps the late fee at 2% in a
+ * company → person relationship; it was 10% until then.
  */
-export const DEFAULT_FINE_PERCENT = 10;
+export const DEFAULT_FINE_PERCENT = 2;
 export const DEFAULT_INTEREST_PERCENT = 1;
+
+/** The late-fee rules, as the screen (Configurações › Regras de cobrança) and the AI show them. */
+export const LATE_FEE_RULES = {
+  finePercent: DEFAULT_FINE_PERCENT,
+  interestPercentPerMonth: DEFAULT_INTEREST_PERCENT,
+  from: "a partir do primeiro dia de atraso, juros calculados por dia",
+  dailyRentExempt: true,
+  notes: [
+    "Aluguel na diária não tem multa nem juros (o valor da diária já embute o atraso).",
+    "O que é pago a mais numa diária vira adiantamento; no semanal e mensal, o que passa do valor de uma cobrança paga com atraso é multa/juros.",
+    "Cada cobrança guarda a multa e os juros com que foi emitida: cobranças antigas podem ter outra taxa.",
+  ],
+} as const;
 
 /**
  * Aluguel na DIÁRIA não tem multa nem juros: o valor da diária já embute o

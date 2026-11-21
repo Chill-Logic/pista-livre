@@ -294,6 +294,21 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "regras-de-cobranca",
+    area: "Cobrança e financeiro",
+    title: "Regras de cobrança: multa de 2% e juros de 1% ao mês",
+    keywords: [
+      "multa", "multa por atraso", "juros", "juros de mora", "regras de cobrança", "quanto de multa",
+      "2%", "cdc", "multa abusiva", "diária tem multa",
+    ],
+    text: [
+      "Toda cobrança nova sai com multa de 2% e juros de 1% ao mês, contados por dia a partir do primeiro dia de atraso. Veja em Configurações › Regras de cobrança.",
+      "Aluguel na diária não tem multa nem juros: o valor da diária já embute o atraso.",
+      "A cláusula de atraso dos modelos de contrato lê a mesma regra (variáveis \"Multa por atraso\" e \"Juros ao mês\"), então contrato novo e cobrança nunca discordam. Contrato já gerado guarda o texto da época; a revisão antes de enviar para assinatura avisa se a multa escrita for outra.",
+      "Até 21/11/2026 a multa era 10%. Cada cobrança guarda a multa com que foi emitida, então cobranças antigas podem mostrar 10%.",
+    ].join("\n"),
+  },
+  {
     id: "saldo-de-locacao-encerrada",
     area: "Cobrança e financeiro",
     title: "Saldo de locação encerrada: aparece nos débitos do cliente e pode ser transferido",

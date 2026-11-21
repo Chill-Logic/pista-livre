@@ -1,3 +1,4 @@
+import { DEFAULT_FINE_PERCENT } from "../payments/payment.entity";
 import type { Rental } from "../rentals/rental.entity";
 import {
   CONTRACT_PAYMENT_METHODS,
@@ -36,7 +37,7 @@ export interface ContractReviewItem {
 
 export interface ContractIssue {
   /** Stable code (the screen may group by it). */
-  code: "rate" | "period" | "end_date" | "caution" | "payment_method" | "unfilled";
+  code: "rate" | "period" | "end_date" | "caution" | "payment_method" | "fine" | "unfilled";
   message: string;
 }
 
@@ -150,6 +151,15 @@ export function checkContractText(text: string, facts: ContractReviewFacts): Con
 
   if (/pago (por|via)\s*[,.]/i.test(text)) {
     issues.push({ code: "payment_method", message: "A forma de pagamento ficou em branco no contrato." });
+  }
+
+  // The late fee written in the contract must be the one the charges use.
+  const fine = /multa\s+de\s+(\d+(?:[.,]\d+)?)\s*%/i.exec(text);
+  if (fine && Number(fine[1].replace(",", ".")) !== DEFAULT_FINE_PERCENT) {
+    issues.push({
+      code: "fine",
+      message: `O contrato diz multa de ${fine[1]}%, mas as cobranças usam ${String(DEFAULT_FINE_PERCENT).replace(".", ",")}% (Configurações › Regras de cobrança).`,
+    });
   }
 
   if (/\{\{[^}]*\}\}/.test(text)) {

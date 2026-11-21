@@ -1,6 +1,7 @@
 import { DEFAULT_NATIONALITY } from "../customers/customer.entity";
 import type { Customer } from "../customers/customer.entity";
 import type { InspectionPolicy } from "../inspections/inspection.entity";
+import { DEFAULT_FINE_PERCENT, DEFAULT_INTEREST_PERCENT } from "../payments/payment.entity";
 import type { Rental } from "../rentals/rental.entity";
 import type { Vehicle } from "../vehicles/vehicle.entity";
 import type { CompanyVars } from "./company-vars";
@@ -297,6 +298,22 @@ export const CONTRACT_CATALOG: CatalogDef<ContractVariableContext> = {
           kind: "text",
           replaces: ["ratePeriod"],
           resolve: (c) => RATE_PERIOD_TEXT[c.rental.ratePeriod] ?? "",
+        },
+        {
+          key: "finePercent",
+          label: "Multa por atraso",
+          description: "A multa por atraso das cobranças (regra da casa), com o %. Use na cláusula de atraso.",
+          example: "2%",
+          kind: "text",
+          resolve: () => `${String(DEFAULT_FINE_PERCENT).replace(".", ",")}%`,
+        },
+        {
+          key: "interestPercent",
+          label: "Juros ao mês",
+          description: "Os juros de mora ao mês das cobranças (regra da casa), com o %. Escreva \"ao mês\" depois.",
+          example: "1%",
+          kind: "text",
+          resolve: () => `${String(DEFAULT_INTEREST_PERCENT).replace(".", ",")}%`,
         },
         {
           key: "dueText",

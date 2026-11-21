@@ -1,3 +1,4 @@
+import { LATE_FEE_RULES } from "@/core/payments/payment.entity";
 import { z } from "zod";
 import { cardInstallmentOptions } from "@/core/payment-links/payment-link.entity";
 import { ValidationError } from "@/core/shared/errors";
@@ -34,6 +35,24 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "use AAAA-MM-DD");
 
 /** Juros do cartão (leitura): a tabela, a antecipação e o efeito num valor. */
 export const BILLING_SETTINGS_TOOLS: AiTool[] = [
+  {
+    name: "regras_de_cobranca",
+    title: "Regras de cobrança (multa e juros)",
+    description:
+      'Use para "qual a multa por atraso?", "quanto de juros cobramos?", "a diária tem multa?". As regras que toda cobrança nova usa e que a cláusula de atraso do contrato lê (Configurações › Regras de cobrança): multa em %, juros em % ao mês, desde quando contam e a exceção da diária. Cada cobrança guarda a multa/juros com que foi emitida: para uma cobrança específica, ver_cobranca.',
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: { type: "object", properties: {} },
+    async run() {
+      return {
+        multa_percentual: LATE_FEE_RULES.finePercent,
+        juros_percentual_ao_mes: LATE_FEE_RULES.interestPercentPerMonth,
+        desde: LATE_FEE_RULES.from,
+        diaria_sem_multa_nem_juros: LATE_FEE_RULES.dailyRentExempt,
+        observacoes: LATE_FEE_RULES.notes,
+      };
+    },
+  },
   {
     name: "juros_do_cartao",
     title: "Juros e taxas do cartão",
