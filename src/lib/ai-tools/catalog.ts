@@ -23,6 +23,7 @@ import { BILLING_SETTINGS_TOOLS, BILLING_SETTINGS_WRITE_TOOLS } from "./tools/bi
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 import { NOTE_TOOLS, NOTE_WRITE_TOOLS } from "./tools/notes";
 import { WHATSAPP_TOOLS } from "./tools/whatsapp";
+import { CUSTOMER_DEBT_TOOLS } from "./tools/customer-debts";
 
 export type { AiTool } from "./shared";
 
@@ -38,7 +39,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastros", REGISTER_TOOLS],
   ["Empresa", COMPANY_TOOLS],
   ["Contratos", CONTRACT_TOOLS],
-  ["Financeiro", [...FINANCE_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
+  ["Financeiro", [...FINANCE_TOOLS, ...CUSTOMER_DEBT_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
   ["Operação", [...OPERATIONS_TOOLS, ...NOTE_TOOLS, ...WHATSAPP_TOOLS]],
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],

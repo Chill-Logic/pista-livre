@@ -300,6 +300,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "locação encerrada com saldo", "encerrou devendo", "saldo da locação encerrada", "transferir saldo",
       "transferir para débito", "virar débito", "débitos do cliente", "acordo", "parcelar o saldo", "aluguel em aberto",
+      "quanto o cliente deve", "saldo devedor do cliente",
     ],
     text: [
       "Locação encerrada com aluguel em aberto aparece sozinha na ficha do cliente, card \"Débitos do cliente\", como \"Aluguel em aberto · LOC-…\". O valor é o do extrato da locação, calculado na hora, e entra no saldo devedor do topo.",
@@ -307,6 +308,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Para tirar o saldo da locação (acordo, ou abater pela diária de uma locação nova), clique \"Transferir para débito\" na linha. O sistema cria um débito \"Acerto de contas\" com o saldo e lança na locação um desconto do mesmo valor (\"Saldo transferido para débito do cliente\"). A locação zera e o valor fica só no débito.",
       "O débito transferido mostra de qual locação veio e o valor dele não se edita. Para desfazer, exclua o débito: o desconto sai junto e o saldo volta para a locação. O desconto também não sai pela tela de descontos.",
       "O desconto da transferência não é dinheiro que entrou, então não abate a parte de débito das diárias (um sinistro não baixa por causa dele).",
+      "Pergunte ao Livrinho \"quanto o Fulano deve?\": ele responde com os mesmos números do card (saldo devedor total, aluguel em aberto das encerradas pelo extrato e cada débito com o que já foi pago e o que falta). A soma das cobranças em aberto pode ser maior que o aluguel em aberto do extrato, porque o extrato desconta abonos, dias sem cobrança e descontos.",
     ].join("\n"),
   },
   {

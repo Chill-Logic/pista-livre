@@ -332,7 +332,7 @@ export const FINANCE_TOOLS: AiTool[] = [
     name: "buscar_cobrancas",
     title: "Buscar cobranças",
     description:
-      "Lista cobranças (até 20, vencimento mais recente primeiro): valor (devido hoje com multa/juros, ou o que foi pago), valor original, vencimento, situação, finalidade, cliente e locação. Filtros: locacao (id ou código LOC-…), cliente (id ou parte do nome), situacao (PENDING, OVERDUE = vencida — inclui pendente com vencimento passado —, RECEIVED, CONFIRMED, REFUNDED, FAILED), de/ate (vencimento, AAAA-MM-DD). Depois: ver_cobranca {id} para o detalhe de uma. NÃO some a lista: totais em resumo_financeiro; dias de atraso do aluguel em situacao_do_aluguel.",
+      "Lista cobranças (até 20, vencimento mais recente primeiro): valor (devido hoje com multa/juros, ou o que foi pago), valor original, vencimento, situação, finalidade, cliente e locação. Filtros: locacao (id ou código LOC-…), cliente (id ou parte do nome), situacao (PENDING, OVERDUE = vencida — inclui pendente com vencimento passado —, RECEIVED, CONFIRMED, REFUNDED, FAILED), de/ate (vencimento, AAAA-MM-DD). Depois: ver_cobranca {id} para o detalhe de uma. NÃO some a lista: totais em resumo_financeiro; dias de atraso do aluguel em situacao_do_aluguel. A soma das cobranças em aberto NÃO é o saldo devedor (o extrato considera abonos, dias sem cobrança e descontos): para \"quanto fulano deve\" use debitos_do_cliente.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
