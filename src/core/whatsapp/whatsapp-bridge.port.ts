@@ -37,6 +37,20 @@ export interface WhatsAppQr {
   qr: string | null;
 }
 
+/** A group the bot listens to, as seen by someone who is in it. */
+export interface WhatsAppMemberGroup {
+  id: string;
+  subject: string;
+}
+
+/** One message of a group, as the bridge keeps it (7 days; voice notes transcribed). */
+export interface WhatsAppGroupLine {
+  author: string;
+  text: string;
+  /** ISO. */
+  sentAt: string;
+}
+
 export interface WhatsAppBotPatch {
   backendUrl?: string;
   backendToken?: string;
@@ -55,4 +69,12 @@ export interface WhatsAppBridgePort {
   newNumber(logoutPrevious: boolean): Promise<WhatsAppBot>;
   /** Unpairs the current number. */
   logout(): Promise<void>;
+  /** The groups the bot listens to that this phone is in (the bridge checks WhatsApp). */
+  memberGroups(phone: string): Promise<WhatsAppMemberGroup[]>;
+  /** A group's last messages, oldest first; refused if the phone isn't in it. */
+  groupMessages(
+    chatId: string,
+    phone: string,
+    opts: { limit?: number; author?: string },
+  ): Promise<WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] }>;
 }

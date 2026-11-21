@@ -5,6 +5,8 @@ import type {
   WhatsAppBridgePort,
   WhatsAppConnectionState,
   WhatsAppGroup,
+  WhatsAppGroupLine,
+  WhatsAppMemberGroup,
   WhatsAppQr,
 } from "@/core/whatsapp/whatsapp-bridge.port";
 
@@ -74,6 +76,10 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
     }
     const data = (await res.json().catch(() => null)) as T & { message?: unknown };
     if (res.status === 401) throw new ValidationError("A ponte recusou a chave do bot. Confira a chave na integração.");
+    // The bridge's own refusal (person not in the group) comes as JSON with a message.
+    if (res.status === 403 && !res.redirected && typeof data?.message === "string") {
+      throw new ValidationError(data.message);
+    }
     if (res.status === 403 || res.redirected) {
       throw new ValidationError("O Cloudflare Access barrou a chamada. Confira o Client ID e o Secret na integração.");
     }
@@ -108,5 +114,20 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
 
   async logout(): Promise<void> {
     await this.call("POST", "/logout");
+  }
+
+  memberGroups(phone: string): Promise<WhatsAppMemberGroup[]> {
+    return this.call<WhatsAppMemberGroup[]>("GET", `/conversations?phone=${encodeURIComponent(phone)}`);
+  }
+
+  groupMessages(
+    chatId: string,
+    phone: string,
+    opts: { limit?: number; author?: string },
+  ): Promise<WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] }> {
+    const q = new URLSearchParams({ phone });
+    if (opts.limit) q.set("limit", String(opts.limit));
+    if (opts.author) q.set("author", opts.author);
+    return this.call("GET", `/conversations/${encodeURIComponent(chatId)}/messages?${q}`);
   }
 }

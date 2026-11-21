@@ -264,6 +264,8 @@ export const POST = apiRoute(async (req) => {
     );
     if (!forBot) return NextResponse.json({ reply: "", silent: true });
   }
+  // The message this one replies to ("o que ele disse aqui?" = about THAT one).
+  const quotedLine = surface === "whatsapp" ? quotedContext(body.quoted) : "";
   // The bot's message this one replies to carried these action ids (the bridge echoes them).
   const repliedTo = Array.isArray(body.replyToRefs)
     ? body.replyToRefs.filter((r): r is string => typeof r === "string").slice(0, 10)
@@ -320,6 +322,7 @@ export const POST = apiRoute(async (req) => {
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
+    quotedLine,
     decidedActionsContext(decided),
     pendingActionsContext(pending, { canDecide, repliedTo }),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
@@ -573,6 +576,17 @@ async function decidablePending(
     })
     .slice(0, 5)
     .map((r) => ({ ...r, requestedBy: r.userId === staff.id ? null : (byId.get(r.userId)?.name ?? null) }));
+}
+
+/**
+ * WhatsApp: the message the person replied to (a voice note comes already
+ * transcribed). "o que ele disse aqui?", "resume isso" are about it.
+ */
+function quotedContext(value: unknown): string {
+  const q = value as { author?: unknown; text?: unknown; fromBot?: unknown } | null;
+  if (!q || typeof q.text !== "string" || !q.text.trim()) return "";
+  const who = q.fromBot === true ? "você (Livrinho)" : typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 80) : "alguém";
+  return `A MENSAGEM DE AGORA RESPONDE A ESTA (de ${who}; "(áudio)" = áudio já transcrito): "${q.text.trim().slice(0, 2000)}". Perguntas como "o que ele disse aqui?", "resume isso", "o que significa?" são sobre ela.`;
 }
 
 /**

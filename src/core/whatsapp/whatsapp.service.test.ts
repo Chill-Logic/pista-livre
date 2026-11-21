@@ -28,6 +28,12 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
     groups: async () => [],
     newNumber: async () => bot,
     logout: async () => {},
+    memberGroups: async (phone) => (phone === "5521993710218" ? [{ id: "1@g.us", subject: "Movimentações" }, { id: "2@g.us", subject: "Livreto" }] : []),
+    groupMessages: async (chatId, phone, opts) => ({
+      id: chatId,
+      subject: chatId === "1@g.us" ? "Movimentações" : "Livreto",
+      messages: [{ author: opts.author ?? "Leonardo", text: "(áudio) oi", sentAt: "2026-11-21T15:50:00Z" }],
+    }),
   };
   const created: string[] = [];
   const rotated: string[] = [];
@@ -109,5 +115,16 @@ describe("WhatsAppService", () => {
     });
     assert.deepEqual(bot.allowedGroupIds, ["1@g.us"]);
     assert.deepEqual(bot.triggers, ["livrinho,", "livro"]);
+  });
+
+  it("conversa do grupo: lê os grupos da pessoa, filtra pelo nome e passa o autor", async () => {
+    const t = setup();
+    const all = await t.service.conversation("5521993710218", {});
+    assert.deepEqual(all.read.map((g) => g.subject), ["Movimentações", "Livreto"]);
+    const one = await t.service.conversation("5521993710218", { group: "movimentacoes", author: "Leo", limit: 10 });
+    assert.deepEqual(one.read.map((g) => g.id), ["1@g.us"]);
+    assert.equal(one.read[0].messages[0].author, "Leo");
+    const outsider = await t.service.conversation("5521911112222", {});
+    assert.deepEqual(outsider, { groups: [], read: [] });
   });
 });

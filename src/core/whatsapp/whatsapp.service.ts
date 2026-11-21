@@ -1,6 +1,7 @@
 import type { OAuthService } from "../oauth/oauth.service";
 import { ValidationError } from "../shared/errors";
-import type { WhatsAppBot, WhatsAppBridgePort, WhatsAppGroup, WhatsAppQr } from "./whatsapp-bridge.port";
+import type { WhatsAppBot, WhatsAppBridgePort, WhatsAppGroup, WhatsAppGroupLine, WhatsAppMemberGroup, WhatsAppQr } from "./whatsapp-bridge.port";
+import { pickGroups } from "./group-pick";
 
 /** The integration's stored config (Empresa › Integrações › WhatsApp). */
 export interface WhatsAppConfig {
@@ -116,6 +117,24 @@ export class WhatsAppService {
   async groups(): Promise<WhatsAppGroup[]> {
     await this.required();
     return this.bridge.groups();
+  }
+
+  /**
+   * What was said in the bot's groups, for someone of the team who is in them
+   * ("o que o Leo disse nos últimos áudios?"). The bridge checks membership
+   * against WhatsApp itself; the phone is the person's own, from the system.
+   */
+  async conversation(
+    phone: string,
+    opts: { group?: string; author?: string; limit?: number },
+  ): Promise<{ groups: WhatsAppMemberGroup[]; read: (WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] })[] }> {
+    await this.required();
+    const groups = await this.bridge.memberGroups(phone);
+    const chosen = pickGroups(groups, opts.group);
+    const read = await Promise.all(
+      chosen.map((g) => this.bridge.groupMessages(g.id, phone, { limit: opts.limit, author: opts.author })),
+    );
+    return { groups, read };
   }
 
   async newNumber(logoutPrevious: boolean): Promise<WhatsAppBot> {
