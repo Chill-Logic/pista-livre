@@ -56,12 +56,17 @@ export class PrismaChargeDiscountRepository implements ChargeDiscountStore, Fine
     await this.db.chargeDiscount.update({ where: { id }, data: { ...data, status: "APPLIED", appliedAt: new Date() } });
   }
 
-  /** Our charges (Asaas or manual) with a late fee above the rule: open, or paid with surcharge. */
+  /**
+   * Our charges (Asaas or manual) with a late fee above the rule — open, or paid
+   * with surcharge — of rentals still running (owner, 21/11: an ended rental
+   * has no next charge to discount; stand-alone charges stay out too).
+   */
   async candidates(ruleFinePercent: number): Promise<FineReviewCandidate[]> {
     const rows = await this.db.payment.findMany({
       where: {
         finePercent: { gt: ruleFinePercent },
         status: { in: ["PENDING", "OVERDUE", "RECEIVED", "CONFIRMED"] },
+        rental: { status: { notIn: ["DRAFT", "RETURNED", "CANCELLED", "WITHDRAWN"] } },
       },
       include: { rental: { select: { code: true } } },
       orderBy: { dueDate: "desc" },

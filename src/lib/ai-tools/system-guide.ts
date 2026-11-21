@@ -306,7 +306,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Aluguel na diária não tem multa nem juros: o valor da diária já embute o atraso.",
       "A cláusula de atraso dos modelos de contrato lê a mesma regra (variáveis \"Multa por atraso\" e \"Juros ao mês\"), então contrato novo e cobrança nunca discordam. Contrato já gerado guarda o texto da época; a revisão antes de enviar para assinatura avisa se a multa escrita for outra.",
       "Até 21/11/2026 a multa era 10%. Cada cobrança guarda a multa com que foi emitida, então cobranças antigas podem mostrar 10%.",
-      "Financeiro › card \"Multas acima da regra\" (só aparece quando há alguma): cobrança em aberto com 10% tem \"Ajustar para 2%\" (muda no Asaas também); cobrança paga com 10% mostra quanto foi cobrado, quanto seria pela regra e quanto devolver, com \"Descontar na próxima cobrança\".",
+      "Financeiro › card \"Multas acima da regra\" (só aparece quando há alguma; só cobranças de locações em andamento): cobrança em aberto com 10% tem \"Ajustar para 2%\" (muda no Asaas também); cobrança paga com 10% mostra quanto foi cobrado, quanto seria pela regra e quanto devolver, com \"Descontar na próxima cobrança\".",
       "Ao descontar, se a próxima cobrança de aluguel da locação já existe, o valor dela cai na hora; se ainda não, o robô a emite já com o desconto. Entra também um desconto no aluguel do mesmo valor (\"Ajuste da multa de dd/mm (2%)\"), que aparece no extrato. Cada cobrança só é descontada uma vez. O Livrinho também lista e propõe o desconto (com confirmação).",
     ].join("\n"),
   },
