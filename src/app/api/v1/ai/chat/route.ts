@@ -13,6 +13,7 @@ import {
   CONFIRM_PENDING_TOOL,
   choicesAsText,
   conversationKeyOf,
+  decidedActionsContext,
   mayDecideFor,
   pendingActionTools,
   pendingActionsContext,
@@ -315,9 +316,11 @@ export const POST = apiRoute(async (req) => {
   // A group message that only continues the conversation never approves (a
   // "sim" to a colleague mustn't run anything): reply to the bot or call it.
   const canDecide = addressed;
+  const decided = surface === "whatsapp" ? await recentlyDecided(staff, conversationKey) : [];
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
+    decidedActionsContext(decided),
     pendingActionsContext(pending, { canDecide, repliedTo }),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
@@ -570,6 +573,38 @@ async function decidablePending(
     })
     .slice(0, 5)
     .map((r) => ({ ...r, requestedBy: r.userId === staff.id ? null : (byId.get(r.userId)?.name ?? null) }));
+}
+
+/**
+ * What was approved, refused or failed in the last 30 minutes of this
+ * conversation (the group, or the person's own in private): the model's ground
+ * truth about what is done.
+ */
+async function recentlyDecided(staff: { id: string; clientId: string | null }, conversationKey: string | null) {
+  const rows = await prisma.aiPendingAction.findMany({
+    where: {
+      status: { in: ["DONE", "FAILED", "CANCELLED"] },
+      decidedAt: { gt: new Date(Date.now() - 30 * 60 * 1000) },
+      ...(conversationKey ? { conversationKey } : { userId: staff.id, clientId: staff.clientId, conversationKey: null }),
+    },
+    orderBy: { decidedAt: "desc" },
+    take: 5,
+    select: { summary: true, status: true, decidedAt: true, userId: true, decidedByUserId: true, error: true },
+  });
+  const ids = [...new Set(rows.flatMap((r) => [r.userId, r.decidedByUserId]).filter((id): id is string => !!id))];
+  const people = new Map(
+    (await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+  );
+  return rows
+    .filter((r) => r.decidedAt)
+    .map((r) => ({
+      summary: r.summary,
+      status: r.status,
+      decidedAt: r.decidedAt as Date,
+      requestedBy: people.get(r.userId) ?? null,
+      decidedBy: r.decidedByUserId ? (people.get(r.decidedByUserId) ?? null) : null,
+      error: r.error,
+    }));
 }
 
 /** A live event of the chat (Accept: text/event-stream). */

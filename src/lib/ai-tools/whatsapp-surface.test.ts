@@ -5,6 +5,7 @@ import {
   CONFIRM_PENDING_TOOL,
   choicesAsText,
   conversationKeyOf,
+  decidedActionsContext,
   mayDecideFor,
   pendingActionTools,
   pendingActionsContext,
@@ -155,7 +156,34 @@ describe("WhatsApp: decidir no lugar de quem pediu", () => {
       [{ id: "a1", summary: "Anotar", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") }],
       { canDecide: false },
     );
-    assert.match(text, /não decide nada/);
+    assert.match(text, /NÃO PODE APROVAR/);
     assert.doesNotMatch(text, new RegExp(CONFIRM_PENDING_TOOL));
+  });
+});
+
+describe("WhatsApp: o que já foi decidido na conversa", () => {
+  it("sem decisões, nada no contexto", () => {
+    assert.equal(decidedActionsContext([]), "");
+  });
+
+  it("diz o que foi feito, quem pediu e quem decidiu, como fato do sistema", () => {
+    const text = decidedActionsContext([
+      { summary: "Anotar no cliente Fulano", status: "DONE", decidedAt: at("2026-11-21T03:28:00Z"), requestedBy: "Jhonathan", decidedBy: "Gabriel" },
+      { summary: "Lançar débito", status: "FAILED", decidedAt: at("2026-11-21T03:30:00Z"), requestedBy: "Karina", decidedBy: "Karina", error: "Cliente sem locação" },
+      { summary: "Abonar dia", status: "CANCELLED", decidedAt: at("2026-11-21T03:31:00Z"), requestedBy: null, decidedBy: null },
+    ]);
+    assert.match(text, /vale mais que o histórico/);
+    assert.match(text, /Anotar no cliente Fulano — FEITA às 00:28 \(pedida por Jhonathan, decidida por Gabriel\)/);
+    assert.match(text, /Lançar débito — FALHOU \(Cliente sem locação\)/);
+    assert.match(text, /Abonar dia — CANCELADA às 00:31$/m);
+  });
+
+  it("a mensagem que não pode decidir manda responder à proposta", () => {
+    const text = pendingActionsContext(
+      [{ id: "a1", summary: "Anotar", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") }],
+      { canDecide: false },
+    );
+    assert.match(text, /NÃO PODE APROVAR NEM RECUSAR/);
+    assert.match(text, /Não diga que entendeu como aprovação/);
   });
 });

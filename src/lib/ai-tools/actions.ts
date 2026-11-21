@@ -161,7 +161,7 @@ export async function confirmAction(
   }
   const taken = await prisma.aiPendingAction.updateMany({
     where: { id: row.id, status: "PENDING" },
-    data: { status: "RUNNING", decidedAt: new Date() },
+    data: { status: "RUNNING", decidedAt: new Date(), decidedByUserId: caller.userId },
   });
   if (taken.count !== 1) return fail("Esta ação já foi decidida.");
 
@@ -215,7 +215,7 @@ export async function cancelAction(
   if (!who.ok) throw new ValidationError(who.message);
   const done = await prisma.aiPendingAction.updateMany({
     where: { id, status: "PENDING" },
-    data: { status: "CANCELLED", decidedAt: new Date() },
+    data: { status: "CANCELLED", decidedAt: new Date(), decidedByUserId: userId },
   });
   await container.aiPermissions.audit({
     channel: row.channel as AiChannel, method: "action.cancel", tool: row.tool, userId,

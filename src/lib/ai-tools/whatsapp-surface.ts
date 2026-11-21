@@ -95,7 +95,7 @@ export function pendingActionsContext(pending: PendingForPrompt[], opts: Pending
     return [
       head,
       ...lines,
-      "Esta mensagem não decide nada: no grupo, para aprovar ou recusar, é preciso responder à sua mensagem com a proposta ou chamar você pelo nome. Se ela parecer aprovar ou recusar, diga isso em uma frase curta.",
+      "ESTA MENSAGEM NÃO PODE APROVAR NEM RECUSAR (no grupo, só vale respondendo à mensagem da proposta ou começando com o nome do bot). Nada foi feito por causa dela. Se ela parece aprovar ou recusar, responda só isto, em uma frase: para confirmar no grupo, é só responder à minha mensagem com a proposta (ou começar com \"livrinho\"). Não diga que entendeu como aprovação.",
     ].join("\n");
   }
   return [
@@ -134,6 +134,38 @@ export function pendingActionTools() {
 export function pendingIdFrom(input: unknown, pending: { id: string }[]): string | null {
   const id = (input as { acao_id?: unknown } | null)?.acao_id;
   return typeof id === "string" && pending.some((p) => p.id === id) ? id : null;
+}
+
+export interface DecidedForPrompt {
+  summary: string;
+  /** DONE | FAILED | CANCELLED */
+  status: string;
+  decidedAt: Date;
+  requestedBy: string | null;
+  decidedBy: string | null;
+  error?: string | null;
+}
+
+const DECIDED_LABEL: Record<string, string> = { DONE: "FEITA", FAILED: "FALHOU", CANCELLED: "CANCELADA" };
+
+/**
+ * What was decided lately in this conversation, straight from the system: the
+ * model trusts it over its own history (it once "corrected" an answer saying a
+ * note approved by a colleague had not been saved, when it had).
+ */
+export function decidedActionsContext(rows: DecidedForPrompt[]): string {
+  if (rows.length === 0) return "";
+  const lines = rows.map((r) => {
+    const who = [r.requestedBy && `pedida por ${r.requestedBy}`, r.decidedBy && `decidida por ${r.decidedBy}`]
+      .filter(Boolean)
+      .join(", ");
+    const why = r.status === "FAILED" && r.error ? ` (${r.error})` : "";
+    return `• ${r.summary} — ${DECIDED_LABEL[r.status] ?? r.status}${why} às ${hhmm.format(r.decidedAt)}${who ? ` (${who})` : ""}`;
+  });
+  return [
+    "AÇÕES JÁ DECIDIDAS NESTA CONVERSA (fato do sistema; vale mais que o histórico, não as corrija nem as refaça):",
+    ...lines,
+  ].join("\n");
 }
 
 export interface ChatChoices {

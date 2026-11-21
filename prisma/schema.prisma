@@ -1588,6 +1588,8 @@ model AiPendingAction {
   /// WhatsApp: a conversa (grupo) onde foi pedida, `wa:<clientId>:<chatId>`. No grupo,
   /// outra pessoa da equipe pode decidir no lugar de quem pediu, só nessa conversa.
   conversationKey String?
+  /// Quem aprovou ou recusou (no grupo, pode não ser quem pediu).
+  decidedByUserId String?
 
   @@index([userId, status])
   @@index([conversationKey, status])
