@@ -129,6 +129,15 @@ export interface CreateChargeCommand {
  */
 const BOLETO_WITH_PIX = true;
 
+/** Asaas takes up to 500 characters of description. */
+const DESCRIPTION_MAX = 500;
+
+/** The description with extra lines under it (e.g. the discounts), cut to what Asaas takes. */
+export function withLines(description: string | undefined | null, lines: string[]): string | undefined {
+  const all = [description?.trim(), ...lines].filter((l): l is string => !!l);
+  return all.length ? all.join("\n").slice(0, DESCRIPTION_MAX) : undefined;
+}
+
 export class BillingService {
   constructor(
     private readonly gateway: PaymentGateway,
@@ -149,7 +158,7 @@ export class BillingService {
     private readonly rentDiscounts?: (
       rentalId: string,
       amount: number,
-    ) => Promise<{ amount: number; commit: (payment: Payment) => Promise<void> } | null>,
+    ) => Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null>,
   ) {}
 
   /** The pending discounts of the rental, taken off a rent charge about to be created. */
@@ -253,7 +262,10 @@ export class BillingService {
    */
   async createCharge(input: CreateChargeCommand): Promise<Payment> {
     const discount = await this.takeRentDiscounts(input);
-    const command = discount ? { ...input, amount: discount.amount } : input;
+    // "Desconto referente ao …: R$ x", one line per discount, under the description.
+    const command = discount
+      ? { ...input, amount: discount.amount, description: withLines(input.description, discount.lines) ?? input.description }
+      : input;
     const created = await this.createChargeRaw(command);
     await discount?.commit(created).catch((error: unknown) =>
       console.error("[billing] desconto aplicado no valor mas não registrado", created.id, error),
@@ -693,7 +705,7 @@ export class BillingService {
 
   async updateCharge(
     paymentId: string,
-    input: { amount: number; dueDate: string },
+    input: { amount: number; dueDate: string; appendDescription?: string },
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
@@ -718,9 +730,13 @@ export class BillingService {
       return;
     }
 
+    const description = input.appendDescription
+      ? withLines((await this.gateway.chargeDescription?.(payment.externalId)) ?? undefined, [input.appendDescription])
+      : undefined;
     const result = await this.gateway.updateCharge(payment.externalId, {
       amount: input.amount,
       dueDate: input.dueDate,
+      ...(description ? { description } : {}),
     });
     const status = mapAsaasStatus(result.status);
     await this.payments.updateDetails(paymentId, {

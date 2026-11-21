@@ -7,6 +7,13 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Asaas won't take a charge below R$ 5: a discount that would go under waits for the next one. */
 const MIN_CHARGE = 5;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+/** "Desconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00" — a line of the charge's description. */
+export function discountLine(d: Pick<ChargeDiscount, "reason" | "amount">): string {
+  const reason = d.reason.charAt(0).toLowerCase() + d.reason.slice(1);
+  return `Desconto referente ao ${reason}: ${brl.format(d.amount).replace(/\u00a0/g, " ")}`;
+}
 
 export type ChargeDiscountStatus = "PENDING" | "APPLIED" | "CANCELLED";
 
@@ -52,7 +59,7 @@ export interface ChargeDiscountDeps {
   source: FineReviewSource;
   findPayment(id: string): Promise<Payment | null>;
   listRentalCharges(rentalId: string): Promise<Payment[]>;
-  updateChargeAmount(paymentId: string, amount: number, dueDate: string): Promise<void>;
+  updateChargeAmount(paymentId: string, amount: number, dueDate: string, descriptionLine: string): Promise<void>;
   updateChargeFine(paymentId: string, finePercent: number): Promise<void>;
   addRentCredit(
     rentalId: string,
@@ -154,7 +161,7 @@ export class ChargeDiscountService {
       .filter((c) => isOpenRent(c) && c.dueDate && c.dueDate >= this.today() && c.amount - discount.amount >= MIN_CHARGE)
       .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())[0];
     if (!next) return { status: "PENDING", amount: discount.amount, appliedTo: null };
-    await this.deps.updateChargeAmount(next.id, round2(next.amount - discount.amount), iso(next.dueDate!));
+    await this.deps.updateChargeAmount(next.id, round2(next.amount - discount.amount), iso(next.dueDate!), discountLine(discount));
     await this.commit(discount, next);
     return { status: "APPLIED", amount: discount.amount, appliedTo: next.id };
   }
@@ -167,7 +174,7 @@ export class ChargeDiscountService {
   async takeForNewRentCharge(
     rentalId: string,
     amount: number,
-  ): Promise<{ amount: number; commit: (payment: Payment) => Promise<void> } | null> {
+  ): Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null> {
     const pending = await this.deps.store.listPending(rentalId);
     if (pending.length === 0) return null;
     let left = amount;
@@ -180,6 +187,7 @@ export class ChargeDiscountService {
     if (taken.length === 0) return null;
     return {
       amount: left,
+      lines: taken.map(discountLine),
       commit: async (payment) => {
         for (const d of taken) await this.commit(d, payment);
       },

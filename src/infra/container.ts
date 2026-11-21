@@ -762,7 +762,8 @@ function build(): Container {
     source: chargeDiscountRepo,
     findPayment: (id) => paymentRepo.findById(id),
     listRentalCharges: (rentalId) => paymentRepo.listByRental(rentalId),
-    updateChargeAmount: (id, amount, dueDate) => billing.updateCharge(id, { amount, dueDate }),
+    updateChargeAmount: (id, amount, dueDate, line) =>
+      billing.updateCharge(id, { amount, dueDate, appendDescription: line }),
     updateChargeFine: (id, finePercent) => billing.updateChargeFine(id, finePercent),
     addRentCredit: async (rentalId, credit) => {
       const before = new Set((await rentalRepo.findById(rentalId))?.rentCredits.map((c) => c.id) ?? []);

@@ -241,6 +241,8 @@ export interface PaymentGateway {
   ): Promise<CreateChargeResult>;
   /** Delete a charge at the provider (only non-paid charges can be deleted). */
   deleteCharge(externalId: string): Promise<void>;
+  /** The charge's current description at the provider (to append a line to it). */
+  chargeDescription?(externalId: string): Promise<string | null>;
   /**
    * Mark a charge as received OUTSIDE the provider ("recebido em dinheiro"):
    * o cliente pagou no nosso pix/conta. Informa QUANTO e QUANDO, para o

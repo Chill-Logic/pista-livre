@@ -33,7 +33,7 @@ function setup(charges: Payment[]) {
       Object.assign(row, { status: "APPLIED", ...data, appliedAt: new Date() });
     },
   };
-  const amounts: [string, number, string][] = [];
+  const amounts: [string, number, string, string][] = [];
   const fines: [string, number][] = [];
   const credits: { rentalId: string; date: string; amount: number; reason: string }[] = [];
   const service = new ChargeDiscountService({
@@ -41,7 +41,7 @@ function setup(charges: Payment[]) {
     source: { candidates: async () => charges.map((payment) => ({ payment, customerName: "Rafael", rentalCode: "LOC-O45TWLJQ" })) },
     findPayment: async (id) => charges.find((c) => c.id === id) ?? null,
     listRentalCharges: async () => charges,
-    updateChargeAmount: async (id, amount, due) => void amounts.push([id, amount, due]),
+    updateChargeAmount: async (id, amount, due, line) => void amounts.push([id, amount, due, line]),
     updateChargeFine: async (id, fine) => void fines.push([id, fine]),
     addRentCredit: async (rentalId, c) => {
       credits.push({ rentalId, ...c });
@@ -73,6 +73,7 @@ describe("devolver a multa acima da regra", () => {
     await t.service.discountNext("p1", "u1");
     const taken = await t.service.takeForNewRentCharge("r1", 1600);
     assert.equal(taken?.amount, 1472);
+    assert.deepEqual(taken?.lines, ["Desconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00"]);
     await taken!.commit(charge({ id: "p9", status: "PENDING", dueDate: d("2026-12-05"), paidValue: null, paidAt: null, amount: 1472 }));
     assert.deepEqual(t.credits, [{ rentalId: "r1", date: "2026-12-05", amount: 128, reason: "Ajuste da multa de 05/11 (2%)", showInReport: true }]);
     assert.equal(t.rows[0].status, "APPLIED");
@@ -84,7 +85,7 @@ describe("devolver a multa acima da regra", () => {
     const next = charge({ id: "p9", status: "PENDING", dueDate: d("2026-12-05"), paidValue: null, paidAt: null });
     const t = setup([charge({}), next]);
     assert.deepEqual(await t.service.discountNext("p1", "u1"), { status: "APPLIED", amount: 128, appliedTo: "p9" });
-    assert.deepEqual(t.amounts, [["p9", 1472, "2026-12-05"]]);
+    assert.deepEqual(t.amounts, [["p9", 1472, "2026-12-05", "Desconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00"]]);
     assert.equal(t.credits[0].date, "2026-12-05");
   });
 
@@ -102,5 +103,17 @@ describe("devolver a multa acima da regra", () => {
     await t.service.adjustOpen("p2");
     assert.deepEqual(t.fines, [["p2", 2]]);
     await assert.rejects(t.service.adjustOpen("p3"), /já venceu/);
+  });
+});
+
+describe("descrição da cobrança com os descontos", () => {
+  it("uma linha por desconto, embaixo da descrição, cortada em 500", async () => {
+    const { withLines } = await import("./billing.service");
+    assert.equal(
+      withLines("ALUGUEL MENSAL · LOC-1", ["Desconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00", "Desconto referente ao ajuste da multa de 12/11 (2%): R$ 32,00"]),
+      "ALUGUEL MENSAL · LOC-1\nDesconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00\nDesconto referente ao ajuste da multa de 12/11 (2%): R$ 32,00",
+    );
+    assert.equal(withLines(undefined, ["x"]), "x");
+    assert.equal(withLines("a".repeat(600), ["b"])?.length, 500);
   });
 });

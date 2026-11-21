@@ -736,6 +736,11 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
     };
   }
 
+  async chargeDescription(externalId: string): Promise<string | null> {
+    const payment = await this.request<{ description?: string | null }>(`/payments/${externalId}`);
+    return payment.description ?? null;
+  }
+
   async deleteCharge(externalId: string): Promise<void> {
     await this.request(`/payments/${externalId}`, { method: "DELETE" });
   }
