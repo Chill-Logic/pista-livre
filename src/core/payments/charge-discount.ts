@@ -96,7 +96,7 @@ export class ChargeDiscountService {
   async list(): Promise<FineReviewItem[]> {
     const rule = this.deps.ruleFinePercent;
     const reviewed = (await this.deps.source.candidates(rule))
-      .map((c) => ({ c, review: fineReview(c.payment, rule) }))
+      .map((c) => ({ c, review: fineReview(c.payment, rule, this.today()) }))
       .filter((x): x is { c: FineReviewCandidate; review: FineReview } => x.review !== null);
     const discounts = await this.deps.store.listBySources(reviewed.map((x) => x.c.payment.id));
     const bySource = new Map(discounts.map((d) => [d.sourcePaymentId, d]));
@@ -121,8 +121,13 @@ export class ChargeDiscountService {
   async adjustOpen(paymentId: string): Promise<void> {
     const p = await this.deps.findPayment(paymentId);
     if (!p) throw new NotFoundError("Cobrança", paymentId);
-    const review = fineReview(p, this.deps.ruleFinePercent);
+    const review = fineReview(p, this.deps.ruleFinePercent, this.today());
     if (review?.kind !== "open") throw new ValidationError("Esta cobrança não está em aberto com multa acima da regra.");
+    if (review.overdue) {
+      throw new ValidationError(
+        "A cobrança já venceu e o Asaas não deixa mudar a multa. Se for paga com a multa antiga, a diferença aparece em Multas acima da regra para descontar na próxima cobrança.",
+      );
+    }
     await this.deps.updateChargeFine(paymentId, this.deps.ruleFinePercent);
   }
 

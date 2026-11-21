@@ -95,8 +95,12 @@ describe("devolver a multa acima da regra", () => {
   });
 
   it("em aberto: ajusta a multa para 2%", async () => {
-    const t = setup([charge({ id: "p2", status: "OVERDUE", paidValue: null, paidAt: null })]);
+    const t = setup([
+      charge({ id: "p2", status: "PENDING", dueDate: d("2026-11-23"), paidValue: null, paidAt: null }),
+      charge({ id: "p3", status: "OVERDUE", dueDate: d("2026-11-09"), paidValue: null, paidAt: null }),
+    ]);
     await t.service.adjustOpen("p2");
     assert.deepEqual(t.fines, [["p2", 2]]);
+    await assert.rejects(t.service.adjustOpen("p3"), /já venceu/);
   });
 });

@@ -28,6 +28,10 @@ export const FINE_REVIEW_TOOLS: AiTool[] = [
             vencimento: brDay(i.dueDate),
             valor: i.amount,
             multa_atual_percentual: i.review.finePercent,
+            vencida: i.review.kind === "open" && i.review.overdue,
+            ...(i.review.kind === "open" && i.review.overdue
+              ? { observacao: "Vencida: o Asaas não deixa mudar a multa. Se for paga com a multa antiga, a diferença entra em pagas_com_multa_a_mais." }
+              : {}),
           })),
         pagas_com_multa_a_mais: items.flatMap((i) =>
           i.review.kind === "paid"

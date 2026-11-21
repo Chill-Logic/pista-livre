@@ -32,11 +32,15 @@ describe("multa acima da regra", () => {
   });
 
   it("em aberto com 10%: ajustar para 2% antes de pagar", () => {
-    assert.deepEqual(fineReview(charge({ status: "OVERDUE", paidValue: null, paidAt: null }), 2), {
+    assert.deepEqual(fineReview(charge({ status: "PENDING", dueDate: d("2026-11-23"), paidValue: null, paidAt: null }), 2, d("2026-11-21")), {
       kind: "open",
       finePercent: 10,
       ruleFinePercent: 2,
+      overdue: false,
     });
+    // Vencida: o Asaas não deixa mudar; fica para devolver depois de paga.
+    const late = fineReview(charge({ status: "PENDING", dueDate: d("2026-11-09"), paidValue: null, paidAt: null }), 2, d("2026-11-21"));
+    assert.equal(late?.kind === "open" && late.overdue, true);
   });
 
   it("nada a revisar: multa dentro da regra, paga em dia, diária sem multa, estornada", () => {

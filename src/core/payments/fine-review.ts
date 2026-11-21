@@ -1,3 +1,4 @@
+import { todayCalendarInBrasilia } from "../shared/date";
 import { accruedSurcharge, type Payment } from "./payment.entity";
 
 const CENT = 0.005;
@@ -7,8 +8,12 @@ const isOpen = (p: Pick<Payment, "status">) => p.status === "PENDING" || p.statu
 
 /** A charge whose late fee is above the house rule, and what to do about it. */
 export type FineReview =
-  /** Still open: lower its fee to the rule before it is paid. */
-  | { kind: "open"; finePercent: number; ruleFinePercent: number }
+  /**
+   * Still open: lower its fee to the rule before it is paid — only while not
+   * due yet (Asaas refuses to change an overdue charge). Overdue: nothing to do
+   * now; once paid it shows up as "paid" with the excess to give back.
+   */
+  | { kind: "open"; finePercent: number; ruleFinePercent: number; overdue: boolean }
   /**
    * Paid late with the higher fee: how much of the surcharge passed what the
    * rule allows (fine at the rule + the same interest, by the days actually
@@ -33,10 +38,18 @@ export type FineReview =
  * Null = nothing to review (fee within the rule, surcharge-free, paid on time,
  * deleted/refunded…).
  */
-export function fineReview(p: Payment, ruleFinePercent: number): FineReview | null {
+export function fineReview(
+  p: Payment,
+  ruleFinePercent: number,
+  /** Today, calendar day in Brasília (midnight UTC). */
+  today: Date = todayCalendarInBrasilia(),
+): FineReview | null {
   const fine = p.finePercent;
   if (fine == null || fine <= ruleFinePercent + CENT) return null;
-  if (isOpen(p)) return { kind: "open", finePercent: fine, ruleFinePercent };
+  if (isOpen(p)) {
+    const overdue = p.status === "OVERDUE" || (!!p.dueDate && new Date(p.dueDate).getTime() < today.getTime());
+    return { kind: "open", finePercent: fine, ruleFinePercent, overdue };
+  }
   if (!isSettled(p) || p.paidValue == null || !p.paidAt) return null;
   const charged = round2(p.paidValue - p.amount);
   if (charged <= CENT) return null;
