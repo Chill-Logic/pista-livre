@@ -232,10 +232,13 @@ export const POST = apiRoute(async (req) => {
       : null;
   const whatsappFiles = filesKey ? await saveWhatsappFiles(staff.id, body.files, filesKey) : { ids: [], skipped: [] };
   const earlierFiles = filesKey ? await conversationFiles(filesKey, whatsappFiles.ids) : [];
-  const attachmentIds = [...readAttachmentIds(body.attachmentIds), ...whatsappFiles.ids].slice(
-    0,
-    MAX_ATTACHMENTS_PER_MESSAGE,
-  );
+  // The earlier files of the conversation go again (the model SEES them, not just
+  // their ids): this message's first, then the newest earlier ones, up to 5.
+  const attachmentIds = [
+    ...readAttachmentIds(body.attachmentIds),
+    ...whatsappFiles.ids,
+    ...earlierFiles.map((f) => f.id).reverse(),
+  ].slice(0, MAX_ATTACHMENTS_PER_MESSAGE);
   const message =
     (typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "") ||
     (attachmentIds.length ? "Veja os anexos." : "");
@@ -338,13 +341,13 @@ export const POST = apiRoute(async (req) => {
     peopleLine,
     quotedLine,
     whatsappFiles.ids.length
-      ? "ANEXOS DO WHATSAPP: as fotos/PDFs desta mensagem vieram do WhatsApp (a citada, ou as mandadas na conversa nos últimos minutos); o nome de cada um diz quem mandou e quando. Use-os no pedido (ex.: registrar a manutenção com os dados do comprovante e anexá-lo com o anexo_id). Se não der para saber a qual deles o pedido se refere, pergunte."
+      ? "ANEXOS DO WHATSAPP: as fotos/PDFs desta mensagem vieram do WhatsApp (a citada, ou as mandadas na conversa nos últimos minutos); o nome de cada um diz quem mandou e quando. Use-os no pedido (ex.: registrar a manutenção com os dados do comprovante e anexá-lo com o anexo_id). Se a conversa começou um registro (\"inicia o registro\"), \"vincula essa imagem\"/\"esse comprovante\" é juntar a ESSE registro em montagem: diga o que tirou do arquivo e o que falta, sem oferecer registros antigos. Se não der para saber a qual deles o pedido se refere, pergunte."
       : "",
     earlierFiles.length
       ? [
-          "ANEXOS JÁ RECEBIDOS NESTA CONVERSA (últimas 3 h, ainda não guardados em cadastro; você já os viu antes):",
+          "ANEXOS JÁ RECEBIDOS NESTA CONVERSA (últimas 3 h, ainda não guardados em cadastro; vão anexados de novo nesta mensagem, então você pode lê-los):",
           ...earlierFiles.map((f) => `• anexo_id ${f.id}: "${f.filename}"`),
-          "Registro montado aos poucos (\"inicia o registro\", \"vincula essa imagem\", \"esse comprovante\", \"e esse km\"): a cada mensagem diga em uma linha o que tirou do anexo e o que ainda falta; só proponha (ex.: registrar_manutencao) quando tiver o necessário ou a pessoa disser que terminou, anexando os anexo_id desta lista e os desta mensagem.",
+          "Registro montado aos poucos (\"inicia o registro\", \"vincula essa imagem\", \"esse comprovante\", \"e esse km\"): se a conversa começou um registro, \"vincula\"/\"esse\" é juntar AO REGISTRO EM MONTAGEM (não a outro já existente). A cada mensagem diga em uma linha o que tirou do anexo e o que ainda falta; só proponha (ex.: registrar_manutencao) quando tiver o necessário ou a pessoa disser que terminou, anexando os anexo_id desta lista e os desta mensagem.",
         ].join("\n")
       : "",
     whatsappFiles.skipped.length
