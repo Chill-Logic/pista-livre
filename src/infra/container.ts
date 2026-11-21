@@ -1,3 +1,6 @@
+import { ChargeDiscountService } from "@/core/payments/charge-discount";
+import { DEFAULT_FINE_PERCENT } from "@/core/payments/payment.entity";
+import { PrismaChargeDiscountRepository } from "@/infra/repositories/prisma-charge-discount.repository";
 import { AsaasNotificationTemplates } from "@/infra/payments/asaas-notification-templates";
 import { templatePeriodFor } from "@/core/payments/notification-template";
 import { AsaasCustomerAutolink } from "@/infra/payments/asaas-customer-autolink";
@@ -255,6 +258,7 @@ export interface Container {
   webhooks: WebhookService;
   payments: PaymentService;
   billing: BillingService;
+  chargeDiscounts: ChargeDiscountService;
   reimbursements: ReimbursementService;
   transfers: TransferService;
   debts: DebtService;
@@ -738,6 +742,10 @@ function build(): Container {
     transactionTypeLabel,
   );
 
+  // Late fees above the rule, given back on the next rent charge. Bound after
+  // billing (it lowers charges through it; billing asks it for pending ones).
+  // eslint-disable-next-line prefer-const
+  let chargeDiscounts: ChargeDiscountService;
   const billing = new BillingService(
     paymentGateway,
     customerRepo,
@@ -746,7 +754,23 @@ function build(): Container {
     eventBus,
     rentalRepo,
     (rentalId) => rentReceipts.reallocate(rentalId),
+    (rentalId, amount) => chargeDiscounts.takeForNewRentCharge(rentalId, amount),
   );
+  const chargeDiscountRepo = new PrismaChargeDiscountRepository(prisma);
+  chargeDiscounts = new ChargeDiscountService({
+    store: chargeDiscountRepo,
+    source: chargeDiscountRepo,
+    findPayment: (id) => paymentRepo.findById(id),
+    listRentalCharges: (rentalId) => paymentRepo.listByRental(rentalId),
+    updateChargeAmount: (id, amount, dueDate) => billing.updateCharge(id, { amount, dueDate }),
+    updateChargeFine: (id, finePercent) => billing.updateChargeFine(id, finePercent),
+    addRentCredit: async (rentalId, credit) => {
+      const before = new Set((await rentalRepo.findById(rentalId))?.rentCredits.map((c) => c.id) ?? []);
+      const rental = await rentals.addRentCredit(rentalId, credit);
+      return rental.rentCredits.find((c) => !before.has(c.id)) ?? null;
+    },
+    ruleFinePercent: DEFAULT_FINE_PERCENT,
+  });
   const reconciliation = new ReconciliationService(
     statements,
     new PrismaReconciliationData(prisma),
@@ -893,6 +917,7 @@ function build(): Container {
     webhooks: new WebhookService(webhookRepo),
     payments: new PaymentService(paymentRepo, eventBus),
     billing,
+    chargeDiscounts,
     rentReceipts,
     customerDebts,
     reimbursements,

@@ -24,6 +24,7 @@ import { ATTACHMENT_TOOLS } from "./tools/attachments";
 import { NOTE_TOOLS, NOTE_WRITE_TOOLS } from "./tools/notes";
 import { WHATSAPP_TOOLS } from "./tools/whatsapp";
 import { CUSTOMER_DEBT_TOOLS } from "./tools/customer-debts";
+import { FINE_REVIEW_TOOLS, FINE_REVIEW_WRITE_TOOLS } from "./tools/fine-review";
 
 export type { AiTool } from "./shared";
 
@@ -39,7 +40,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Cadastros", REGISTER_TOOLS],
   ["Empresa", COMPANY_TOOLS],
   ["Contratos", CONTRACT_TOOLS],
-  ["Financeiro", [...FINANCE_TOOLS, ...CUSTOMER_DEBT_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
+  ["Financeiro", [...FINANCE_TOOLS, ...CUSTOMER_DEBT_TOOLS, ...FINE_REVIEW_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
   ["Operação", [...OPERATIONS_TOOLS, ...NOTE_TOOLS, ...WHATSAPP_TOOLS]],
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],
@@ -50,7 +51,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],
-  ["Cobrança e cliente (escrita)", BILLING_SETTINGS_WRITE_TOOLS],
+  ["Cobrança e cliente (escrita)", [...BILLING_SETTINGS_WRITE_TOOLS, ...FINE_REVIEW_WRITE_TOOLS]],
   ["Parceiros (escrita)", PARTNER_CONTRACT_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Busca", SEARCH_TOOLS],

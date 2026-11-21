@@ -237,7 +237,7 @@ export interface PaymentGateway {
   /** Update a charge at the provider (only non-paid charges can be updated). */
   updateCharge(
     externalId: string,
-    input: { amount: number; dueDate: string; description?: string },
+    input: { amount: number; dueDate: string; description?: string; finePercent?: number },
   ): Promise<CreateChargeResult>;
   /** Delete a charge at the provider (only non-paid charges can be deleted). */
   deleteCharge(externalId: string): Promise<void>;

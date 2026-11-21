@@ -15,7 +15,7 @@ import type {
   PaymentSummary,
 } from "@/core/payments/payment.repository";
 
-function toEntity(row: PaymentRow): Payment {
+export function toEntity(row: PaymentRow): Payment {
   return {
     id: row.id,
     rentalId: row.rentalId,
@@ -381,6 +381,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       cardPassInstallmentFee?: boolean;
       cardPassAnticipation?: boolean;
       method?: PaymentMethod;
+      finePercent?: number;
     },
   ): Promise<PaymentSummary> {
     const row = await this.db.payment.update({
@@ -397,6 +398,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
           ? { settledByReceipt: data.settledByReceipt }
           : {}),
         ...(data.referenceDate !== undefined ? { referenceDate: data.referenceDate } : {}),
+        ...(data.finePercent !== undefined ? { finePercent: data.finePercent } : {}),
         ...(data.acceptsCard !== undefined ? { acceptsCard: data.acceptsCard } : {}),
         ...(data.cardInstallments !== undefined
           ? { cardInstallments: data.cardInstallments }

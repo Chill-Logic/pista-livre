@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { fineAdjustmentReason, fineReview } from "./fine-review";
+import type { Payment } from "./payment.entity";
+
+const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const charge = (over: Partial<Payment>): Payment => ({
+  id: "p1", rentalId: "r1", provider: "asaas", externalId: "pay_1", externalReference: "r1", purpose: "RENT",
+  label: null, method: "PIX", status: "RECEIVED", amount: 1600, dueDate: d("2026-11-05"), referenceDate: null,
+  invoiceUrl: null, customerId: "c1", finePercent: 10, interestPercent: 1, paidValue: 1760.53, netValue: 1758.54,
+  paidAt: new Date("2026-11-06T15:00:00Z"), settledByReceipt: false, acceptsCard: false, cardInstallments: false,
+  cardPassFees: true, cardPassInstallmentFee: true, cardPassAnticipation: false, createdAt: d("2026-11-02"),
+  ...over,
+});
+
+describe("multa acima da regra", () => {
+  it("o caso do Rafael: R$ 1.600 pagos 1 dia depois com 10% → devolve R$ 128,00", () => {
+    assert.deepEqual(fineReview(charge({}), 2), {
+      kind: "paid",
+      finePercent: 10,
+      ruleFinePercent: 2,
+      charged: 160.53,
+      allowed: 32.53,
+      excess: 128,
+    });
+  });
+
+  it("em aberto com 10%: ajustar para 2% antes de pagar", () => {
+    assert.deepEqual(fineReview(charge({ status: "OVERDUE", paidValue: null, paidAt: null }), 2), {
+      kind: "open",
+      finePercent: 10,
+      ruleFinePercent: 2,
+    });
+  });
+
+  it("nada a revisar: multa dentro da regra, paga em dia, diária sem multa, estornada", () => {
+    assert.equal(fineReview(charge({ finePercent: 2, paidValue: 1632.53 }), 2), null);
+    assert.equal(fineReview(charge({ paidValue: 1600, paidAt: d("2026-11-05") }), 2), null);
+    assert.equal(fineReview(charge({ finePercent: 0, interestPercent: 0 }), 2), null);
+    assert.equal(fineReview(charge({ status: "REFUNDED" }), 2), null);
+  });
+
+  it("pagou a mais que só a regra explica (valor redondo com 2% e juros): nada a devolver", () => {
+    assert.equal(fineReview(charge({ paidValue: 1632.5 }), 2), null);
+  });
+
+  it("o motivo leva o dia do vencimento e a regra", () => {
+    assert.equal(fineAdjustmentReason(charge({}), 2), "Ajuste da multa de 05/11 (2%)");
+  });
+});

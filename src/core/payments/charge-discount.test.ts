@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { ChargeDiscountService, type ChargeDiscount, type ChargeDiscountStore } from "./charge-discount";
+import type { Payment } from "./payment.entity";
+
+const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const charge = (over: Partial<Payment>): Payment => ({
+  id: "p1", rentalId: "r1", provider: "asaas", externalId: "pay_1", externalReference: "r1", purpose: "RENT",
+  label: null, method: "PIX", status: "RECEIVED", amount: 1600, dueDate: d("2026-11-05"), referenceDate: null,
+  invoiceUrl: null, customerId: "c1", finePercent: 10, interestPercent: 1, paidValue: 1760.53, netValue: 1758.54,
+  paidAt: new Date("2026-11-06T15:00:00Z"), settledByReceipt: false, acceptsCard: false, cardInstallments: false,
+  cardPassFees: true, cardPassInstallmentFee: true, cardPassAnticipation: false, createdAt: d("2026-11-02"),
+  ...over,
+});
+
+function setup(charges: Payment[]) {
+  const rows: ChargeDiscount[] = [];
+  const store: ChargeDiscountStore = {
+    findBySource: async (id) => rows.find((r) => r.sourcePaymentId === id) ?? null,
+    listBySources: async (ids) => rows.filter((r) => ids.includes(r.sourcePaymentId)),
+    listPending: async (rentalId) => rows.filter((r) => r.rentalId === rentalId && r.status === "PENDING"),
+    listPendingAll: async () => rows.filter((r) => r.status === "PENDING"),
+    create: async (data) => {
+      const row: ChargeDiscount = {
+        ...data, id: `cd${rows.length + 1}`, status: "PENDING", appliedPaymentId: null, rentCreditId: null,
+        createdAt: new Date(), appliedAt: null,
+      };
+      rows.push(row);
+      return row;
+    },
+    markApplied: async (id, data) => {
+      const row = rows.find((r) => r.id === id)!;
+      Object.assign(row, { status: "APPLIED", ...data, appliedAt: new Date() });
+    },
+  };
+  const amounts: [string, number, string][] = [];
+  const fines: [string, number][] = [];
+  const credits: { rentalId: string; date: string; amount: number; reason: string }[] = [];
+  const service = new ChargeDiscountService({
+    store,
+    source: { candidates: async () => charges.map((payment) => ({ payment, customerName: "Rafael", rentalCode: "LOC-O45TWLJQ" })) },
+    findPayment: async (id) => charges.find((c) => c.id === id) ?? null,
+    listRentalCharges: async () => charges,
+    updateChargeAmount: async (id, amount, due) => void amounts.push([id, amount, due]),
+    updateChargeFine: async (id, fine) => void fines.push([id, fine]),
+    addRentCredit: async (rentalId, c) => {
+      credits.push({ rentalId, ...c });
+      return { id: `rc${credits.length}` };
+    },
+    ruleFinePercent: 2,
+    today: () => d("2026-11-21"),
+  });
+  return { service, rows, amounts, fines, credits };
+}
+
+describe("devolver a multa acima da regra", () => {
+  it("lista o que pagou a mais e o que está em aberto com 10%", async () => {
+    const t = setup([charge({}), charge({ id: "p2", status: "OVERDUE", paidValue: null, paidAt: null }), charge({ id: "p3", finePercent: 2 })]);
+    const items = await t.service.list();
+    assert.deepEqual(items.map((i) => [i.paymentId, i.review.kind]), [["p1", "paid"], ["p2", "open"]]);
+    assert.equal(items[0].review.kind === "paid" && items[0].review.excess, 128);
+  });
+
+  it("sem próxima cobrança ainda: fica pendente para o robô", async () => {
+    const t = setup([charge({})]);
+    assert.deepEqual(await t.service.discountNext("p1", "u1"), { status: "PENDING", amount: 128, appliedTo: null });
+    assert.equal(t.rows[0].reason, "Ajuste da multa de 05/11 (2%)");
+    assert.equal(t.amounts.length, 0);
+  });
+
+  it("o robô emite a próxima: sai com R$ 128 a menos e o desconto entra no extrato", async () => {
+    const t = setup([charge({})]);
+    await t.service.discountNext("p1", "u1");
+    const taken = await t.service.takeForNewRentCharge("r1", 1600);
+    assert.equal(taken?.amount, 1472);
+    await taken!.commit(charge({ id: "p9", status: "PENDING", dueDate: d("2026-12-05"), paidValue: null, paidAt: null, amount: 1472 }));
+    assert.deepEqual(t.credits, [{ rentalId: "r1", date: "2026-12-05", amount: 128, reason: "Ajuste da multa de 05/11 (2%)", showInReport: true }]);
+    assert.equal(t.rows[0].status, "APPLIED");
+    assert.equal(t.rows[0].appliedPaymentId, "p9");
+    assert.equal(await t.service.takeForNewRentCharge("r1", 1600), null);
+  });
+
+  it("próxima cobrança já emitida: o valor dela cai na hora", async () => {
+    const next = charge({ id: "p9", status: "PENDING", dueDate: d("2026-12-05"), paidValue: null, paidAt: null });
+    const t = setup([charge({}), next]);
+    assert.deepEqual(await t.service.discountNext("p1", "u1"), { status: "APPLIED", amount: 128, appliedTo: "p9" });
+    assert.deepEqual(t.amounts, [["p9", 1472, "2026-12-05"]]);
+    assert.equal(t.credits[0].date, "2026-12-05");
+  });
+
+  it("nunca devolve duas vezes", async () => {
+    const t = setup([charge({})]);
+    await t.service.discountNext("p1", "u1");
+    await assert.rejects(t.service.discountNext("p1", "u1"), /já foi descontada/);
+  });
+
+  it("em aberto: ajusta a multa para 2%", async () => {
+    const t = setup([charge({ id: "p2", status: "OVERDUE", paidValue: null, paidAt: null })]);
+    await t.service.adjustOpen("p2");
+    assert.deepEqual(t.fines, [["p2", 2]]);
+  });
+});

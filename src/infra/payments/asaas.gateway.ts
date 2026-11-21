@@ -714,7 +714,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
 
   async updateCharge(
     externalId: string,
-    input: { amount: number; dueDate: string; description?: string },
+    input: { amount: number; dueDate: string; description?: string; finePercent?: number },
   ): Promise<CreateChargeResult> {
     const payment = await this.request<{
       id: string;
@@ -726,6 +726,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         value: input.amount,
         dueDate: input.dueDate,
         description: input.description,
+        ...(input.finePercent != null ? { fine: { value: input.finePercent, type: "PERCENTAGE" } } : {}),
       },
     });
     return {

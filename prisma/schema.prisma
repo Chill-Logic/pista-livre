@@ -2646,3 +2646,27 @@ model Note {
   @@index([companyId])
   @@map("notes")
 }
+
+/// Desconto a dar numa cobrança de aluguel futura, nascido de outra cobrança (ex.:
+/// multa cobrada acima da regra de 2% → devolve a diferença na próxima). Um por
+/// cobrança de origem (nunca devolve duas vezes). PENDING até a próxima cobrança
+/// existir; ao aplicar, o valor dela cai e um desconto no aluguel (rentCredits)
+/// fecha a conta no extrato.
+model ChargeDiscount {
+  id               String    @id @default(cuid())
+  rentalId         String
+  customerId       String?
+  sourcePaymentId  String    @unique
+  amount           Decimal   @db.Decimal(10, 2)
+  reason           String
+  /// PENDING | APPLIED | CANCELLED
+  status           String    @default("PENDING")
+  appliedPaymentId String?
+  rentCreditId     String?
+  createdByUserId  String?
+  createdAt        DateTime  @default(now())
+  appliedAt        DateTime?
+
+  @@index([rentalId, status])
+  @@map("charge_discounts")
+}

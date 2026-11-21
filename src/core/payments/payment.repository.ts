@@ -135,6 +135,7 @@ export interface PaymentRepository {
       acceptsCard?: boolean;
       cardInstallments?: boolean;
       cardPassFees?: boolean;
+      finePercent?: number;
       cardPassInstallmentFee?: boolean;
       cardPassAnticipation?: boolean;
       method?: PaymentMethod;

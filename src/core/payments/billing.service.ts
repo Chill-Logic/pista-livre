@@ -142,7 +142,24 @@ export class BillingService {
      * registrados (é assim que o crédito quita a próxima cobrança gerada).
      */
     private readonly onRentChargesChanged?: (rentalId: string) => Promise<void>,
+    /**
+     * Discounts owed on the next rent charge (e.g. a late fee charged above the
+     * rule): they come off a new rent charge's amount before it is created.
+     */
+    private readonly rentDiscounts?: (
+      rentalId: string,
+      amount: number,
+    ) => Promise<{ amount: number; commit: (payment: Payment) => Promise<void> } | null>,
   ) {}
+
+  /** The pending discounts of the rental, taken off a rent charge about to be created. */
+  private async takeRentDiscounts(command: CreateChargeCommand) {
+    if (command.purpose !== "RENT" || !command.rentalId || !this.rentDiscounts) return null;
+    return this.rentDiscounts(command.rentalId, command.amount).catch((error: unknown) => {
+      console.warn("[billing] desconto pendente não aplicado", command.rentalId, error);
+      return null;
+    });
+  }
 
   private async rentChargesChanged(payment: {
     purpose: string;
@@ -234,7 +251,17 @@ export class BillingService {
    * tag it with `externalReference = rentalId` + `purpose` so an inbound webhook
    * can attribute the payment back to the right rental/obligation.
    */
-  async createCharge(command: CreateChargeCommand): Promise<Payment> {
+  async createCharge(input: CreateChargeCommand): Promise<Payment> {
+    const discount = await this.takeRentDiscounts(input);
+    const command = discount ? { ...input, amount: discount.amount } : input;
+    const created = await this.createChargeRaw(command);
+    await discount?.commit(created).catch((error: unknown) =>
+      console.error("[billing] desconto aplicado no valor mas não registrado", created.id, error),
+    );
+    return created;
+  }
+
+  private async createChargeRaw(command: CreateChargeCommand): Promise<Payment> {
     // Canal manual: não há gateway envolvido — a cobrança nasce (e pode já
     // nascer liquidada) só no nosso banco.
     if (command.channel === MANUAL_PROVIDER) {
@@ -639,6 +666,29 @@ export class BillingService {
       },
     });
     await this.rentChargesChanged({ purpose: "RENT", rentalId: updated.rentalId });
+  }
+
+  /** Lower (or change) the late fee of an open charge, here and at Asaas. */
+  async updateChargeFine(paymentId: string, finePercent: number): Promise<void> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (payment.status !== "PENDING" && payment.status !== "OVERDUE") {
+      throw new ValidationError("Só dá para mudar a multa de cobrança em aberto.");
+    }
+    if (payment.externalId) {
+      await this.gateway.updateCharge(payment.externalId, {
+        amount: payment.amount,
+        dueDate: (payment.dueDate ?? new Date()).toISOString().slice(0, 10),
+        finePercent,
+      });
+    } else if (!isManualPayment(payment)) {
+      throw new ValidationError("Cobrança sem vínculo no Asaas");
+    }
+    await this.payments.updateDetails(paymentId, { finePercent });
+    this.events.publish({
+      type: "payment.updated",
+      payload: { rentalId: payment.rentalId, paymentId: payment.id, status: payment.status, customerId: payment.customerId },
+    });
   }
 
   async updateCharge(
