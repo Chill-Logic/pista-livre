@@ -96,7 +96,8 @@ export class ReconciliationService {
     const today = calendarPartsInBrasilia(now);
     const day = iso(today.year, today.month, today.day);
     const view = await this.statements.load("INTER", { start: day, end: day });
-    if (view.error) return [];
+    // An error must not look like "no movement today" (the first round would mark nothing and then send the whole day).
+    if (view.error) throw new Error(`extrato do Inter: ${view.error}`);
     return view.lines
       .filter((l) => l.amount !== 0 && l.date === day && !l.internal && !l.internalSuggested)
       .map((l) => ({
