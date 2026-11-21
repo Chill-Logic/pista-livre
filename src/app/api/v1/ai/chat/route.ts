@@ -25,7 +25,6 @@ import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
-import { classifyContinuation } from "@/lib/ai-tools/whatsapp-continuation";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
@@ -247,24 +246,11 @@ export const POST = apiRoute(async (req) => {
   // The group the message came from (null in private): a write proposed there
   // can be decided by someone else of the team, only there.
   const conversationKey = surface === "whatsapp" ? conversationKeyOf(staff.clientId, body.conversation) : null;
-  // Group, no trigger, right after the bot answered this person: the bridge
-  // asks whether the message still is for the bot. A small model decides; no
-  // means silence (nothing else runs, nothing is audited as a message).
-  const addressed = !(conversationKey && body.addressed === false);
-  if (!addressed) {
-    const forBot = await classifyContinuation(
-      config,
-      { history: readHistory(body.history), speaker: staff.name, message },
-      (usage) =>
-        container.aiUsage.record({
-          trace: { userId: staff.id, origin: { type: "ASSISTANT", id: null } },
-          sessionType: "whatsapp_continuation",
-          provider: config.provider,
-          usage,
-        }),
-    );
-    if (!forBot) return NextResponse.json({ reply: "", silent: true });
-  }
+  // The bot is only ever called on purpose (trigger, @mention, reply to it):
+  // the old "maybe it's still for me" message (addressed: false) is refused
+  // silently, never answered (owner's decision, 21/11).
+  if (conversationKey && body.addressed === false) return NextResponse.json({ reply: "", silent: true });
+  const addressed = true;
   // The message this one replies to ("o que ele disse aqui?" = about THAT one).
   const quotedLine = surface === "whatsapp" ? await quotedContext(body.quoted) : "";
   // WhatsApp names → the registered ones (Jéssica's shows in Japanese).

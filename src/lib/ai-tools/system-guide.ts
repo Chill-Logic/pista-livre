@@ -535,7 +535,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ],
     text: [
       "O Livrinho também responde num grupo do WhatsApp: é o mesmo assistente do sistema, com outra porta de entrada. No grupo, chame começando a mensagem com um dos gatilhos (ex.: \"livrinho,\"), marcando o número dele ou respondendo a uma mensagem dele. No privado, é só mandar a mensagem.",
-      "Depois que ele responde a alguém no grupo, essa pessoa pode continuar a conversa por uns 3 minutos sem chamar de novo (\"e o contrato dela?\", \"não, o outro\"). Uma IA pequena e barata lê a mensagem e decide se ela é para o bot ou para os colegas; na dúvida ele fica calado. Resposta a outra pessoa, marcação de alguém e \"kkk\"/emoji nem chegam a ser avaliados. Quem não estava falando com ele continua precisando chamar.",
+      "No grupo ele só responde quando é chamado (gatilho, marcação ou resposta a uma mensagem dele): para continuar a conversa, responda à última mensagem dele ou chame de novo. Mensagem sem chamar, mesmo logo depois de ele responder, ele ignora.",
       "No privado ele só atende quem é da equipe; cliente, parceiro ou número desconhecido recebe uma vez por dia o aviso de que não tem permissão.",
       "Ele responde como quem escreveu, com as permissões dessa pessoa: o telefone do WhatsApp precisa estar no cadastro do usuário (Configurações › Usuários). Telefone sem usuário não recebe resposta.",
       "Para ligar (admin): em Configurações › Empresa › Integrações, preencha \"WhatsApp — Livrinho no grupo\" com o endereço da ponte e a chave do bot. Depois, em Configurações › Integrações › WhatsApp, clique em Conectar: o sistema cria o app \"Bot do WhatsApp\" e entrega o token direto para a ponte (ninguém vê nem cola token).",
