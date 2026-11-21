@@ -375,6 +375,43 @@ export class NotificationRouter {
     return delivered;
   }
 
+  /**
+   * Rent charges due in N days (monthly) or Y days (weekly), from the group
+   * settings: one notice per charge. Daily rent has none (it is due every day).
+   */
+  async checkDueSoon(today: Date, days: { monthly: number; weekly: number }): Promise<number> {
+    const at = (n: number) => new Date(today.getTime() + n * 86_400_000);
+    const rows = await this.db.payment.findMany({
+      where: {
+        purpose: "RENT",
+        status: "PENDING",
+        dueDate: { in: [at(days.monthly), at(days.weekly)] },
+        rental: { status: "ACTIVE" },
+      },
+      select: {
+        id: true,
+        amount: true,
+        dueDate: true,
+        rentalId: true,
+        rental: { select: { code: true, ratePeriod: true, customer: { select: { name: true } } } },
+      },
+    });
+    let delivered = 0;
+    for (const p of rows) {
+      const period = p.rental?.ratePeriod;
+      const lead = period === "MONTHLY" ? days.monthly : period === "WEEKLY" ? days.weekly : null;
+      if (lead === null || !p.dueDate || p.dueDate.getTime() !== at(lead).getTime()) continue;
+      delivered += await this.notifications.notify({
+        type: "payment.due_soon",
+        title: `Aluguel vence em ${lead} ${lead === 1 ? "dia" : "dias"}`,
+        body: `${p.rental?.customer?.name ?? "Cliente"}: ${money(Number(p.amount))}${p.rental?.code ? ` (${p.rental.code})` : ""}, vence ${calendar(p.dueDate)}.`,
+        url: p.rentalId ? GESTAO.rental(p.rentalId) : GESTAO.finance,
+        dedupKey: `due:${p.id}`,
+      });
+    }
+    return delivered;
+  }
+
   private async customerName(id: string | null): Promise<string | null> {
     if (!id) return null;
     const c = await this.db.customer.findUnique({ where: { id }, select: { name: true } });

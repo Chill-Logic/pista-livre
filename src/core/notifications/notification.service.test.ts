@@ -139,3 +139,64 @@ describe("notificações", () => {
     assert.equal(pix.allowed, false);
   });
 });
+
+describe("avisos no grupo do WhatsApp", () => {
+  function withGroup(settings: Partial<import("./group-notices").GroupNoticeSettings> = {}) {
+    const { repo } = memoryRepo();
+    const sent: [string, string][] = [];
+    const claimed = new Set<string>();
+    let saved: import("./group-notices").GroupNoticeSettings = {
+      groupId: "123@g.us",
+      types: ["payment.received"],
+      dueSoonMonthlyDays: 3,
+      dueSoonWeeklyDays: 1,
+      ...settings,
+    };
+    const service = new NotificationService(repo, null, () => undefined, {
+      store: {
+        groupSettings: async () => saved,
+        saveGroupSettings: async (s) => {
+          saved = s;
+        },
+        claimGroupNotice: async (key) => (claimed.has(key) ? false : (claimed.add(key), true)),
+      },
+      send: async (chatId, text) => void sent.push([chatId, text]),
+      appUrl: "https://app.gestao.exemplo",
+    });
+    return { service, sent };
+  }
+
+  it("tipo escolhido vai ao grupo uma vez, com título, texto e link", async () => {
+    const t = withGroup();
+    const input = { type: "payment.received", title: "Pagamento recebido", body: "Rafael: R$ 1.600,00", url: "/gestao/financeiro", dedupKey: "paid:p1" };
+    await t.service.notify(input);
+    await t.service.notify(input);
+    assert.deepEqual(t.sent, [["123@g.us", "🔔 *Pagamento recebido*\nRafael: R$ 1.600,00\nhttps://app.gestao.exemplo/gestao/financeiro"]]);
+  });
+
+  it("tipo não escolhido ou sem grupo não vai", async () => {
+    const a = withGroup();
+    await a.service.notify({ type: "lead.created", title: "Lead novo" });
+    assert.equal(a.sent.length, 0);
+    const b = withGroup({ groupId: null, types: ["lead.created"] });
+    await b.service.notify({ type: "lead.created", title: "Lead novo" });
+    assert.equal(b.sent.length, 0);
+  });
+
+  it("salvar valida tipos, grupo e dias", async () => {
+    const t = withGroup();
+    await assert.rejects(t.service.saveGroupSettings({ groupId: "123", types: [] }), /Grupo inválido/);
+    await assert.rejects(t.service.saveGroupSettings({ groupId: "1@g.us", types: ["nada"] }), /desconhecido/);
+    await assert.rejects(t.service.saveGroupSettings({ groupId: "1@g.us", types: [], dueSoonMonthlyDays: 40 }), /Entre 1 e 15/);
+    const ok = await t.service.saveGroupSettings({ groupId: "1@g.us", types: ["payment.due_soon"], dueSoonMonthlyDays: "5" });
+    assert.deepEqual(ok, { groupId: "1@g.us", types: ["payment.due_soon"], dueSoonMonthlyDays: 5, dueSoonWeeklyDays: 1 });
+  });
+
+  it("enviar teste exige grupo salvo", async () => {
+    const t = withGroup({ groupId: null });
+    await assert.rejects(t.service.sendGroupTest(), /Escolha o grupo/);
+    const u = withGroup();
+    await u.service.sendGroupTest();
+    assert.match(u.sent[0][1], /Aviso de teste/);
+  });
+});

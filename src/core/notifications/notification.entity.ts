@@ -42,6 +42,12 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     description: "Uma cobrança chegou a 1, 3, 7 ou 15 dias de atraso sem pagamento.",
   },
   {
+    type: "payment.due_soon",
+    group: "Dinheiro",
+    title: "Cobrança vence em breve",
+    description: "Faltam poucos dias para vencer uma cobrança de aluguel (a antecedência do mensal e do semanal se escolhe nos avisos do WhatsApp).",
+  },
+  {
     type: "reconciliation.suggestion",
     group: "Dinheiro",
     title: "Pix para conciliar",

@@ -45,6 +45,16 @@ export async function runNotificationsJob(
       console.warn(`[notifications] pix para conciliar: ${String((error as Error).message ?? error)}`);
     }
   }
+  // Rent due soon (N days monthly, Y days weekly — the group settings).
+  try {
+    const s = await container.notifications.groupSettings();
+    await container.notificationRouter.checkDueSoon(todayCalendarInBrasilia(now), {
+      monthly: s.dueSoonMonthlyDays,
+      weekly: s.dueSoonWeeklyDays,
+    });
+  } catch (error) {
+    console.warn(`[notifications] vence em breve: ${String((error as Error).message ?? error)}`);
+  }
   // Charges crossing 1, 3, 7 or 15 days late (deduplicated per charge and mark).
   try {
     const charges = await container.billing.listChargesToCollect();

@@ -2554,12 +2554,26 @@ model AsaasNotificationTemplate {
 }
 
 model NotificationConfig {
-  id           String   @id @default("default")
-  digestHour   Int      @default(8)
-  lastDigestOn String?
-  updatedAt    DateTime @updatedAt
+  id                 String   @id @default("default")
+  digestHour         Int      @default(8)
+  lastDigestOn       String?
+  /// Grupo do WhatsApp que recebe os avisos (null = nenhum) e quais tipos vão para lá.
+  whatsappGroupId    String?
+  whatsappTypes      String[] @default([])
+  /// "Cobrança vence em breve": quantos dias antes, no mensal e no semanal.
+  dueSoonMonthlyDays Int      @default(3)
+  dueSoonWeeklyDays  Int      @default(1)
+  updatedAt          DateTime @updatedAt
 
   @@map("notification_config")
+}
+
+/// Aviso já mandado ao grupo do WhatsApp (o mesmo evento não vai duas vezes).
+model GroupNotice {
+  dedupKey String   @id
+  sentAt   DateTime @default(now())
+
+  @@map("group_notices")
 }
 
 enum PaymentLinkStatus {

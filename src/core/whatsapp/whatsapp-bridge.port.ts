@@ -71,6 +71,8 @@ export interface WhatsAppBridgePort {
   newNumber(logoutPrevious: boolean): Promise<WhatsAppBot>;
   /** Unpairs the current number. */
   logout(): Promise<void>;
+  /** Sends a text to a group the bot is in (the system's notices). */
+  sendMessage(chatId: string, text: string): Promise<void>;
   /** The groups the bot listens to that this phone is in (the bridge checks WhatsApp). */
   memberGroups(phone: string): Promise<WhatsAppMemberGroup[]>;
   /** A group's last messages, oldest first; refused if the phone isn't in it. */

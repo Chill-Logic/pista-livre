@@ -119,6 +119,12 @@ export class WhatsAppService {
     return this.bridge.groups();
   }
 
+  /** A system notice to a group (the bridge checks the bot is in it). */
+  async sendToGroup(chatId: string, text: string): Promise<void> {
+    await this.required();
+    await this.bridge.sendMessage(chatId, text);
+  }
+
   /**
    * What was said in the bot's groups, for someone of the team who is in them
    * ("o que o Leo disse nos últimos áudios?"). The bridge checks membership

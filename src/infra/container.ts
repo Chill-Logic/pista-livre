@@ -778,12 +778,15 @@ function build(): Container {
     new PrismaReconciliationDismissals(prisma),
   );
   // Bell + push. No VAPID keys = push off, the bell still works.
+  const notificationRepo = new PrismaNotificationRepository(prisma);
   const notifications = new NotificationService(
-    new PrismaNotificationRepository(prisma),
+    notificationRepo,
     env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY
       ? new WebPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT)
       : null,
     (userId, notification) => getSocketServer()?.to(`user:${userId}`).emit("notification.created", notification),
+    // The picked types also go to the WhatsApp group (Integrações › WhatsApp).
+    { store: notificationRepo, send: (chatId, text) => whatsapp.sendToGroup(chatId, text), appUrl: env.SPA_GESTAO_URL },
   );
   const notificationRouter = new NotificationRouter(
     notifications,

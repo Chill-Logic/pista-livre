@@ -61,7 +61,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Notificações: o sininho, o push no celular e o que cada um recebe",
     keywords: [
       "notificação", "notificações", "notificacoes", "sininho", "sino", "push", "aviso", "avisos", "alerta",
-      "ativar notificações", "receber no celular", "não recebo aviso", "resumo do dia", "bom dia", "desligar aviso", "aviso de pagamento", "avisar quando pagar", "aviso de atraso", "aviso de assinatura",
+      "ativar notificações", "receber no celular", "não recebo aviso", "resumo do dia", "bom dia", "desligar aviso", "aviso de pagamento", "avisar quando pagar", "aviso de atraso", "aviso de assinatura", "avisos no whatsapp", "aviso no grupo", "vence em breve", "lembrete de vencimento",
     ],
     text: [
       "O sininho no topo da tela guarda todos os avisos do que mexe na operação. O número em vermelho são os não lidos; tocar no aviso abre a tela que resolve.",
@@ -70,6 +70,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Comercial: lead novo e cadastro enviado pelo questionário ou pré-cadastro. E o resumo do dia, às 8h, com quem cobrar, veículos parados e leads novos.",
       "Para receber também com o sistema fechado: toque em \"Ativar\" no convite que aparece no topo, ou vá em Configurações › Notificações › \"Ativar push neste aparelho\" (faça em cada celular ou computador). \"Enviar teste\" confere se chegou.",
       "No iPhone o push só funciona com o app instalado na tela inicial (Compartilhar › Adicionar à Tela de Início) e aberto por lá. Quem não ativa o push não perde nada: tudo fica no sininho.",
+      "Avisos no grupo do WhatsApp (administrador, em Integrações › WhatsApp › Avisos no grupo): escolha o grupo e liga um a um os avisos que vão para lá. Cada evento vai uma vez só, com o link da tela. Ali também se escolhe a antecedência do aviso \"Cobrança vence em breve\": N dias para aluguel mensal e Y dias para semanal (a diária não tem). \"Enviar teste\" confere. Responder a um aviso no grupo chamando o bot (ex.: \"livrinho, quem é esse cliente?\") funciona.",
       "Em \"O que você quer receber\" cada pessoa liga ou desliga cada aviso e escolhe se ele vem também por push. Vem tudo ligado. O administrador decide, em \"Por grupo\", o que administradores e agentes podem receber, e o horário do resumo do dia.",
     ].join("\n"),
   },

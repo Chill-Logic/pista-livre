@@ -1,3 +1,8 @@
+import {
+  DEFAULT_GROUP_NOTICE_SETTINGS,
+  type GroupNoticeSettings,
+  type GroupNoticeStore,
+} from "@/core/notifications/group-notices";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type {
   NotificationPreference,
@@ -30,7 +35,36 @@ const toRecord = (row: {
   createdAt: row.createdAt,
 });
 
-export class PrismaNotificationRepository implements NotificationRepository {
+export class PrismaNotificationRepository implements NotificationRepository, GroupNoticeStore {
+  async groupSettings(): Promise<GroupNoticeSettings> {
+    const row = await this.db.notificationConfig.findUnique({ where: { id: CONFIG_ID } });
+    return {
+      groupId: row?.whatsappGroupId ?? DEFAULT_GROUP_NOTICE_SETTINGS.groupId,
+      types: row?.whatsappTypes ?? DEFAULT_GROUP_NOTICE_SETTINGS.types,
+      dueSoonMonthlyDays: row?.dueSoonMonthlyDays ?? DEFAULT_GROUP_NOTICE_SETTINGS.dueSoonMonthlyDays,
+      dueSoonWeeklyDays: row?.dueSoonWeeklyDays ?? DEFAULT_GROUP_NOTICE_SETTINGS.dueSoonWeeklyDays,
+    };
+  }
+
+  async saveGroupSettings(s: GroupNoticeSettings): Promise<void> {
+    const data = {
+      whatsappGroupId: s.groupId,
+      whatsappTypes: s.types,
+      dueSoonMonthlyDays: s.dueSoonMonthlyDays,
+      dueSoonWeeklyDays: s.dueSoonWeeklyDays,
+    };
+    await this.db.notificationConfig.upsert({ where: { id: CONFIG_ID }, create: { id: CONFIG_ID, ...data }, update: data });
+  }
+
+  async claimGroupNotice(key: string): Promise<boolean> {
+    try {
+      await this.db.groupNotice.create({ data: { dedupKey: key.slice(0, 300) } });
+      return true;
+    } catch {
+      return false; // already sent (unique key)
+    }
+  }
+
   constructor(private readonly db: PrismaClient) {}
 
   async staff(): Promise<NotificationStaffMember[]> {

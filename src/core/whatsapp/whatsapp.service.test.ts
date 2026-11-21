@@ -28,6 +28,7 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
     groups: async () => [],
     newNumber: async () => bot,
     logout: async () => {},
+    sendMessage: async () => {},
     memberGroups: async (phone) => (phone === "5521993710218" ? [{ id: "1@g.us", subject: "Movimentações" }, { id: "2@g.us", subject: "Livreto" }] : []),
     groupMessages: async (chatId, phone, opts) => ({
       id: chatId,

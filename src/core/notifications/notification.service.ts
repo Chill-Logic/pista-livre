@@ -11,6 +11,14 @@ import {
   type PushSubscriptionInput,
 } from "./notification.entity";
 import type { NotificationRepository } from "./notification.repository";
+import {
+  DEFAULT_GROUP_NOTICE_SETTINGS,
+  groupNoticeText,
+  parseGroupNoticeSettings,
+  type GroupNoticeSettings,
+  type GroupNoticeStore,
+  type GroupSender,
+} from "./group-notices";
 
 /** A person's settings screen: the catalog, what their group allows and their choices. */
 export interface MyNotificationSettings {
@@ -43,7 +51,49 @@ export class NotificationService {
     private readonly repo: NotificationRepository,
     private readonly push: PushSender | null,
     private readonly realtime: NotificationRealtime,
+    /**
+     * The WhatsApp group channel: the types the admin picked also go, ONCE per
+     * event (deduplicated), to a group — on top of the bell, never instead.
+     */
+    private readonly group?: { store: GroupNoticeStore; send: GroupSender; appUrl: string | null },
   ) {}
+
+  async groupSettings(): Promise<GroupNoticeSettings> {
+    return this.group ? this.group.store.groupSettings() : DEFAULT_GROUP_NOTICE_SETTINGS;
+  }
+
+  async saveGroupSettings(input: unknown): Promise<GroupNoticeSettings> {
+    if (!this.group) throw new ValidationError("Avisos no WhatsApp não estão disponíveis.");
+    const settings = parseGroupNoticeSettings(input);
+    await this.group.store.saveGroupSettings(settings);
+    return settings;
+  }
+
+  /** "Enviar teste": a sample notice to the chosen group. */
+  async sendGroupTest(): Promise<void> {
+    const settings = await this.groupSettings();
+    if (!this.group || !settings.groupId) throw new ValidationError("Escolha o grupo dos avisos e salve antes de testar.");
+    await this.group.send(
+      settings.groupId,
+      groupNoticeText(
+        { title: "Aviso de teste", body: "Os avisos do sistema escolhidos vão chegar aqui.", url: null },
+        this.group.appUrl,
+      ),
+    );
+  }
+
+  /** The group copy of a notice, when its type is picked (once per event). */
+  private async toGroup(input: NotificationInput): Promise<void> {
+    if (!this.group) return;
+    try {
+      const settings = await this.group.store.groupSettings();
+      if (!settings.groupId || !settings.types.includes(input.type)) return;
+      if (input.dedupKey && !(await this.group.store.claimGroupNotice(`${settings.groupId}:${input.dedupKey}`))) return;
+      await this.group.send(settings.groupId, groupNoticeText(input, this.group.appUrl));
+    } catch (error) {
+      console.warn(`[notifications] aviso no grupo do WhatsApp falhou (${input.type}):`, (error as Error).message ?? error);
+    }
+  }
 
   catalog(): NotificationTypeInfo[] {
     return NOTIFICATION_TYPES;
@@ -84,6 +134,7 @@ export class NotificationService {
         await this.pushTo(member.id, record);
       }
     }
+    if (!isTest) await this.toGroup(input);
     return delivered;
   }
 
