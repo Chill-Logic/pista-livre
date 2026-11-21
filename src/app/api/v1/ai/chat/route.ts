@@ -28,6 +28,7 @@ import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
 import { classifyContinuation } from "@/lib/ai-tools/whatsapp-continuation";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
+import { samePhone } from "@/core/shared/phone";
 import { describePage } from "./page-context";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -265,7 +266,7 @@ export const POST = apiRoute(async (req) => {
     if (!forBot) return NextResponse.json({ reply: "", silent: true });
   }
   // The message this one replies to ("o que ele disse aqui?" = about THAT one).
-  const quotedLine = surface === "whatsapp" ? quotedContext(body.quoted) : "";
+  const quotedLine = surface === "whatsapp" ? await quotedContext(body.quoted) : "";
   // The bot's message this one replies to carried these action ids (the bridge echoes them).
   const repliedTo = Array.isArray(body.replyToRefs)
     ? body.replyToRefs.filter((r): r is string => typeof r === "string").slice(0, 10)
@@ -586,11 +587,26 @@ async function decidablePending(
  * WhatsApp: the message the person replied to (a voice note comes already
  * transcribed). "o que ele disse aqui?", "resume isso" are about it.
  */
-function quotedContext(value: unknown): string {
-  const q = value as { author?: unknown; text?: unknown; fromBot?: unknown } | null;
+async function quotedContext(value: unknown): Promise<string> {
+  const q = value as { author?: unknown; authorPhone?: unknown; text?: unknown; fromBot?: unknown } | null;
   if (!q || typeof q.text !== "string" || !q.text.trim()) return "";
-  const who = q.fromBot === true ? "você (Livrinho)" : typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 80) : "alguém";
-  return `A MENSAGEM DE AGORA RESPONDE A ESTA (de ${who}; "(áudio)" = áudio já transcrito): "${q.text.trim().slice(0, 2000)}". Perguntas como "o que ele disse aqui?", "resume isso", "o que significa?" são sobre ela.`;
+  const who =
+    q.fromBot === true
+      ? "você (Livrinho)"
+      : ((await teamNameByPhone(q.authorPhone)) ??
+        (typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 80) : "alguém do grupo"));
+  return [
+    `A PESSOA MARCOU ESTA MENSAGEM AO PERGUNTAR (de ${who}; "(áudio)" = áudio já transcrito, pode ter erros):`,
+    `"${q.text.trim().slice(0, 4000)}"`,
+    'A pergunta de agora é sobre ELA ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens. Se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
+  ].join("\n");
+}
+
+/** The team member behind a WhatsApp phone (the name as registered in Usuários). */
+async function teamNameByPhone(phone: unknown): Promise<string | null> {
+  if (typeof phone !== "string" || phone.replace(/\D/g, "").length < 10) return null;
+  const users = await prisma.user.findMany({ where: { phone: { not: null } }, select: { name: true, phone: true } });
+  return users.find((u) => u.phone && samePhone(u.phone, phone))?.name ?? null;
 }
 
 /**
