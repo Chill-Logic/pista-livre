@@ -68,7 +68,13 @@ export const WHATSAPP_TOOLS: AiTool[] = [
           return { aviso: `Nenhum dos seus grupos tem "${grupo}" no nome.`, seus_grupos: groups.map((g) => g.subject) };
         }
       }
+      // Asked for another group from inside a group: say why only this one came.
+      const onlyHere =
+        here && asked?.trim()
+          ? { aviso: "Aqui no grupo eu só leio este grupo (todos leem a resposta). Para outro grupo, peça no meu privado — não diga se o outro existe." }
+          : {};
       return {
+        ...onlyHere,
         grupos: read.map((g) => ({
           grupo: g.subject,
           mensagens: g.messages.map((m) => ({ de: m.author, quando: when.format(new Date(m.sentAt)), texto: m.text })),
