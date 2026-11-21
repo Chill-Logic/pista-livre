@@ -29,7 +29,13 @@ import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
 import { describePage } from "./page-context";
-import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
+import {
+  MAX_ATTACHMENTS_PER_CHAT,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+  loadAiAttachments,
+  readAttachmentIds,
+  saveAiAttachment,
+} from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
 
 export const OPTIONS = preflight;
@@ -215,7 +221,14 @@ export const POST = apiRoute(async (req) => {
         : body.mode === "partner_contract"
           ? "partner_contract"
           : "contract";
-  const attachmentIds = readAttachmentIds(body.attachmentIds);
+  // Photos/PDFs that came from WhatsApp (the bridge sends them inline): kept as
+  // this person's AI attachments, like a file sent on the screen.
+  const whatsappFiles =
+    body.surface === "whatsapp" && staff.clientId ? await saveWhatsappFiles(staff.id, body.files) : { ids: [], skipped: [] };
+  const attachmentIds = [...readAttachmentIds(body.attachmentIds), ...whatsappFiles.ids].slice(
+    0,
+    MAX_ATTACHMENTS_PER_MESSAGE,
+  );
   const message =
     (typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "") ||
     (attachmentIds.length ? "Veja os anexos." : "");
@@ -317,6 +330,12 @@ export const POST = apiRoute(async (req) => {
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
     peopleLine,
     quotedLine,
+    whatsappFiles.ids.length
+      ? "ANEXOS DO WHATSAPP: as fotos/PDFs desta mensagem vieram do WhatsApp (a citada, ou as mandadas na conversa nos últimos minutos); o nome de cada um diz quem mandou e quando. Use-os no pedido (ex.: registrar a manutenção com os dados do comprovante e anexá-lo com o anexo_id). Se não der para saber a qual deles o pedido se refere, pergunte."
+      : "",
+    whatsappFiles.skipped.length
+      ? `Arquivos do WhatsApp que não deu para ler (diga isso se forem necessários): ${whatsappFiles.skipped.join("; ")}.`
+      : "",
     decidedActionsContext(decided),
     pendingActionsContext(pending, { canDecide, repliedTo }),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
@@ -589,6 +608,29 @@ async function quotedContext(value: unknown): Promise<string> {
     `"${q.text.trim().slice(0, 4000)}"`,
     'A pergunta de agora é sobre ELA ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens. Se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
   ].join("\n");
+}
+
+/**
+ * The bridge's inline files ({name, base64}, up to 5): saved as the person's AI
+ * attachments (checked by their bytes, like an upload). One that can't be read
+ * (HEIC, too big, not a photo/PDF) is skipped with the reason, never fatal.
+ */
+async function saveWhatsappFiles(userId: string, value: unknown): Promise<{ ids: string[]; skipped: string[] }> {
+  const ids: string[] = [];
+  const skipped: string[] = [];
+  if (!Array.isArray(value)) return { ids, skipped };
+  for (const raw of value.slice(0, MAX_ATTACHMENTS_PER_MESSAGE)) {
+    const f = raw as { name?: unknown; base64?: unknown };
+    if (typeof f?.base64 !== "string" || !f.base64) continue;
+    const name = typeof f.name === "string" && f.name.trim() ? f.name.trim().slice(0, 120) : "anexo do WhatsApp";
+    try {
+      const doc = await saveAiAttachment(userId, { filename: name, body: Buffer.from(f.base64, "base64") });
+      ids.push(doc.id);
+    } catch (e) {
+      skipped.push(`${name}: ${isDomainError(e) ? e.message : "não foi possível guardar"}`);
+    }
+  }
+  return { ids, skipped };
 }
 
 /** The group's authors (WhatsApp name + phone) → who they are in Usuários. */

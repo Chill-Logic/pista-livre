@@ -548,7 +548,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "token do bot", "bot não responde", "qr code do whatsapp", "trocar número do bot", "número banido",
       "confirmar pelo whatsapp", "aprovar ação no whatsapp", "aprovar no lugar de outro", "conversa com o bot",
       "continuar a conversa", "bot entende o contexto", "o que ele disse no áudio", "transcrição do áudio",
-      "resumir o grupo", "não ouvi o áudio",
+      "resumir o grupo", "não ouvi o áudio", "foto no whatsapp", "comprovante no grupo", "registra essa manutenção",
     ],
     text: [
       "O Livrinho também responde num grupo do WhatsApp: é o mesmo assistente do sistema, com outra porta de entrada. No grupo, chame começando a mensagem com um dos gatilhos (ex.: \"livrinho,\"), marcando o número dele ou respondendo a uma mensagem dele. No privado, é só mandar a mensagem.",
@@ -562,6 +562,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Ações (lançar débito, anotar, abonar dia…): ele mostra o resumo e pergunta se pode fazer. Responda \"sim\", \"pode\", \"manda\" para fazer, ou \"não\" para desistir; para mudar algo, é só dizer o quê. No grupo, responda à mensagem dele (ou comece com o gatilho); no privado, basta escrever. O pedido vale 10 minutos e as ferramentas de escrita precisam estar liberadas para a pessoa em Integrações › Permissões.",
       "No grupo, outra pessoa da equipe pode aprovar ou recusar no lugar de quem pediu (ex.: o Jhonathan pediu, o Gabriel responde à proposta com \"pode\"), desde que tenha a mesma ferramenta liberada e nível igual ou acima (agente aprova pedido de agente; admin aprova qualquer um). Só vale no grupo onde foi pedido. A ação fica no nome de quem pediu, e a Auditoria e a resposta dizem quem aprovou. No privado, só quem pediu aprova.",
       "Aprovar no grupo exige responder à mensagem do bot com a proposta (ou chamar o bot): um \"sim\" solto no meio da conversa não aprova nada.",
+      "Fotos e PDFs também: ao chamar o bot respondendo a uma foto/PDF, ele recebe aquele arquivo; sem citar nada, recebe as fotos/PDFs mandados na conversa nos últimos 15 minutos (até 3). Ex.: o Leonardo manda o comprovante do pix e a foto da placa, e alguém escreve \"livrinho, registra essa manutenção\": ele lê valor, data, recebedor e placa, propõe a manutenção e anexa o comprovante (você confirma respondendo à mensagem dele). Foto em HEIC (iPhone) não é lida.",
       "Áudios nos grupos liberados são transcritos sozinhos. Para saber o que alguém disse: no grupo, responda ao áudio chamando o bot (ex.: \"livrinho, o que ele disse?\") — ele responde sobre AQUELA mensagem e todo mundo vê; ou, discreto, pergunte no privado do bot (\"o que o Leo disse nos últimos áudios do grupo?\"). No privado ele só lê os grupos liberados em que você também está (conferido no próprio WhatsApp), pelos últimos 7 dias. A transcrição é automática e pode ter erros.",
       "Quando ele oferece opções (\"qual destes você quis dizer?\"), elas vêm numeradas: responda com o número ou o nome.",
       "O que ele fez fica na Auditoria com o nome da pessoa e do app.",

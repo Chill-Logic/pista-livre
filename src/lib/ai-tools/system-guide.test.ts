@@ -86,6 +86,7 @@ describe("manual: novas seções", () => {
     assert.equal(first("continuar a conversa"), "livrinho-no-whatsapp");
     assert.equal(first("não ouvi o áudio"), "livrinho-no-whatsapp");
     assert.equal(first("multa por atraso"), "regras-de-cobranca");
+    assert.equal(first("registra essa manutenção"), "livrinho-no-whatsapp");
   });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
