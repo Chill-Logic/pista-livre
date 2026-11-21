@@ -43,6 +43,8 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
       types: row?.whatsappTypes ?? DEFAULT_GROUP_NOTICE_SETTINGS.types,
       dueSoonMonthlyDays: row?.dueSoonMonthlyDays ?? DEFAULT_GROUP_NOTICE_SETTINGS.dueSoonMonthlyDays,
       dueSoonWeeklyDays: row?.dueSoonWeeklyDays ?? DEFAULT_GROUP_NOTICE_SETTINGS.dueSoonWeeklyDays,
+      dueSoonMonthlyEvery: row?.dueSoonMonthlyEvery ?? null,
+      dueSoonWeeklyEvery: row?.dueSoonWeeklyEvery ?? null,
     };
   }
 
@@ -52,6 +54,8 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
       whatsappTypes: s.types,
       dueSoonMonthlyDays: s.dueSoonMonthlyDays,
       dueSoonWeeklyDays: s.dueSoonWeeklyDays,
+      dueSoonMonthlyEvery: s.dueSoonMonthlyEvery,
+      dueSoonWeeklyEvery: s.dueSoonWeeklyEvery,
     };
     await this.db.notificationConfig.upsert({ where: { id: CONFIG_ID }, create: { id: CONFIG_ID, ...data }, update: data });
   }

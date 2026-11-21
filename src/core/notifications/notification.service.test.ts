@@ -150,6 +150,8 @@ describe("avisos no grupo do WhatsApp", () => {
       types: ["payment.received"],
       dueSoonMonthlyDays: 3,
       dueSoonWeeklyDays: 1,
+      dueSoonMonthlyEvery: null,
+      dueSoonWeeklyEvery: null,
       ...settings,
     };
     const service = new NotificationService(repo, null, () => undefined, {
@@ -187,9 +189,18 @@ describe("avisos no grupo do WhatsApp", () => {
     const t = withGroup();
     await assert.rejects(t.service.saveGroupSettings({ groupId: "123", types: [] }), /Grupo inválido/);
     await assert.rejects(t.service.saveGroupSettings({ groupId: "1@g.us", types: ["nada"] }), /desconhecido/);
-    await assert.rejects(t.service.saveGroupSettings({ groupId: "1@g.us", types: [], dueSoonMonthlyDays: 40 }), /Entre 1 e 15/);
+    await assert.rejects(t.service.saveGroupSettings({ groupId: "1@g.us", types: [], dueSoonMonthlyDays: 40 }), /Entre 1 e 30/);
     const ok = await t.service.saveGroupSettings({ groupId: "1@g.us", types: ["payment.due_soon"], dueSoonMonthlyDays: "5" });
-    assert.deepEqual(ok, { groupId: "1@g.us", types: ["payment.due_soon"], dueSoonMonthlyDays: 5, dueSoonWeeklyDays: 1 });
+    assert.deepEqual(ok, {
+      groupId: "1@g.us",
+      types: ["payment.due_soon"],
+      dueSoonMonthlyDays: 5,
+      dueSoonWeeklyDays: 1,
+      dueSoonMonthlyEvery: null,
+      dueSoonWeeklyEvery: null,
+    });
+    const rep = await t.service.saveGroupSettings({ groupId: "1@g.us", types: [], dueSoonMonthlyDays: 10, dueSoonMonthlyEvery: "3" });
+    assert.equal(rep.dueSoonMonthlyEvery, 3);
   });
 
   it("enviar teste exige grupo salvo", async () => {
@@ -198,5 +209,17 @@ describe("avisos no grupo do WhatsApp", () => {
     const u = withGroup();
     await u.service.sendGroupTest();
     assert.match(u.sent[0][1], /Aviso de teste/);
+  });
+});
+
+describe("vence em breve: de X dias antes, de Z em Z dias", () => {
+  it("10 e 3 avisa com 10, 7, 4 e 1 dia; nunca no dia do vencimento", async () => {
+    const { isDueSoonDay } = await import("./group-notices");
+    const days = Array.from({ length: 12 }, (_, i) => i).filter((d) => isDueSoonDay(d, 10, 3));
+    assert.deepEqual(days, [1, 4, 7, 10]);
+  });
+  it("sem repetição, só nos X dias", async () => {
+    const { isDueSoonDay } = await import("./group-notices");
+    assert.deepEqual(Array.from({ length: 12 }, (_, i) => i).filter((d) => isDueSoonDay(d, 3, null)), [3]);
   });
 });

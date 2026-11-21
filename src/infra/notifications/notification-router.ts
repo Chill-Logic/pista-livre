@@ -1,3 +1,4 @@
+import { isDueSoonDay } from "@/core/notifications/group-notices";
 import type { PrismaClient } from "@prisma/client";
 import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import type { NotificationService } from "@/core/notifications/notification.service";
@@ -379,13 +380,16 @@ export class NotificationRouter {
    * Rent charges due in N days (monthly) or Y days (weekly), from the group
    * settings: one notice per charge. Daily rent has none (it is due every day).
    */
-  async checkDueSoon(today: Date, days: { monthly: number; weekly: number }): Promise<number> {
+  async checkDueSoon(
+    today: Date,
+    days: { monthly: number; weekly: number; monthlyEvery: number | null; weeklyEvery: number | null },
+  ): Promise<number> {
     const at = (n: number) => new Date(today.getTime() + n * 86_400_000);
     const rows = await this.db.payment.findMany({
       where: {
         purpose: "RENT",
         status: "PENDING",
-        dueDate: { in: [at(days.monthly), at(days.weekly)] },
+        dueDate: { gte: at(1), lte: at(Math.max(days.monthly, days.weekly)) },
         rental: { status: "ACTIVE" },
       },
       select: {
@@ -399,14 +403,21 @@ export class NotificationRouter {
     let delivered = 0;
     for (const p of rows) {
       const period = p.rental?.ratePeriod;
-      const lead = period === "MONTHLY" ? days.monthly : period === "WEEKLY" ? days.weekly : null;
-      if (lead === null || !p.dueDate || p.dueDate.getTime() !== at(lead).getTime()) continue;
+      const rule =
+        period === "MONTHLY"
+          ? { start: days.monthly, every: days.monthlyEvery }
+          : period === "WEEKLY"
+            ? { start: days.weekly, every: days.weeklyEvery }
+            : null;
+      if (!rule || !p.dueDate) continue;
+      const lead = Math.round((p.dueDate.getTime() - today.getTime()) / 86_400_000);
+      if (!isDueSoonDay(lead, rule.start, rule.every)) continue;
       delivered += await this.notifications.notify({
         type: "payment.due_soon",
         title: `Aluguel vence em ${lead} ${lead === 1 ? "dia" : "dias"}`,
         body: `${p.rental?.customer?.name ?? "Cliente"}: ${money(Number(p.amount))}${p.rental?.code ? ` (${p.rental.code})` : ""}, vence ${calendar(p.dueDate)}.`,
         url: p.rentalId ? GESTAO.rental(p.rentalId) : GESTAO.finance,
-        dedupKey: `due:${p.id}`,
+        dedupKey: `due:${p.id}:${lead}`,
       });
     }
     return delivered;

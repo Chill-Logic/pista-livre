@@ -51,6 +51,8 @@ export async function runNotificationsJob(
     await container.notificationRouter.checkDueSoon(todayCalendarInBrasilia(now), {
       monthly: s.dueSoonMonthlyDays,
       weekly: s.dueSoonWeeklyDays,
+      monthlyEvery: s.dueSoonMonthlyEvery,
+      weeklyEvery: s.dueSoonWeeklyEvery,
     });
   } catch (error) {
     console.warn(`[notifications] vence em breve: ${String((error as Error).message ?? error)}`);

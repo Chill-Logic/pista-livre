@@ -2554,16 +2554,19 @@ model AsaasNotificationTemplate {
 }
 
 model NotificationConfig {
-  id                 String   @id @default("default")
-  digestHour         Int      @default(8)
-  lastDigestOn       String?
+  id                  String   @id @default("default")
+  digestHour          Int      @default(8)
+  lastDigestOn        String?
   /// Grupo do WhatsApp que recebe os avisos (null = nenhum) e quais tipos vão para lá.
-  whatsappGroupId    String?
-  whatsappTypes      String[] @default([])
+  whatsappGroupId     String?
+  whatsappTypes       String[] @default([])
   /// "Cobrança vence em breve": quantos dias antes, no mensal e no semanal.
-  dueSoonMonthlyDays Int      @default(3)
-  dueSoonWeeklyDays  Int      @default(1)
-  updatedAt          DateTime @updatedAt
+  dueSoonMonthlyDays  Int      @default(3)
+  dueSoonWeeklyDays   Int      @default(1)
+  /// Repetir o aviso de Z em Z dias até vencer (null = só uma vez, nos X dias).
+  dueSoonMonthlyEvery Int?
+  dueSoonWeeklyEvery  Int?
+  updatedAt           DateTime @updatedAt
 
   @@map("notification_config")
 }
