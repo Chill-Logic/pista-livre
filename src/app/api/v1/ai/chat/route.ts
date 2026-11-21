@@ -223,8 +223,15 @@ export const POST = apiRoute(async (req) => {
           : "contract";
   // Photos/PDFs that came from WhatsApp (the bridge sends them inline): kept as
   // this person's AI attachments, like a file sent on the screen.
-  const whatsappFiles =
-    body.surface === "whatsapp" && staff.clientId ? await saveWhatsappFiles(staff.id, body.files) : { ids: [], skipped: [] };
+  // Tagged with the conversation they came from: a record built across several
+  // messages ("vincula essa imagem", "esse comprovante", "e esse km") still has
+  // the earlier files at the end.
+  const filesKey =
+    body.surface === "whatsapp" && staff.clientId
+      ? (conversationKeyOf(staff.clientId, body.conversation) ?? `wa:${staff.clientId}:dm:${staff.id}`)
+      : null;
+  const whatsappFiles = filesKey ? await saveWhatsappFiles(staff.id, body.files, filesKey) : { ids: [], skipped: [] };
+  const earlierFiles = filesKey ? await conversationFiles(filesKey, whatsappFiles.ids) : [];
   const attachmentIds = [...readAttachmentIds(body.attachmentIds), ...whatsappFiles.ids].slice(
     0,
     MAX_ATTACHMENTS_PER_MESSAGE,
@@ -332,6 +339,13 @@ export const POST = apiRoute(async (req) => {
     quotedLine,
     whatsappFiles.ids.length
       ? "ANEXOS DO WHATSAPP: as fotos/PDFs desta mensagem vieram do WhatsApp (a citada, ou as mandadas na conversa nos últimos minutos); o nome de cada um diz quem mandou e quando. Use-os no pedido (ex.: registrar a manutenção com os dados do comprovante e anexá-lo com o anexo_id). Se não der para saber a qual deles o pedido se refere, pergunte."
+      : "",
+    earlierFiles.length
+      ? [
+          "ANEXOS JÁ RECEBIDOS NESTA CONVERSA (últimas 3 h, ainda não guardados em cadastro; você já os viu antes):",
+          ...earlierFiles.map((f) => `• anexo_id ${f.id}: "${f.filename}"`),
+          "Registro montado aos poucos (\"inicia o registro\", \"vincula essa imagem\", \"esse comprovante\", \"e esse km\"): a cada mensagem diga em uma linha o que tirou do anexo e o que ainda falta; só proponha (ex.: registrar_manutencao) quando tiver o necessário ou a pessoa disser que terminou, anexando os anexo_id desta lista e os desta mensagem.",
+        ].join("\n")
       : "",
     whatsappFiles.skipped.length
       ? `Arquivos do WhatsApp que não deu para ler (diga isso se forem necessários): ${whatsappFiles.skipped.join("; ")}.`
@@ -615,7 +629,11 @@ async function quotedContext(value: unknown): Promise<string> {
  * attachments (checked by their bytes, like an upload). One that can't be read
  * (HEIC, too big, not a photo/PDF) is skipped with the reason, never fatal.
  */
-async function saveWhatsappFiles(userId: string, value: unknown): Promise<{ ids: string[]; skipped: string[] }> {
+async function saveWhatsappFiles(
+  userId: string,
+  value: unknown,
+  conversation: string,
+): Promise<{ ids: string[]; skipped: string[] }> {
   const ids: string[] = [];
   const skipped: string[] = [];
   if (!Array.isArray(value)) return { ids, skipped };
@@ -626,11 +644,29 @@ async function saveWhatsappFiles(userId: string, value: unknown): Promise<{ ids:
     try {
       const doc = await saveAiAttachment(userId, { filename: name, body: Buffer.from(f.base64, "base64") });
       ids.push(doc.id);
+      // Where it came from (provider/externalId are free on an AI attachment).
+      await prisma.document.update({ where: { id: doc.id }, data: { provider: "whatsapp", externalId: conversation } });
     } catch (e) {
       skipped.push(`${name}: ${isDomainError(e) ? e.message : "não foi possível guardar"}`);
     }
   }
   return { ids, skipped };
+}
+
+/** Files of this WhatsApp conversation from the last 3 hours that no tool has filed yet. */
+async function conversationFiles(conversation: string, except: string[]) {
+  return prisma.document.findMany({
+    where: {
+      ownerType: "AI_ATTACHMENT",
+      provider: "whatsapp",
+      externalId: conversation,
+      createdAt: { gte: new Date(Date.now() - 3 * 60 * 60 * 1000) },
+      id: { notIn: except },
+    },
+    orderBy: { createdAt: "asc" },
+    take: 10,
+    select: { id: true, filename: true },
+  });
 }
 
 /** The group's authors (WhatsApp name + phone) → who they are in Usuários. */
