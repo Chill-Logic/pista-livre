@@ -42,6 +42,18 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     description: "Uma cobrança chegou a 1, 3, 7 ou 15 dias de atraso sem pagamento.",
   },
   {
+    type: "bank.credit",
+    group: "Dinheiro",
+    title: "Transação recebida",
+    description: "Entrou dinheiro no Inter (pix ou transferência): quem mandou e o valor. Informativo; conciliar é no Financeiro.",
+  },
+  {
+    type: "bank.debit",
+    group: "Dinheiro",
+    title: "Transação enviada",
+    description: "Saiu dinheiro do Inter (pix, boleto ou transferência): para quem e o valor. Informativo.",
+  },
+  {
     type: "payment.due_soon",
     group: "Dinheiro",
     title: "Cobrança vence em breve",

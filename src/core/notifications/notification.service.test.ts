@@ -223,3 +223,25 @@ describe("vence em breve: de X dias antes, de Z em Z dias", () => {
     assert.deepEqual(Array.from({ length: 12 }, (_, i) => i).filter((d) => isDueSoonDay(d, 3, null)), [3]);
   });
 });
+
+describe("primeira rodada de uma fonte nova no grupo", () => {
+  it("marca as de hoje como avisadas sem mandar; depois só as novas vão", async () => {
+    const { repo } = memoryRepo();
+    const sent: string[] = [];
+    const claimed = new Set<string>();
+    const service = new NotificationService(repo, null, () => undefined, {
+      store: {
+        groupSettings: async () => ({ groupId: "g@g.us", types: ["bank.credit"], dueSoonMonthlyDays: 3, dueSoonWeeklyDays: 1, dueSoonMonthlyEvery: null, dueSoonWeeklyEvery: null }),
+        saveGroupSettings: async () => undefined,
+        claimGroupNotice: async (k) => (claimed.has(k) ? false : (claimed.add(k), true)),
+      },
+      send: async (_c, text) => void sent.push(text),
+      appUrl: null,
+    });
+    assert.equal(await service.primeGroupOnce("bank", ["credit:a"]), true);
+    assert.equal(await service.primeGroupOnce("bank", ["credit:b"]), false);
+    await service.notify({ type: "bank.credit", title: "Transação recebida", body: "A", dedupKey: "credit:a" });
+    await service.notify({ type: "bank.credit", title: "Transação recebida", body: "B", dedupKey: "credit:b" });
+    assert.deepEqual(sent, ["🔔 *Transação recebida*\nB"]);
+  });
+});

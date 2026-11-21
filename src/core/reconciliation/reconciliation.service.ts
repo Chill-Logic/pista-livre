@@ -85,6 +85,29 @@ export class ReconciliationService {
     return { period, suggestions: suggestReconciliations({ credits, ...data, dismissed }), error: null };
   }
 
+  /**
+   * Money that came into or left the Inter today (Brasília): every line,
+   * matched or not, without transfers between our own accounts. For the
+   * informational "Transação recebida"/"Transação enviada" notices.
+   */
+  async todayMovements(
+    now = new Date(),
+  ): Promise<{ key: string; amount: number; direction: "in" | "out"; counterparty: string | null; pix: boolean }[]> {
+    const today = calendarPartsInBrasilia(now);
+    const day = iso(today.year, today.month, today.day);
+    const view = await this.statements.load("INTER", { start: day, end: day });
+    if (view.error) return [];
+    return view.lines
+      .filter((l) => l.amount !== 0 && l.date === day && !l.internal && !l.internalSuggested)
+      .map((l) => ({
+        key: l.key,
+        amount: Math.abs(l.amount),
+        direction: l.amount > 0 ? ("in" as const) : ("out" as const),
+        counterparty: l.counterparty ? l.counterparty.split(" · ")[0] : null,
+        pix: /pix/i.test(`${l.type ?? ""} ${l.originalDescription}`),
+      }));
+  }
+
   /** "Não é este" (a target) or "ignorar este pix" (`line`). Idempotent. */
   async dismiss(input: { bankKey: string; targetKey: string; userId: string | null }): Promise<void> {
     if (!input.bankKey.trim() || input.bankKey.length > 500) {

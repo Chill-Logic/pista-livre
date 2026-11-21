@@ -235,6 +235,48 @@ export class NotificationRouter {
     return delivered;
   }
 
+  /** "Transação recebida" / "Transação enviada": each line of today's Inter statement, once. */
+  async checkBankCredits(): Promise<number> {
+    const lines = await this.reconciliation().todayMovements();
+    const keyOf = (c: (typeof lines)[number]) => `${c.direction === "in" ? "credit" : "debit"}:${c.key}`;
+    // First round in a group: today's lines count as told (no flood of the whole day).
+    await this.notifications.primeGroupOnce("bank", lines.map(keyOf));
+    let delivered = 0;
+    for (const c of lines) {
+      const incoming = c.direction === "in";
+      const who = c.counterparty ?? (incoming ? "Remetente não identificado" : "Destinatário não identificado");
+      delivered += await this.notifications.notify({
+        type: incoming ? "bank.credit" : "bank.debit",
+        title: incoming ? "Transação recebida" : "Transação enviada",
+        body: `${who}: ${c.pix ? "pix de " : ""}${money(c.amount)}${c.pix ? "" : incoming ? " recebidos" : " enviados"}.`,
+        url: GESTAO.finance,
+        dedupKey: keyOf(c),
+      });
+    }
+    return delivered;
+  }
+
+  /**
+   * The Inter told us a pix landed: check the statement now and again a bit
+   * later (the "extrato completo" can lag the webhook). Debounced: a burst of
+   * webhooks schedules one round.
+   */
+  scheduleBankCheck(): void {
+    const g = globalThis as unknown as { __bankCheckTimer?: ReturnType<typeof setTimeout> };
+    if (g.__bankCheckTimer) return;
+    const run = async () => {
+      await this.checkBankCredits().catch((e: unknown) => console.warn("[notifications] transação recebida:", String(e)));
+      await this.checkReconciliation().catch((e: unknown) => console.warn("[notifications] pix para conciliar:", String(e)));
+    };
+    g.__bankCheckTimer = setTimeout(() => {
+      void run();
+      setTimeout(() => {
+        g.__bankCheckTimer = undefined;
+        void run();
+      }, 90_000);
+    }, 15_000);
+  }
+
   /** "Bom dia": what to do today, one notice (the details stay on the dashboard). */
   async sendDailyDigest(today: Date): Promise<number> {
     const day = today.toISOString().slice(0, 10);

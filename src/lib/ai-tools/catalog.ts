@@ -15,7 +15,7 @@ import { PARTNER_TOOLS } from "./tools/partners";
 import { PARTNER_CONTRACT_WRITE_TOOLS } from "./tools/partner-contract-write";
 import { REGISTER_TOOLS } from "./tools/registers";
 import { REGISTRATION_WRITE_TOOLS } from "./tools/registration-write";
-import { RECONCILIATION_TOOLS } from "./tools/reconciliation";
+import { RECONCILIATION_TOOLS, RECONCILIATION_WRITE_TOOLS } from "./tools/reconciliation";
 import { SEARCH_TOOLS } from "./tools/search";
 import { STATEMENT_TOOLS, STATEMENT_WRITE_TOOLS } from "./tools/statement";
 import { PAYMENT_LINK_TOOLS, PAYMENT_LINK_WRITE_TOOLS } from "./tools/payment-links";
@@ -51,7 +51,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],
-  ["Cobrança e cliente (escrita)", [...BILLING_SETTINGS_WRITE_TOOLS, ...FINE_REVIEW_WRITE_TOOLS]],
+  ["Cobrança e cliente (escrita)", [...BILLING_SETTINGS_WRITE_TOOLS, ...FINE_REVIEW_WRITE_TOOLS, ...RECONCILIATION_WRITE_TOOLS]],
   ["Parceiros (escrita)", PARTNER_CONTRACT_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Busca", SEARCH_TOOLS],

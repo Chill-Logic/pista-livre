@@ -41,6 +41,7 @@ export async function runNotificationsJob(
   if (ticks++ % RECONCILIATION_EVERY_TICKS === 0) {
     try {
       pix = await container.notificationRouter.checkReconciliation();
+      await container.notificationRouter.checkBankCredits();
     } catch (error) {
       console.warn(`[notifications] pix para conciliar: ${String((error as Error).message ?? error)}`);
     }

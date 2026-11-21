@@ -82,6 +82,20 @@ export class NotificationService {
     );
   }
 
+  /**
+   * Marks these events as already sent to the group, without sending — the
+   * first round of a new notice source (e.g. the bank lines) must not flood the
+   * group with everything of the day. True when this call did the priming.
+   */
+  async primeGroupOnce(source: string, dedupKeys: string[]): Promise<boolean> {
+    if (!this.group) return false;
+    const settings = await this.group.store.groupSettings();
+    if (!settings.groupId) return false;
+    if (!(await this.group.store.claimGroupNotice(`${settings.groupId}:primed:${source}`))) return false;
+    for (const k of dedupKeys) await this.group.store.claimGroupNotice(`${settings.groupId}:${k}`);
+    return true;
+  }
+
   /** The group copy of a notice, when its type is picked (once per event). */
   private async toGroup(input: NotificationInput): Promise<void> {
     if (!this.group) return;

@@ -43,6 +43,8 @@ export async function POST(req: Request) {
           type: "bank.updated",
           payload: { account: "INTER" },
         });
+        // "Transação recebida" and "Pix para conciliar" in seconds, not 30 min.
+        container.notificationRouter.scheduleBankCheck();
         return "processed";
       },
     );
