@@ -40,7 +40,11 @@ export function fineReview(p: Payment, ruleFinePercent: number): FineReview | nu
   if (!isSettled(p) || p.paidValue == null || !p.paidAt) return null;
   const charged = round2(p.paidValue - p.amount);
   if (charged <= CENT) return null;
-  const allowed = accruedSurcharge(p.amount, p.dueDate, ruleFinePercent, p.interestPercent ?? 0, p.paidAt);
+  // paidAt is a calendar day saved at midnight UTC (21h of the day before in
+  // Brasília): read its UTC day and feed accruedSurcharge that day at noon.
+  const paid = new Date(p.paidAt);
+  const paidDay = new Date(Date.UTC(paid.getUTCFullYear(), paid.getUTCMonth(), paid.getUTCDate(), 15));
+  const allowed = accruedSurcharge(p.amount, p.dueDate, ruleFinePercent, p.interestPercent ?? 0, paidDay);
   const excess = round2(charged - allowed);
   if (excess <= CENT) return null;
   return { kind: "paid", finePercent: fine, ruleFinePercent, charged, allowed, excess };

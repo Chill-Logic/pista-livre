@@ -25,6 +25,12 @@ describe("multa acima da regra", () => {
     });
   });
 
+  it("pagamento gravado à meia-noite UTC (como o banco guarda) conta o dia certo", () => {
+    const r = fineReview(charge({ paidAt: d("2026-11-06") }), 2);
+    assert.equal(r?.kind === "paid" && r.allowed, 32.53);
+    assert.equal(r?.kind === "paid" && r.excess, 128);
+  });
+
   it("em aberto com 10%: ajustar para 2% antes de pagar", () => {
     assert.deepEqual(fineReview(charge({ status: "OVERDUE", paidValue: null, paidAt: null }), 2), {
       kind: "open",
