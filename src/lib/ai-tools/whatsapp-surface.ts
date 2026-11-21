@@ -103,7 +103,7 @@ export function pendingActionsContext(pending: PendingForPrompt[], opts: Pending
     ...lines,
     ...(others ? ['Ao concluir a de outra pessoa, diga quem pediu e quem aprovou (ex.: "Feito. Pedido por Fulano, aprovado por Beltrano.").'] : []),
     `Se a mensagem de agora APROVA claramente uma delas ("sim", "pode", "manda", "faz", "confirmo", "manda bala", "bora"…), chame ${CONFIRM_PENDING_TOOL} com o acao_id e conte o resultado.`,
-    `Se recusa ("não", "deixa", "cancela", "espera"), chame ${CANCEL_PENDING_TOOL}. Se pede para mudar algo, cancele e proponha de novo com a mudança.`,
+    `Se recusa ("não", "deixa", "cancela", "deixa pra lá"), chame ${CANCEL_PENDING_TOOL} ANTES de responder — só dizer "não salvei" deixa a ação aberta para outra pessoa aprovar. Se pede para mudar algo, cancele e proponha de novo com a mudança. "Espera" sozinho não decide nada.`,
     "Se houver mais de uma e não der para saber qual, pergunte. Se a mensagem fala de outra coisa, não decida nada: responda ao que foi pedido.",
   ].join("\n");
 }
@@ -119,12 +119,13 @@ export function pendingActionTools() {
     {
       name: CONFIRM_PENDING_TOOL,
       description:
-        "Executa uma ação que ESTA pessoa pediu aqui e acabou de aprovar na mensagem atual. Só para um acao_id da lista de ações aguardando aprovação.",
+        "Executa uma ação da lista de ações aguardando aprovação que a mensagem atual acabou de aprovar (pedida por esta pessoa ou, no grupo, por alguém que ela pode substituir). Só para um acao_id da lista.",
       inputSchema: input,
     },
     {
       name: CANCEL_PENDING_TOOL,
-      description: "Descarta uma ação que esta pessoa recusou (ou quer mudar). Só para um acao_id da lista.",
+      description:
+        "Descarta uma ação que a mensagem atual recusou (ou quer mudar). Obrigatório em toda recusa: sem isso a ação continua aberta. Só para um acao_id da lista.",
       inputSchema: input,
     },
   ];
