@@ -46,6 +46,8 @@ export interface WhatsAppMemberGroup {
 /** One message of a group, as the bridge keeps it (7 days; voice notes transcribed). */
 export interface WhatsAppGroupLine {
   author: string;
+  /** Digits, when the bridge knows them (the tool shows the registered name). */
+  authorPhone?: string | null;
   text: string;
   /** ISO. */
   sentAt: string;
@@ -75,6 +77,6 @@ export interface WhatsAppBridgePort {
   groupMessages(
     chatId: string,
     phone: string,
-    opts: { limit?: number; author?: string },
+    opts: { limit?: number; author?: string; authorPhones?: string[] },
   ): Promise<WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] }>;
 }

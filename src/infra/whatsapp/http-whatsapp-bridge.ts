@@ -123,11 +123,12 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
   groupMessages(
     chatId: string,
     phone: string,
-    opts: { limit?: number; author?: string },
+    opts: { limit?: number; author?: string; authorPhones?: string[] },
   ): Promise<WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] }> {
     const q = new URLSearchParams({ phone });
     if (opts.limit) q.set("limit", String(opts.limit));
     if (opts.author) q.set("author", opts.author);
+    if (opts.authorPhones?.length) q.set("authorPhones", opts.authorPhones.join(","));
     return this.call("GET", `/conversations/${encodeURIComponent(chatId)}/messages?${q}`);
   }
 }

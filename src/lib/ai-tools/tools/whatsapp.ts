@@ -3,6 +3,7 @@ import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { type AiTool, parse } from "../shared";
+import { teamNamesByPhone, teamPhonesByName } from "../team-names";
 import { groupReadScope } from "../whatsapp-surface";
 
 const input = z.object({
@@ -55,6 +56,8 @@ export const WHATSAPP_TOOLS: AiTool[] = [
       const { groups, read } = await container.whatsapp.conversation(user.phone, {
         group: grupo,
         author: autor,
+        // Also by phone: in WhatsApp the person may go by a nickname or another alphabet.
+        authorPhones: await teamPhonesByName(autor),
         limit: quantidade ?? 40,
       });
       if (here) {
@@ -73,11 +76,17 @@ export const WHATSAPP_TOOLS: AiTool[] = [
         here && asked?.trim()
           ? { aviso: "Aqui no grupo eu só leio este grupo (todos leem a resposta). Para outro grupo, peça no meu privado — não diga se o outro existe." }
           : {};
+      // The registered name, not the WhatsApp nickname (emoji, another alphabet).
+      const names = await teamNamesByPhone(read.flatMap((g) => g.messages.map((m) => m.authorPhone)));
       return {
         ...onlyHere,
         grupos: read.map((g) => ({
           grupo: g.subject,
-          mensagens: g.messages.map((m) => ({ de: m.author, quando: when.format(new Date(m.sentAt)), texto: m.text })),
+          mensagens: g.messages.map((m) => ({
+            de: (m.authorPhone && names.get(m.authorPhone)) || m.author,
+            quando: when.format(new Date(m.sentAt)),
+            texto: m.text,
+          })),
         })),
       };
     },

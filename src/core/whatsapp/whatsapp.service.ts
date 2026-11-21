@@ -126,13 +126,15 @@ export class WhatsAppService {
    */
   async conversation(
     phone: string,
-    opts: { group?: string; author?: string; limit?: number },
+    opts: { group?: string; author?: string; authorPhones?: string[]; limit?: number },
   ): Promise<{ groups: WhatsAppMemberGroup[]; read: (WhatsAppMemberGroup & { messages: WhatsAppGroupLine[] })[] }> {
     await this.required();
     const groups = await this.bridge.memberGroups(phone);
     const chosen = pickGroups(groups, opts.group);
     const read = await Promise.all(
-      chosen.map((g) => this.bridge.groupMessages(g.id, phone, { limit: opts.limit, author: opts.author })),
+      chosen.map((g) =>
+        this.bridge.groupMessages(g.id, phone, { limit: opts.limit, author: opts.author, authorPhones: opts.authorPhones }),
+      ),
     );
     return { groups, read };
   }

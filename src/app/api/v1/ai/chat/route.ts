@@ -28,7 +28,7 @@ import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
 import { classifyContinuation } from "@/lib/ai-tools/whatsapp-continuation";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
-import { samePhone } from "@/core/shared/phone";
+import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
 import { describePage } from "./page-context";
 import { MAX_ATTACHMENTS_PER_CHAT, loadAiAttachments, readAttachmentIds } from "@/lib/ai-tools/attachments";
 import { readVersion, toContractDraftDto } from "@/app/api/v1/contract-drafts/contract-draft-dto";
@@ -267,6 +267,8 @@ export const POST = apiRoute(async (req) => {
   }
   // The message this one replies to ("o que ele disse aqui?" = about THAT one).
   const quotedLine = surface === "whatsapp" ? await quotedContext(body.quoted) : "";
+  // WhatsApp names → the registered ones (Jéssica's shows in Japanese).
+  const peopleLine = surface === "whatsapp" ? await peopleContext(body.people) : "";
   // The bot's message this one replies to carried these action ids (the bridge echoes them).
   const repliedTo = Array.isArray(body.replyToRefs)
     ? body.replyToRefs.filter((r): r is string => typeof r === "string").slice(0, 10)
@@ -327,6 +329,7 @@ export const POST = apiRoute(async (req) => {
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
+    peopleLine,
     quotedLine,
     decidedActionsContext(decided),
     pendingActionsContext(pending, { canDecide, repliedTo }),
@@ -593,7 +596,7 @@ async function quotedContext(value: unknown): Promise<string> {
   const who =
     q.fromBot === true
       ? "você (Livrinho)"
-      : ((await teamNameByPhone(q.authorPhone)) ??
+      : ((await teamNamesByPhone([q.authorPhone])).get(q.authorPhone as string) ??
         (typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 80) : "alguém do grupo"));
   return [
     `A PESSOA MARCOU ESTA MENSAGEM AO PERGUNTAR (de ${who}; "(áudio)" = áudio já transcrito, pode ter erros):`,
@@ -602,11 +605,14 @@ async function quotedContext(value: unknown): Promise<string> {
   ].join("\n");
 }
 
-/** The team member behind a WhatsApp phone (the name as registered in Usuários). */
-async function teamNameByPhone(phone: unknown): Promise<string | null> {
-  if (typeof phone !== "string" || phone.replace(/\D/g, "").length < 10) return null;
-  const users = await prisma.user.findMany({ where: { phone: { not: null } }, select: { name: true, phone: true } });
-  return users.find((u) => u.phone && samePhone(u.phone, phone))?.name ?? null;
+/** The group's authors (WhatsApp name + phone) → who they are in Usuários. */
+async function peopleContext(value: unknown): Promise<string> {
+  if (!Array.isArray(value)) return "";
+  const people = value
+    .filter((p): p is { name?: unknown; phone: string } => typeof (p as { phone?: unknown })?.phone === "string")
+    .slice(0, 40)
+    .map((p) => ({ name: typeof p.name === "string" ? p.name.slice(0, 80) : null, phone: p.phone }));
+  return whoIsWhoContext(people, await teamNamesByPhone(people.map((p) => p.phone)));
 }
 
 /**
