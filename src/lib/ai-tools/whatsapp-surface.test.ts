@@ -58,6 +58,8 @@ describe("WhatsApp: ações aprovadas conversando", () => {
     assert.match(rules, /aprova AQUI, conversando/);
     assert.doesNotMatch(rules, /confirmar no sistema/);
     assert.match(rules, /não repita a pergunta/);
+    assert.match(rules, /Nunca sugira outra pessoa/);
+    assert.match(rules, /juntam a ESSE registro novo/);
   });
 });
 

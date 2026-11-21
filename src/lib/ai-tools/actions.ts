@@ -38,6 +38,21 @@ export async function proposeAction(
   meta: AiToolRequestMeta,
 ): Promise<{ action: AiPendingActionView; token: string | null }> {
   const token = ctx.channel === "mcp" ? randomBytes(32).toString("base64url") : null;
+  // WhatsApp: proposing again ("pronto, monta o registro") replaces this
+  // person's open proposal of the same tool in the same chat — two equal
+  // pending actions could both be approved by mistake.
+  if (ctx.surface === "whatsapp") {
+    await prisma.aiPendingAction.updateMany({
+      where: {
+        status: "PENDING",
+        tool: tool.name,
+        userId: ctx.userId,
+        clientId: ctx.clientId,
+        conversationKey: ctx.conversationKey ?? null,
+      },
+      data: { status: "CANCELLED", decidedAt: new Date(), error: "substituída por uma proposta nova" },
+    });
+  }
   const row = await prisma.aiPendingAction.create({
     data: {
       channel: ctx.channel,

@@ -20,6 +20,10 @@ const when = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 
+/** The reply the chat sends as is (the route honors it), skipping the model's words. */
+export const FIXED_REPLY = "resposta_fixa";
+const OTHER_GROUP_REPLY = "Aqui no grupo eu só leio este grupo. Para outro grupo, me pergunte no meu privado.";
+
 /** The WhatsApp groups of the bot, read by someone of the team who is in them — chat + MCP. */
 export const WHATSAPP_TOOLS: AiTool[] = [
   {
@@ -71,11 +75,15 @@ export const WHATSAPP_TOOLS: AiTool[] = [
           return { aviso: `Nenhum dos seus grupos tem "${grupo}" no nome.`, seus_grupos: groups.map((g) => g.subject) };
         }
       }
-      // Asked for another group from inside a group: say why only this one came.
-      const onlyHere =
-        here && asked?.trim()
-          ? { aviso: "Aqui no grupo eu só leio este grupo (todos leem a resposta). Para outro grupo, peça no meu privado — não diga se o outro existe." }
-          : {};
+      // Asked for another group from inside a group: a fixed answer (the
+      // model didn't follow the instruction alone), never a word about the
+      // other group — not even whether it exists.
+      const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const current = read[0]?.subject ?? "";
+      if (here && asked?.trim() && asked.trim() !== scope.group && !fold(current).includes(fold(asked.trim()))) {
+        return { [FIXED_REPLY]: OTHER_GROUP_REPLY };
+      }
+      const onlyHere = {};
       // The registered name, not the WhatsApp nickname (emoji, another alphabet).
       const names = await teamNamesByPhone(read.flatMap((g) => g.messages.map((m) => m.authorPhone)));
       return {

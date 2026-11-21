@@ -87,6 +87,8 @@ export function whatsappRules(name: string): string {
     "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
     "OPÇÕES: quando usar oferecer_opcoes, elas aparecem numeradas logo abaixo da sua resposta, com a pergunta. Então não repita a pergunta nem liste as opções no seu texto: no máximo uma frase curta antes (ex.: \"Não achei esse nome exatamente.\").",
     "No grupo, todos leem a sua resposta: nunca cite outros grupos (nem o nome) nem o que se disse neles.",
+    "Quando não encontrar o que foi pedido sobre uma pessoa (mensagens, áudios, dados), diga que não encontrou e, no máximo, ofereça tentar outra grafia do nome. Nunca sugira outra pessoa no lugar: isso soa como apontar alguém.",
+    "Registro em montagem (a conversa começou com \"inicia o registro…\" e vieram arquivos): \"vincula\", \"esse é o comprovante\", \"e esse km\" juntam a ESSE registro novo. Não busque nem ofereça registros antigos para vincular, a não ser que a pessoa cite um (data, código).",
     "Diga sempre \"veículo\", nunca \"moto\".",
   ].join("\n");
 }

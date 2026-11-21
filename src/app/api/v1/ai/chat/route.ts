@@ -25,6 +25,7 @@ import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
 import { classifyHelpIntent, offTopicReply } from "@/lib/ai-tools/help-intent";
+import { FIXED_REPLY } from "@/lib/ai-tools/tools/whatsapp";
 import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
@@ -475,7 +476,13 @@ export const POST = apiRoute(async (req) => {
   // without buttons): the answer is dropped and the screen confirms first.
   const confirmation =
     mode === "general" && !offTopic && !choicesOffered(reads) ? confirmationFromReads(reads) : null;
-  const reply = offTopic
+  // A tool that must answer in exact words (e.g. "aqui no grupo só leio este grupo").
+  const fixedReply = reads
+    .map((r) => (r.result as Record<string, unknown> | null)?.[FIXED_REPLY])
+    .find((v): v is string => typeof v === "string");
+  const reply = fixedReply
+    ? fixedReply
+    : offTopic
     ? offTopicReply(lastAnswer)
     : confirmation
       ? confirmation.reply
