@@ -39,5 +39,10 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   if (!parsed.success) throw new ValidationError("Escolha o documento", { kind: "Escolha o documento" });
   await container.partnerProposals.addInstrument(id, parsed.data.kind);
   const contract = await container.partners.getContract(id);
+  // Other screens on this contract (another tab, the assistant's) follow.
+  container.eventBus.publish({
+    type: "partner_contract.updated",
+    payload: { id: contract.id, partnerId: contract.partnerId, via: "editor" },
+  });
   return NextResponse.json(await instrumentsDto(contract, await container.partners.listInstruments(id)), { status: 201 });
 });
