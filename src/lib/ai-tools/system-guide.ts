@@ -421,6 +421,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "parceiro", "investidor", "proprietário", "cadastro do parceiro", "documentos do parceiro", "telefone do parceiro", "calculadora", "repasse",
       "repasse fixo", "repasse por moto", "taxa de manutenção", "parte do custo", "custo mais taxa", "conta da oficina", "dono paga a oficina", "administração", "sublocação", "gestão de bens",
+      "copiar link", "compartilhar simulação", "link da simulação", "mandar simulação",
       "taxa de administração", "taxa sobre o repasse", "5% do repasse", "investimento com repasse fixo", "motos no cnpj", "moto paga pelo parceiro",
     ],
     text: [
@@ -429,6 +430,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "No repasse fixo a empresa leva o veículo na oficina e paga a conta; em \"Conta da oficina no repasse\" você escolhe quanto disso sai do repasse do dono: \"Dono paga X% da oficina\" (só o percentual da conta; o resto a empresa assume) ou \"Dono paga a oficina + X%\" (a conta inteira mais o percentual de taxa). Na calculadora, ponha um valor em \"Oficina no mês (simulação)\" para ver as duas formas lado a lado: quanto sai do repasse, quanto o dono recebe e quanto fica para a empresa. IPVA e licenciamento com o proprietário são pagos direto por ele (não saem do repasse). Se os descontos passarem do repasse, ele recebe zero e a diferença fica para o repasse seguinte.",
       "Investimento também pode ter \"Repasse fixo por veículo\" (desde 22/11/2026): os veículos ficam no CNPJ da empresa, foram pagos pelo parceiro e voltam para ele no fim, e ele recebe até R$ X por veículo por mês, proporcional aos dias alugados e pagos — moto parada ou locatário inadimplente não gera repasse naqueles dias.",
       "No repasse fixo (investimento ou administração), \"Taxa da empresa sobre o repasse (%)\" é o quanto a empresa fica do valor fixo: R$ 1.000 com 5% = repasse de até R$ 950 por veículo. A calculadora mostra a taxa numa linha própria.",
+      "Compartilhar uma simulação: em \"Editar\" (contrato em rascunho), o que você muda nos termos e na calculadora fica no endereço da página; \"Copiar link\" leva a mesma simulação para outra pessoa da equipe. Quem abre vê o aviso \"Simulação aberta por link\": nada foi salvo até alguém clicar em \"Salvar contrato\".",
       "Para montar o texto do contrato com o assistente, veja \"Montar o contrato do parceiro com o Livrinho\".",
       "Na tela do parceiro, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato social, cartão CNPJ). O telefone fica no cadastro (Editar).",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
