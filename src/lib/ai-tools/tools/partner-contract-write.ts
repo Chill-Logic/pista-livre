@@ -91,8 +91,10 @@ const adjustInput = z.object({
     .array(
       z.object({
         placa: z.string().trim().min(1),
-        aluguel_oferecido: z.number().positive(),
-        cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+        semanal: z.number().positive().optional(),
+        mensal: z.number().positive().optional(),
+        aluguel_oferecido: z.number().positive().optional(),
+        cobrado: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
         entrada: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       }),
     )
@@ -408,7 +410,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
     description: [
       "Ajusta um contrato de parceiro em RASCUNHO, direto (sem confirmação), enquanto nada foi enviado ao parceiro nem para assinatura: termos, cenário da calculadora, inclusão de veículos e, se pedido, refazer o texto a partir dos termos. Passe só o que muda. Sem nenhum campo, só devolve o estado atual (termos, calculadora, rascunho_id do texto e quanto o parceiro recebe no mês).",
       TERMS_HELP,
-      "incluir_veiculos: veículos do contrato (placa, aluguel_oferecido, cobrado, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórias antes de enviar.",
+      "incluir_veiculos: veículos do contrato (placa, semanal e/ou mensal = o valor oferecido em cada recorrência — sem diária —, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórios antes de enviar. Os valores são de referência e o contrato diz que podem ser reajustados, qualquer que seja a recorrência.",
       "Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho com o rascunho_id), para texto e cadastro dizerem o mesmo; refazer_texto: true remonta o texto inteiro a partir dos termos (o anterior fica no histórico — perde ajustes feitos à mão).",
       "Documentos do contrato: no investimento, incluir_termo_de_aporte: true acrescenta o TERMO DE RECONHECIMENTO DE APORTE E TRANSFERÊNCIA DOS BENS (o parceiro pagou os veículos registrados no nome da empresa e recebe os próprios veículos — não o dinheiro — no fim). Ele tem texto próprio (documentos[].rascunho_id, editado com as mesmas ferramentas de texto), vai junto na proposta e no MESMO envelope de assinatura; remover_termo_de_aporte: true tira.",
       "Enviar para revisão do parceiro ou para assinatura é sempre da pessoa, na tela do contrato.",
@@ -427,11 +429,13 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
             type: "object",
             properties: {
               placa: { type: "string" },
-              aluguel_oferecido: { type: "number", description: "Por quanto a empresa aluga esse veículo" },
-              cobrado: { type: "string", enum: ["DAILY", "WEEKLY", "MONTHLY"] },
+              semanal: { type: "number", description: "Valor oferecido na locação semanal (R$ por semana)" },
+              mensal: { type: "number", description: "Valor oferecido na locação mensal (R$ por mês)" },
+              aluguel_oferecido: { type: "number", description: "Legado: um valor só, com `cobrado` (prefira semanal/mensal)" },
+              cobrado: { type: "string", enum: ["WEEKLY", "MONTHLY"], description: "Legado, com aluguel_oferecido" },
               entrada: { type: "string", description: "AAAA-MM-DD (padrão: início do contrato)" },
             },
-            required: ["placa", "aluguel_oferecido", "cobrado"],
+            required: ["placa"],
           },
         },
         refazer_texto: { type: "boolean", description: "Remonta o texto a partir dos termos (o anterior fica no histórico)" },
@@ -460,8 +464,10 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         if (!vehicle) throw new ValidationError(`Veículo ${v.placa} não encontrado (busque com buscar_veiculos).`);
         await container.partners.addVehicle(id, {
           vehicleId: vehicle.id,
-          offerRate: v.aluguel_oferecido,
-          offerRatePeriod: v.cobrado,
+          offerWeekly: v.semanal ?? null,
+          offerMonthly: v.mensal ?? null,
+          offerRate: v.aluguel_oferecido ?? null,
+          offerRatePeriod: v.cobrado ?? null,
           joinedAt: v.entrada ?? contract.startDate,
         });
         added.push(vehicle.plate);

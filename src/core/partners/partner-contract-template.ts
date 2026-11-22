@@ -14,6 +14,8 @@ export interface PartnerContractVehicleDoc {
   acquisitionValue: number | null;
   offerRate: number | null;
   offerRatePeriod: string | null;
+  offerWeekly?: number | null;
+  offerMonthly?: number | null;
   joinedAt: string;
   /** The document is in the company's name (management allows it since 22/11). */
   titledToCompany?: boolean;
@@ -47,8 +49,17 @@ const COST: Record<string, string> = {
   taxes: "IPVA, licenciamento e taxas do veículo",
   fines: "Multas de trânsito",
 };
-const offer = (v: PartnerContractVehicleDoc) =>
-  v.offerRate != null && v.offerRatePeriod ? `, locação oferecida a ${money(v.offerRate)} ${PERIOD[v.offerRatePeriod] ?? ""}` : "";
+/** "locação oferecida a R$ 450,00 por semana ou R$ 1.800,00 por mês" (whatever was offered). */
+const offer = (v: PartnerContractVehicleDoc) => {
+  const parts = [
+    v.offerWeekly != null ? `${money(v.offerWeekly)} por semana` : null,
+    v.offerMonthly != null ? `${money(v.offerMonthly)} por mês` : null,
+  ].filter(Boolean);
+  if (parts.length === 0 && v.offerRate != null && v.offerRatePeriod) {
+    parts.push(`${money(v.offerRate)} ${PERIOD[v.offerRatePeriod] ?? ""}`.trim());
+  }
+  return parts.length ? `, locação oferecida a ${parts.join(" ou ")}` : "";
+};
 const percent = (v: number | null) => (v == null ? "" : `${String(v).replace(".", ",")}%`);
 
 function partnerQualification(p: Partner): string {
@@ -122,46 +133,46 @@ function investment({ company, partner, contract, vehicles, instruments }: Partn
       : "CONTRATO DE INVESTIMENTO EM FROTA COM PARTICIPAÇÃO NOS RESULTADOS"
   }</h1>
 <p><strong>EMPRESA:</strong> ${esc(company.legalName)}, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${esc(company.cnpj)}, com sede à ${esc(company.address)}, CEP ${esc(company.zip)}, neste ato representada por ${esc(company.representative)}.</p>
-<p><strong>INVESTIDOR:</strong> ${partnerQualification(partner)}.</p>
+<p><strong>PARCEIRO:</strong> ${partnerQualification(partner)}.</p>
 <p>As partes têm, entre si, justo e acertado o presente contrato (código ${esc(contract.code)}), que se regerá pelas cláusulas seguintes.</p>
 <h2>CLÁUSULA PRIMEIRA – DO OBJETO</h2>
-<p>1.1. O INVESTIDOR ${
+<p>1.1. O PARCEIRO ${
     assets
-      ? "aporta na operação de locação da EMPRESA os veículos abaixo, adquiridos com recursos próprios do INVESTIDOR e registrados em nome da EMPRESA"
+      ? "aporta na operação de locação da EMPRESA os veículos abaixo, adquiridos com recursos próprios do PARCEIRO e registrados em nome da EMPRESA"
       : `aporta na operação de locação da EMPRESA o valor de ${money(contract.contributionAmount)}${contract.contributionDate ? `, transferido em ${short(contract.contributionDate)}` : ""}, destinado à aquisição dos veículos abaixo, registrados em nome da EMPRESA`
   }:</p>
 ${vehicleList(vehicles, assets)}
 <p>1.2. Os veículos integram a frota da EMPRESA, que os opera em nome próprio (locação, cobrança, manutenção e relação com os locatários). Os locatários são clientes da EMPRESA.</p>
-<p>1.3. A EMPRESA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao INVESTIDOR.</p>
+<p>1.3. A EMPRESA oferecerá a locação de cada veículo pelos valores indicados acima, em locação semanal ou mensal. Os valores são de referência e podem ser reajustados pela EMPRESA às condições de mercado, qualquer que seja a recorrência, mediante comunicação prévia ao PARCEIRO.</p>
 <h2>CLÁUSULA SEGUNDA – DA GARANTIA</h2>
-<p>2.1. Os veículos descritos na Cláusula Primeira constituem a garantia do INVESTIDOR enquanto vigorar este contrato. A EMPRESA não os alienará nem os onerará sem a concordância expressa do INVESTIDOR.</p>
+<p>2.1. Os veículos descritos na Cláusula Primeira constituem a garantia do PARCEIRO enquanto vigorar este contrato. A EMPRESA não os alienará nem os onerará sem a concordância expressa do PARCEIRO.</p>
 ${
   contract.payoutMode === "FIXED"
-    ? `<h2>CLÁUSULA TERCEIRA – DO REPASSE AO INVESTIDOR</h2>
-${fixedPayoutClause(contract, { n: 3, company: "EMPRESA", partner: "INVESTIDOR", costs: "Quarta" })}`
+    ? `<h2>CLÁUSULA TERCEIRA – DO REPASSE AO PARCEIRO</h2>
+${fixedPayoutClause(contract, { n: 3, company: "EMPRESA", partner: "PARCEIRO", costs: "Quarta" })}`
     : `<h2>CLÁUSULA TERCEIRA – DA PARTICIPAÇÃO NOS RESULTADOS</h2>
-<p>3.1. O INVESTIDOR terá direito a ${percent(contract.sharePercent)} ${base} com a locação dos veículos deste contrato, apurada ${settlement(contract).every} pela EMPRESA.</p>
+<p>3.1. O PARCEIRO terá direito a ${percent(contract.sharePercent)} ${base} com a locação dos veículos deste contrato, apurada ${settlement(contract).every} pela EMPRESA.</p>
 ${
   contract.shareBase === "PROFIT"
     ? "<p>3.2. Entende-se por resultado líquido a receita efetivamente recebida dos locatários, deduzidas as despesas dos veículos do contrato (manutenção, seguro, rastreamento, impostos e taxas do veículo, multas não ressarcidas e a parte que lhes couber nos custos fixos da operação).</p>"
     : `<p>3.2. Considera-se apenas o valor efetivamente pago pelos locatários; valores em atraso entram na apuração ${settlement(contract).period} em que forem recebidos. A caução dos locatários não integra a receita.</p>`
 }
-<p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do INVESTIDOR, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>`
+<p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do PARCEIRO, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>`
 }
 <h2>CLÁUSULA QUARTA – DAS DESPESAS DOS VEÍCULOS</h2>
-${costsClause(contract, "INVESTIDOR")}
+${costsClause(contract, "PARCEIRO")}
 <h2>CLÁUSULA QUINTA – DAS OBRIGAÇÕES DA EMPRESA</h2>
-<p>5.1. Manter os veículos em condições de uso e com a documentação regular, cuidar das despesas a seu cargo e prestar contas ao INVESTIDOR de forma transparente.</p>
-<p>5.2. Comunicar ao INVESTIDOR multas e encargos lançados em seu nome sobre os veículos do contrato, cobrando-os de quem os deve conforme a Cláusula Quarta.</p>
+<p>5.1. Manter os veículos em condições de uso e com a documentação regular, cuidar das despesas a seu cargo e prestar contas ao PARCEIRO de forma transparente.</p>
+<p>5.2. Comunicar ao PARCEIRO multas e encargos lançados em seu nome sobre os veículos do contrato, cobrando-os de quem os deve conforme a Cláusula Quarta.</p>
 <h2>CLÁUSULA SEXTA – DA VIGÊNCIA E DA RESCISÃO</h2>
 <p>6.1. Este contrato vigora ${term(contract)}.</p>
-<p>6.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao INVESTIDOR${
+<p>6.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao PARCEIRO${
     hasTerm
       ? ", nos termos do Termo de Reconhecimento de Aporte e Obrigação de Transferência dos Bens, que integra este contrato e é assinado junto com ele"
       : ", arcando com os custos da transferência"
   }.</p>
 <h2>CLÁUSULA SÉTIMA – DO SINISTRO</h2>
-<p>7.1. Em caso de sinistro com perda total ou roubo de veículo do contrato, a indenização do seguro será destinada ao INVESTIDOR na proporção do valor do veículo, e o veículo deixará de integrar este contrato.</p>
+<p>7.1. Em caso de sinistro com perda total ou roubo de veículo do contrato, a indenização do seguro será destinada ao PARCEIRO na proporção do valor do veículo, e o veículo deixará de integrar este contrato.</p>
 <h2>CLÁUSULA OITAVA – DO FORO</h2>
 <p>8.1. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste contrato.</p>
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;
@@ -237,7 +248,7 @@ function management({ company, partner, contract, vehicles }: PartnerContractDoc
 <p>1.1. O PROPRIETÁRIO entrega à ADMINISTRADORA, para administração e locação a terceiros, os veículos abaixo, ${title.intro}:</p>
 ${vehicleList(vehicles, false, title.mixed)}
 <p>1.2. A ADMINISTRADORA fará a locação, a cobrança, a manutenção e a relação com os locatários, que são clientes da ADMINISTRADORA.</p>
-<p>1.3. A ADMINISTRADORA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao PROPRIETÁRIO.</p>
+<p>1.3. A ADMINISTRADORA oferecerá a locação de cada veículo pelos valores indicados acima, em locação semanal ou mensal. Os valores são de referência e podem ser reajustados pela ADMINISTRADORA às condições de mercado, qualquer que seja a recorrência, mediante comunicação prévia ao PROPRIETÁRIO.</p>
 <h2>CLÁUSULA SEGUNDA – DA REMUNERAÇÃO</h2>
 ${contract.payoutMode === "FIXED" ? fixedPayoutClause(contract) : `<p>2.1. Pela administração, a ADMINISTRADORA fará jus a ${fee || "[taxa a definir]"}.</p>
 <p>2.2. O valor recebido dos locatários, deduzidos a taxa de administração e as despesas dos veículos combinadas entre as partes, será repassado ao PROPRIETÁRIO ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`}
@@ -267,7 +278,7 @@ export function partnerContractBody(vars: PartnerContractDocVars): string {
 /** The signature block: rebuilt by the server on every render, never edited. */
 export function partnerContractSignatures({ company, partner, contract }: PartnerContractDocVars): string {
   const doc = partner.documentType === "CNPJ" ? `CNPJ ${formatCnpj(partner.document)}` : `CPF ${cpfMask(partner.document)}`;
-  const role = contract.type === "INVESTMENT" ? "INVESTIDOR" : "PROPRIETÁRIO";
+  const role = contract.type === "INVESTMENT" ? "PARCEIRO" : "PROPRIETÁRIO";
   const companyRole = contract.type === "INVESTMENT" ? "EMPRESA" : "ADMINISTRADORA";
   return `<div class="signatures">
 <p>_______________________________<br />${companyRole}: ${esc(company.legalName)}<br />Rep. por: ${esc(company.representative)}</p>

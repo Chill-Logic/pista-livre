@@ -13,8 +13,8 @@ const contract = (patch: Partial<PartnerContract> = {}): PartnerContract => ({
   startDate: "2026-11-01", endDate: null, notes: null, documentId: null, documentGeneratedAt: null,
   acceptedVersionId: null, createdAt: new Date(),
   vehicles: [
-    { id: "l2", contractId: "c1", vehicleId: "v2", acquisitionValue: 22000, offerRate: 450, offerRatePeriod: "WEEKLY", joinedAt: "2026-11-01", leftAt: null },
-    { id: "l1", contractId: "c1", vehicleId: "v1", acquisitionValue: 22000, offerRate: 450, offerRatePeriod: "WEEKLY", joinedAt: "2026-11-01", leftAt: null },
+    { id: "l2", contractId: "c1", vehicleId: "v2", acquisitionValue: 22000, offerWeekly: 450, offerMonthly: null, offerRate: 450, offerRatePeriod: "WEEKLY", joinedAt: "2026-11-01", leftAt: null },
+    { id: "l1", contractId: "c1", vehicleId: "v1", acquisitionValue: 22000, offerWeekly: 450, offerMonthly: null, offerRate: 450, offerRatePeriod: "WEEKLY", joinedAt: "2026-11-01", leftAt: null },
   ],
   ...patch,
 });

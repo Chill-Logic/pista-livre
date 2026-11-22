@@ -13,8 +13,11 @@ import type {
 
 export interface VehicleLinkData {
   acquisitionValue: number | null;
+  offerWeekly: number | null;
+  offerMonthly: number | null;
+  /** Mirror of the monthly offer, else the weekly. */
   offerRate: number;
-  offerRatePeriod: "DAILY" | "WEEKLY" | "MONTHLY";
+  offerRatePeriod: "WEEKLY" | "MONTHLY";
   joinedAt: string;
 }
 

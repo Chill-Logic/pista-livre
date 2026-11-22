@@ -154,6 +154,8 @@ export const PARTNER_TOOLS: AiTool[] = [
         veiculos: c.vehicles.map((v) => ({
           veiculo: names.get(v.vehicleId) ?? v.vehicleId,
           valor_de_aquisicao: v.acquisitionValue,
+          locacao_oferecida_semanal: v.offerWeekly ?? undefined,
+          locacao_oferecida_mensal: v.offerMonthly ?? undefined,
           locacao_oferecida: v.offerRate != null ? { valor: v.offerRate, recorrencia: label(RATE_PERIOD_LABELS, v.offerRatePeriod) } : null,
           entrou_em: v.joinedAt,
           saiu_em: v.leftAt,

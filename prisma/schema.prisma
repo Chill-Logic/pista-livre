@@ -2295,6 +2295,10 @@ model PartnerContractVehicle {
   /// Por quanto a empresa oferece a locação deste veículo, e a recorrência.
   offerRate        Decimal?        @db.Decimal(10, 2)
   offerRatePeriod  RatePeriod?
+  /// O valor oferecido por recorrência (um ou os dois; reajustável). `offerRate`/`offerRatePeriod`
+  /// espelham o mensal, senão o semanal (compatibilidade com o que já lê um valor só).
+  offerWeekly      Decimal?        @db.Decimal(10, 2)
+  offerMonthly     Decimal?        @db.Decimal(10, 2)
   joinedAt         DateTime
   leftAt           DateTime?
   createdAt        DateTime        @default(now())

@@ -938,6 +938,12 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   extras no MESMO envelope (`SignatureRequest.attachedDocumentIds`; o detalhe `GET /signatures/:id` traz
   `attachments[]`); ao assinar, todos ficam marcados. `ajustar_contrato_de_parceiro` ganhou
   `incluir_termo_de_aporte`/`remover_termo_de_aporte` e devolve `documentos[{documento, rascunho_id}]`.
+- **Veículo do contrato com valor por recorrência** (2026-11-22, backend 1.58.0): `POST /partner-contracts/:id/vehicles`
+  e `PATCH …/vehicles/:linkId` aceitam `offerWeekly` e/ou `offerMonthly` (pelo menos um; diária recusada). O par antigo
+  `offerRate` + `offerRatePeriod` ainda é aceito (vira o valor daquela recorrência) e segue no DTO espelhando o mensal,
+  senão o semanal; o DTO traz também `offerWeekly`/`offerMonthly` (gestão e área do parceiro). O retrato dos termos só
+  ganha os dois quando os dois existem (versões antigas continuam batendo). Administração: titular do veículo pode ser o
+  parceiro ou a empresa (1.57.0). No texto, o parceiro do investimento é "PARCEIRO" (era "INVESTIDOR").
 - Livrinho/MCP: `preparar_contrato_de_parceiro` (escrita, desligada por padrão — liberar em Permissões da IA):
   monta o rascunho a partir da conversa colada, com o cenário da calculadora; "Preencher na tela" usa o form
   kind `partnerContract` (rota `/gestao/parceiros/:id/contratos/novo`).

@@ -45,6 +45,11 @@ export function termsSnapshot(c: PartnerContract) {
         acquisitionValue: v.acquisitionValue,
         offerRate: v.offerRate,
         offerRatePeriod: v.offerRatePeriod,
+        // Both recurrences offered: they go in too. One only = the pair above,
+        // as before (versions frozen earlier keep matching).
+        ...(v.offerWeekly != null && v.offerMonthly != null
+          ? { offerWeekly: v.offerWeekly, offerMonthly: v.offerMonthly }
+          : {}),
         joinedAt: v.joinedAt,
       }))
       .sort((a, b) => a.vehicleId.localeCompare(b.vehicleId)),

@@ -34,7 +34,7 @@ const contract = {
   documentGeneratedAt: null,
   acceptedVersionId: null,
   vehicles: [
-    { id: "l1", contractId: "c1", vehicleId: "v1", acquisitionValue: 15000, offerRate: 1800, offerRatePeriod: "MONTHLY", joinedAt: "2026-12-01", leftAt: null },
+    { id: "l1", contractId: "c1", vehicleId: "v1", acquisitionValue: 15000, offerWeekly: null, offerMonthly: 1800, offerRate: 1800, offerRatePeriod: "MONTHLY", joinedAt: "2026-12-01", leftAt: null },
   ],
   createdAt: new Date(),
 } as PartnerContract;

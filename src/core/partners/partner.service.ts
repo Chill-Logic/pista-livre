@@ -248,6 +248,8 @@ export class PartnerService {
     const link = await this.repo.addVehicle(contractId, {
       vehicleId: data.vehicleId,
       acquisitionValue: data.acquisitionValue ?? null,
+      offerWeekly: data.offerWeekly,
+      offerMonthly: data.offerMonthly,
       offerRate: data.offerRate,
       offerRatePeriod: data.offerRatePeriod,
       joinedAt: data.joinedAt,
@@ -273,8 +275,8 @@ export class PartnerService {
       const same =
         data.joinedAt === link.joinedAt &&
         (data.acquisitionValue ?? null) === link.acquisitionValue &&
-        data.offerRate === link.offerRate &&
-        data.offerRatePeriod === link.offerRatePeriod;
+        data.offerWeekly === link.offerWeekly &&
+        data.offerMonthly === link.offerMonthly;
       if (!same) {
         throw new ValidationError("Contrato ativo: do veículo, só se registra a saída.");
       }
@@ -288,6 +290,8 @@ export class PartnerService {
     if (contract.status === "DRAFT") await this.repo.withdrawPending(contractId);
     return this.repo.updateVehicle(linkId, {
       acquisitionValue: data.acquisitionValue ?? null,
+      offerWeekly: data.offerWeekly,
+      offerMonthly: data.offerMonthly,
       offerRate: data.offerRate,
       offerRatePeriod: data.offerRatePeriod,
       joinedAt: data.joinedAt,

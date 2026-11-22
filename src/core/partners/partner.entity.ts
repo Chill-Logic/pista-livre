@@ -81,7 +81,13 @@ export interface PartnerContractVehicle {
   vehicleId: string;
   /** Contribution in assets: what the partner paid for it. */
   acquisitionValue: number | null;
-  /** What the company offers the vehicle's rental for, and how often it's charged. */
+  /**
+   * What the company offers the vehicle's rental for, per recurrence (one or
+   * both; adjustable whatever the recurrence). `offerRate`/`offerRatePeriod`
+   * mirror the monthly one, else the weekly (what reads a single value).
+   */
+  offerWeekly: number | null;
+  offerMonthly: number | null;
   offerRate: number | null;
   offerRatePeriod: RatePeriod | null;
   /** Calendar days (YYYY-MM-DD). */

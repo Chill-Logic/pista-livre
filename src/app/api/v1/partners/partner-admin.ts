@@ -56,6 +56,8 @@ export function contractDto(c: PartnerContract, vehicles: Map<string, VehicleBri
       acquisitionValue: v.acquisitionValue,
       offerRate: v.offerRate,
       offerRatePeriod: v.offerRatePeriod,
+      offerWeekly: v.offerWeekly,
+      offerMonthly: v.offerMonthly,
       joinedAt: v.joinedAt,
       leftAt: v.leftAt,
     })),

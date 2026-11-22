@@ -117,6 +117,8 @@ export async function partnerProposals(partnerId: string) {
         acquisitionValue: v.acquisitionValue,
         offerRate: v.offerRate,
         offerRatePeriod: v.offerRatePeriod,
+        offerWeekly: v.offerWeekly,
+        offerMonthly: v.offerMonthly,
         joinedAt: v.joinedAt,
       })),
     version: version && {

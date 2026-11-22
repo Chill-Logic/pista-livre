@@ -170,26 +170,71 @@ export const partnerContractSchema = z
 export type PartnerContractInput = z.input<typeof partnerContractSchema>;
 export type PartnerContractData = z.output<typeof partnerContractSchema>;
 
-/** What the company offers the vehicle's rental for: required, it's part of the deal. */
+/**
+ * What the company offers the vehicle's rental for, per recurrence: weekly
+ * and/or monthly (one at least; no daily since 22/11/2026). The old single
+ * pair (offerRate + offerRatePeriod) is still accepted and becomes the value
+ * of that recurrence.
+ */
 const offer = {
-  offerRate: z.coerce.number({ invalid_type_error: "Informe o valor da locação" }).positive("Informe o valor da locação"),
-  offerRatePeriod: z.enum(["DAILY", "WEEKLY", "MONTHLY"], { errorMap: () => ({ message: "Escolha a recorrência" }) }),
+  offerWeekly: money,
+  offerMonthly: money,
+  offerRate: money,
+  offerRatePeriod: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).nullish(),
 };
 
-export const partnerVehicleSchema = z.object({
-  vehicleId: z.string().trim().min(1, "Escolha o veículo"),
-  acquisitionValue: money,
-  joinedAt: isoDay,
-  ...offer,
-});
+type OfferInput = {
+  offerWeekly?: number | null;
+  offerMonthly?: number | null;
+  offerRate?: number | null;
+  offerRatePeriod?: "DAILY" | "WEEKLY" | "MONTHLY" | null;
+};
+
+function checkOffer(o: OfferInput, ctx: z.RefinementCtx) {
+  if (o.offerRatePeriod === "DAILY" && o.offerWeekly == null && o.offerMonthly == null) {
+    ctx.addIssue({ code: "custom", path: ["offerWeekly"], message: "Informe o valor semanal ou mensal (sem diária)" });
+    return;
+  }
+  const weekly = o.offerWeekly ?? (o.offerRatePeriod === "WEEKLY" ? o.offerRate : null);
+  const monthly = o.offerMonthly ?? (o.offerRatePeriod === "MONTHLY" ? o.offerRate : null);
+  if (!weekly && !monthly) {
+    ctx.addIssue({ code: "custom", path: ["offerWeekly"], message: "Informe o valor semanal, o mensal ou os dois" });
+  }
+}
+
+/** The offers, with the single-value mirror (monthly, else weekly). */
+function normalizeOffer<T extends OfferInput>(o: T) {
+  const weekly = o.offerWeekly ?? (o.offerRatePeriod === "WEEKLY" ? (o.offerRate ?? null) : null);
+  const monthly = o.offerMonthly ?? (o.offerRatePeriod === "MONTHLY" ? (o.offerRate ?? null) : null);
+  return {
+    ...o,
+    offerWeekly: weekly || null,
+    offerMonthly: monthly || null,
+    offerRate: (monthly || weekly) as number,
+    offerRatePeriod: (monthly ? "MONTHLY" : "WEEKLY") as "WEEKLY" | "MONTHLY",
+  };
+}
+
+export const partnerVehicleSchema = z
+  .object({
+    vehicleId: z.string().trim().min(1, "Escolha o veículo"),
+    acquisitionValue: money,
+    joinedAt: isoDay,
+    ...offer,
+  })
+  .superRefine(checkOffer)
+  .transform(normalizeOffer);
 export type PartnerVehicleInput = z.input<typeof partnerVehicleSchema>;
 
-export const partnerVehicleUpdateSchema = z.object({
-  acquisitionValue: money,
-  ...offer,
-  joinedAt: isoDay,
-  leftAt: isoDay.nullish(),
-});
+export const partnerVehicleUpdateSchema = z
+  .object({
+    acquisitionValue: money,
+    ...offer,
+    joinedAt: isoDay,
+    leftAt: isoDay.nullish(),
+  })
+  .superRefine(checkOffer)
+  .transform(normalizeOffer);
 export type PartnerVehicleUpdateInput = z.input<typeof partnerVehicleUpdateSchema>;
 
 /** What the partner may change about themselves in app.parceiro. */
