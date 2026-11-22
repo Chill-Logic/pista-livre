@@ -37,7 +37,12 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
   const parsed = addSchema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) throw new ValidationError("Escolha o documento", { kind: "Escolha o documento" });
+  if (!parsed.success) {
+    const onTitle = parsed.error.issues.some((i) => i.path[0] === "title");
+    throw onTitle
+      ? new ValidationError("O nome do termo tem no máximo 120 caracteres", { title: "No máximo 120 caracteres" })
+      : new ValidationError("Escolha o documento", { kind: "Escolha o documento" });
+  }
   await container.partnerProposals.addInstrument(id, parsed.data.kind, parsed.data.title ?? null);
   const contract = await container.partners.getContract(id);
   // Other screens on this contract (another tab, the assistant's) follow.
