@@ -15,6 +15,8 @@ export interface PartnerContractVehicleDoc {
   offerRate: number | null;
   offerRatePeriod: string | null;
   joinedAt: string;
+  /** The document is in the company's name (management allows it since 22/11). */
+  titledToCompany?: boolean;
 }
 
 export interface PartnerContractDocVars {
@@ -56,12 +58,12 @@ function partnerQualification(p: Partner): string {
   return `${esc(p.name)}, inscrito(a) no CPF sob o nº ${esc(cpfMask(p.document))}, e-mail ${esc(p.email)}`;
 }
 
-function vehicleList(vehicles: PartnerContractVehicleDoc[], withValue: boolean): string {
+function vehicleList(vehicles: PartnerContractVehicleDoc[], withValue: boolean, markCompanyTitle = false): string {
   if (vehicles.length === 0) return "<p>[Inclua os veículos do contrato antes de gerar o documento.]</p>";
   return `<ul>${vehicles
     .map(
       (v) =>
-        `<li>${esc(v.brandModel)} ${v.year}${v.color ? `, cor ${esc(v.color)}` : ""}, placa ${esc(plateMask(v.plate))}, chassi ${esc(v.chassis)}, RENAVAM ${esc(v.renavam)}${withValue && v.acquisitionValue != null ? `, valor de aquisição ${money(v.acquisitionValue)}` : ""}${offer(v)}, no contrato desde ${short(v.joinedAt)}</li>`,
+        `<li>${esc(v.brandModel)} ${v.year}${v.color ? `, cor ${esc(v.color)}` : ""}, placa ${esc(plateMask(v.plate))}, chassi ${esc(v.chassis)}, RENAVAM ${esc(v.renavam)}${withValue && v.acquisitionValue != null ? `, valor de aquisição ${money(v.acquisitionValue)}` : ""}${offer(v)}, no contrato desde ${short(v.joinedAt)}${markCompanyTitle && v.titledToCompany ? ", registrado em nome da ADMINISTRADORA" : ""}</li>`,
     )
     .join("")}</ul>`;
 }
@@ -209,7 +211,18 @@ function fixedPayoutClause(
   return items.map((t, i) => `<p>${n}.${i + 1}. ${t}</p>`).join("\n");
 }
 
+/** Management: whose name each vehicle's document is in (the partner's, the company's, or each one's). */
+function managementTitle(vehicles: PartnerContractVehicleDoc[]): { intro: string; mixed: boolean; anyCompany: boolean } {
+  const company = vehicles.filter((v) => v.titledToCompany).length;
+  if (company === 0) return { intro: "de sua propriedade e registrados em seu nome", mixed: false, anyCompany: false };
+  if (company === vehicles.length) {
+    return { intro: "de sua propriedade e registrados em nome da ADMINISTRADORA", mixed: false, anyCompany: true };
+  }
+  return { intro: "de sua propriedade, registrados em seu nome ou em nome da ADMINISTRADORA, conforme indicado em cada um", mixed: true, anyCompany: true };
+}
+
 function management({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
+  const title = managementTitle(vehicles);
   const fee = [
     contract.adminFeePercent != null ? `${percent(contract.adminFeePercent)} da receita efetivamente recebida` : null,
     contract.adminFeeFixed != null ? `${money(contract.adminFeeFixed)} por mês por veículo` : null,
@@ -221,8 +234,8 @@ function management({ company, partner, contract, vehicles }: PartnerContractDoc
 <p><strong>PROPRIETÁRIO:</strong> ${partnerQualification(partner)}.</p>
 <p>As partes têm, entre si, justo e acertado o presente contrato (código ${esc(contract.code)}), que se regerá pelas cláusulas seguintes.</p>
 <h2>CLÁUSULA PRIMEIRA – DO OBJETO</h2>
-<p>1.1. O PROPRIETÁRIO entrega à ADMINISTRADORA, para administração e locação a terceiros, os veículos abaixo, de sua propriedade e registrados em seu nome:</p>
-${vehicleList(vehicles, false)}
+<p>1.1. O PROPRIETÁRIO entrega à ADMINISTRADORA, para administração e locação a terceiros, os veículos abaixo, ${title.intro}:</p>
+${vehicleList(vehicles, false, title.mixed)}
 <p>1.2. A ADMINISTRADORA fará a locação, a cobrança, a manutenção e a relação com os locatários, que são clientes da ADMINISTRADORA.</p>
 <p>1.3. A ADMINISTRADORA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao PROPRIETÁRIO.</p>
 <h2>CLÁUSULA SEGUNDA – DA REMUNERAÇÃO</h2>
@@ -234,7 +247,9 @@ ${costsClause(contract, "PROPRIETÁRIO")}
 <p>3.2. A ADMINISTRADORA zela pelos veículos, cuida das despesas a seu cargo e presta contas de forma transparente.</p>
 <h2>CLÁUSULA QUARTA – DA VIGÊNCIA E DA RESCISÃO</h2>
 <p>4.1. Este contrato vigora ${term(contract)}.</p>
-<p>4.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas as locações em curso e feito o acerto final, a ADMINISTRADORA devolverá os veículos ao PROPRIETÁRIO.</p>
+<p>4.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas as locações em curso e feito o acerto final, a ADMINISTRADORA devolverá os veículos ao PROPRIETÁRIO${
+    title.anyCompany ? ", transferindo para o nome dele os que estiverem registrados em nome da ADMINISTRADORA" : ""
+  }.</p>
 <h2>CLÁUSULA QUINTA – DO FORO</h2>
 <p>5.1. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste contrato.</p>
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;

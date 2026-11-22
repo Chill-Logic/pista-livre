@@ -159,6 +159,7 @@ export class PartnerContractDocumentService {
               offerRate: link.offerRate,
               offerRatePeriod: link.offerRatePeriod,
               joinedAt: link.joinedAt,
+              titledToCompany: v.titleHolder === null,
             }]
           : [];
       }),

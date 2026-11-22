@@ -19,8 +19,9 @@ import { sameTerms, termsSnapshot } from "./partner-terms";
 
 /**
  * A vehicle fits a partner's contract only if it is THAT partner's: owned by
- * them, with the title in the company's name (investment) or in theirs
- * (management). Null when it fits; otherwise what to fix on the vehicle.
+ * them, with the title in the company's name (investment) or — management —
+ * in theirs OR in the company's (allowed since 22/11/2026, owner's decision).
+ * Null when it fits; otherwise what to fix on the vehicle.
  */
 export function ownershipMismatch(
   contract: { type: PartnerContract["type"]; partnerId: string },
@@ -33,8 +34,8 @@ export function ownershipMismatch(
   if (contract.type === "INVESTMENT" && titleHolderPartnerId !== null) {
     return "No investimento, o documento fica no nome da empresa: ajuste o titular na ficha do veículo.";
   }
-  if (contract.type === "MANAGEMENT" && titleHolderPartnerId !== contract.partnerId) {
-    return "Na administração, o documento fica no nome do parceiro: ajuste o titular na ficha do veículo.";
+  if (contract.type === "MANAGEMENT" && titleHolderPartnerId !== null && titleHolderPartnerId !== contract.partnerId) {
+    return "Na administração, o documento fica no nome do parceiro ou da empresa: ajuste o titular na ficha do veículo.";
   }
   return null;
 }

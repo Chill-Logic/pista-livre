@@ -419,13 +419,14 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     area: "Parceiros",
     title: "Parceiros (investidores e proprietários)",
     keywords: [
-      "parceiro", "investidor", "proprietário", "cadastro do parceiro", "documentos do parceiro", "telefone do parceiro", "calculadora", "repasse",
+      "parceiro", "investidor", "proprietário", "titular", "documento no nome da empresa", "cadastro do parceiro", "documentos do parceiro", "telefone do parceiro", "calculadora", "repasse",
       "repasse fixo", "repasse por moto", "taxa de manutenção", "parte do custo", "custo mais taxa", "conta da oficina", "dono paga a oficina", "administração", "sublocação", "gestão de bens",
       "copiar link", "compartilhar simulação", "link da simulação", "mandar simulação",
       "taxa de administração", "taxa sobre o repasse", "5% do repasse", "investimento com repasse fixo", "motos no cnpj", "moto paga pelo parceiro",
     ],
     text: [
       "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
+      "Quem é quem na ficha do veículo: o proprietário é sempre o parceiro do contrato. No investimento o documento (titular) fica no nome da empresa; na administração pode ficar no nome do parceiro ou da empresa (desde 22/11/2026). O texto do contrato de administração diz em nome de quem está cada veículo e, se estiver no da empresa, que ela o transfere ao dono na rescisão.",
       "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por veículo\" (o proprietário recebe ATÉ R$ X por veículo por mês — o teto —, proporcional aos dias em que ela ficou alugada, menos a parte dele na manutenção do mês e as despesas marcadas como dele, como o seguro, descontado inteiro mesmo com o veículo parado; o que o locatário paga acima disso fica com a empresa).",
       "No repasse fixo a empresa leva o veículo na oficina e paga a conta; em \"Conta da oficina no repasse\" você escolhe quanto disso sai do repasse do dono: \"Dono paga X% da oficina\" (só o percentual da conta; o resto a empresa assume) ou \"Dono paga a oficina + X%\" (a conta inteira mais o percentual de taxa). Na calculadora, ponha um valor em \"Oficina no mês (simulação)\" para ver as duas formas lado a lado: quanto sai do repasse, quanto o dono recebe e quanto fica para a empresa. IPVA e licenciamento com o proprietário são pagos direto por ele (não saem do repasse). Se os descontos passarem do repasse, ele recebe zero e a diferença fica para o repasse seguinte.",
       "Investimento também pode ter \"Repasse fixo por veículo\" (desde 22/11/2026): os veículos ficam no CNPJ da empresa, foram pagos pelo parceiro e voltam para ele no fim, e ele recebe até R$ X por veículo por mês, proporcional aos dias alugados e pagos — moto parada ou locatário inadimplente não gera repasse naqueles dias.",

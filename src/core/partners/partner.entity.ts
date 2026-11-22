@@ -3,7 +3,7 @@ import type { RatePeriod } from "../vehicles/vehicle.entity";
 export const PARTNER_DOCUMENT_TYPES = ["CPF", "CNPJ"] as const;
 export type PartnerDocumentType = (typeof PARTNER_DOCUMENT_TYPES)[number];
 
-/** INVESTMENT = veículos no nome da empresa; MANAGEMENT = veículo no nome do parceiro. */
+/** INVESTMENT = veículos no nome da empresa; MANAGEMENT = veículo no nome do parceiro ou da empresa. */
 export const PARTNER_CONTRACT_TYPES = ["INVESTMENT", "MANAGEMENT"] as const;
 export type PartnerContractType = (typeof PARTNER_CONTRACT_TYPES)[number];
 
