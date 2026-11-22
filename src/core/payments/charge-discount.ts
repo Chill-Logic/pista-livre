@@ -139,21 +139,32 @@ export class ChargeDiscountService {
   }
 
   /**
-   * Paid charge: give the excess back on the next rent charge of the rental.
-   * Applied now when it exists; otherwise kept PENDING for the robot.
+   * Paid charge (or an overdue one still carrying the old fee): give the
+   * excess back on the next rent charge of the rental. Applied now when it
+   * exists; otherwise kept PENDING for the robot.
    */
   async discountNext(paymentId: string, userId: string | null): Promise<{ status: ChargeDiscountStatus; amount: number; appliedTo: string | null }> {
     const p = await this.deps.findPayment(paymentId);
     if (!p) throw new NotFoundError("Cobrança", paymentId);
     if (!p.rentalId) throw new ValidationError("A cobrança não é de uma locação: não há próxima cobrança para descontar.");
-    const review = fineReview(p, this.deps.ruleFinePercent);
-    if (review?.kind !== "paid") throw new ValidationError("Não há multa acima da regra para devolver nesta cobrança.");
+    const review = fineReview(p, this.deps.ruleFinePercent, this.today());
+    // Paid: the excess actually charged. Overdue and still open: the fee
+    // difference, given in advance (Asaas won't lower the fee of an overdue
+    // charge); once it is paid the same discount shows as already given.
+    const advance = review?.kind === "open" && review.overdue;
+    if (review?.kind !== "paid" && !advance) {
+      throw new ValidationError(
+        review?.kind === "open"
+          ? "A cobrança ainda não venceu: ajuste a multa para a regra em vez de descontar."
+          : "Não há multa acima da regra para devolver nesta cobrança.",
+      );
+    }
     if (await this.deps.store.findBySource(paymentId)) throw new ValidationError("A multa a mais desta cobrança já foi descontada.");
     const discount = await this.deps.store.create({
       rentalId: p.rentalId,
       customerId: p.customerId,
       sourcePaymentId: p.id,
-      amount: review.excess,
+      amount: review!.excess,
       reason: fineAdjustmentReason(p, this.deps.ruleFinePercent),
       createdByUserId: userId,
     });

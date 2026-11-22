@@ -61,6 +61,25 @@ describe("devolver a multa acima da regra", () => {
     assert.equal(items[0].review.kind === "paid" && items[0].review.excess, 128);
   });
 
+  it("vencida com 10%: a diferença da multa já vai de desconto na próxima cobrança", async () => {
+    const late = charge({ id: "p2", status: "OVERDUE", amount: 400, dueDate: d("2026-11-09"), paidValue: null, paidAt: null });
+    const next = charge({ id: "p3", status: "PENDING", amount: 400, dueDate: d("2026-11-23"), paidValue: null, paidAt: null, finePercent: 2 });
+    const t = setup([late, next]);
+    assert.deepEqual(await t.service.discountNext("p2", "u1"), { status: "APPLIED", amount: 32, appliedTo: "p3" });
+    assert.deepEqual(t.amounts, [["p3", 368, "2026-11-23", "Desconto referente ao ajuste da multa de 09/11 (2%): R$ 32,00"]]);
+    // Paga depois com 10%: aparece como já descontada, sem dar de novo.
+    Object.assign(late, { status: "RECEIVED", paidValue: 443.6, paidAt: d("2026-11-21") });
+    const item = (await t.service.list()).find((i) => i.paymentId === "p2");
+    assert.equal(item?.review.kind, "paid");
+    assert.equal(item?.discount?.status, "APPLIED");
+    await assert.rejects(t.service.discountNext("p2", "u1"), /já foi descontada/);
+  });
+
+  it("em aberto e ainda não vencida: ajusta a multa, não desconta", async () => {
+    const t = setup([charge({ status: "PENDING", dueDate: d("2026-11-23"), paidValue: null, paidAt: null })]);
+    await assert.rejects(t.service.discountNext("p1", "u1"), /ajuste a multa/);
+  });
+
   it("sem próxima cobrança ainda: fica pendente para o robô", async () => {
     const t = setup([charge({})]);
     assert.deepEqual(await t.service.discountNext("p1", "u1"), { status: "PENDING", amount: 128, appliedTo: null });

@@ -37,10 +37,14 @@ describe("multa acima da regra", () => {
       finePercent: 10,
       ruleFinePercent: 2,
       overdue: false,
+      excess: 128,
     });
     // Vencida: o Asaas não deixa mudar; fica para devolver depois de paga.
     const late = fineReview(charge({ status: "PENDING", dueDate: d("2026-11-09"), paidValue: null, paidAt: null }), 2, d("2026-11-21"));
     assert.equal(late?.kind === "open" && late.overdue, true);
+    // Caso Willamys: R$ 400 com 10% → R$ 32 de multa acima da regra.
+    const willamys = fineReview(charge({ status: "OVERDUE", amount: 400, dueDate: d("2026-11-09"), paidValue: null, paidAt: null }), 2, d("2026-11-21"));
+    assert.equal(willamys?.kind === "open" && willamys.excess, 32);
   });
 
   it("nada a revisar: multa dentro da regra, paga em dia, diária sem multa, estornada", () => {

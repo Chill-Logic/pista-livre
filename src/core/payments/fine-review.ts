@@ -11,9 +11,12 @@ export type FineReview =
   /**
    * Still open: lower its fee to the rule before it is paid — only while not
    * due yet (Asaas refuses to change an overdue charge). Overdue: nothing to do
-   * now; once paid it shows up as "paid" with the excess to give back.
+   * now at Asaas, but the fee difference (`excess`, principal × (fee − rule))
+   * can already go as a discount on the next rent charge — the interest is
+   * the same at both fees, so that is exactly what a late payment would pay
+   * above the rule.
    */
-  | { kind: "open"; finePercent: number; ruleFinePercent: number; overdue: boolean }
+  | { kind: "open"; finePercent: number; ruleFinePercent: number; overdue: boolean; excess: number }
   /**
    * Paid late with the higher fee: how much of the surcharge passed what the
    * rule allows (fine at the rule + the same interest, by the days actually
@@ -48,7 +51,8 @@ export function fineReview(
   if (fine == null || fine <= ruleFinePercent + CENT) return null;
   if (isOpen(p)) {
     const overdue = p.status === "OVERDUE" || (!!p.dueDate && new Date(p.dueDate).getTime() < today.getTime());
-    return { kind: "open", finePercent: fine, ruleFinePercent, overdue };
+    const excess = round2((p.amount * (fine - ruleFinePercent)) / 100);
+    return { kind: "open", finePercent: fine, ruleFinePercent, overdue, excess };
   }
   if (!isSettled(p) || p.paidValue == null || !p.paidAt) return null;
   const charged = round2(p.paidValue - p.amount);
