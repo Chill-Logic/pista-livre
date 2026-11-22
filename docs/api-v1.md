@@ -944,6 +944,12 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   senão o semanal; o DTO traz também `offerWeekly`/`offerMonthly` (gestão e área do parceiro). O retrato dos termos só
   ganha os dois quando os dois existem (versões antigas continuam batendo). Administração: titular do veículo pode ser o
   parceiro ou a empresa (1.57.0). No texto, o parceiro do investimento é "PARCEIRO" (era "INVESTIDOR").
+- **"Outro termo"** (2026-11-22, backend 1.58.0): `instruments` ganhou o tipo `CUSTOM` (nome livre em `title`, vários por
+  contrato, investimento e administração; nomes não se repetem) além do `CONTRIBUTION_TERM` (um por contrato, só
+  investimento). `POST /partner-contracts/:id/instruments {kind, title?}` (CUSTOM exige `title`); a lista traz o `title`
+  de cada um e `available[{kind, title, needsTitle}]` (CUSTOM sempre disponível). Na área do parceiro, os anexos da
+  proposta trazem `index` e o PDF sai em `…/document?anexo=<index>` (`?anexo=<kind>` segue valendo). Livrinho:
+  `ajustar_contrato_de_parceiro {incluir_termo: "<nome>"}`.
 - Livrinho/MCP: `preparar_contrato_de_parceiro` (escrita, desligada por padrão — liberar em Permissões da IA):
   monta o rascunho a partir da conversa colada, com o cenário da calculadora; "Preencher na tela" usa o form
   kind `partnerContract` (rota `/gestao/parceiros/:id/contratos/novo`).

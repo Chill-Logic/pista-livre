@@ -17,9 +17,14 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
   if (!contract || contract.partnerId !== session.id) throw new NotFoundError("PartnerContract", contractId);
   const version = (await container.partnerProposals.list(contractId)).find((v) => v.id === versionId);
   if (!version || version.status === "WITHDRAWN") throw new NotFoundError("PartnerContractVersion", versionId);
-  const kind = new URL(req.url).searchParams.get("anexo");
-  const documentId = kind ? version.attachments.find((a) => a.kind === kind)?.documentId : version.documentId;
-  if (!documentId) throw new NotFoundError("Document", kind ?? versionId);
+  // ?anexo=<position> (0, 1… as listed) or, older links, ?anexo=<kind>.
+  const anexo = new URL(req.url).searchParams.get("anexo");
+  const documentId = !anexo
+    ? version.documentId
+    : /^\d+$/.test(anexo)
+      ? version.attachments[Number(anexo)]?.documentId
+      : version.attachments.find((a) => a.kind === anexo)?.documentId;
+  if (!documentId) throw new NotFoundError("Document", anexo ?? versionId);
   const doc = await container.documents.findById(documentId);
   const bytes = doc ? await container.documents.readFile(doc.storageKey) : null;
   if (!doc || !bytes) throw new NotFoundError("Document", documentId);

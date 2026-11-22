@@ -24,11 +24,12 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
   return NextResponse.json(await instrumentsDto(contract, await container.partners.listInstruments(id)));
 });
 
-const addSchema = z.object({ kind: z.enum(PARTNER_INSTRUMENT_KINDS) });
+const addSchema = z.object({ kind: z.enum(PARTNER_INSTRUMENT_KINDS), title: z.string().max(120).nullish() });
 
 /**
- * POST /api/v1/partner-contracts/:id/instruments {kind} → 201 the list. Adds
- * the document (one per kind; adding again returns the same). Only while the
+ * POST /api/v1/partner-contracts/:id/instruments {kind, title?} → 201 the list.
+ * Adds the document: CONTRIBUTION_TERM at most once (adding again returns the
+ * same); CUSTOM ("Outro termo") needs a `title` and can repeat (names differ). Only while the
  * contract can be worked on (409 otherwise); 422 if the kind doesn't fit the
  * contract type.
  */
@@ -37,7 +38,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const parsed = addSchema.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) throw new ValidationError("Escolha o documento", { kind: "Escolha o documento" });
-  await container.partnerProposals.addInstrument(id, parsed.data.kind);
+  await container.partnerProposals.addInstrument(id, parsed.data.kind, parsed.data.title ?? null);
   const contract = await container.partners.getContract(id);
   // Other screens on this contract (another tab, the assistant's) follow.
   container.eventBus.publish({

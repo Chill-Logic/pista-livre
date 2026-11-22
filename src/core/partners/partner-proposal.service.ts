@@ -2,7 +2,8 @@ import { ConflictError, NotFoundError, ValidationError } from "../shared/errors"
 import type { SignatureRequestService } from "../signatures/signature-request.service";
 import {
   instrumentAllowed,
-  PARTNER_INSTRUMENT_TITLES,
+  instrumentTitle,
+  SINGLE_INSTRUMENT_KINDS,
   type PartnerContract,
   type PartnerContractInstrument,
   type PartnerContractVersion,
@@ -42,13 +43,26 @@ export class PartnerProposalService {
    * envelope. Only while the contract can be worked on; a pending proposal is
    * withdrawn (what the partner would accept changed).
    */
-  async addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument> {
+  async addInstrument(contractId: string, kind: PartnerInstrumentKind, title?: string | null): Promise<PartnerContractInstrument> {
     const contract = await this.contract(contractId);
     if (!instrumentAllowed(kind, contract)) {
       throw new ValidationError("O termo de aporte só existe no contrato de investimento.");
     }
+    const name = title?.trim().replace(/\s+/g, " ").slice(0, 120) || null;
+    if (kind === "CUSTOM" && !name) {
+      throw new ValidationError("Dê um nome ao termo", { title: "Dê um nome ao termo" });
+    }
     await this.assertWorkable(contractId);
-    return this.repo.addInstrument(contractId, kind);
+    const existing = await this.repo.listInstruments(contractId);
+    if (SINGLE_INSTRUMENT_KINDS.includes(kind)) {
+      // Once per contract: adding it again returns the one there.
+      const same = existing.find((i) => i.kind === kind);
+      if (same) return same;
+    }
+    if (name && existing.some((i) => instrumentTitle(i).toLowerCase() === name.toLowerCase())) {
+      throw new ValidationError("Já existe um termo com esse nome neste contrato", { title: "Já existe um termo com esse nome" });
+    }
+    return this.repo.addInstrument(contractId, kind, kind === "CUSTOM" ? name : null);
   }
 
   async removeInstrument(contractId: string, instrumentId: string): Promise<void> {
@@ -65,7 +79,7 @@ export class PartnerProposalService {
     for (const instrument of instruments) {
       if (!instrumentAllowed(instrument.kind, contract)) {
         throw new ValidationError(
-          `${PARTNER_INSTRUMENT_TITLES[instrument.kind]}: este documento não vale para este tipo de contrato. Remova-o antes de propor.`,
+          `${instrumentTitle(instrument)}: este documento não vale para este tipo de contrato. Remova-o antes de propor.`,
         );
       }
       if (!this.instrumentText) throw new ValidationError("Documentos do contrato indisponíveis.");
@@ -73,7 +87,7 @@ export class PartnerProposalService {
       const generated = await this.documents.generateInstrument(instrument.id, bodyHtml);
       out.push({
         kind: instrument.kind,
-        title: PARTNER_INSTRUMENT_TITLES[instrument.kind],
+        title: instrumentTitle(instrument),
         bodyHtml,
         documentId: generated.documentId as string,
       });

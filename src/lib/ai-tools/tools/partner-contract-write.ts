@@ -3,7 +3,7 @@ import { partnerContractSchema } from "@/core/partners/partner.dto";
 import {
   PARTNER_CONTRACT_TYPES,
   PARTNER_COST_PAYERS,
-  PARTNER_INSTRUMENT_TITLES,
+  instrumentTitle,
   PARTNER_PAYOUT_FREQUENCIES,
   PARTNER_PAYOUT_MODES,
   PARTNER_SHARE_BASES,
@@ -102,6 +102,7 @@ const adjustInput = z.object({
     .optional(),
   refazer_texto: z.boolean().optional(),
   incluir_termo_de_aporte: z.boolean().optional(),
+  incluir_termo: z.string().trim().min(1).max(120).optional(),
   remover_termo_de_aporte: z.boolean().optional(),
 });
 
@@ -440,6 +441,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         },
         refazer_texto: { type: "boolean", description: "Remonta o texto a partir dos termos (o anterior fica no histórico)" },
         incluir_termo_de_aporte: { type: "boolean", description: "Investimento: acrescenta o termo de reconhecimento de aporte e transferência dos bens (texto próprio, assinado junto)" },
+        incluir_termo: { type: "string", description: "Nome de um termo livre (\"Outro termo\") a acrescentar ao contrato, ex.: \"Aditivo de reajuste\" — texto próprio, assinado junto; pode haver vários" },
         remover_termo_de_aporte: { type: "boolean", description: "Tira o termo de aporte do contrato" },
       },
       required: ["contrato_id"],
@@ -450,7 +452,13 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       let contract = await container.partners.getContract(id);
       const said = Object.keys(termFields).some((k) => (d as Record<string, unknown>)[k] !== undefined);
       const changesSomething =
-        said || d.calculadora || d.incluir_veiculos?.length || d.refazer_texto || d.incluir_termo_de_aporte || d.remover_termo_de_aporte;
+        said ||
+        d.calculadora ||
+        d.incluir_veiculos?.length ||
+        d.refazer_texto ||
+        d.incluir_termo_de_aporte ||
+        d.incluir_termo ||
+        d.remover_termo_de_aporte;
       if (changesSomething) await container.partnerProposals.assertWorkable(id);
 
       if (said) contract = await container.partners.updateContract(id, applyTerms(termsOf(contract), d));
@@ -474,13 +482,14 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       }
       if (added.length) contract = await container.partners.getContract(id);
       if (d.incluir_termo_de_aporte) await container.partnerProposals.addInstrument(id, "CONTRIBUTION_TERM");
+      if (d.incluir_termo) await container.partnerProposals.addInstrument(id, "CUSTOM", d.incluir_termo);
       if (d.remover_termo_de_aporte) {
         const term = (await container.partners.listInstruments(id)).find((i) => i.kind === "CONTRIBUTION_TERM");
         if (term) await container.partnerProposals.removeInstrument(id, term.id);
       }
       const documents = await Promise.all(
         (await container.partners.listInstruments(id)).map(async (i) => ({
-          documento: PARTNER_INSTRUMENT_TITLES[i.kind],
+          documento: instrumentTitle(i),
           rascunho_id: (await container.contractDrafts.openForPartnerInstrument(i.id, { via: ctx.channel, userId: ctx.userId })).id,
         })),
       );

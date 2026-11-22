@@ -77,8 +77,7 @@ export interface PartnerRepository {
   // The contract's other documents (e.g. the contribution term).
   listInstruments(contractId: string): Promise<PartnerContractInstrument[]>;
   findInstrument(id: string): Promise<PartnerContractInstrument | null>;
-  /** Creates it; when it already exists (one per kind), returns that one. */
-  addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument>;
+  addInstrument(contractId: string, kind: PartnerInstrumentKind, title: string | null): Promise<PartnerContractInstrument>;
   removeInstrument(id: string): Promise<void>;
   setInstrumentDocument(id: string, documentId: string): Promise<void>;
 

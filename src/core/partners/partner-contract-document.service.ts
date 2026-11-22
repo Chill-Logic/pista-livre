@@ -5,7 +5,7 @@ import { NotFoundError, ValidationError } from "../shared/errors";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import type { PartnerContractData } from "./partner.dto";
 import {
-  PARTNER_INSTRUMENT_TITLES,
+  instrumentTitle,
   type PartnerContract,
   type PartnerContractInstrument,
 } from "./partner.entity";
@@ -88,14 +88,14 @@ export class PartnerContractDocumentService {
   /** The base text of another document of the contract (e.g. the contribution term). */
   async instrumentDraft(instrumentId: string): Promise<string> {
     const instrument = await this.instrument(instrumentId);
-    return partnerInstrumentBody(instrument.kind, await this.vars(instrument.contractId));
+    return partnerInstrumentBody(instrument, await this.vars(instrument.contractId));
   }
 
   async previewInstrument(instrumentId: string, bodyHtml: string): Promise<Buffer> {
     const instrument = await this.instrument(instrumentId);
     const vars = await this.vars(instrument.contractId);
     return this.htmlPdf.fromHtml(this.full(bodyHtml, vars), {
-      title: `${PARTNER_INSTRUMENT_TITLES[instrument.kind]} ${vars.contract.code} (prévia)`,
+      title: `${instrumentTitle(instrument)} ${vars.contract.code} (prévia)`,
     });
   }
 
@@ -106,7 +106,7 @@ export class PartnerContractDocumentService {
     if (vars.vehicles.length === 0) {
       throw new ValidationError("Inclua os veículos do contrato antes de gerar o documento.");
     }
-    const title = PARTNER_INSTRUMENT_TITLES[instrument.kind];
+    const title = instrumentTitle(instrument);
     const pdf = await this.htmlPdf.fromHtml(this.full(bodyHtml, vars), { title: `${title} ${vars.contract.code}` });
     const document = await this.documents.attach({
       ownerType: "PARTNER_CONTRACT",

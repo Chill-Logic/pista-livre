@@ -1,6 +1,6 @@
 import { money, short } from "../contracts/variable-format";
 import { formatCnpj } from "../shared/cnpj";
-import type { PartnerInstrumentKind } from "./partner.entity";
+import { instrumentTitle, type PartnerContractInstrument } from "./partner.entity";
 import type { PartnerContractDocVars, PartnerContractVehicleDoc } from "./partner-contract-template";
 
 const esc = (v: string | number | null | undefined) =>
@@ -67,10 +67,37 @@ ${total != null ? `<p>1.2. O valor total aportado pelo PARCEIRO na aquisição d
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;
 }
 
+/**
+ * "Outro termo": a free document named by the staff — the parties, the link
+ * to the contract and a place to write; the rest is written in the editor
+ * (or by the assistant).
+ */
+function customTerm(title: string, vars: PartnerContractDocVars): string {
+  const { company, contract } = vars;
+  const investment = contract.type === "INVESTMENT";
+  const companyRole = investment ? "EMPRESA" : "ADMINISTRADORA";
+  const partnerRole = investment ? "PARCEIRO" : "PROPRIETÁRIO";
+  return `<h1>${esc(title.toUpperCase())}</h1>
+<p><strong>${companyRole}:</strong> ${esc(company.legalName)}, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${esc(company.cnpj)}, com sede à ${esc(company.address)}, CEP ${esc(company.zip)}, neste ato representada por ${esc(company.representative)}.</p>
+<p><strong>${partnerRole}:</strong> ${partnerQualification(vars)}.</p>
+<p>Este termo integra o contrato de parceria código ${esc(contract.code)} (o CONTRATO), é assinado junto com ele e se rege pelas cláusulas seguintes.</p>
+<h2>CLÁUSULA PRIMEIRA</h2>
+<p>[Escreva aqui o conteúdo do termo.]</p>
+<h2>CLÁUSULA SEGUNDA – DAS DISPOSIÇÕES GERAIS</h2>
+<p>2.1. Este termo é parte do CONTRATO e com ele deve ser interpretado. As demais cláusulas do CONTRATO permanecem como estão.</p>
+<p>2.2. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste termo.</p>
+<p>${esc(company.city)}, ${short(new Date())}.</p>`;
+}
+
 /** The base text of another document of a partner contract, merged with its data. */
-export function partnerInstrumentBody(kind: PartnerInstrumentKind, vars: PartnerContractDocVars): string {
-  switch (kind) {
+export function partnerInstrumentBody(
+  instrument: Pick<PartnerContractInstrument, "kind" | "title">,
+  vars: PartnerContractDocVars,
+): string {
+  switch (instrument.kind) {
     case "CONTRIBUTION_TERM":
       return contributionTerm(vars);
+    case "CUSTOM":
+      return customTerm(instrumentTitle(instrument), vars);
   }
 }

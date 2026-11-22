@@ -128,8 +128,8 @@ export async function partnerProposals(partnerId: string) {
       createdAt: version.createdAt,
       decidedAt: version.decidedAt,
       decisionNote: version.decisionNote,
-      // The other documents that go with this version (each PDF at …/document?anexo=<kind>).
-      attachments: version.attachments.map((a) => ({ kind: a.kind, title: a.title })),
+      // The other documents that go with this version (each PDF at …/document?anexo=<index>).
+      attachments: version.attachments.map((a, index) => ({ index, kind: a.kind, title: a.title })),
     },
   }));
 }

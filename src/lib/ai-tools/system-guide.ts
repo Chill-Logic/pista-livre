@@ -448,7 +448,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "texto do contrato do parceiro", "contrato do proprietário", "contrato do investidor", "revisão do parceiro",
       "enviar para revisão", "proposta para o parceiro", "contrato do parceiro para assinatura",
       "anexar contrato antigo", "livrinho contrato parceiro", "combinado do whatsapp",
-      "termo de aporte", "termo de reconhecimento de aporte", "transferência das motos", "transferência dos bens", "dois contratos", "documentos do contrato", "aporte em motos",
+      "outro termo", "incluir termo", "aditivo", "termo livre", "termo de aporte", "termo de reconhecimento de aporte", "transferência das motos", "transferência dos bens", "dois contratos", "documentos do contrato", "aporte em motos",
     ],
     text: [
       "Comece pelo chat do assistente: cole a conversa com o combinado (ex.: a mensagem do WhatsApp) e peça para montar o contrato do parceiro. Ele propõe o contrato com os termos e a calculadora; confirme uma vez (ou use \"Preencher na tela\" para conferir campo a campo).",
@@ -457,6 +457,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Anexos: mande no chat fotos ou PDFs (um contrato antigo, um acordo assinado, o print da conversa, o CRLV) que ele usa como fonte para os termos e as cláusulas, e diz o que veio de qual anexo. Se o anexo contradiz o rascunho, ele pergunta qual vale. Até 5 arquivos por mensagem (imagem até 5 MB, PDF até 15 MB).",
       "O rascunho só sai quando alguém clica: \"Enviar para revisão do parceiro\" (vira proposta; ele aceita ou recusa na área dele) ou \"Enviar para assinatura\" (quando o combinado já foi fechado por fora: fica registrado como aceito pela locadora e o pedido de assinatura abre com o parceiro). Depois de enviado, texto e termos travam. Antes de enviar, inclua os veículos.",
       "Documentos do contrato: no investimento, \"Incluir termo de aporte\" acrescenta o Termo de reconhecimento de aporte e transferência dos bens (o parceiro pagou os veículos que estão no nome da empresa e, no fim, recebe os próprios veículos — não o dinheiro de volta). Ele ganha uma aba própria ao lado de \"Contrato\", com texto vivo, Livrinho, histórico e \"Desfazer\" iguais aos do contrato, e o contrato passa a citá-lo na cláusula de rescisão.",
+      "\"Incluir termo\" também oferece \"Outro termo\": você dá o nome (ex.: \"Aditivo de reajuste\", \"Termo de entrega do veículo\") e ele começa com as partes e o código do contrato, para você (ou o Livrinho) escrever o resto. Vale para investimento e administração e pode haver vários; o termo de aporte é um só. Cada termo tem a sua aba no editor.",
       "A proposta leva os dois: o parceiro vê os dois PDFs na área dele e aceita ou recusa o conjunto. Na assinatura vai UM envelope com os dois documentos — um convite só, e ele assina os dois no mesmo fluxo. Ao fechar, os dois ficam marcados como assinados.",
       "Criar o contrato pelo assistente precisa da ferramenta liberada em Configurações › Integrações › Permissões (\"preparar contrato de parceiro\"); os ajustes do rascunho já vêm liberados.",
     ].join("\n"),

@@ -128,6 +128,7 @@ function toInstrument(row: InstrumentRow): PartnerContractInstrument {
     id: row.id,
     contractId: row.contractId,
     kind: row.kind as PartnerInstrumentKind,
+    title: row.title,
     documentId: row.documentId,
     documentGeneratedAt: row.documentGeneratedAt,
     createdAt: row.createdAt,
@@ -348,12 +349,8 @@ export class PrismaPartnerRepository implements PartnerRepository {
     return row ? toInstrument(row) : null;
   }
 
-  async addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument> {
-    const row = await this.db.partnerContractInstrument.upsert({
-      where: { contractId_kind: { contractId, kind } },
-      create: { contractId, kind },
-      update: {},
-    });
+  async addInstrument(contractId: string, kind: PartnerInstrumentKind, title: string | null): Promise<PartnerContractInstrument> {
+    const row = await this.db.partnerContractInstrument.create({ data: { contractId, kind, title } });
     return toInstrument(row);
   }
 

@@ -156,16 +156,27 @@ export interface PartnerContract {
  * for the vehicles registered in the company's name, and the company's duty to
  * transfer the vehicles themselves (not the money) when the partnership ends.
  */
-export const PARTNER_INSTRUMENT_KINDS = ["CONTRIBUTION_TERM"] as const;
+export const PARTNER_INSTRUMENT_KINDS = ["CONTRIBUTION_TERM", "CUSTOM"] as const;
 export type PartnerInstrumentKind = (typeof PARTNER_INSTRUMENT_KINDS)[number];
 
+/** Default titles; CUSTOM ("Outro termo") is named by the staff. */
 export const PARTNER_INSTRUMENT_TITLES: Record<PartnerInstrumentKind, string> = {
   CONTRIBUTION_TERM: "Termo de reconhecimento de aporte e transferência dos bens",
+  CUSTOM: "Termo",
 };
+
+/** Kinds that exist at most once per contract (CUSTOM can repeat). */
+export const SINGLE_INSTRUMENT_KINDS: readonly PartnerInstrumentKind[] = ["CONTRIBUTION_TERM"];
 
 /** Which contracts can carry each document. */
 export function instrumentAllowed(kind: PartnerInstrumentKind, c: Pick<PartnerContract, "type">): boolean {
-  return kind === "CONTRIBUTION_TERM" ? c.type === "INVESTMENT" : false;
+  if (kind === "CONTRIBUTION_TERM") return c.type === "INVESTMENT";
+  return kind === "CUSTOM";
+}
+
+/** The document's name: the one it was given (CUSTOM), else the kind's. */
+export function instrumentTitle(i: Pick<PartnerContractInstrument, "kind" | "title">): string {
+  return i.title?.trim() || PARTNER_INSTRUMENT_TITLES[i.kind];
 }
 
 /** One of the contract's other documents: its text lives in a ContractDraft, its PDF in documentId. */
@@ -173,6 +184,8 @@ export interface PartnerContractInstrument {
   id: string;
   contractId: string;
   kind: PartnerInstrumentKind;
+  /** The name (CUSTOM); null = the kind's title. */
+  title: string | null;
   documentId: string | null;
   documentGeneratedAt: Date | null;
   createdAt: Date;

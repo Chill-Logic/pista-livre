@@ -2317,8 +2317,10 @@ model PartnerContractVehicle {
 model PartnerContractInstrument {
   id                  String          @id @default(cuid())
   contractId          String
-  /// CONTRIBUTION_TERM (um por tipo por contrato).
+  /// CONTRIBUTION_TERM (no máximo um por contrato) | CUSTOM ("Outro termo": vários, com nome).
   kind                String
+  /// O nome do termo (CUSTOM); null = o título padrão do tipo.
+  title               String?
   /// O PDF gerado por último (Document PARTNER_CONTRACT).
   documentId          String?
   documentGeneratedAt DateTime?
@@ -2327,7 +2329,7 @@ model PartnerContractInstrument {
   contract            PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
   textDraft           ContractDraft?
 
-  @@unique([contractId, kind])
+  @@index([contractId])
   @@map("partner_contract_instruments")
 }
 

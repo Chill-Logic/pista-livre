@@ -51,7 +51,7 @@ const vars: PartnerContractDocVars = {
 
 describe("termo de reconhecimento de aporte", () => {
   it("reconhece o valor pago por veículo e o total, e cita o contrato", () => {
-    const html = partnerInstrumentBody("CONTRIBUTION_TERM", vars);
+    const html = partnerInstrumentBody({ kind: "CONTRIBUTION_TERM", title: null }, vars);
     assert.match(html, /TERMO DE RECONHECIMENTO DE APORTE/);
     assert.match(html, /código PAR-ITALO/);
     assert.match(html, /R\$\s?30\.500,00/);
@@ -103,7 +103,7 @@ describe("proposta e assinatura levam os documentos do contrato", () => {
   }
 
   it("a versão congela o termo com o PDF dele, e o pedido de assinatura leva os dois PDFs", async () => {
-    const term: PartnerContractInstrument = { id: "t1", contractId: "c1", kind: "CONTRIBUTION_TERM", documentId: null, documentGeneratedAt: null, createdAt: new Date() };
+    const term: PartnerContractInstrument = { id: "t1", contractId: "c1", kind: "CONTRIBUTION_TERM", title: null, documentId: null, documentGeneratedAt: null, createdAt: new Date() };
     const t = setup([term]);
     const version = await t.service.propose("c1", "<p>contrato</p>", "u1");
     assert.deepEqual(version.attachments, [
@@ -119,5 +119,48 @@ describe("proposta e assinatura levam os documentos do contrato", () => {
     const t = setup([]);
     const version = await t.service.propose("c1", "<p>contrato</p>", "u1");
     assert.deepEqual(version.attachments, []);
+  });
+});
+
+describe("outro termo (livre, com nome)", () => {
+  function service(type: "INVESTMENT" | "MANAGEMENT") {
+    const rows: PartnerContractInstrument[] = [];
+    const repo = {
+      findContract: async () => ({ ...contract, type }),
+      listVersions: async () => [],
+      listInstruments: async () => rows,
+      addInstrument: async (contractId: string, kind: PartnerContractInstrument["kind"], title: string | null) => {
+        const row = { id: `i${rows.length + 1}`, contractId, kind, title, documentId: null, documentGeneratedAt: null, createdAt: new Date() };
+        rows.push(row);
+        return row;
+      },
+    };
+    return { rows, svc: new PartnerProposalService(repo as never, {} as never, {} as never) };
+  }
+
+  it("pede nome, aceita vários e recusa nome repetido", async () => {
+    const { rows, svc } = service("MANAGEMENT");
+    await assert.rejects(svc.addInstrument("c1", "CUSTOM", "  "), /Dê um nome/);
+    await svc.addInstrument("c1", "CUSTOM", "Aditivo de reajuste");
+    await svc.addInstrument("c1", "CUSTOM", "Termo de entrega do veículo");
+    await assert.rejects(svc.addInstrument("c1", "CUSTOM", "aditivo de REAJUSTE"), /Já existe um termo com esse nome/);
+    assert.deepEqual(rows.map((r) => r.title), ["Aditivo de reajuste", "Termo de entrega do veículo"]);
+  });
+
+  it("o termo de aporte continua um só (e só no investimento)", async () => {
+    const inv = service("INVESTMENT");
+    const a = await inv.svc.addInstrument("c1", "CONTRIBUTION_TERM");
+    const b = await inv.svc.addInstrument("c1", "CONTRIBUTION_TERM");
+    assert.equal(a.id, b.id);
+    assert.equal(inv.rows.length, 1);
+    await assert.rejects(service("MANAGEMENT").svc.addInstrument("c1", "CONTRIBUTION_TERM"), /só existe no contrato de investimento/);
+  });
+
+  it("o texto-base do termo livre traz o nome, as partes e o contrato", () => {
+    const html = partnerInstrumentBody({ kind: "CUSTOM", title: "Aditivo de reajuste" }, vars);
+    assert.match(html, /<h1>ADITIVO DE REAJUSTE<\/h1>/);
+    assert.match(html, /<strong>PARCEIRO:<\/strong> Italo/);
+    assert.match(html, /código PAR-ITALO/);
+    assert.match(html, /\[Escreva aqui o conteúdo do termo\.\]/);
   });
 });
