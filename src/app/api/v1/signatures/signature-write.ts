@@ -12,8 +12,11 @@ import { toSignatureDetail } from "./signature-dto";
 /** The request as GET /signatures/:id shows it — the body of every write. */
 export async function signatureDetailById(id: string) {
   const request = await container.signatureRequests.getOrFail(id);
-  const doc = await container.documents.findById(request.documentId);
-  return toSignatureDetail(request, doc ?? undefined);
+  const [doc, attached] = await Promise.all([
+    container.documents.findById(request.documentId),
+    container.documents.byIds(request.attachedDocumentIds),
+  ]);
+  return toSignatureDetail(request, doc ?? undefined, attached);
 }
 
 /**

@@ -51,6 +51,7 @@ function toEntity(row: Row): SignatureRequest {
   return {
     id: row.id,
     documentId: row.documentId,
+    attachedDocumentIds: row.attachedDocumentIds ?? [],
     name: row.name,
     status: row.status as SignatureRequestStatus,
     source: row.source as SignatureRequestSource,
@@ -129,7 +130,10 @@ export class PrismaSignatureRequestRepository
     documentId: string,
   ): Promise<SignatureRequest | null> {
     const row = await this.db.signatureRequest.findFirst({
-      where: { documentId, status: { in: [...LIVE_SIGNATURE_STATUSES] } },
+      where: {
+        OR: [{ documentId }, { attachedDocumentIds: { has: documentId } }],
+        status: { in: [...LIVE_SIGNATURE_STATUSES] },
+      },
       include: withSigners,
     });
     return row ? toEntity(row) : null;
@@ -138,7 +142,7 @@ export class PrismaSignatureRequestRepository
   async findByDocumentIds(documentIds: string[]): Promise<SignatureRequest[]> {
     if (!documentIds.length) return [];
     const rows = await this.db.signatureRequest.findMany({
-      where: { documentId: { in: documentIds } },
+      where: { OR: [{ documentId: { in: documentIds } }, { attachedDocumentIds: { hasSome: documentIds } }] },
       include: withSigners,
       orderBy: { createdAt: "desc" },
     });

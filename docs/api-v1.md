@@ -920,6 +920,24 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   assinatura. Evento `partner_contract.updated` (staff) quando termos/calculadora mudam (chat, MCP ou tela).
   Ferramenta `ajustar_contrato_de_parceiro` (kind draft: SEM confirmação, só enquanto `workable`): termos,
   calculadora, `incluir_veiculos`, `refazer_texto`; devolve o estado e "quanto o parceiro recebe" no mês.
+- **Repasse fixo no investimento + taxa sobre o repasse** (2026-11-22, backend 1.56.0): `payoutMode: "FIXED"` vale
+  também em `type: "INVESTMENT"` (aí `shareBase`/`sharePercent` ficam null); em FIXED, `adminFeePercent` é a taxa da
+  empresa SOBRE o repasse (R$ 1.000 com 5% → até R$ 950) e `adminFeeFixed` é sempre null. A simulação devolve
+  `payoutFee`. Contratos FIXED antigos (sem taxa) não mudam: o retrato dos termos já levava `adminFeePercent`.
+- **Documentos do contrato** (2026-11-22, backend 1.56.0 — caso do Italo): além do contrato, o contrato de parceiro
+  tem `instruments` (hoje só `CONTRIBUTION_TERM`, o termo de reconhecimento de aporte e transferência dos bens, só no
+  investimento). `GET /partner-contracts/:id/instruments` → `{items[{id, kind, title, allowed, document,
+  generatedAt, createdAt}], available[{kind, title}]}`; `POST` `{kind}` → 201 a lista (409 se travado, 422 se não
+  couber no tipo); `DELETE /partner-contracts/:id/instruments/:instrumentId` → 204. Texto vivo:
+  `GET /partner-contracts/:id/instruments/:instrumentId/text-draft` (mesmo formato do `/text-draft`, o draft traz
+  `partnerInstrumentId`; edição pelas rotas `/contract-drafts/:id`), prévia em PDF:
+  `POST …/instruments/:instrumentId/document/preview {html}`. A proposta congela cada documento
+  (`versions[].attachments[{kind, title, document}]`); na área do parceiro a proposta traz
+  `version.attachments[{kind, title}]` e o PDF sai em
+  `GET /partner/contracts/:contractId/proposals/:versionId/document?anexo=<kind>`. O pedido de assinatura leva os PDFs
+  extras no MESMO envelope (`SignatureRequest.attachedDocumentIds`; o detalhe `GET /signatures/:id` traz
+  `attachments[]`); ao assinar, todos ficam marcados. `ajustar_contrato_de_parceiro` ganhou
+  `incluir_termo_de_aporte`/`remover_termo_de_aporte` e devolve `documentos[{documento, rascunho_id}]`.
 - Livrinho/MCP: `preparar_contrato_de_parceiro` (escrita, desligada por padrão — liberar em Permissões da IA):
   monta o rascunho a partir da conversa colada, com o cenário da calculadora; "Preencher na tela" usa o form
   kind `partnerContract` (rota `/gestao/parceiros/:id/contratos/novo`).

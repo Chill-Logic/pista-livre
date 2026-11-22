@@ -994,24 +994,27 @@ model Contract {
 /// e o MCP mexem no MESMO texto (versão otimista contra edição simultânea).
 /// Um por locação + modelo; some quando o contrato é gerado.
 model ContractDraft {
-  companyId         String?
-  id                String   @id @default(cuid())
+  companyId           String?
+  id                  String   @id @default(cuid())
   /// Owner: a rental's contract (rentalId + templateId) OR a partner contract (partnerContractId).
-  rentalId          String?
-  templateId        String?
-  partnerContractId String?  @unique
-  html              String
-  version           Int      @default(1)
+  rentalId            String?
+  templateId          String?
+  partnerContractId   String?  @unique
+  /// Owner: another document of a partner contract (e.g. the contribution term).
+  partnerInstrumentId String?  @unique
+  html                String
+  version             Int      @default(1)
   /// editor | chat | mcp | template (quem fez a última alteração)
-  updatedVia        String   @default("template")
-  updatedByUserId   String?
+  updatedVia          String   @default("template")
+  updatedByUserId     String?
   /// Versões anteriores [{version, html, via, userId, at}], as mais novas no fim (até 20).
-  history           Json     @default("[]")
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  history             Json     @default("[]")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
-  rental          Rental?          @relation(fields: [rentalId], references: [id], onDelete: Cascade)
-  partnerContract PartnerContract? @relation(fields: [partnerContractId], references: [id], onDelete: Cascade)
+  rental            Rental?                    @relation(fields: [rentalId], references: [id], onDelete: Cascade)
+  partnerContract   PartnerContract?           @relation(fields: [partnerContractId], references: [id], onDelete: Cascade)
+  partnerInstrument PartnerContractInstrument? @relation(fields: [partnerInstrumentId], references: [id], onDelete: Cascade)
 
   @@unique([rentalId, templateId])
   @@index([companyId])
@@ -1844,12 +1847,14 @@ enum SignatureSignerStatus {
 model SignatureRequest {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId  String?
-  id         String                 @id @default(cuid())
-  documentId String // o PDF assinável (Document)
-  name       String // nome do envelope no provedor
-  status     SignatureRequestStatus @default(DRAFT)
-  source     SignatureRequestSource @default(SYSTEM)
+  companyId           String?
+  id                  String                 @id @default(cuid())
+  documentId          String // o PDF assinável (Document)
+  /// Outros PDFs que vão no MESMO envelope (ex.: o termo de aporte junto do contrato do parceiro).
+  attachedDocumentIds String[]               @default([])
+  name                String // nome do envelope no provedor
+  status              SignatureRequestStatus @default(DRAFT)
+  source              SignatureRequestSource @default(SYSTEM)
 
   // Configuração que só vai ao provedor no envio.
   message        String? // mensagem exibida ao signatário no convite
@@ -2219,28 +2224,28 @@ model Partner {
 
 model PartnerContract {
   companyId             String?
-  id                    String                   @id @default(cuid())
-  code                  String                   @unique // PAR-XXXX
+  id                    String                      @id @default(cuid())
+  code                  String                      @unique // PAR-XXXX
   partnerId             String
   type                  PartnerContractType
-  status                PartnerContractStatus    @default(DRAFT)
+  status                PartnerContractStatus       @default(DRAFT)
   /// Investimento: em bens (as motos) ou em dinheiro.
   contributionType      PartnerContributionType?
   /// Aporte em dinheiro: valor e data da entrada.
-  contributionAmount    Decimal?                 @db.Decimal(12, 2)
+  contributionAmount    Decimal?                    @db.Decimal(12, 2)
   contributionDate      DateTime?
   /// Sobre o que o parceiro recebe e quanto (investimento).
   shareBase             PartnerShareBase?
-  sharePercent          Decimal?                 @db.Decimal(5, 2)
+  sharePercent          Decimal?                    @db.Decimal(5, 2)
   /// Taxa da empresa (administração; pode existir no investimento sobre o lucro).
-  adminFeePercent       Decimal?                 @db.Decimal(5, 2)
-  adminFeeFixed         Decimal?                 @db.Decimal(10, 2)
+  adminFeePercent       Decimal?                    @db.Decimal(5, 2)
+  adminFeeFixed         Decimal?                    @db.Decimal(10, 2)
   /// Management: SHARE (fee %, owner gets the rest) | FIXED (fixed payout per vehicle, pro rata of the days rented).
-  payoutMode            String                   @default("SHARE")
+  payoutMode            String                      @default("SHARE")
   /// FIXED: per vehicle per month.
-  fixedPayout           Decimal?                 @db.Decimal(10, 2)
+  fixedPayout           Decimal?                    @db.Decimal(10, 2)
   /// FIXED: the X% of the maintenance rule (see maintenanceMode).
-  maintenanceFeePercent Decimal?                 @db.Decimal(5, 2)
+  maintenanceFeePercent Decimal?                    @db.Decimal(5, 2)
   /// FIXED: COST_SHARE (owner bears X% of the real cost) | COST_PLUS_FEE (the cost + X%).
   maintenanceMode       String?
   /// The calculator's scenario (motos, aluguel, ocupação, despesas por moto): a working note, not a term.
@@ -2248,15 +2253,15 @@ model PartnerContract {
   /// The text under review (living draft shared by the editor, the chat and MCP).
   textDraft             ContractDraft?
   /// Repasse (sempre por fora): recorrência, dia do mês (mensal) ou da semana (semanal/quinzenal, 0 = domingo).
-  payoutFrequency       PartnerPayoutFrequency   @default(MONTHLY)
+  payoutFrequency       PartnerPayoutFrequency      @default(MONTHLY)
   payoutDay             Int?
   payoutWeekday         Int?
   /// Quem paga cada despesa dos veículos do contrato.
-  maintenancePaidBy     PartnerCostPayer         @default(COMPANY)
-  insurancePaidBy       PartnerCostPayer         @default(COMPANY)
-  trackerPaidBy         PartnerCostPayer         @default(COMPANY)
-  taxesPaidBy           PartnerCostPayer         @default(COMPANY)
-  finesPaidBy           PartnerCostPayer         @default(RENTER)
+  maintenancePaidBy     PartnerCostPayer            @default(COMPANY)
+  insurancePaidBy       PartnerCostPayer            @default(COMPANY)
+  trackerPaidBy         PartnerCostPayer            @default(COMPANY)
+  taxesPaidBy           PartnerCostPayer            @default(COMPANY)
+  finesPaidBy           PartnerCostPayer            @default(RENTER)
   startDate             DateTime
   endDate               DateTime?
   notes                 String?
@@ -2266,9 +2271,11 @@ model PartnerContract {
   /// A versão que o parceiro aceitou (a que vai para assinatura e permite ativar).
   acceptedVersionId     String?
   versions              PartnerContractVersion[]
-  createdAt             DateTime                 @default(now())
-  updatedAt             DateTime                 @updatedAt
-  partner               Partner                  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// The other documents of the contract (e.g. the contribution term), each with its text and PDF.
+  instruments           PartnerContractInstrument[]
+  createdAt             DateTime                    @default(now())
+  updatedAt             DateTime                    @updatedAt
+  partner               Partner                     @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   vehicles              PartnerContractVehicle[]
 
   @@index([partnerId])
@@ -2299,6 +2306,27 @@ model PartnerContractVehicle {
   @@map("partner_contract_vehicles")
 }
 
+// Outro documento do contrato de parceiro, além do contrato em si (22/11/2026,
+// caso do Italo): hoje o termo de reconhecimento do aporte e obrigação de
+// transferência dos bens. Cada um tem o seu texto vivo (ContractDraft) e o seu
+// PDF; a proposta congela todos e a assinatura leva todos no mesmo envelope.
+model PartnerContractInstrument {
+  id                  String          @id @default(cuid())
+  contractId          String
+  /// CONTRIBUTION_TERM (um por tipo por contrato).
+  kind                String
+  /// O PDF gerado por último (Document PARTNER_CONTRACT).
+  documentId          String?
+  documentGeneratedAt DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  contract            PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  textDraft           ContractDraft?
+
+  @@unique([contractId, kind])
+  @@map("partner_contract_instruments")
+}
+
 // A proposta de contrato é versionada: cada envio ao parceiro congela os termos,
 // os veículos e o PDF (versão N). O parceiro aceita ou recusa na área dele; a
 // versão aceita é a que vai para assinatura (Clicksign) e permite ativar.
@@ -2318,6 +2346,8 @@ model PartnerContractVersion {
   decidedIp          String?
   decidedUserAgent   String?
   signatureRequestId String?
+  /// The contract's other documents as proposed: [{kind, title, bodyHtml, documentId}].
+  attachments        Json                  @default("[]")
   createdAt          DateTime              @default(now())
   contract           PartnerContract       @relation(fields: [contractId], references: [id], onDelete: Cascade)
 

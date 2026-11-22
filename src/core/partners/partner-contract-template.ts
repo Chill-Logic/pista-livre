@@ -1,7 +1,7 @@
 import type { CompanyVars } from "../contracts/company-vars";
 import { money, short } from "../contracts/variable-format";
 import { formatCnpj } from "../shared/cnpj";
-import type { Partner, PartnerContract } from "./partner.entity";
+import type { Partner, PartnerContract, PartnerInstrumentKind } from "./partner.entity";
 
 /** A motorcycle of the contract, as the document describes it. */
 export interface PartnerContractVehicleDoc {
@@ -22,6 +22,8 @@ export interface PartnerContractDocVars {
   partner: Partner;
   contract: PartnerContract;
   vehicles: PartnerContractVehicleDoc[];
+  /** The contract's other documents (the text cites them). */
+  instruments?: PartnerInstrumentKind[];
 }
 
 const esc = (v: string | number | null | undefined) =>
@@ -108,8 +110,9 @@ function costsClause(c: PartnerContract, partnerRole: string): string {
 <p>Despesa a cargo do ${partnerRole} paga pela ${c.type === "INVESTMENT" ? "EMPRESA" : "ADMINISTRADORA"} é descontada do repasse seguinte, com o comprovante no demonstrativo. Despesa a cargo do LOCATÁRIO é cobrada dele; enquanto não for recebida, não é descontada do ${partnerRole}.</p>`;
 }
 
-function investment({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
+function investment({ company, partner, contract, vehicles, instruments }: PartnerContractDocVars): string {
   const assets = contract.contributionType !== "CASH";
+  const hasTerm = instruments?.includes("CONTRIBUTION_TERM") ?? false;
   const base = contract.shareBase === "PROFIT" ? "do RESULTADO LÍQUIDO" : "da RECEITA EFETIVAMENTE RECEBIDA";
   return `<h1>${
     contract.payoutMode === "FIXED"
@@ -150,7 +153,11 @@ ${costsClause(contract, "INVESTIDOR")}
 <p>5.2. Comunicar ao INVESTIDOR multas e encargos lançados em seu nome sobre os veículos do contrato, cobrando-os de quem os deve conforme a Cláusula Quarta.</p>
 <h2>CLÁUSULA SEXTA – DA VIGÊNCIA E DA RESCISÃO</h2>
 <p>6.1. Este contrato vigora ${term(contract)}.</p>
-<p>6.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao INVESTIDOR, arcando com os custos da transferência.</p>
+<p>6.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas ou transferidas as locações em curso e feito o acerto final dos valores, a EMPRESA transferirá os veículos ao INVESTIDOR${
+    hasTerm
+      ? ", nos termos do Termo de Reconhecimento de Aporte e Obrigação de Transferência dos Bens, que integra este contrato e é assinado junto com ele"
+      : ", arcando com os custos da transferência"
+  }.</p>
 <h2>CLÁUSULA SÉTIMA – DO SINISTRO</h2>
 <p>7.1. Em caso de sinistro com perda total ou roubo de veículo do contrato, a indenização do seguro será destinada ao INVESTIDOR na proporção do valor do veículo, e o veículo deixará de integrar este contrato.</p>
 <h2>CLÁUSULA OITAVA – DO FORO</h2>

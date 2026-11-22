@@ -153,7 +153,7 @@ import { LlmContractAssistant, sanitizeContractHtml } from "./ai/llm-contract-as
 import { PrismaContractDraftRepository } from "./repositories/prisma-contract-draft.repository";
 import { ContractDraftService } from "@/core/contract-drafts/contract-draft.service";
 import { isCnhValid } from "@/core/customers/customer.entity";
-import { ConflictError, ValidationError } from "@/core/shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
 import { AnthropicVehicleDocumentReader } from "./ai/anthropic-vehicle-document-reader";
 import { AnthropicCustomerDocumentReader } from "./ai/anthropic-customer-document-reader";
 import { CustomerDocumentService } from "@/core/customers/customer-document.service";
@@ -706,10 +706,20 @@ function build(): Container {
     variableSchema,
     variableSource,
   );
-  const partnerProposals = new PartnerProposalService(partnerRepo, partnerDocuments, signatureRequests);
+  const partnerProposals: PartnerProposalService = new PartnerProposalService(
+    partnerRepo,
+    partnerDocuments,
+    signatureRequests,
+    // The contract's other documents go with the proposal as their living
+    // draft says (or the base text, when nobody opened it yet). Called later,
+    // so `contractDrafts` (below) already exists.
+    async (instrumentId): Promise<string> =>
+      (await contractDrafts.findForPartnerInstrument(instrumentId))?.html ??
+      (await partnerDocuments.instrumentDraft(instrumentId)),
+  );
   // The contract text under review, shared by the editor, the chat and MCP —
   // a rental's, or a partner contract's (worked on until it is sent).
-  const contractDrafts = new ContractDraftService(
+  const contractDrafts: ContractDraftService = new ContractDraftService(
     new PrismaContractDraftRepository(prisma),
     eventBus,
     async (rentalId, templateId) => (await contractService.buildDraft(rentalId, templateId)).html,
@@ -729,6 +739,14 @@ function build(): Container {
     sanitizeContractHtml,
     (partnerContractId) => partnerDocuments.draft(partnerContractId),
     (partnerContractId) => partnerProposals.assertWorkable(partnerContractId),
+    {
+      buildBody: (instrumentId) => partnerDocuments.instrumentDraft(instrumentId),
+      contractOf: async (instrumentId): Promise<string> => {
+        const instrument = await partnerRepo.findInstrument(instrumentId);
+        if (!instrument) throw new NotFoundError("Documento do contrato", instrumentId);
+        return instrument.contractId;
+      },
+    },
   );
 
   const statements = new StatementService(

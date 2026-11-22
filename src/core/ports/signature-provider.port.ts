@@ -48,6 +48,11 @@ export interface SignatureSigner {
 export interface SendForSignatureInput {
   documentName: string;
   pdf: Buffer;
+  /**
+   * Other documents in the SAME envelope (e.g. the contribution term with the
+   * partner contract): every signer signs all of them in one flow.
+   */
+  attachments?: { name: string; pdf: Buffer }[];
   signers: SignatureSigner[];
   /**
    * Devolvido pelo provedor nos webhooks. Guardamos o nosso `contractId` aqui:

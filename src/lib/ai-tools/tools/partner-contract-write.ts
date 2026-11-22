@@ -3,6 +3,7 @@ import { partnerContractSchema } from "@/core/partners/partner.dto";
 import {
   PARTNER_CONTRACT_TYPES,
   PARTNER_COST_PAYERS,
+  PARTNER_INSTRUMENT_TITLES,
   PARTNER_PAYOUT_FREQUENCIES,
   PARTNER_PAYOUT_MODES,
   PARTNER_SHARE_BASES,
@@ -98,6 +99,8 @@ const adjustInput = z.object({
     .max(20)
     .optional(),
   refazer_texto: z.boolean().optional(),
+  incluir_termo_de_aporte: z.boolean().optional(),
+  remover_termo_de_aporte: z.boolean().optional(),
 });
 
 /** Tool field → the form's field (to show where each value came from on screen). */
@@ -407,6 +410,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       TERMS_HELP,
       "incluir_veiculos: veículos do contrato (placa, aluguel_oferecido, cobrado, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórias antes de enviar.",
       "Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho com o rascunho_id), para texto e cadastro dizerem o mesmo; refazer_texto: true remonta o texto inteiro a partir dos termos (o anterior fica no histórico — perde ajustes feitos à mão).",
+      "Documentos do contrato: no investimento, incluir_termo_de_aporte: true acrescenta o TERMO DE RECONHECIMENTO DE APORTE E TRANSFERÊNCIA DOS BENS (o parceiro pagou os veículos registrados no nome da empresa e recebe os próprios veículos — não o dinheiro — no fim). Ele tem texto próprio (documentos[].rascunho_id, editado com as mesmas ferramentas de texto), vai junto na proposta e no MESMO envelope de assinatura; remover_termo_de_aporte: true tira.",
       "Enviar para revisão do parceiro ou para assinatura é sempre da pessoa, na tela do contrato.",
     ].join(" "),
     kind: "draft",
@@ -431,6 +435,8 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
           },
         },
         refazer_texto: { type: "boolean", description: "Remonta o texto a partir dos termos (o anterior fica no histórico)" },
+        incluir_termo_de_aporte: { type: "boolean", description: "Investimento: acrescenta o termo de reconhecimento de aporte e transferência dos bens (texto próprio, assinado junto)" },
+        remover_termo_de_aporte: { type: "boolean", description: "Tira o termo de aporte do contrato" },
       },
       required: ["contrato_id"],
     },
@@ -439,7 +445,8 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
       const id = d.contrato_id;
       let contract = await container.partners.getContract(id);
       const said = Object.keys(termFields).some((k) => (d as Record<string, unknown>)[k] !== undefined);
-      const changesSomething = said || d.calculadora || d.incluir_veiculos?.length || d.refazer_texto;
+      const changesSomething =
+        said || d.calculadora || d.incluir_veiculos?.length || d.refazer_texto || d.incluir_termo_de_aporte || d.remover_termo_de_aporte;
       if (changesSomething) await container.partnerProposals.assertWorkable(id);
 
       if (said) contract = await container.partners.updateContract(id, applyTerms(termsOf(contract), d));
@@ -460,6 +467,17 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         added.push(vehicle.plate);
       }
       if (added.length) contract = await container.partners.getContract(id);
+      if (d.incluir_termo_de_aporte) await container.partnerProposals.addInstrument(id, "CONTRIBUTION_TERM");
+      if (d.remover_termo_de_aporte) {
+        const term = (await container.partners.listInstruments(id)).find((i) => i.kind === "CONTRIBUTION_TERM");
+        if (term) await container.partnerProposals.removeInstrument(id, term.id);
+      }
+      const documents = await Promise.all(
+        (await container.partners.listInstruments(id)).map(async (i) => ({
+          documento: PARTNER_INSTRUMENT_TITLES[i.kind],
+          rascunho_id: (await container.contractDrafts.openForPartnerInstrument(i.id, { via: ctx.channel, userId: ctx.userId })).id,
+        })),
+      );
 
       let draft = await container.contractDrafts.openForPartnerContract(id, { via: ctx.channel, userId: ctx.userId });
       if (d.refazer_texto) draft = await container.contractDrafts.reset(draft.id, draft.version, { via: ctx.channel, userId: ctx.userId });
@@ -486,6 +504,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         calculadora: scenarioText(contract.calculatorScenario),
         no_mes: monthOf(contract),
         rascunho_id: draft.id,
+        documentos: documents.length ? documents : undefined,
         texto_refeito: d.refazer_texto || undefined,
         lembrete: said && !d.refazer_texto ? "Termo mudou: ajuste a cláusula correspondente no texto (substituir_trecho com o rascunho_id)." : undefined,
         link: contractDraftLink(draft),

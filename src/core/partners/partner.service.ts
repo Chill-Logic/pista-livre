@@ -140,6 +140,11 @@ export class PartnerService {
 
   // --- Contracts ---
 
+  /** The contract's other documents (e.g. the contribution term). */
+  listInstruments(contractId: string) {
+    return this.repo.listInstruments(contractId);
+  }
+
   listContracts(partnerId?: string): Promise<PartnerContract[]> {
     return this.repo.listContracts(partnerId);
   }

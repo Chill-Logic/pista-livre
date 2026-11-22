@@ -30,9 +30,11 @@ export function toSignatureItem(r: SignatureRequest, doc: Document | undefined) 
 }
 
 /** List item + settings, what still blocks sending (DRAFT) and each signer. */
-export function toSignatureDetail(r: SignatureRequest, doc: Document | undefined) {
+export function toSignatureDetail(r: SignatureRequest, doc: Document | undefined, attached: Document[] = []) {
   return {
     ...toSignatureItem(r, doc),
+    /** Other PDFs that go in the same envelope (e.g. the contribution term with the partner contract). */
+    attachments: attached.map((d) => toDocumentDto(d)),
     message: r.message,
     remindInterval: r.remindInterval,
     autoClose: r.autoClose,

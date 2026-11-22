@@ -421,11 +421,14 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "parceiro", "investidor", "proprietário", "cadastro do parceiro", "documentos do parceiro", "telefone do parceiro", "calculadora", "repasse",
       "repasse fixo", "repasse por moto", "taxa de manutenção", "parte do custo", "custo mais taxa", "conta da oficina", "dono paga a oficina", "administração", "sublocação", "gestão de bens",
+      "taxa de administração", "taxa sobre o repasse", "5% do repasse", "investimento com repasse fixo", "motos no cnpj", "moto paga pelo parceiro",
     ],
     text: [
       "Operação › Parceiros: cadastro do parceiro e contratos (investimento ou administração). \"Novo contrato\" abre a tela com a calculadora ao vivo de quanto o parceiro recebe.",
       "Administração tem duas formas de repasse: \"Taxa da empresa\" (a empresa fica com um % e/ou um valor fixo e o proprietário recebe o resto) ou \"Repasse fixo por veículo\" (o proprietário recebe ATÉ R$ X por veículo por mês — o teto —, proporcional aos dias em que ela ficou alugada, menos a parte dele na manutenção do mês e as despesas marcadas como dele, como o seguro, descontado inteiro mesmo com o veículo parado; o que o locatário paga acima disso fica com a empresa).",
       "No repasse fixo a empresa leva o veículo na oficina e paga a conta; em \"Conta da oficina no repasse\" você escolhe quanto disso sai do repasse do dono: \"Dono paga X% da oficina\" (só o percentual da conta; o resto a empresa assume) ou \"Dono paga a oficina + X%\" (a conta inteira mais o percentual de taxa). Na calculadora, ponha um valor em \"Oficina no mês (simulação)\" para ver as duas formas lado a lado: quanto sai do repasse, quanto o dono recebe e quanto fica para a empresa. IPVA e licenciamento com o proprietário são pagos direto por ele (não saem do repasse). Se os descontos passarem do repasse, ele recebe zero e a diferença fica para o repasse seguinte.",
+      "Investimento também pode ter \"Repasse fixo por veículo\" (desde 22/11/2026): os veículos ficam no CNPJ da empresa, foram pagos pelo parceiro e voltam para ele no fim, e ele recebe até R$ X por veículo por mês, proporcional aos dias alugados e pagos — moto parada ou locatário inadimplente não gera repasse naqueles dias.",
+      "No repasse fixo (investimento ou administração), \"Taxa da empresa sobre o repasse (%)\" é o quanto a empresa fica do valor fixo: R$ 1.000 com 5% = repasse de até R$ 950 por veículo. A calculadora mostra a taxa numa linha própria.",
       "Para montar o texto do contrato com o assistente, veja \"Montar o contrato do parceiro com o Livrinho\".",
       "Na tela do parceiro, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato social, cartão CNPJ). O telefone fica no cadastro (Editar).",
       "O parceiro acompanha tudo na área do parceiro (login próprio). O repasse é sempre feito por fora.",
@@ -440,6 +443,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "texto do contrato do parceiro", "contrato do proprietário", "contrato do investidor", "revisão do parceiro",
       "enviar para revisão", "proposta para o parceiro", "contrato do parceiro para assinatura",
       "anexar contrato antigo", "livrinho contrato parceiro", "combinado do whatsapp",
+      "termo de aporte", "termo de reconhecimento de aporte", "transferência das motos", "transferência dos bens", "dois contratos", "documentos do contrato", "aporte em motos",
     ],
     text: [
       "Comece pelo chat do assistente: cole a conversa com o combinado (ex.: a mensagem do WhatsApp) e peça para montar o contrato do parceiro. Ele propõe o contrato com os termos e a calculadora; confirme uma vez (ou use \"Preencher na tela\" para conferir campo a campo).",
@@ -447,6 +451,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Daí em diante é um RASCUNHO VIVO: Operação › Parceiros › o contrato › \"Montar contrato\". Peça os ajustes conversando (\"põe a reavaliação a cada 3 meses\", \"o seguro é R$ 140\", \"inclui o veículo ABC1D23\") e o assistente muda o texto, os termos, os veículos e a calculadora na hora, sem pedir confirmação a cada mudança. Tudo fica salvo e dá para \"Desfazer\". Se outra pessoa mexer, a tela atualiza sozinha. A conversa fica guardada no navegador: atualizar a página (F5) não perde nada; o lápis no topo do chat começa uma conversa nova.",
       "Anexos: mande no chat fotos ou PDFs (um contrato antigo, um acordo assinado, o print da conversa, o CRLV) que ele usa como fonte para os termos e as cláusulas, e diz o que veio de qual anexo. Se o anexo contradiz o rascunho, ele pergunta qual vale. Até 5 arquivos por mensagem (imagem até 5 MB, PDF até 15 MB).",
       "O rascunho só sai quando alguém clica: \"Enviar para revisão do parceiro\" (vira proposta; ele aceita ou recusa na área dele) ou \"Enviar para assinatura\" (quando o combinado já foi fechado por fora: fica registrado como aceito pela locadora e o pedido de assinatura abre com o parceiro). Depois de enviado, texto e termos travam. Antes de enviar, inclua os veículos.",
+      "Documentos do contrato: no investimento, \"Incluir termo de aporte\" acrescenta o Termo de reconhecimento de aporte e transferência dos bens (o parceiro pagou os veículos que estão no nome da empresa e, no fim, recebe os próprios veículos — não o dinheiro de volta). Ele ganha uma aba própria ao lado de \"Contrato\", com texto vivo, Livrinho, histórico e \"Desfazer\" iguais aos do contrato, e o contrato passa a citá-lo na cláusula de rescisão.",
+      "A proposta leva os dois: o parceiro vê os dois PDFs na área dele e aceita ou recusa o conjunto. Na assinatura vai UM envelope com os dois documentos — um convite só, e ele assina os dois no mesmo fluxo. Ao fechar, os dois ficam marcados como assinados.",
       "Criar o contrato pelo assistente precisa da ferramenta liberada em Configurações › Integrações › Permissões (\"preparar contrato de parceiro\"); os ajustes do rascunho já vêm liberados.",
     ].join("\n"),
   },

@@ -7,6 +7,7 @@ export function toContractDraftDto(d: ContractDraft) {
     rentalId: d.rentalId,
     templateId: d.templateId,
     partnerContractId: d.partnerContractId,
+    partnerInstrumentId: d.partnerInstrumentId,
     html: d.html,
     version: d.version,
     updatedVia: d.updatedVia,

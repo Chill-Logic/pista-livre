@@ -144,6 +144,42 @@ export interface PartnerContract {
   createdAt: Date;
 }
 
+/**
+ * The contract's other documents, besides the contract itself (22/11/2026, the
+ * Italo deal). CONTRIBUTION_TERM = the term recognising that the partner paid
+ * for the vehicles registered in the company's name, and the company's duty to
+ * transfer the vehicles themselves (not the money) when the partnership ends.
+ */
+export const PARTNER_INSTRUMENT_KINDS = ["CONTRIBUTION_TERM"] as const;
+export type PartnerInstrumentKind = (typeof PARTNER_INSTRUMENT_KINDS)[number];
+
+export const PARTNER_INSTRUMENT_TITLES: Record<PartnerInstrumentKind, string> = {
+  CONTRIBUTION_TERM: "Termo de reconhecimento de aporte e transferência dos bens",
+};
+
+/** Which contracts can carry each document. */
+export function instrumentAllowed(kind: PartnerInstrumentKind, c: Pick<PartnerContract, "type">): boolean {
+  return kind === "CONTRIBUTION_TERM" ? c.type === "INVESTMENT" : false;
+}
+
+/** One of the contract's other documents: its text lives in a ContractDraft, its PDF in documentId. */
+export interface PartnerContractInstrument {
+  id: string;
+  contractId: string;
+  kind: PartnerInstrumentKind;
+  documentId: string | null;
+  documentGeneratedAt: Date | null;
+  createdAt: Date;
+}
+
+/** A document frozen with a proposal version, besides the contract. */
+export interface PartnerVersionAttachment {
+  kind: PartnerInstrumentKind;
+  title: string;
+  bodyHtml: string;
+  documentId: string;
+}
+
 export const PARTNER_PROPOSAL_STATUSES = ["PROPOSED", "ACCEPTED", "REJECTED", "WITHDRAWN", "SUPERSEDED"] as const;
 export type PartnerProposalStatus = (typeof PARTNER_PROPOSAL_STATUSES)[number];
 
@@ -162,5 +198,7 @@ export interface PartnerContractVersion {
   decidedIp: string | null;
   decidedUserAgent: string | null;
   signatureRequestId: string | null;
+  /** The contract's other documents as proposed (frozen with the version). */
+  attachments: PartnerVersionAttachment[];
   createdAt: Date;
 }

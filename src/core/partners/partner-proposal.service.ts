@@ -1,9 +1,20 @@
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import type { SignatureRequestService } from "../signatures/signature-request.service";
-import type { PartnerContract, PartnerContractVersion } from "./partner.entity";
+import {
+  instrumentAllowed,
+  PARTNER_INSTRUMENT_TITLES,
+  type PartnerContract,
+  type PartnerContractInstrument,
+  type PartnerContractVersion,
+  type PartnerInstrumentKind,
+  type PartnerVersionAttachment,
+} from "./partner.entity";
 import type { PartnerRepository } from "./partner.repository";
 import type { PartnerContractDocumentService } from "./partner-contract-document.service";
 import { sameTerms, termsSnapshot } from "./partner-terms";
+
+/** The current text of another document of the contract (its living draft, or the base text). */
+export type InstrumentText = (instrumentId: string) => Promise<string>;
 
 /** Where a decision came from (the acceptance is proof: when, IP, browser). */
 export interface DecisionMeta {
@@ -22,7 +33,53 @@ export class PartnerProposalService {
     private readonly repo: PartnerRepository,
     private readonly documents: PartnerContractDocumentService,
     private readonly signatures: SignatureRequestService,
+    private readonly instrumentText?: InstrumentText,
   ) {}
+
+  /**
+   * Adds another document to the contract (e.g. the contribution term): it
+   * gets its own text and PDF, goes in the proposal and in the same signature
+   * envelope. Only while the contract can be worked on; a pending proposal is
+   * withdrawn (what the partner would accept changed).
+   */
+  async addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument> {
+    const contract = await this.contract(contractId);
+    if (!instrumentAllowed(kind, contract)) {
+      throw new ValidationError("O termo de aporte só existe no contrato de investimento.");
+    }
+    await this.assertWorkable(contractId);
+    return this.repo.addInstrument(contractId, kind);
+  }
+
+  async removeInstrument(contractId: string, instrumentId: string): Promise<void> {
+    const instrument = await this.repo.findInstrument(instrumentId);
+    if (!instrument || instrument.contractId !== contractId) throw new NotFoundError("Documento do contrato", instrumentId);
+    await this.assertWorkable(contractId);
+    await this.repo.removeInstrument(instrumentId);
+  }
+
+  /** The other documents as they go with a version: each text frozen as a PDF. */
+  private async attachments(contract: PartnerContract): Promise<PartnerVersionAttachment[]> {
+    const instruments = await this.repo.listInstruments(contract.id);
+    const out: PartnerVersionAttachment[] = [];
+    for (const instrument of instruments) {
+      if (!instrumentAllowed(instrument.kind, contract)) {
+        throw new ValidationError(
+          `${PARTNER_INSTRUMENT_TITLES[instrument.kind]}: este documento não vale para este tipo de contrato. Remova-o antes de propor.`,
+        );
+      }
+      if (!this.instrumentText) throw new ValidationError("Documentos do contrato indisponíveis.");
+      const bodyHtml = (await this.instrumentText(instrument.id)).trim();
+      const generated = await this.documents.generateInstrument(instrument.id, bodyHtml);
+      out.push({
+        kind: instrument.kind,
+        title: PARTNER_INSTRUMENT_TITLES[instrument.kind],
+        bodyHtml,
+        documentId: generated.documentId as string,
+      });
+    }
+    return out;
+  }
 
   list(contractId: string): Promise<PartnerContractVersion[]> {
     return this.repo.listVersions(contractId);
@@ -38,6 +95,7 @@ export class PartnerProposalService {
       throw new ValidationError("Informe a locação oferecida de cada veículo antes de propor.");
     }
     const withPdf = await this.documents.generate(contractId, bodyHtml);
+    const attachments = await this.attachments(withPdf);
     await this.repo.withdrawPending(contractId);
     return this.repo.createVersion({
       contractId,
@@ -45,6 +103,7 @@ export class PartnerProposalService {
       bodyHtml: bodyHtml.trim(),
       documentId: withPdf.documentId as string,
       proposedByUserId: userId,
+      attachments,
     });
   }
 
@@ -147,6 +206,8 @@ export class PartnerProposalService {
     if (!partner) throw new NotFoundError("Partner", contract.partnerId);
     const request = await this.signatures.createForDocument({
       documentId: version.documentId,
+      // The contract's other documents go in the SAME envelope: one invitation, one signature flow.
+      attachedDocumentIds: version.attachments.map((a) => a.documentId),
       name: `Contrato ${contract.code} (versão ${version.number}) — ${partner.name}`,
       createdByUserId: userId,
     });

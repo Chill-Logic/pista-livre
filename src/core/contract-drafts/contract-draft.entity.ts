@@ -23,6 +23,8 @@ export interface ContractDraft {
   rentalId: string | null;
   templateId: string | null;
   partnerContractId: string | null;
+  /** Another document of a partner contract (e.g. the contribution term). */
+  partnerInstrumentId: string | null;
   html: string;
   version: number;
   updatedVia: ContractDraftVia;

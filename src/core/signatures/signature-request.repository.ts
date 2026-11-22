@@ -9,6 +9,7 @@ import type {
 
 export interface CreateSignatureRequestData {
   documentId: string;
+  attachedDocumentIds?: string[];
   name: string;
   createdByUserId: string | null;
   deadlineAt: Date | null;

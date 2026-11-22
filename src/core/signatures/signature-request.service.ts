@@ -122,6 +122,8 @@ export class SignatureRequestService {
    */
   async createForDocument(input: {
     documentId: string;
+    /** Other PDFs that go in the same envelope. */
+    attachedDocumentIds?: string[];
     name?: string;
     createdByUserId?: string | null;
     source?: SignatureRequestSource;
@@ -145,8 +147,14 @@ export class SignatureRequestService {
       );
     }
 
+    for (const attachedId of input.attachedDocumentIds ?? []) {
+      const attached = await this.documents.findById(attachedId);
+      if (!attached) throw new NotFoundError("Document", attachedId);
+    }
+
     return this.repo.create({
       documentId: input.documentId,
+      attachedDocumentIds: input.attachedDocumentIds ?? [],
       name: (input.name ?? "").trim() || stripExtension(doc.filename),
       createdByUserId: input.createdByUserId ?? null,
       source: input.source ?? "SYSTEM",
@@ -220,6 +228,14 @@ export class SignatureRequestService {
     if (!doc) throw new NotFoundError("Document", request.documentId);
     const pdf = await this.documents.readFile(doc.storageKey);
     if (!pdf) throw new NotFoundError("Arquivo do documento", doc.storageKey);
+    const attachments: { name: string; pdf: Buffer }[] = [];
+    for (const attachedId of request.attachedDocumentIds) {
+      const attached = await this.documents.findById(attachedId);
+      if (!attached) throw new NotFoundError("Document", attachedId);
+      const file = await this.documents.readFile(attached.storageKey);
+      if (!file) throw new NotFoundError("Arquivo do documento", attached.storageKey);
+      attachments.push({ name: stripExtension(attached.filename), pdf: file });
+    }
 
     // Ordem de assinatura: o provedor agrupa por número, então normalizamos
     // para 1..n contíguo (se o operador deixou 1,1,5 vira 1,1,2).
@@ -229,6 +245,7 @@ export class SignatureRequestService {
     const sent = await this.provider.send({
       documentName: request.name,
       pdf,
+      ...(attachments.length ? { attachments } : {}),
       message: request.message ?? undefined,
       deadlineAt: request.deadlineAt ?? undefined,
       remindInterval: request.remindInterval,
@@ -373,7 +390,7 @@ export class SignatureRequestService {
             this.repo.setSignerStatus(sig.id, "SIGNED", signedAt),
           ),
         );
-        await this.onSigned(request.documentId, signedAt);
+        await this.onSignedRequest(request, signedAt);
       } else if (remoteStatus === "canceled") {
         await this.repo.setStatus(request.id, "CANCELED");
       }
@@ -529,7 +546,7 @@ export class SignatureRequestService {
     this.announce(updated);
 
     if (next === "SIGNED") {
-      await this.onSigned(request.documentId, updated.signedAt ?? new Date());
+      await this.onSignedRequest(request, updated.signedAt ?? new Date());
     }
   }
 
@@ -561,7 +578,7 @@ export class SignatureRequestService {
         .map((sig) => this.repo.setSignerStatus(sig.id, "SIGNED", signedAt)),
     );
     this.announce(updated);
-    await this.onSigned(request.documentId, signedAt, userId);
+    await this.onSignedRequest(request, signedAt, userId);
     return this.getOrFail(request.id);
   }
 
@@ -574,6 +591,18 @@ export class SignatureRequestService {
    * Document (o elo vive aqui), então o caminho por `provider`+`externalId` não
    * casaria nada.
    */
+  /** The request closed: its document AND the ones that went in the same envelope are signed. */
+  private async onSignedRequest(
+    request: Pick<SignatureRequest, "documentId" | "attachedDocumentIds">,
+    signedAt: Date,
+    userId?: string | null,
+  ): Promise<void> {
+    await this.onSigned(request.documentId, signedAt, userId);
+    for (const attachedId of request.attachedDocumentIds ?? []) {
+      await this.documents.markSignedById(attachedId, signedAt);
+    }
+  }
+
   private async onSigned(
     documentId: string,
     signedAt: Date,

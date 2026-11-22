@@ -4,8 +4,11 @@ import type {
   Partner,
   PartnerContract,
   PartnerContractVehicle,
+  PartnerContractInstrument,
   PartnerContractVersion,
+  PartnerInstrumentKind,
   PartnerProposalStatus,
+  PartnerVersionAttachment,
 } from "@/core/partners/partner.entity";
 import type { PartnerRepository, VehicleLinkData } from "@/core/partners/partner.repository";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
@@ -111,6 +114,20 @@ function toVersion(row: VersionRow): PartnerContractVersion {
     decidedIp: row.decidedIp,
     decidedUserAgent: row.decidedUserAgent,
     signatureRequestId: row.signatureRequestId,
+    attachments: Array.isArray(row.attachments) ? (row.attachments as unknown as PartnerVersionAttachment[]) : [],
+    createdAt: row.createdAt,
+  };
+}
+
+type InstrumentRow = Prisma.PartnerContractInstrumentGetPayload<Record<string, never>>;
+
+function toInstrument(row: InstrumentRow): PartnerContractInstrument {
+  return {
+    id: row.id,
+    contractId: row.contractId,
+    kind: row.kind as PartnerInstrumentKind,
+    documentId: row.documentId,
+    documentGeneratedAt: row.documentGeneratedAt,
     createdAt: row.createdAt,
   };
 }
@@ -271,6 +288,7 @@ export class PrismaPartnerRepository implements PartnerRepository {
     bodyHtml: string;
     documentId: string;
     proposedByUserId: string | null;
+    attachments?: PartnerVersionAttachment[];
   }): Promise<PartnerContractVersion> {
     // Numbered per contract inside one transaction (no gap, no duplicate).
     const row = await this.db.$transaction(async (tx) => {
@@ -280,7 +298,12 @@ export class PrismaPartnerRepository implements PartnerRepository {
         select: { number: true },
       });
       return tx.partnerContractVersion.create({
-        data: { ...data, terms: data.terms as Prisma.InputJsonValue, number: (last?.number ?? 0) + 1 },
+        data: {
+          ...data,
+          terms: data.terms as Prisma.InputJsonValue,
+          attachments: (data.attachments ?? []) as unknown as Prisma.InputJsonValue,
+          number: (last?.number ?? 0) + 1,
+        },
       });
     });
     return toVersion(row);
@@ -310,6 +333,36 @@ export class PrismaPartnerRepository implements PartnerRepository {
     await this.db.partnerContractVersion.updateMany({
       where: { contractId, status: "ACCEPTED", id: { not: exceptId } },
       data: { status: "SUPERSEDED" },
+    });
+  }
+
+  async listInstruments(contractId: string): Promise<PartnerContractInstrument[]> {
+    const rows = await this.db.partnerContractInstrument.findMany({ where: { contractId }, orderBy: { createdAt: "asc" } });
+    return rows.map(toInstrument);
+  }
+
+  async findInstrument(id: string): Promise<PartnerContractInstrument | null> {
+    const row = await this.db.partnerContractInstrument.findUnique({ where: { id } });
+    return row ? toInstrument(row) : null;
+  }
+
+  async addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument> {
+    const row = await this.db.partnerContractInstrument.upsert({
+      where: { contractId_kind: { contractId, kind } },
+      create: { contractId, kind },
+      update: {},
+    });
+    return toInstrument(row);
+  }
+
+  async removeInstrument(id: string): Promise<void> {
+    await this.db.partnerContractInstrument.delete({ where: { id } });
+  }
+
+  async setInstrumentDocument(id: string, documentId: string): Promise<void> {
+    await this.db.partnerContractInstrument.update({
+      where: { id },
+      data: { documentId, documentGeneratedAt: new Date() },
     });
   }
 

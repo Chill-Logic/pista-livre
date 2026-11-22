@@ -91,6 +91,8 @@ export interface SignatureRequestSigner {
 export interface SignatureRequest {
   id: string;
   documentId: string;
+  /** Other PDFs sent in the SAME envelope (e.g. the contribution term with the partner contract). */
+  attachedDocumentIds: string[];
   name: string;
   status: SignatureRequestStatus;
   source: SignatureRequestSource;

@@ -3,8 +3,13 @@ import type {
   Partner,
   PartnerContract,
   PartnerContractVehicle,
+  PartnerContractInstrument,
   PartnerContractVersion,
-  PartnerProposalStatus, PartnerCalculatorScenario } from "./partner.entity";
+  PartnerInstrumentKind,
+  PartnerProposalStatus,
+  PartnerVersionAttachment,
+  PartnerCalculatorScenario,
+} from "./partner.entity";
 
 export interface VehicleLinkData {
   acquisitionValue: number | null;
@@ -47,6 +52,7 @@ export interface PartnerRepository {
     bodyHtml: string;
     documentId: string;
     proposedByUserId: string | null;
+    attachments?: PartnerVersionAttachment[];
   }): Promise<PartnerContractVersion>;
   /** Moves a version, only if it is still in `from` (atomic: a double click decides once). */
   decideVersion(
@@ -64,6 +70,14 @@ export interface PartnerRepository {
   /** The previous accepted version → SUPERSEDED. */
   supersedeAccepted(contractId: string, exceptId: string): Promise<void>;
   setVersionSignature(id: string, signatureRequestId: string): Promise<void>;
+
+  // The contract's other documents (e.g. the contribution term).
+  listInstruments(contractId: string): Promise<PartnerContractInstrument[]>;
+  findInstrument(id: string): Promise<PartnerContractInstrument | null>;
+  /** Creates it; when it already exists (one per kind), returns that one. */
+  addInstrument(contractId: string, kind: PartnerInstrumentKind): Promise<PartnerContractInstrument>;
+  removeInstrument(id: string): Promise<void>;
+  setInstrumentDocument(id: string, documentId: string): Promise<void>;
 
   /** Links of a vehicle in contracts not ENDED, without a `leftAt` (at most one is allowed). */
   openLinksOfVehicle(vehicleId: string): Promise<PartnerContractVehicle[]>;

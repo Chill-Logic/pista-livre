@@ -21,4 +21,7 @@ export interface ContractDraftRepository {
   findByPartnerContract(partnerContractId: string): Promise<ContractDraft | null>;
   /** Same as createOrGet, owned by a partner contract (one per contract). */
   createOrGetForPartnerContract(partnerContractId: string, data: ContractDraftWrite): Promise<ContractDraft>;
+  findByPartnerInstrument(partnerInstrumentId: string): Promise<ContractDraft | null>;
+  /** Same, owned by another document of a partner contract (one per document). */
+  createOrGetForPartnerInstrument(partnerInstrumentId: string, data: ContractDraftWrite): Promise<ContractDraft>;
 }

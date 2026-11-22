@@ -14,6 +14,12 @@ export type BuildPartnerContractBody = (partnerContractId: string) => Promise<st
 /** Refuses changing a partner contract's text once it left the house (not a draft, or a proposal waiting). */
 export type AssertPartnerDraftEditable = (partnerContractId: string) => Promise<void>;
 
+/** Another document of a partner contract: its base text, and the contract it belongs to (for the lock). */
+export interface PartnerInstrumentDrafts {
+  buildBody(instrumentId: string): Promise<string>;
+  contractOf(instrumentId: string): Promise<string>;
+}
+
 /** Big enough for any contract; a wall against pasting a book. */
 export const CONTRACT_DRAFT_MAX_HTML = 60_000;
 
@@ -44,7 +50,26 @@ export class ContractDraftService {
     private readonly sanitize: SanitizeHtml,
     private readonly buildPartnerBody?: BuildPartnerContractBody,
     private readonly assertPartnerEditable?: AssertPartnerDraftEditable,
+    private readonly partnerInstruments?: PartnerInstrumentDrafts,
   ) {}
+
+  /** The text of another document of a partner contract (same rules as the contract's). */
+  async openForPartnerInstrument(instrumentId: string, actor: ContractDraftActor): Promise<ContractDraft> {
+    const existing = await this.repo.findByPartnerInstrument(instrumentId);
+    if (existing) return existing;
+    if (!this.partnerInstruments) throw new ValidationError("Rascunho do documento do parceiro indisponível.");
+    const html = await this.partnerInstruments.buildBody(instrumentId);
+    return this.repo.createOrGetForPartnerInstrument(instrumentId, {
+      html,
+      via: "template",
+      userId: actor.userId,
+      history: [],
+    });
+  }
+
+  findForPartnerInstrument(instrumentId: string): Promise<ContractDraft | null> {
+    return this.repo.findByPartnerInstrument(instrumentId);
+  }
 
   /**
    * The partner contract's draft: the saved one, or a fresh one from the base
@@ -72,6 +97,9 @@ export class ContractDraftService {
   private async guard(draft: ContractDraft): Promise<void> {
     if (draft.partnerContractId && this.assertPartnerEditable) {
       await this.assertPartnerEditable(draft.partnerContractId);
+    }
+    if (draft.partnerInstrumentId && this.assertPartnerEditable && this.partnerInstruments) {
+      await this.assertPartnerEditable(await this.partnerInstruments.contractOf(draft.partnerInstrumentId));
     }
   }
 
@@ -155,7 +183,9 @@ export class ContractDraftService {
     if (current.version !== expectedVersion) throw this.conflict(current);
     const html = current.partnerContractId
       ? await this.buildPartnerBody!(current.partnerContractId)
-      : await this.buildBody(current.rentalId as string, current.templateId as string);
+      : current.partnerInstrumentId
+        ? await this.partnerInstruments!.buildBody(current.partnerInstrumentId)
+        : await this.buildBody(current.rentalId as string, current.templateId as string);
     if (html === current.html) return current;
     return this.write(current, html, actor);
   }

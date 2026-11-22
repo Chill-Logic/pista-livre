@@ -129,6 +129,25 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       },
     );
     const documentId = document.data.id;
+    // Os outros documentos do mesmo envelope: cada signatário assina todos.
+    const documentIds = [documentId];
+    for (const extra of input.attachments ?? []) {
+      const created = await this.request<JsonApiResource>(
+        "POST",
+        `/api/v3/envelopes/${envelopeId}/documents`,
+        {
+          data: {
+            type: "documents",
+            attributes: {
+              filename: `${extra.name}.pdf`,
+              content_base64: `data:application/pdf;base64,${extra.pdf.toString("base64")}`,
+              ...(input.metadata ? { metadata: input.metadata } : {}),
+            },
+          },
+        },
+      );
+      documentIds.push(created.data.id);
+    }
 
     const signerExternalIds: string[] = [];
     for (const signer of input.signers) {
@@ -139,22 +158,24 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       );
       signerExternalIds.push(created.data.id);
 
-      // Dois requisitos por signatário: o que ele faz (qualificação) e como
-      // ele é autenticado. Sem os dois o envelope não ativa.
-      await this.request("POST", `/api/v3/envelopes/${envelopeId}/requirements`, {
-        data: {
-          type: "requirements",
-          attributes: { action: "agree", role: signer.role },
-          relationships: relationships(documentId, created.data.id),
-        },
-      });
-      await this.request("POST", `/api/v3/envelopes/${envelopeId}/requirements`, {
-        data: {
-          type: "requirements",
-          attributes: { action: "provide_evidence", auth: authFor(signer) },
-          relationships: relationships(documentId, created.data.id),
-        },
-      });
+      // Dois requisitos por signatário EM CADA documento: o que ele faz
+      // (qualificação) e como é autenticado. Sem os dois o envelope não ativa.
+      for (const docId of documentIds) {
+        await this.request("POST", `/api/v3/envelopes/${envelopeId}/requirements`, {
+          data: {
+            type: "requirements",
+            attributes: { action: "agree", role: signer.role },
+            relationships: relationships(docId, created.data.id),
+          },
+        });
+        await this.request("POST", `/api/v3/envelopes/${envelopeId}/requirements`, {
+          data: {
+            type: "requirements",
+            attributes: { action: "provide_evidence", auth: authFor(signer) },
+            relationships: relationships(docId, created.data.id),
+          },
+        });
+      }
     }
 
     // Ativa o envelope. ATENÇÃO: ativar NÃO dispara os convites — o

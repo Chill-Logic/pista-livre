@@ -41,9 +41,18 @@ function locate(html: string, snippet: string): number {
 }
 
 /** Where a person sees (and generates) the draft in the management app. */
-export function contractDraftLink(draft: Pick<ContractDraft, "rentalId" | "templateId" | "partnerContractId">): string {
+export function contractDraftLink(
+  draft: Pick<ContractDraft, "rentalId" | "templateId" | "partnerContractId"> & { partnerInstrumentId?: string | null },
+  partnerContractId?: string,
+): string {
   const base = env.SPA_GESTAO_URL.replace(/\/$/, "");
   if (draft.partnerContractId) return `${base}/gestao/parceiros/contratos/${draft.partnerContractId}`;
+  // Another document of a partner contract: the contract's screen, on that document's tab.
+  if (draft.partnerInstrumentId) {
+    return partnerContractId
+      ? `${base}/gestao/parceiros/contratos/${partnerContractId}/documento?aba=termo-de-aporte`
+      : `${base}/gestao/parceiros`;
+  }
   return `${base}/gestao/locacoes/${draft.rentalId}/contrato/novo?modelo=${encodeURIComponent(draft.templateId ?? "")}`;
 }
 

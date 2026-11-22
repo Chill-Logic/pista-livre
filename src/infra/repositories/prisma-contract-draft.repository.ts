@@ -14,6 +14,7 @@ function toEntity(row: Row): ContractDraft {
     rentalId: row.rentalId,
     templateId: row.templateId,
     partnerContractId: row.partnerContractId,
+    partnerInstrumentId: row.partnerInstrumentId,
     html: row.html,
     version: row.version,
     updatedVia: asDraftVia(row.updatedVia),
@@ -102,6 +103,31 @@ export class PrismaContractDraftRepository implements ContractDraftRepository {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         return toEntity(await this.db.contractDraft.findUniqueOrThrow({ where: { partnerContractId } }));
+      }
+      throw error;
+    }
+  }
+
+  async findByPartnerInstrument(partnerInstrumentId: string): Promise<ContractDraft | null> {
+    const row = await this.db.contractDraft.findUnique({ where: { partnerInstrumentId } });
+    return row ? toEntity(row) : null;
+  }
+
+  async createOrGetForPartnerInstrument(partnerInstrumentId: string, data: ContractDraftWrite): Promise<ContractDraft> {
+    try {
+      const row = await this.db.contractDraft.create({
+        data: {
+          partnerInstrumentId,
+          html: data.html,
+          updatedVia: data.via,
+          updatedByUserId: data.userId,
+          history: history(data.history),
+        },
+      });
+      return toEntity(row);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        return toEntity(await this.db.contractDraft.findUniqueOrThrow({ where: { partnerInstrumentId } }));
       }
       throw error;
     }

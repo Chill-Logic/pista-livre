@@ -22,7 +22,7 @@ class MemoryRepo implements ContractDraftRepository {
     const id = `d${this.rows.size + 1}`;
     const now = new Date();
     this.rows.set(id, {
-      id, rentalId, templateId, partnerContractId: null, html: data.html, version: 1, updatedVia: data.via,
+      id, rentalId, templateId, partnerContractId: null, partnerInstrumentId: null, html: data.html, version: 1, updatedVia: data.via,
       updatedByUserId: data.userId, history: data.history, createdAt: now, updatedAt: now,
     });
     return (await this.findById(id))!;
@@ -50,8 +50,21 @@ class MemoryRepo implements ContractDraftRepository {
     const id = `p${this.rows.size + 1}`;
     const now = new Date();
     this.rows.set(id, {
-      id, rentalId: null, templateId: null, partnerContractId, html: data.html, version: 1, updatedVia: data.via,
+      id, rentalId: null, templateId: null, partnerContractId, partnerInstrumentId: null, html: data.html, version: 1, updatedVia: data.via,
       updatedByUserId: data.userId, history: data.history, createdAt: now, updatedAt: now,
+    });
+    return (await this.findById(id))!;
+  }
+  async findByPartnerInstrument(partnerInstrumentId: string) {
+    const row = [...this.rows.values()].find((r) => r.partnerInstrumentId === partnerInstrumentId);
+    return row ? this.findById(row.id) : null;
+  }
+  async createOrGetForPartnerInstrument(partnerInstrumentId: string, data: ContractDraftWrite) {
+    const id = `i${this.rows.size + 1}`;
+    const now = new Date();
+    this.rows.set(id, {
+      id, rentalId: null, templateId: null, partnerContractId: null, partnerInstrumentId, html: data.html, version: 1,
+      updatedVia: data.via, updatedByUserId: data.userId, history: data.history, createdAt: now, updatedAt: now,
     });
     return (await this.findById(id))!;
   }
