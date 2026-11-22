@@ -155,10 +155,8 @@ function applyTerms(base: ReturnType<typeof termsOf> | null, d: TermFields) {
   const q = d.quem_paga ?? {};
   const set = <T>(said: T | undefined, current: T) => (said === undefined ? current : said);
   const type = set(d.tipo, base?.type ?? "MANAGEMENT");
-  const mode =
-    type === "MANAGEMENT"
-      ? (d.forma_de_repasse ?? (d.repasse_por_veiculo != null ? "FIXED" : (base?.payoutMode ?? "SHARE")))
-      : "SHARE";
+  // FIXED in both types since 22/11 (the investment in assets of the Italo deal).
+  const mode = d.forma_de_repasse ?? (d.repasse_por_veiculo != null ? "FIXED" : (base?.payoutMode ?? "SHARE"));
   return {
     type,
     status: base?.status ?? "DRAFT",
@@ -237,6 +235,7 @@ function monthOf(c: PartnerContract) {
   });
   return {
     aluguel_recebido: sim.revenue,
+    taxa_da_empresa_sobre_o_repasse: sim.payoutFee || undefined,
     manutencao_descontada_do_proprietario: sim.maintenanceFee || undefined,
     proprietario_recebe: sim.partnerNet,
     saldo_para_o_proximo_repasse: sim.carryOver || undefined,
@@ -246,17 +245,20 @@ function monthOf(c: PartnerContract) {
 }
 
 function remunerationOf(c: Pick<PartnerContract, "type" | "sharePercent" | "shareBase" | "payoutMode" | "fixedPayout" | "maintenanceFeePercent" | "maintenanceMode" | "adminFeePercent" | "adminFeeFixed">) {
-  if (c.type !== "MANAGEMENT") return `${c.sharePercent ?? "?"}% ${label(PARTNER_SHARE_BASE_LABELS, c.shareBase) ?? ""}`.trim();
   if (c.payoutMode === "FIXED") {
     const pct = c.maintenanceFeePercent ?? 0;
+    const fee = c.adminFeePercent ?? 0;
+    const net = (c.fixedPayout ?? 0) * (1 - fee / 100);
+    const feeText = fee ? ` menos ${fee}% da empresa (${brl(net)})` : "";
     const maintenance =
       c.maintenanceMode === "COST_PLUS_FEE"
         ? `, menos a manutenção do mês + ${pct}%`
         : pct
           ? `, menos ${pct}% do custo da manutenção do mês`
           : "";
-    return `Repasse de até ${brl(c.fixedPayout ?? 0)} por veículo/mês, proporcional aos dias alugados${maintenance}`;
+    return `Repasse de até ${brl(c.fixedPayout ?? 0)} por veículo/mês${feeText}, proporcional aos dias alugados${maintenance}`;
   }
+  if (c.type !== "MANAGEMENT") return `${c.sharePercent ?? "?"}% ${label(PARTNER_SHARE_BASE_LABELS, c.shareBase) ?? ""}`.trim();
   return [c.adminFeePercent != null ? `${c.adminFeePercent}% para a empresa` : null, c.adminFeeFixed != null ? `${brl(c.adminFeeFixed)} por veículo/mês` : null]
     .filter(Boolean)
     .join(" + ");
@@ -281,7 +283,7 @@ const announce = (c: PartnerContract, via: string) =>
   container.eventBus.publish({ type: "partner_contract.updated", payload: { id: c.id, partnerId: c.partnerId, via } });
 
 const TERMS_HELP =
-  "tipo: INVESTMENT (veículos no nome da empresa, parceiro recebe % da receita ou do lucro) ou MANAGEMENT (administração: veículos no nome do parceiro). Na administração, forma_de_repasse: SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_veiculo) e o proprietário recebe o resto; FIXED = o proprietário recebe ATÉ repasse_por_veiculo (R$ por veículo por mês, o teto) PROPORCIONAL aos dias em que o veículo ficou alugada, menos a parte dele na manutenção REAL do mês e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor total pago, mesmo com o veículo parado); IPVA/licenciamento com quem_paga PARTNER é pago direto pelo proprietário (não sai do repasse); deduções maiores que o repasse viram saldo abatido no repasse seguinte; o que o locatário paga acima do repasse fica com a empresa. A manutenção no FIXED: a empresa faz e paga a oficina, e forma_da_manutencao diz quanto o proprietário arca — parte_do_custo = taxa_de_manutencao_percentual % do custo (a empresa arca com o resto) | custo_mais_taxa = o custo inteiro + taxa_de_manutencao_percentual %; se não estiver claro qual, pergunte (\"10% da manutenção\" é ambíguo). Na calculadora, manutencao_mes é uma SIMULAÇÃO do gasto de oficina do mês (não é termo). \"Repasse fixo de 1k por veículo\" é FIXED com repasse_por_veiculo 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (veículos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por veículo por mês; IPVA por ano).";
+  "tipo: INVESTMENT (veículos no nome da empresa, comprados pelo parceiro — aporte ASSETS — ou com o dinheiro dele — CASH; ao encerrar, os veículos vão para ele) ou MANAGEMENT (administração: veículos no nome do parceiro). forma_de_repasse: no investimento, SHARE = o parceiro recebe % da receita ou do lucro (base + percentual_do_parceiro) e FIXED = repasse fixo por veículo (abaixo); na administração, SHARE = a empresa fica com uma taxa (taxa_percentual e/ou taxa_fixa_por_veiculo) e o proprietário recebe o resto. FIXED (nos dois tipos): taxa_percentual = a taxa da empresa SOBRE o repasse (\"1.000 por moto, 5% nosso\" = repasse_por_veiculo 1000 + taxa_percentual 5 → recebe até 950); o parceiro recebe ATÉ repasse_por_veiculo (R$ por veículo por mês, o teto) PROPORCIONAL aos dias em que o veículo ficou alugada, menos a parte dele na manutenção REAL do mês e as despesas que forem dele (quem_paga = PARTNER, ex.: seguro pelo valor total pago, mesmo com o veículo parado); IPVA/licenciamento com quem_paga PARTNER é pago direto pelo proprietário (não sai do repasse); deduções maiores que o repasse viram saldo abatido no repasse seguinte; o que o locatário paga acima do repasse fica com a empresa. A manutenção no FIXED: a empresa faz e paga a oficina, e forma_da_manutencao diz quanto o proprietário arca — parte_do_custo = taxa_de_manutencao_percentual % do custo (a empresa arca com o resto) | custo_mais_taxa = o custo inteiro + taxa_de_manutencao_percentual %; se não estiver claro qual, pergunte (\"10% da manutenção\" é ambíguo). Na calculadora, manutencao_mes é uma SIMULAÇÃO do gasto de oficina do mês (não é termo). \"Repasse fixo de 1k por veículo\" é FIXED com repasse_por_veiculo 1000. quem_paga: manutencao/seguro/rastreador/ipva/multas = COMPANY | PARTNER | RENTER (locatário só manutenção por mau uso e multas). calculadora: o cenário de \"Quanto o parceiro recebe?\" (veículos, aluguel e periodicidade cobrada do locatário, ocupação %, custos por veículo por mês; IPVA por ano).";
 
 /**
  * A partner contract worked on by conversation, as a LIVING DRAFT (owner's
@@ -501,8 +503,8 @@ function termsSchemaProperties() {
     data_do_aporte: { type: "string", description: "AAAA-MM-DD" },
     base: { type: "string", enum: [...PARTNER_SHARE_BASES], description: "Investimento: % sobre a receita (REVENUE) ou o lucro (PROFIT)" },
     percentual_do_parceiro: { type: "number" },
-    forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "Administração: SHARE (taxa da empresa) ou FIXED (repasse fixo por veículo)" },
-    taxa_percentual: { type: "number", description: "SHARE: % da receita que fica com a empresa" },
+    forma_de_repasse: { type: "string", enum: [...PARTNER_PAYOUT_MODES], description: "SHARE (investimento: % da receita/lucro; administração: taxa da empresa) ou FIXED (repasse fixo por veículo, nos dois tipos)" },
+    taxa_percentual: { type: "number", description: "SHARE na administração: % da receita que fica com a empresa. FIXED: % do repasse que fica com a empresa (taxa de administração)" },
     taxa_fixa_por_veiculo: { type: "number", description: "SHARE: R$ por veículo por mês que fica com a empresa" },
     repasse_por_veiculo: { type: "number", description: "FIXED: R$ por veículo por mês para o proprietário" },
     taxa_de_manutencao_percentual: { type: "number", description: "FIXED: o X% da regra da manutenção (ver forma_da_manutencao)" },

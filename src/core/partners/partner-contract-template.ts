@@ -91,11 +91,12 @@ function payout(c: PartnerContract): string {
 
 /** Who bears each vehicle cost, as agreed in the contract. */
 function costsClause(c: PartnerContract, partnerRole: string): string {
-  const fixed = c.type === "MANAGEMENT" && c.payoutMode === "FIXED";
+  const fixed = c.payoutMode === "FIXED";
+  const payoutClause = c.type === "INVESTMENT" ? "Terceira" : "Segunda";
   const who = (k: keyof PartnerContract["costs"]) => {
     // Fixed payout: maintenance follows the rule of the remuneration clause, and
     // the owner pays the taxes directly (not off the payout).
-    if (fixed && k === "maintenance") return `a ADMINISTRADORA, com a participação do ${partnerRole} prevista na Cláusula Segunda`;
+    if (fixed && k === "maintenance") return `${c.type === "INVESTMENT" ? "a EMPRESA" : "a ADMINISTRADORA"}${(c.maintenanceFeePercent ?? 0) > 0 || c.maintenanceMode === "COST_PLUS_FEE" ? `, com a participação do ${partnerRole} prevista na Cláusula ${payoutClause}` : ""}`;
     if (fixed && k === "taxes" && c.costs.taxes === "PARTNER") return `o ${partnerRole}, que os paga diretamente`;
     const text = (PAYER[c.costs[k]] ?? "").replace("o PARCEIRO", `o ${partnerRole}`);
     return c.type === "MANAGEMENT" ? text.replace("a EMPRESA", "a ADMINISTRADORA") : text;
@@ -110,7 +111,11 @@ function costsClause(c: PartnerContract, partnerRole: string): string {
 function investment({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
   const assets = contract.contributionType !== "CASH";
   const base = contract.shareBase === "PROFIT" ? "do RESULTADO LÍQUIDO" : "da RECEITA EFETIVAMENTE RECEBIDA";
-  return `<h1>CONTRATO DE INVESTIMENTO EM FROTA COM PARTICIPAÇÃO NOS RESULTADOS</h1>
+  return `<h1>${
+    contract.payoutMode === "FIXED"
+      ? "CONTRATO DE PARCERIA, ADMINISTRAÇÃO E EXPLORAÇÃO DE VEÍCULOS"
+      : "CONTRATO DE INVESTIMENTO EM FROTA COM PARTICIPAÇÃO NOS RESULTADOS"
+  }</h1>
 <p><strong>EMPRESA:</strong> ${esc(company.legalName)}, pessoa jurídica de direito privado, inscrita no CNPJ sob o nº ${esc(company.cnpj)}, com sede à ${esc(company.address)}, CEP ${esc(company.zip)}, neste ato representada por ${esc(company.representative)}.</p>
 <p><strong>INVESTIDOR:</strong> ${partnerQualification(partner)}.</p>
 <p>As partes têm, entre si, justo e acertado o presente contrato (código ${esc(contract.code)}), que se regerá pelas cláusulas seguintes.</p>
@@ -125,14 +130,19 @@ ${vehicleList(vehicles, assets)}
 <p>1.3. A EMPRESA oferecerá a locação de cada veículo pelo valor e na recorrência indicados acima, podendo ajustá-los às condições de mercado mediante comunicação prévia ao INVESTIDOR.</p>
 <h2>CLÁUSULA SEGUNDA – DA GARANTIA</h2>
 <p>2.1. Os veículos descritos na Cláusula Primeira constituem a garantia do INVESTIDOR enquanto vigorar este contrato. A EMPRESA não os alienará nem os onerará sem a concordância expressa do INVESTIDOR.</p>
-<h2>CLÁUSULA TERCEIRA – DA PARTICIPAÇÃO NOS RESULTADOS</h2>
+${
+  contract.payoutMode === "FIXED"
+    ? `<h2>CLÁUSULA TERCEIRA – DO REPASSE AO INVESTIDOR</h2>
+${fixedPayoutClause(contract, { n: 3, company: "EMPRESA", partner: "INVESTIDOR", costs: "Quarta" })}`
+    : `<h2>CLÁUSULA TERCEIRA – DA PARTICIPAÇÃO NOS RESULTADOS</h2>
 <p>3.1. O INVESTIDOR terá direito a ${percent(contract.sharePercent)} ${base} com a locação dos veículos deste contrato, apurada ${settlement(contract).every} pela EMPRESA.</p>
 ${
   contract.shareBase === "PROFIT"
     ? "<p>3.2. Entende-se por resultado líquido a receita efetivamente recebida dos locatários, deduzidas as despesas dos veículos do contrato (manutenção, seguro, rastreamento, impostos e taxas do veículo, multas não ressarcidas e a parte que lhes couber nos custos fixos da operação).</p>"
     : `<p>3.2. Considera-se apenas o valor efetivamente pago pelos locatários; valores em atraso entram na apuração ${settlement(contract).period} em que forem recebidos. A caução dos locatários não integra a receita.</p>`
 }
-<p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do INVESTIDOR, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>
+<p>3.3. O valor apurado será repassado ${payout(contract)}, por transferência para a conta do INVESTIDOR, acompanhado do demonstrativo do período, que também fica disponível na área do parceiro.</p>`
+}
 <h2>CLÁUSULA QUARTA – DAS DESPESAS DOS VEÍCULOS</h2>
 ${costsClause(contract, "INVESTIDOR")}
 <h2>CLÁUSULA QUINTA – DAS OBRIGAÇÕES DA EMPRESA</h2>
@@ -148,13 +158,28 @@ ${costsClause(contract, "INVESTIDOR")}
 <p>${esc(company.city)}, ${short(new Date())}.</p>`;
 }
 
+/** Who is who in the fixed payout clause, and where it sits in the text. */
+interface FixedPayoutRoles {
+  /** Clause number (2 in the management text, 3 in the investment one). */
+  n: number;
+  company: string;
+  partner: string;
+  /** The clause with the vehicle costs ("Terceira", "Quarta"). */
+  costs: string;
+}
+
 /**
- * The fixed payout (management, FIXED): the owner gets a fixed amount per
- * vehicle per month, pro rata of the days it was rented, minus the maintenance
- * fee and the owner's costs; the rest of what the renters pay is the
- * company's remuneration.
+ * The fixed payout (management, or an investment since 22/11): the partner
+ * gets up to a fixed amount per vehicle per month, pro rata of the days it was
+ * rented, minus the company's fee on it (%), the maintenance share and the
+ * partner's costs; the rest of what the renters pay is the company's.
  */
-function fixedPayoutClause(contract: PartnerContract): string {
+function fixedPayoutClause(
+  contract: PartnerContract,
+  r: FixedPayoutRoles = { n: 2, company: "ADMINISTRADORA", partner: "PROPRIETÁRIO", costs: "Terceira" },
+): string {
+  const fee = contract.adminFeePercent ?? 0;
+  const net = (contract.fixedPayout ?? 0) * (1 - fee / 100);
   const pct = contract.maintenanceFeePercent ?? 0;
   const maintenance =
     contract.maintenanceMode === "COST_PLUS_FEE"
@@ -162,12 +187,19 @@ function fixedPayoutClause(contract: PartnerContract): string {
       : pct > 0
         ? `o valor equivalente a ${percent(pct)} do custo efetivamente pago pelas manutenções do veículo no período, arcando a ADMINISTRADORA com o restante`
         : null;
-  return `<p>2.1. Pela entrega dos veículos, a ADMINISTRADORA repassará ao PROPRIETÁRIO até o valor fixo de ${money(contract.fixedPayout)} por mês por veículo, proporcional aos dias em que o veículo esteve locado no período. Veículo parado, sem locatário, tem o repasse reduzido na mesma proporção dos dias sem uso.</p>
-<p>2.2. A ADMINISTRADORA realiza e paga as manutenções preventivas e corretivas dos veículos. ${maintenance ? `Do repasse será deduzido, a título de participação do PROPRIETÁRIO na manutenção, ${maintenance}, comprovado no demonstrativo por nota ou recibo.` : "O PROPRIETÁRIO não participa do custo das manutenções."}</p>
-<p>2.3. Do repasse serão deduzidas também as despesas a cargo do PROPRIETÁRIO previstas na Cláusula Terceira que forem pagas pela ADMINISTRADORA, pelo valor efetivamente pago no período, inclusive o seguro, descontado integralmente ainda que o veículo tenha ficado parado.</p>
-<p>2.4. Se as deduções superarem o repasse do período, nada será repassado e a diferença será abatida dos repasses seguintes.</p>
-<p>2.5. O valor pago pelos locatários que exceder o repasse constitui a remuneração da ADMINISTRADORA pela administração e locação dos veículos.</p>
-<p>2.6. O repasse será feito ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.</p>`;
+  const { n, company, partner } = r;
+  const items = [
+    `A ${company} repassará ao ${partner} até o valor fixo de ${money(contract.fixedPayout)} por mês por veículo, proporcional aos dias em que o veículo esteve locado e com o aluguel efetivamente recebido no período. Veículo parado, sem locatário ou com o locatário inadimplente, não gera repasse pelos dias correspondentes; o aluguel recebido depois entra no repasse do período em que for pago.`,
+    fee > 0
+      ? `Sobre o valor fixo incide a taxa de administração da ${company}, de ${percent(fee)}, resultando em repasse de até ${money(net)} por mês por veículo.`
+      : null,
+    `A ${company} realiza e paga as manutenções preventivas e corretivas dos veículos. ${maintenance ? `Do repasse será deduzido, a título de participação do ${partner} na manutenção, ${maintenance}, comprovado no demonstrativo por nota ou recibo.` : `O ${partner} não participa do custo das manutenções.`}`,
+    `Do repasse serão deduzidas também as despesas a cargo do ${partner} previstas na Cláusula ${r.costs} que forem pagas pela ${company}, pelo valor efetivamente pago no período, inclusive o seguro, descontado integralmente ainda que o veículo tenha ficado parado.`,
+    "Se as deduções superarem o repasse do período, nada será repassado e a diferença será abatida dos repasses seguintes.",
+    `O valor pago pelos locatários que exceder o repasse constitui a remuneração da ${company} pela administração e locação dos veículos. O repasse não constitui rendimento mínimo garantido.`,
+    `O repasse será feito ${payout(contract)}, com o demonstrativo do período, também disponível na área do parceiro.`,
+  ].filter((t): t is string => t !== null);
+  return items.map((t, i) => `<p>${n}.${i + 1}. ${t}</p>`).join("\n");
 }
 
 function management({ company, partner, contract, vehicles }: PartnerContractDocVars): string {

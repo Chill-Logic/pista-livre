@@ -128,3 +128,34 @@ describe("simulatePartnerContract — repasse fixo (administração)", () => {
     assert.equal(s.adminFee, 390);
   });
 });
+
+describe("repasse fixo no investimento em bens (contrato do Italo, 22/11)", () => {
+  const italo: PartnerSimulationInput = {
+    ...base,
+    shareBase: null,
+    sharePercent: null,
+    payoutMode: "FIXED",
+    fixedPayout: 1000,
+    adminFeePercent: 5,
+    maintenanceFeePercent: 0,
+    costs: { maintenance: "COMPANY", insurance: "COMPANY", tracker: "COMPANY", taxes: "PARTNER", fines: "RENTER" },
+    vehicles: [{ count: 4, rate: 1800, ratePeriod: "MONTHLY" }],
+    monthlyCosts: { maintenance: 198, insurance: 173, tracker: 65, taxes: 0, fines: 0 },
+  };
+
+  it("R$ 1.000 por moto menos 5% da empresa = R$ 950; a Pista Livre paga seguro, rastreador e oficina", () => {
+    const s = simulatePartnerContract(italo);
+    assert.equal(s.payoutFee, 200);
+    assert.equal(s.partnerGross, 3800);
+    assert.equal(s.partnerNet, 3800);
+    assert.equal(s.adminFee, 7200 - 3800);
+    // 7.200 − oficina 792 − seguro/rastreador 952 − repasse 3.800
+    assert.equal(s.companyNet, 1656);
+  });
+
+  it("moto parada metade do mês: o repasse e a taxa caem na mesma proporção", () => {
+    const s = simulatePartnerContract({ ...italo, occupancyPercent: 50 });
+    assert.equal(s.payoutFee, 100);
+    assert.equal(s.partnerNet, 1900);
+  });
+});

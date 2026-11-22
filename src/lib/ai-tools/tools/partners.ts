@@ -133,6 +133,7 @@ export const PARTNER_TOOLS: AiTool[] = [
           c.payoutMode === "FIXED"
             ? {
                 por_moto_por_mes: c.fixedPayout,
+                taxa_da_empresa_sobre_o_repasse_percentual: c.adminFeePercent,
                 proporcional_aos_dias_alugados: true,
                 taxa_de_manutencao_percentual: c.maintenanceFeePercent,
                 forma_da_manutencao:

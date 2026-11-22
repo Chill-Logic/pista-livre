@@ -120,39 +120,45 @@ export const partnerContractSchema = z
       if (c.contributionType === "CASH" && !c.contributionAmount) {
         ctx.addIssue({ code: "custom", path: ["contributionAmount"], message: "Informe o valor do aporte" });
       }
-      if (!c.shareBase) ctx.addIssue({ code: "custom", path: ["shareBase"], message: "Escolha a base" });
-      if (c.sharePercent == null) ctx.addIssue({ code: "custom", path: ["sharePercent"], message: "Informe o percentual" });
-    } else if (c.payoutMode === "FIXED") {
+    }
+    if (c.payoutMode === "FIXED") {
       if (!c.fixedPayout) {
         ctx.addIssue({ code: "custom", path: ["fixedPayout"], message: "Informe o repasse por veículo" });
       }
+    } else if (c.type === "INVESTMENT") {
+      if (!c.shareBase) ctx.addIssue({ code: "custom", path: ["shareBase"], message: "Escolha a base" });
+      if (c.sharePercent == null) ctx.addIssue({ code: "custom", path: ["sharePercent"], message: "Informe o percentual" });
     } else if (c.adminFeePercent == null && c.adminFeeFixed == null) {
       ctx.addIssue({ code: "custom", path: ["adminFeePercent"], message: "Informe a taxa (percentual, fixa ou as duas)" });
     }
   })
   .transform((c) => {
     const investment = c.type === "INVESTMENT";
+    // Fixed payout (management, or an investment in assets/cash since 22/11 —
+    // the Italo contract): the partner gets up to `fixedPayout` per vehicle,
+    // pro rata of the days rented; `adminFeePercent` is then the company's fee
+    // ON that payout (5% of R$ 1.000 → R$ 950), never a share of the revenue.
+    const fixed = c.payoutMode === "FIXED";
     return {
       ...c,
       contributionType: investment ? (c.contributionType ?? null) : null,
       contributionAmount: investment && c.contributionType === "CASH" ? (c.contributionAmount ?? null) : null,
       contributionDate: investment && c.contributionType === "CASH" ? (c.contributionDate ?? null) : null,
-      shareBase: investment ? (c.shareBase ?? null) : null,
-      sharePercent: investment ? (c.sharePercent ?? null) : null,
-      // The fixed payout replaces the fee: one way of paying the owner at a time.
-      payoutMode: investment ? ("SHARE" as const) : c.payoutMode,
-      adminFeePercent: !investment && c.payoutMode === "FIXED" ? null : (c.adminFeePercent ?? null),
-      adminFeeFixed: !investment && c.payoutMode === "FIXED" ? null : (c.adminFeeFixed ?? null),
-      fixedPayout: !investment && c.payoutMode === "FIXED" ? (c.fixedPayout ?? null) : null,
-      maintenanceFeePercent: !investment && c.payoutMode === "FIXED" ? (c.maintenanceFeePercent ?? null) : null,
-      maintenanceMode: !investment && c.payoutMode === "FIXED" ? (c.maintenanceMode ?? "COST_SHARE") : null,
+      shareBase: investment && !fixed ? (c.shareBase ?? null) : null,
+      sharePercent: investment && !fixed ? (c.sharePercent ?? null) : null,
+      payoutMode: c.payoutMode,
+      adminFeePercent: c.adminFeePercent ?? null,
+      adminFeeFixed: fixed ? null : (c.adminFeeFixed ?? null),
+      fixedPayout: fixed ? (c.fixedPayout ?? null) : null,
+      maintenanceFeePercent: fixed ? (c.maintenanceFeePercent ?? null) : null,
+      maintenanceMode: fixed ? (c.maintenanceMode ?? "COST_SHARE") : null,
       // Monthly takes a day of the month; weekly/biweekly a weekday.
       payoutDay: c.payoutFrequency === "MONTHLY" ? (c.payoutDay ?? null) : null,
       payoutWeekday: c.payoutFrequency === "MONTHLY" ? null : (c.payoutWeekday ?? null),
       costs: {
         // Fixed payout: the company does (and pays) the maintenance; the owner's
         // part comes off the payout by the maintenance rule, not by a payer.
-        maintenance: !investment && c.payoutMode === "FIXED" ? "COMPANY" : (c.costs.maintenance ?? "COMPANY"),
+        maintenance: fixed ? "COMPANY" : (c.costs.maintenance ?? "COMPANY"),
         insurance: c.costs.insurance ?? "COMPANY",
         tracker: c.costs.tracker ?? "COMPANY",
         taxes: c.costs.taxes ?? "COMPANY",

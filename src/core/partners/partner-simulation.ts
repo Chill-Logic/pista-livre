@@ -70,6 +70,8 @@ export interface PartnerSimulation {
   maintenanceCost: number;
   /** The owner's costs that come off their part (FIXED: without the taxes they pay directly). */
   partnerDeductions: number;
+  /** FIXED: the company's fee taken off the payout (adminFeePercent of it; 0 otherwise). */
+  payoutFee: number;
   /** FIXED: the deductions passed the payout — the difference carries to the next payout (0 otherwise). */
   carryOver: number;
   /** The partner's share before the costs that are theirs. */
@@ -93,7 +95,8 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  *   then the partner gets the % of what's left (no cost is the partner's);
  * - management (SHARE): the company keeps its fee (% of the revenue and/or
  *   fixed per vehicle) and pays its costs; the owner gets the rest minus their costs;
- * - management (FIXED): the owner gets a fixed amount per vehicle (a CAP), pro
+ * - FIXED (management, or an investment since 22/11): the partner gets a
+ *   fixed amount per vehicle (a CAP) minus the company's fee on it (%), pro
  *   rata of the days rented, minus their part of the month's REAL maintenance
  *   (X% of it, or the cost + X%) and the costs that are theirs (e.g. the
  *   insurance, in full); IPVA/licensing is paid by the owner directly (not
@@ -126,23 +129,13 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
   let partnerGross = 0;
   let partnerNet = 0;
   let companyNet = 0;
-  if (input.type === "INVESTMENT") {
-    const pct = Math.max(0, input.sharePercent ?? 0) / 100;
-    if (input.shareBase === "PROFIT") {
-      // Every cost not the renter's comes out before the division.
-      base = revenue - costsByPayer.COMPANY - costsByPayer.PARTNER;
-      partnerGross = pct * base;
-      partnerNet = partnerGross;
-      companyNet = base - partnerGross;
-    } else {
-      base = revenue;
-      partnerGross = pct * revenue;
-      partnerNet = partnerGross - costsByPayer.PARTNER;
-      companyNet = revenue - partnerGross - costsByPayer.COMPANY;
-    }
-  } else if (input.payoutMode === "FIXED") {
-    // The cap: per vehicle, proportional to the days rented (the occupancy).
-    partnerGross = Math.max(0, input.fixedPayout ?? 0) * vehicleCount * occupancy;
+  let payoutFee = 0;
+  if (input.payoutMode === "FIXED") {
+    // The cap: per vehicle, proportional to the days rented (the occupancy),
+    // minus the company's fee on it (5% of R$ 1.000 → R$ 950, the Italo deal).
+    const cap = Math.max(0, input.fixedPayout ?? 0) * vehicleCount * occupancy;
+    payoutFee = cap * (Math.max(0, input.adminFeePercent ?? 0) / 100);
+    partnerGross = cap - payoutFee;
     // The company does the maintenance and pays the shop; the owner bears X%
     // of that cost — or the whole cost plus X% (the contract says which).
     maintenanceCost = costs.find((c) => c.cost === "maintenance")?.amount ?? 0;
@@ -165,6 +158,20 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
     // What the renters paid, minus the shop, the bills the company paid and
     // the payout; the owner's carried balance comes back on a later payout.
     companyNet = revenue - maintenanceCost - companyPays - partnerNet + carryOver;
+  } else if (input.type === "INVESTMENT") {
+    const pct = Math.max(0, input.sharePercent ?? 0) / 100;
+    if (input.shareBase === "PROFIT") {
+      // Every cost not the renter's comes out before the division.
+      base = revenue - costsByPayer.COMPANY - costsByPayer.PARTNER;
+      partnerGross = pct * base;
+      partnerNet = partnerGross;
+      companyNet = base - partnerGross;
+    } else {
+      base = revenue;
+      partnerGross = pct * revenue;
+      partnerNet = partnerGross - costsByPayer.PARTNER;
+      companyNet = revenue - partnerGross - costsByPayer.COMPANY;
+    }
   } else {
     adminFee =
       (Math.max(0, input.adminFeePercent ?? 0) / 100) * revenue +
@@ -187,6 +194,7 @@ export function simulatePartnerContract(input: PartnerSimulationInput): PartnerS
     },
     base: cents(base),
     adminFee: cents(adminFee),
+    payoutFee: cents(payoutFee),
     maintenanceFee: cents(maintenanceFee),
     maintenanceCost: cents(maintenanceCost),
     carryOver: cents(carryOver),
