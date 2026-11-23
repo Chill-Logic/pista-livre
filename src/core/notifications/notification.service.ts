@@ -11,9 +11,14 @@ import {
   type PushSubscriptionInput,
 } from "./notification.entity";
 import type { NotificationRepository } from "./notification.repository";
+import { randomUUID } from "node:crypto";
 import {
   DEFAULT_GROUP_NOTICE_SETTINGS,
+  GROUP_RETRY_DELAYS_MS,
+  type FailedGroupNotice,
+  type GroupNoticeDraft,
   groupNoticeText,
+  isTransientSendError,
   parseGroupNoticeSettings,
   type GroupNoticeSettings,
   type GroupNoticeStore,
@@ -55,7 +60,13 @@ export class NotificationService {
      * The WhatsApp group channel: the types the admin picked also go, ONCE per
      * event (deduplicated), to a group — on top of the bell, never instead.
      */
-    private readonly group?: { store: GroupNoticeStore; send: GroupSender; appUrl: string | null },
+    private readonly group?: {
+      store: GroupNoticeStore;
+      send: GroupSender;
+      appUrl: string | null;
+      /** Waits between tries (tests pass zeros). */
+      retryDelaysMs?: number[];
+    },
   ) {}
 
   async groupSettings(): Promise<GroupNoticeSettings> {
@@ -96,17 +107,76 @@ export class NotificationService {
     return true;
   }
 
-  /** The group copy of a notice, when its type is picked (once per event). */
+  /**
+   * The group copy of a notice, when its type is picked (once per event). A
+   * blink of the bridge or the tunnel is tried again on the spot; what still
+   * fails is kept as FAILED with its text — sent again if the same event comes
+   * back, or by the admin (Integrações › WhatsApp) — never lost in silence.
+   */
   private async toGroup(input: NotificationInput): Promise<void> {
     if (!this.group) return;
     try {
       const settings = await this.group.store.groupSettings();
       if (!settings.groupId || !settings.types.includes(input.type)) return;
-      if (input.dedupKey && !(await this.group.store.claimGroupNotice(`${settings.groupId}:${input.dedupKey}`))) return;
-      await this.group.send(settings.groupId, groupNoticeText(input, this.group.appUrl));
+      const draft: GroupNoticeDraft = {
+        // Without a dedup key every call is its own event (kept only to retry it).
+        key: `${settings.groupId}:${input.dedupKey ?? `once:${randomUUID()}`}`,
+        chatId: settings.groupId,
+        type: input.type,
+        title: input.title,
+        text: groupNoticeText(input, this.group.appUrl),
+      };
+      if (!(await this.group.store.startGroupNotice(draft))) return;
+      await this.deliver(draft);
     } catch (error) {
       console.warn(`[notifications] aviso no grupo do WhatsApp falhou (${input.type}):`, (error as Error).message ?? error);
     }
+  }
+
+  /** Sends a started notice, trying again while the failure is transient, and records how it ended. */
+  private async deliver(draft: GroupNoticeDraft): Promise<{ ok: true } | { ok: false; error: string }> {
+    const group = this.group!;
+    const delays = group.retryDelaysMs ?? GROUP_RETRY_DELAYS_MS;
+    let attempts = 0;
+    for (;;) {
+      attempts += 1;
+      try {
+        await group.send(draft.chatId, draft.text);
+        await group.store.finishGroupNotice(draft.key, { ok: true }, attempts);
+        return { ok: true };
+      } catch (error) {
+        const message = (error as Error).message ?? String(error);
+        const wait = delays[attempts - 1];
+        if (wait === undefined || !isTransientSendError(error)) {
+          await group.store.finishGroupNotice(draft.key, { ok: false, error: message.slice(0, 500) }, attempts);
+          console.warn(`[notifications] aviso no grupo do WhatsApp falhou depois de ${attempts} tentativa(s) (${draft.type}): ${message}`);
+          return { ok: false, error: message };
+        }
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+    }
+  }
+
+  /** The notices the group never got (admin screen). */
+  async failedGroupNotices(limit = 50): Promise<FailedGroupNotice[]> {
+    return this.group ? this.group.store.failedGroupNotices(Math.min(Math.max(limit, 1), 200)) : [];
+  }
+
+  /**
+   * "Reenviar": the admin sends a failed notice again, as it was written, to the
+   * group set NOW (it may have changed since). Throws when it fails again.
+   */
+  async resendGroupNotice(key: string): Promise<void> {
+    if (!this.group) throw new ValidationError("Avisos no WhatsApp não estão disponíveis.");
+    const failed = await this.group.store.failedGroupNotice(key);
+    if (!failed) throw new ValidationError("Esse aviso não está entre os que falharam (talvez já tenha sido reenviado).");
+    const settings = await this.group.store.groupSettings();
+    const draft = { ...failed, chatId: settings.groupId ?? failed.chatId };
+    if (!(await this.group.store.startGroupNotice(draft))) {
+      throw new ValidationError("Esse aviso já está sendo enviado.");
+    }
+    const result = await this.deliver(draft);
+    if (!result.ok) throw new ValidationError(`Não foi de novo: ${result.error}`);
   }
 
   catalog(): NotificationTypeInfo[] {

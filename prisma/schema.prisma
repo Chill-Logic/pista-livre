@@ -2607,11 +2607,25 @@ model NotificationConfig {
   @@map("notification_config")
 }
 
-/// Aviso já mandado ao grupo do WhatsApp (o mesmo evento não vai duas vezes).
+/// Aviso do grupo do WhatsApp: o mesmo evento não vai duas vezes. O que falhou
+/// fica FAILED com o texto, para tentar de novo (sozinho, se o evento voltar, ou
+/// pelo admin em Integrações › WhatsApp). Linhas antigas e as da primeira rodada
+/// de uma fonte nova são SENT sem texto.
 model GroupNotice {
-  dedupKey String   @id
-  sentAt   DateTime @default(now())
+  dedupKey  String    @id
+  /// SENDING | SENT | FAILED
+  status    String    @default("SENT")
+  chatId    String?
+  type      String?
+  title     String?
+  text      String?
+  attempts  Int       @default(0)
+  lastError String?
+  /// Quando foi enviado (SENT) ou quando começou a tentativa (SENDING/FAILED).
+  sentAt    DateTime  @default(now())
+  failedAt  DateTime?
 
+  @@index([status, failedAt])
   @@map("group_notices")
 }
 

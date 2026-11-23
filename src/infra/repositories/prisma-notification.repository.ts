@@ -1,5 +1,7 @@
 import {
   DEFAULT_GROUP_NOTICE_SETTINGS,
+  type FailedGroupNotice,
+  type GroupNoticeDraft,
   type GroupNoticeSettings,
   type GroupNoticeStore,
 } from "@/core/notifications/group-notices";
@@ -67,6 +69,49 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
     } catch {
       return false; // already sent (unique key)
     }
+  }
+
+  async startGroupNotice(draft: GroupNoticeDraft): Promise<boolean> {
+    const fields = { chatId: draft.chatId, type: draft.type, title: draft.title.slice(0, 300), text: draft.text };
+    try {
+      await this.db.groupNotice.create({
+        data: { dedupKey: draft.key.slice(0, 300), status: "SENDING", sentAt: new Date(), ...fields },
+      });
+      return true;
+    } catch {
+      // Already there: take it only if it failed, or got stuck "sending" (the process died).
+      const { count } = await this.db.groupNotice.updateMany({
+        where: {
+          dedupKey: draft.key.slice(0, 300),
+          OR: [{ status: "FAILED" }, { status: "SENDING", sentAt: { lt: new Date(Date.now() - STUCK_SENDING_MS) } }],
+        },
+        data: { status: "SENDING", sentAt: new Date(), ...fields },
+      });
+      return count === 1;
+    }
+  }
+
+  async finishGroupNotice(key: string, result: { ok: true } | { ok: false; error: string }, attempts: number): Promise<void> {
+    await this.db.groupNotice.update({
+      where: { dedupKey: key.slice(0, 300) },
+      data: result.ok
+        ? { status: "SENT", sentAt: new Date(), attempts: { increment: attempts }, lastError: null }
+        : { status: "FAILED", failedAt: new Date(), attempts: { increment: attempts }, lastError: result.error },
+    });
+  }
+
+  async failedGroupNotices(limit: number): Promise<FailedGroupNotice[]> {
+    const rows = await this.db.groupNotice.findMany({
+      where: { status: "FAILED" },
+      orderBy: { failedAt: "desc" },
+      take: limit,
+    });
+    return rows.map(toFailedGroupNotice);
+  }
+
+  async failedGroupNotice(key: string): Promise<FailedGroupNotice | null> {
+    const row = await this.db.groupNotice.findFirst({ where: { dedupKey: key, status: "FAILED" } });
+    return row ? toFailedGroupNotice(row) : null;
   }
 
   constructor(private readonly db: PrismaClient) {}
@@ -217,4 +262,30 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
     });
     return count === 1;
   }
+}
+
+/** A "sending" row older than this was left behind by a process that died mid-way. */
+const STUCK_SENDING_MS = 5 * 60 * 1000;
+
+function toFailedGroupNotice(row: {
+  dedupKey: string;
+  chatId: string | null;
+  type: string | null;
+  title: string | null;
+  text: string | null;
+  attempts: number;
+  lastError: string | null;
+  failedAt: Date | null;
+  sentAt: Date;
+}): FailedGroupNotice {
+  return {
+    key: row.dedupKey,
+    chatId: row.chatId ?? "",
+    type: row.type ?? "",
+    title: row.title ?? "",
+    text: row.text ?? "",
+    attempts: row.attempts,
+    lastError: row.lastError,
+    failedAt: row.failedAt ?? row.sentAt,
+  };
 }

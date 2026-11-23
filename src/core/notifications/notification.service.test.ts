@@ -140,12 +140,45 @@ describe("notificações", () => {
   });
 });
 
+/** The group store in memory: claimed keys and what each notice went through. */
+function memoryGroupStore(initial: import("./group-notices").GroupNoticeSettings) {
+  let saved = initial;
+  const rows = new Map<string, { status: string; draft?: import("./group-notices").GroupNoticeDraft; attempts: number; error: string | null }>();
+  const store: import("./group-notices").GroupNoticeStore = {
+    groupSettings: async () => saved,
+    saveGroupSettings: async (s) => {
+      saved = s;
+    },
+    claimGroupNotice: async (key) => (rows.has(key) ? false : (rows.set(key, { status: "SENT", attempts: 0, error: null }), true)),
+    startGroupNotice: async (draft) => {
+      const row = rows.get(draft.key);
+      if (row && row.status !== "FAILED") return false;
+      rows.set(draft.key, { status: "SENDING", draft, attempts: row?.attempts ?? 0, error: row?.error ?? null });
+      return true;
+    },
+    finishGroupNotice: async (key, result, attempts) => {
+      const row = rows.get(key)!;
+      row.attempts += attempts;
+      row.status = result.ok ? "SENT" : "FAILED";
+      row.error = result.ok ? null : result.error;
+    },
+    failedGroupNotices: async () =>
+      [...rows.values()]
+        .filter((r) => r.status === "FAILED" && r.draft)
+        .map((r) => ({ ...r.draft!, attempts: r.attempts, lastError: r.error, failedAt: new Date() })),
+    failedGroupNotice: async (key) => {
+      const r = rows.get(key);
+      return r?.status === "FAILED" && r.draft ? { ...r.draft, attempts: r.attempts, lastError: r.error, failedAt: new Date() } : null;
+    },
+  };
+  return { store, rows };
+}
+
 describe("avisos no grupo do WhatsApp", () => {
   function withGroup(settings: Partial<import("./group-notices").GroupNoticeSettings> = {}) {
     const { repo } = memoryRepo();
     const sent: [string, string][] = [];
-    const claimed = new Set<string>();
-    let saved: import("./group-notices").GroupNoticeSettings = {
+    const group = memoryGroupStore({
       groupId: "123@g.us",
       types: ["payment.received"],
       dueSoonMonthlyDays: 3,
@@ -153,17 +186,12 @@ describe("avisos no grupo do WhatsApp", () => {
       dueSoonMonthlyEvery: null,
       dueSoonWeeklyEvery: null,
       ...settings,
-    };
+    });
     const service = new NotificationService(repo, null, () => undefined, {
-      store: {
-        groupSettings: async () => saved,
-        saveGroupSettings: async (s) => {
-          saved = s;
-        },
-        claimGroupNotice: async (key) => (claimed.has(key) ? false : (claimed.add(key), true)),
-      },
+      store: group.store,
       send: async (chatId, text) => void sent.push([chatId, text]),
       appUrl: "https://app.gestao.exemplo",
+      retryDelaysMs: [0, 0],
     });
     return { service, sent };
   }
@@ -228,13 +256,8 @@ describe("primeira rodada de uma fonte nova no grupo", () => {
   it("marca as de hoje como avisadas sem mandar; depois só as novas vão", async () => {
     const { repo } = memoryRepo();
     const sent: string[] = [];
-    const claimed = new Set<string>();
     const service = new NotificationService(repo, null, () => undefined, {
-      store: {
-        groupSettings: async () => ({ groupId: "g@g.us", types: ["bank.credit"], dueSoonMonthlyDays: 3, dueSoonWeeklyDays: 1, dueSoonMonthlyEvery: null, dueSoonWeeklyEvery: null }),
-        saveGroupSettings: async () => undefined,
-        claimGroupNotice: async (k) => (claimed.has(k) ? false : (claimed.add(k), true)),
-      },
+      store: memoryGroupStore({ groupId: "g@g.us", types: ["bank.credit"], dueSoonMonthlyDays: 3, dueSoonWeeklyDays: 1, dueSoonMonthlyEvery: null, dueSoonWeeklyEvery: null }).store,
       send: async (_c, text) => void sent.push(text),
       appUrl: null,
     });
@@ -243,5 +266,88 @@ describe("primeira rodada de uma fonte nova no grupo", () => {
     await service.notify({ type: "bank.credit", title: "Transação recebida", body: "A", dedupKey: "credit:a" });
     await service.notify({ type: "bank.credit", title: "Transação recebida", body: "B", dedupKey: "credit:b" });
     assert.deepEqual(sent, ["🔔 *Transação recebida*\nB"]);
+  });
+});
+
+describe("aviso no grupo que falha", () => {
+  const providerError = (message: string) => Object.assign(new Error(message), { code: "PROVIDER_ERROR" });
+  const pix = { type: "payment.received", title: "Transação enviada", body: "Wilton: pix de R$ 93,80", dedupKey: "debit:w1" };
+  const KEY = "g@g.us:debit:w1";
+  const TEXT = "🔔 *Transação enviada*\nWilton: pix de R$ 93,80";
+
+  function setup() {
+    const { repo } = memoryRepo();
+    const sent: string[] = [];
+    // Each queued outcome is used once: an Error fails that try; when empty, it goes.
+    const outcomes: Error[] = [];
+    const group = memoryGroupStore({ groupId: "g@g.us", types: ["payment.received"], dueSoonMonthlyDays: 3, dueSoonWeeklyDays: 1, dueSoonMonthlyEvery: null, dueSoonWeeklyEvery: null });
+    const service = new NotificationService(repo, null, () => undefined, {
+      store: group.store,
+      send: async (_c, text) => {
+        const outcome = outcomes.shift();
+        if (outcome) throw outcome;
+        sent.push(text);
+      },
+      appUrl: null,
+      retryDelaysMs: [0, 0],
+    });
+    return { service, sent, outcomes, rows: group.rows };
+  }
+
+  it("a ponte piscou: tenta de novo na hora e o aviso chega", async () => {
+    const t = setup();
+    t.outcomes.push(providerError("A ponte do WhatsApp não respondeu."), providerError("A ponte do WhatsApp respondeu 502."));
+    await t.service.notify(pix);
+    assert.deepEqual(t.sent, [TEXT]);
+    assert.equal(t.rows.get(KEY)?.status, "SENT");
+    assert.equal(t.rows.get(KEY)?.attempts, 3);
+  });
+
+  it("caiu nas três tentativas: fica FAILED com o texto, e o mesmo evento de novo tenta outra vez", async () => {
+    const t = setup();
+    t.outcomes.push(providerError("fora"), providerError("fora"), providerError("fora"));
+    await t.service.notify(pix);
+    assert.equal(t.sent.length, 0);
+    const [failed] = await t.service.failedGroupNotices();
+    assert.equal(failed.key, KEY);
+    assert.equal(failed.text, TEXT);
+    assert.equal(failed.lastError, "fora");
+    await t.service.notify(pix);
+    assert.deepEqual(t.sent, [TEXT]);
+    assert.deepEqual(await t.service.failedGroupNotices(), []);
+  });
+
+  it("chave recusada não adianta repetir: uma tentativa só", async () => {
+    const t = setup();
+    t.outcomes.push(new Error("A ponte recusou a chave do bot."));
+    await t.service.notify(pix);
+    assert.equal(t.rows.get(KEY)?.attempts, 1);
+    assert.equal(t.rows.get(KEY)?.status, "FAILED");
+  });
+
+  it("o admin reenvia o que falhou; reenviar de novo é recusado", async () => {
+    const t = setup();
+    t.outcomes.push(providerError("fora"), providerError("fora"), providerError("fora"));
+    await t.service.notify(pix);
+    await t.service.resendGroupNotice(KEY);
+    assert.deepEqual(t.sent, [TEXT]);
+    await assert.rejects(t.service.resendGroupNotice(KEY), /não está entre os que falharam/);
+  });
+
+  it("reenvio que falha de novo diz o motivo e o aviso continua na lista", async () => {
+    const t = setup();
+    t.outcomes.push(providerError("fora"), providerError("fora"), providerError("fora"));
+    await t.service.notify(pix);
+    t.outcomes.push(new Error("O bot está sem número na ponte."));
+    await assert.rejects(t.service.resendGroupNotice(KEY), /Não foi de novo: O bot está sem número/);
+    assert.equal((await t.service.failedGroupNotices()).length, 1);
+  });
+
+  it("aviso sem chave de evento que falha também fica para reenviar", async () => {
+    const t = setup();
+    t.outcomes.push(new Error("A ponte recusou a chave do bot."));
+    await t.service.notify({ type: "payment.received", title: "Pagamento recebido" });
+    const [failed] = await t.service.failedGroupNotices();
+    assert.match(failed.key, /^g@g\.us:once:/);
   });
 });

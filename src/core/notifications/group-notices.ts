@@ -35,11 +35,50 @@ export const DEFAULT_GROUP_NOTICE_SETTINGS: GroupNoticeSettings = {
   dueSoonWeeklyEvery: null,
 };
 
+/** A notice to send to the group, as kept while it goes (and after, if it fails). */
+export interface GroupNoticeDraft {
+  key: string;
+  chatId: string;
+  type: string;
+  title: string;
+  text: string;
+}
+
+/** A notice the group never got (the admin may send it again). */
+export interface FailedGroupNotice extends GroupNoticeDraft {
+  attempts: number;
+  lastError: string | null;
+  failedAt: Date;
+}
+
 export interface GroupNoticeStore {
   groupSettings(): Promise<GroupNoticeSettings>;
   saveGroupSettings(settings: GroupNoticeSettings): Promise<void>;
-  /** True only the first time for this key (the same event never goes twice). */
+  /** Marks the event as told WITHOUT sending (first round of a new source). True only the first time. */
   claimGroupNotice(key: string): Promise<boolean>;
+  /**
+   * Takes the event to send now: a new one, one that failed before, or one stuck
+   * "sending" for minutes (the process died mid-way). False = sent or going.
+   */
+  startGroupNotice(draft: GroupNoticeDraft): Promise<boolean>;
+  /** How the try ended: sent, or failed with the reason (kept for the admin). */
+  finishGroupNotice(key: string, result: { ok: true } | { ok: false; error: string }, attempts: number): Promise<void>;
+  /** The notices that failed, newest first. */
+  failedGroupNotices(limit: number): Promise<FailedGroupNotice[]>;
+  /** One notice that failed (null = unknown or not failed). */
+  failedGroupNotice(key: string): Promise<FailedGroupNotice | null>;
+}
+
+/** Waits between tries when the bridge or the tunnel blinks (a few seconds). */
+export const GROUP_RETRY_DELAYS_MS = [2_000, 5_000];
+
+/**
+ * Worth trying again? Only when the bridge did not answer or answered 5xx
+ * (ProviderError) — a refused key or a missing number won't fix itself.
+ */
+export function isTransientSendError(error: unknown): boolean {
+  // By code, not by class: names don't survive minification.
+  return (error as { code?: string } | null)?.code === "PROVIDER_ERROR";
 }
 
 /** Sends a text to a WhatsApp group (the bridge). */
