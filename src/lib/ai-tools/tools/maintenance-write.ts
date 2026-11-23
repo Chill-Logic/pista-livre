@@ -42,6 +42,35 @@ export const fileList = <K extends readonly [string, ...string[]]>(kinds: K) =>
     .max(10)
     .optional();
 
+/**
+ * What the maintenance looks like once saved, read back from the database:
+ * the reply repeats THIS (the assistant once said the rental wasn't linked
+ * because the result didn't mention it — it was).
+ */
+async function savedMaintenance(id: string) {
+  const m = await prisma.maintenance.findUnique({
+    where: { id },
+    select: {
+      performedAt: true,
+      cost: true,
+      mileage: true,
+      provider: true,
+      vehicle: { select: { plate: true } },
+      rental: { select: { code: true, customer: { select: { name: true } } } },
+    },
+  });
+  if (!m) return null;
+  return {
+    veiculo: m.vehicle?.plate ?? null,
+    locacao: m.rental ? `${m.rental.code} (${m.rental.customer?.name ?? "cliente"})` : "nenhuma vinculada",
+    data: m.performedAt.toISOString().slice(0, 10),
+    custo: m.cost != null ? Number(m.cost) : null,
+    km: m.mileage ?? null,
+    oficina: m.provider || null,
+    observacao: "É o que ficou gravado: repita isto na resposta (não deduza nada além).",
+  };
+}
+
 /** The files must exist and still be unfiled (sent to the AI, not in a record yet). */
 export async function checkFiles(items: { anexo_id: string; tipo: string }[] | undefined) {
   if (!items?.length) return [];
@@ -246,7 +275,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         performedByUserId: ctx.userId,
       } as Parameters<typeof container.maintenances.create>[0]);
       const filed = await fileUnder("MAINTENANCE", created.id, files);
-      return { manutencao_id: created.id, anexos_guardados: filed, link: gestao(`manutencoes/${created.id}`) };
+      return { manutencao_id: created.id, gravado: await savedMaintenance(created.id), anexos_guardados: filed, link: gestao(`manutencoes/${created.id}`) };
     },
   },
   {
@@ -347,7 +376,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         performedAt: new Date(`${maintenance.performedAt}T00:00:00Z`),
       } as Parameters<typeof container.maintenances.update>[1]);
       const filed = await fileUnder("MAINTENANCE", id, files);
-      return { manutencao_id: id, anexos_guardados: filed, link: gestao(`manutencoes/${id}`) };
+      return { manutencao_id: id, gravado: await savedMaintenance(id), anexos_guardados: filed, link: gestao(`manutencoes/${id}`) };
     },
   },
   {

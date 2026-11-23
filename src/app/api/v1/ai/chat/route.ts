@@ -618,7 +618,10 @@ async function decidablePending(
 
 /**
  * WhatsApp: the message the person replied to (a voice note comes already
- * transcribed). "o que ele disse aqui?", "resume isso" are about it.
+ * transcribed). "o que ele disse aqui?", "resume isso" are about it — and
+ * when the person asks for something (a maintenance, an expense), its data
+ * (value, date, payee, plate) are part of the request: a "Transação enviada"
+ * notice of a R$ 43 pix quoted under "manutenção da X" is the cost.
  */
 async function quotedContext(value: unknown): Promise<string> {
   const q = value as { author?: unknown; authorPhone?: unknown; text?: unknown; fromBot?: unknown } | null;
@@ -631,7 +634,8 @@ async function quotedContext(value: unknown): Promise<string> {
   return [
     `A PESSOA MARCOU ESTA MENSAGEM AO PERGUNTAR (de ${who}; "(áudio)" = áudio já transcrito, pode ter erros):`,
     `"${q.text.trim().slice(0, 4000)}"`,
-    'A pergunta de agora é sobre ELA ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens. Se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
+    'Se a pessoa PERGUNTA sobre ela ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens; se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
+    'Se a pessoa PEDE algo (registrar manutenção, lançar despesa, conciliar…): os dados da mensagem marcada fazem parte do pedido — valor, data, quem recebeu ou pagou, placa. Ex.: marcou o aviso "Transação enviada … pix de R$ 43,00" e escreveu "manutenção da TUE9H03, troca de óleo" = custo R$ 43,00, pago por pix nessa data. Use esses dados na prévia; nunca diga que um dado "não foi informado" se ele está na mensagem marcada.',
   ].join("\n");
 }
 
