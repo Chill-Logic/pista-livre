@@ -36,6 +36,9 @@ describe("WhatsApp: ações aprovadas conversando", () => {
     assert.match(text, new RegExp(CONFIRM_PENDING_TOOL));
     assert.match(text, new RegExp(CANCEL_PENDING_TOOL));
     assert.match(text, /manda bala/);
+    // "100 reais" answering the preview is a change: cancel and re-propose in the same reply.
+    assert.match(text, /mesmo que venha só o dado/);
+    assert.match(text, /NA MESMA resposta, chame de novo a ferramenta/);
   });
 
   it("as duas ferramentas pedem o acao_id", () => {

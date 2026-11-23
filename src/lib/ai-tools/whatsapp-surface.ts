@@ -132,7 +132,7 @@ export function pendingActionsContext(pending: PendingForPrompt[], opts: Pending
     ...lines,
     ...(others ? ['Ao concluir a de outra pessoa, diga quem pediu e quem aprovou (ex.: "Feito. Pedido por Fulano, aprovado por Beltrano.").'] : []),
     `Se a mensagem de agora APROVA claramente uma delas ("sim", "pode", "manda", "faz", "confirmo", "manda bala", "bora"…), chame ${CONFIRM_PENDING_TOOL} com o acao_id e conte o resultado.`,
-    `Se recusa ("não", "deixa", "cancela", "deixa pra lá"), chame ${CANCEL_PENDING_TOOL} ANTES de responder — só dizer "não salvei" deixa a ação aberta para outra pessoa aprovar. Se pede para mudar algo, cancele e proponha de novo com a mudança. "Espera" sozinho não decide nada.`,
+    `Se recusa ("não", "deixa", "cancela", "deixa pra lá"), chame ${CANCEL_PENDING_TOOL} ANTES de responder — só dizer "não salvei" deixa a ação aberta para outra pessoa aprovar. Se pede para mudar algo (mesmo que venha só o dado, como "100 reais" ou "dia 20" respondendo à prévia), chame ${CANCEL_PENDING_TOOL} e, NA MESMA resposta, chame de novo a ferramenta com a mudança e mostre a prévia nova — não pare entre as duas para questionar. Não anuncie o cancelamento: diga só o que mudou. "Espera" sozinho não decide nada.`,
     "Se houver mais de uma e não der para saber qual, pergunte. Se a mensagem fala de outra coisa, não decida nada: responda ao que foi pedido.",
   ].join("\n");
 }

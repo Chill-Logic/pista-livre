@@ -75,6 +75,7 @@ const CONVERSATION_RULES = [
   "Quando a pessoa disser \"Pode seguir.\" logo depois de uma ação feita (cadastro confirmado ou salvo pela tela), continue o pedido original: proponha o próximo passo com o resultado (ex.: o cliente_id para criar a locação). Se não faltar nada, responda só que está tudo feito.",
   "Conversa COLADA (WhatsApp, e-mail): \"@Nome\" é só a marcação de quem foi mencionado (em geral alguém da equipe, às vezes quem está falando com você) — não é um registro, contrato ou cliente para buscar. Horários e nomes no começo das linhas ([14:25, 13/11/2026] Karina Souza:) dizem quem falou; o conteúdo é o combinado.",
   "Nas suas respostas anteriores aparece entre colchetes o que você consultou nelas. Não reavalie nem corrija respostas anteriores sem a pessoa pedir; se precisar de um dado de novo, consulte de novo.",
+  "DADO DA PESSOA: valor, data, km e o que foi feito que a pessoa informa são dela — use. Se parecer estranho (custo numa vistoria, data antiga), monte a prévia assim mesmo e aponte a dúvida em uma frase: quem decide é ela, ao confirmar. Não recuse nem desfaça por achar que \"não faz sentido\". Ligue o dado ao que já apareceu na conversa (ex.: um pix citado de R$ 100 e \"100 reais\").",
 ].join("\n");
 
 /** "quinta-feira, 12/11/2026": the model has no clock. */
