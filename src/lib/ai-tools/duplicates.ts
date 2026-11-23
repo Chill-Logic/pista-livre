@@ -35,3 +35,18 @@ export function sameDebt(
     wanted.incurredAt.getTime() === existing.incurredAt.getTime()
   );
 }
+
+/**
+ * A one-off expense on the same vehicle (the caller filters) with the same
+ * amount: the same day = exact (refused unless the person says it's another
+ * one); a few days apart = similar (shown in the preview).
+ */
+export function similarExpense(
+  wanted: { paidAt: Date; amount: number },
+  existing: { paidAt: Date; amount: number },
+): "exact" | "similar" | null {
+  if (Math.abs(wanted.amount - existing.amount) >= 0.005) return null;
+  const days = Math.abs(wanted.paidAt.getTime() - existing.paidAt.getTime()) / 86_400_000;
+  if (days < 1) return "exact";
+  return days <= SIMILAR_WINDOW_DAYS ? "similar" : null;
+}

@@ -36,14 +36,14 @@ const maintenanceType = z
   .transform((v) => (MAINTENANCE_TYPES as readonly string[]).includes(v.toUpperCase()) ? v.toUpperCase() : TYPE_BY_WORD[v.toLowerCase()] ?? v)
   .pipe(z.enum(MAINTENANCE_TYPES, { errorMap: () => ({ message: "use Preventiva, Corretiva, Revisão ou Outra" }) }));
 
-const fileList = <K extends readonly [string, ...string[]]>(kinds: K) =>
+export const fileList = <K extends readonly [string, ...string[]]>(kinds: K) =>
   z
     .array(z.object({ anexo_id: z.string().trim().min(1).max(60), tipo: z.enum(kinds) }))
     .max(10)
     .optional();
 
 /** The files must exist and still be unfiled (sent to the AI, not in a record yet). */
-async function checkFiles(items: { anexo_id: string; tipo: string }[] | undefined) {
+export async function checkFiles(items: { anexo_id: string; tipo: string }[] | undefined) {
   if (!items?.length) return [];
   const docs = await prisma.document.findMany({ where: { id: { in: items.map((a) => a.anexo_id) } } });
   return items.map((item) => {
@@ -55,8 +55,8 @@ async function checkFiles(items: { anexo_id: string; tipo: string }[] | undefine
 }
 
 /** Moves the files under their new owner, each in its category (only if still unfiled). */
-async function fileUnder(
-  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT",
+export async function fileUnder(
+  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT" | "EXPENSE",
   ownerId: string,
   files: { id: string; kind: string }[],
 ): Promise<number> {
@@ -124,7 +124,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "registrar_manutencao",
     title: "Registrar manutenção",
-    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. ${CONFIRM_NOTE}`,
+    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. Pagamento que não é serviço no veículo (vistoria do seguro, taxa, documento, despachante, multa paga pela empresa) NÃO é manutenção: use lancar_despesa. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {

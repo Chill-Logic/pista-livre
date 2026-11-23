@@ -6,6 +6,7 @@ import { COMPANY_TOOLS } from "./tools/company";
 import { CONTRACT_TOOLS } from "./tools/contracts";
 import { CRM_WRITE_TOOLS } from "./tools/crm-write";
 import { DRAFT_TOOLS } from "./tools/draft";
+import { EXPENSE_WRITE_TOOLS } from "./tools/expense-write";
 import { FINANCE_TOOLS } from "./tools/finance";
 import { GAP_TOOLS } from "./tools/gaps";
 import { GUIDE_TOOLS } from "./tools/guide";
@@ -48,6 +49,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
+  ["Despesas (escrita)", EXPENSE_WRITE_TOOLS],
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],

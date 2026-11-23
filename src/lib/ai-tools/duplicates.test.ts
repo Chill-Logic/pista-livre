@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SIMILAR_WINDOW_DAYS, sameDebt, similarMaintenance } from "./duplicates";
+import { SIMILAR_WINDOW_DAYS, sameDebt, similarExpense, similarMaintenance } from "./duplicates";
 
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const m = (date: string, cost: number | null, services: string[]) => ({ performedAt: d(date), cost, services });
@@ -35,4 +35,17 @@ test("a debt is the same when origin, amount and day match", () => {
   assert.equal(sameDebt(fine, { ...fine, amount: 130.17 }), false);
   assert.equal(sameDebt(fine, { ...fine, origin: "OTHER" }), false);
   assert.equal(sameDebt(fine, { ...fine, incurredAt: d("2026-06-09") }), false);
+});
+
+const e = (date: string, amount: number) => ({ paidAt: d(date), amount });
+
+test("expense: same vehicle, day and amount is the same expense", () => {
+  // The insurance inspection of the VCN0E81: R$ 100 by pix on 23/11.
+  assert.equal(similarExpense(e("2026-11-23", 100), e("2026-11-23", 100)), "exact");
+});
+
+test("expense: same amount a few days apart is only similar; another amount is another expense", () => {
+  assert.equal(similarExpense(e("2026-11-23", 100), e("2026-11-21", 100)), "similar");
+  assert.equal(similarExpense(e("2026-11-23", 100), e("2026-11-23", 80)), null);
+  assert.equal(similarExpense(e("2026-11-23", 100), e("2026-11-10", 100)), null);
 });
