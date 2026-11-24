@@ -18,6 +18,7 @@ import {
   pendingActionTools,
   pendingActionsContext,
   pendingIdFrom,
+  quotedMessageContext,
   whatsappRules,
 } from "@/lib/ai-tools/whatsapp-surface";
 import { apiErrorResponse, apiRoute, preflight, requireStaffOrService } from "@/lib/api-v1";
@@ -631,12 +632,7 @@ async function quotedContext(value: unknown): Promise<string> {
       ? "você (Livrinho)"
       : ((await teamNamesByPhone([q.authorPhone])).get(q.authorPhone as string) ??
         (typeof q.author === "string" && q.author.trim() ? q.author.trim().slice(0, 80) : "alguém do grupo"));
-  return [
-    `A PESSOA MARCOU ESTA MENSAGEM AO PERGUNTAR (de ${who}; "(áudio)" = áudio já transcrito, pode ter erros):`,
-    `"${q.text.trim().slice(0, 4000)}"`,
-    'Se a pessoa PERGUNTA sobre ela ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens; se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
-    'Se a pessoa PEDE algo (registrar manutenção, lançar despesa, conciliar…): os dados da mensagem marcada fazem parte do pedido — valor, data, quem recebeu ou pagou, placa. Ex.: marcou o aviso "Transação enviada … pix de R$ 43,00" e escreveu "manutenção da TUE9H03, troca de óleo" = custo R$ 43,00, pago por pix nessa data. Use esses dados na prévia; nunca diga que um dado "não foi informado" se ele está na mensagem marcada.',
-  ].join("\n");
+  return quotedMessageContext(who, q.text);
 }
 
 /**

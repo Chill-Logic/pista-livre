@@ -90,6 +90,32 @@ export function whatsappRules(name: string): string {
     "Quando não encontrar o que foi pedido sobre uma pessoa (mensagens, áudios, dados), diga que não encontrou e, no máximo, ofereça tentar outra grafia do nome. Nunca sugira outra pessoa no lugar: isso soa como apontar alguém.",
     "Registro em montagem (a conversa começou com \"inicia o registro…\" e vieram arquivos): \"vincula\", \"esse é o comprovante\", \"e esse km\" juntam a ESSE registro novo. Não busque nem ofereça registros antigos para vincular, a não ser que a pessoa cite um (data, código).",
     "Diga sempre \"veículo\", nunca \"moto\".",
+    AUDIO_RULE,
+  ].join("\n");
+}
+
+/**
+ * A voice note the bridge could not transcribe arrives as "[áudio de N s — não
+ * consegui transcrever…]". With that in front of it, the model once answered
+ * with the transcript of ANOTHER audio from the history (yesterday's, same
+ * chat) as if it were this one (24/11).
+ */
+const AUDIO_RULE =
+  "ÁUDIOS: \"(áudio) …\" é um áudio já transcrito (pode ter erros); \"[áudio … não consegui transcrever…]\" é um áudio SEM texto. Cada áudio é uma mensagem diferente: nunca use a transcrição de um áudio para responder sobre outro. Se o áudio de que a pessoa fala está sem texto, diga que não conseguiu ouvir ESSE áudio e peça para responder a ele de novo ou escrever, sem oferecer nem citar a transcrição de outros áudios.";
+
+/**
+ * The message the person replied to (`quoted` from the bridge; a voice note
+ * comes already transcribed). Short asks — "esse", "agora esse", "transcreve",
+ * "o que diz?" — are about IT: with "agora esse" the model once picked the
+ * newest audio of the history instead (24/11).
+ */
+export function quotedMessageContext(who: string, text: string): string {
+  return [
+    `A PESSOA MARCOU ESTA MENSAGEM AO PERGUNTAR (de ${who}; "(áudio)" = áudio já transcrito, pode ter erros):`,
+    `"${text.trim().slice(0, 4000)}"`,
+    'Pedidos curtos ou que apontam ("esse", "agora esse", "e esse?", "isso", "transcreve", "o que diz?", "resume") são sobre ESTA mensagem marcada, nunca sobre a última do histórico nem sobre outro áudio. Para transcrever, repita o texto dela.',
+    'Se a pessoa PERGUNTA sobre ela ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens; se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
+    'Se a pessoa PEDE algo (registrar manutenção, lançar despesa, conciliar…): os dados da mensagem marcada fazem parte do pedido — valor, data, quem recebeu ou pagou, placa. Ex.: marcou o aviso "Transação enviada … pix de R$ 43,00" e escreveu "manutenção da TUE9H03, troca de óleo" = custo R$ 43,00, pago por pix nessa data. Use esses dados na prévia; nunca diga que um dado "não foi informado" se ele está na mensagem marcada.',
   ].join("\n");
 }
 

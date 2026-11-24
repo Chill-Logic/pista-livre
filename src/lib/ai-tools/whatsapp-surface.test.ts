@@ -12,6 +12,7 @@ import {
   pendingActionTools,
   pendingActionsContext,
   pendingIdFrom,
+  quotedMessageContext,
   whatsappRules,
 } from "./whatsapp-surface";
 
@@ -218,5 +219,22 @@ describe("WhatsApp: ler grupos sem vazar para quem lê a resposta", () => {
 
   it("WhatsApp sem dizer de que conversa veio: não lê nada", () => {
     assert.deepEqual(groupReadScope({ surface: "whatsapp" }, "livreto"), { scope: "denied" });
+  });
+});
+
+describe("WhatsApp: áudios e mensagem marcada", () => {
+  it("um áudio sem texto nunca é respondido com a transcrição de outro", () => {
+    const rules = whatsappRules("Jhonathan");
+    assert.match(rules, /é um áudio SEM texto/);
+    assert.match(rules, /nunca use a transcrição de um áudio para responder sobre outro/);
+  });
+
+  it("\"agora esse\" e \"transcreve\" são sobre a mensagem marcada, não a última do histórico", () => {
+    const text = quotedMessageContext("Leonardo Neves", "(áudio) É, Pista Livre, nosso nome tá dando o que falar");
+    assert.match(text, /de Leonardo Neves/);
+    assert.match(text, /"\(áudio\) É, Pista Livre, nosso nome tá dando o que falar"/);
+    assert.match(text, /"agora esse"/);
+    assert.match(text, /"transcreve"/);
+    assert.match(text, /nunca sobre a última do histórico nem sobre outro áudio/);
   });
 });
