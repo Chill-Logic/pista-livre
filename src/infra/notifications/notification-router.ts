@@ -5,12 +5,20 @@ import type { NotificationService } from "@/core/notifications/notification.serv
 import type { ReconciliationService } from "@/core/reconciliation/reconciliation.service";
 import type { DomainEvent } from "@/core/shared/domain-events";
 import {
+  reimbursementRequestedBody,
+  STALE_REIMBURSEMENT_HOURS,
+} from "@/core/reimbursements/reimbursement-notice";
+import {
   invoiceStatusLabel,
+  maintenanceServiceLabel,
   paymentPurposeLabel,
   reimbursementStatusLabel,
   rentalStatusLabel,
   vehicleStatusLabel,
 } from "@/lib/labels";
+
+/** Time for the portal to send the request's receipts before the notice counts them. */
+export const REIMBURSEMENT_NOTICE_DELAY_MS = 45_000;
 
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -61,18 +69,11 @@ export class NotificationRouter {
   private async route(event: DomainEvent): Promise<void> {
     switch (event.type) {
       case "reimbursement.created": {
-        const r = await this.db.reimbursementRequest.findUnique({
-          where: { id: event.payload.id },
-          select: { amount: true, customer: { select: { name: true } } },
-        });
-        if (!r) return;
-        await this.notifications.notify({
-          type: "reimbursement.requested",
-          title: "Reembolso pedido",
-          body: `${r.customer?.name ?? "Um cliente"} pediu ${money(Number(r.amount))}.`,
-          url: GESTAO.reimbursements,
-          dedupKey: `reimbursement:${event.payload.id}`,
-        });
+        // The portal sends the receipts AFTER the request, one per call: wait
+        // so the notice counts them. A restart in between loses this one, but
+        // the morning digest still lists every request waiting over 24 h.
+        await new Promise((resolve) => setTimeout(resolve, REIMBURSEMENT_NOTICE_DELAY_MS));
+        await this.reimbursementRequested(event.payload.id);
         return;
       }
       case "document.signed": {
@@ -277,14 +278,51 @@ export class NotificationRouter {
     }, 15_000);
   }
 
+  /** "Reembolso pedido": who, which rental/vehicle, how much, why, how many files, linked or not. */
+  async reimbursementRequested(id: string): Promise<void> {
+    const r = await this.db.reimbursementRequest.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        amount: true,
+        reason: true,
+        status: true,
+        customer: { select: { name: true } },
+        rental: { select: { code: true, vehicle: { select: { plate: true } } } },
+        maintenance: { select: { performedAt: true, services: true } },
+      },
+    });
+    if (!r || r.status !== "PENDING") return;
+    const files = await this.db.document.count({ where: { ownerType: "REIMBURSEMENT", ownerId: r.id } });
+    await this.notifications.notify({
+      type: "reimbursement.requested",
+      title: "Reembolso pedido",
+      body: reimbursementRequestedBody({
+        customerName: r.customer?.name ?? null,
+        rentalCode: r.rental?.code ?? null,
+        plate: r.rental?.vehicle?.plate ?? null,
+        amount: Number(r.amount),
+        reason: r.reason,
+        files,
+        maintenance: r.maintenance
+          ? { performedAt: r.maintenance.performedAt, services: r.maintenance.services.map(maintenanceServiceLabel) }
+          : null,
+      }),
+      url: `${GESTAO.reimbursements}?pedido=${r.id}`,
+      dedupKey: `reimbursement:${r.id}`,
+    });
+  }
+
   /** "Bom dia": what to do today, one notice (the details stay on the dashboard). */
-  async sendDailyDigest(today: Date): Promise<number> {
+  async sendDailyDigest(today: Date, now = new Date()): Promise<number> {
     const day = today.toISOString().slice(0, 10);
-    const [charges, idle, newLeads, unsigned] = await Promise.all([
+    const staleBefore = new Date(now.getTime() - STALE_REIMBURSEMENT_HOURS * 3_600_000);
+    const [charges, idle, newLeads, unsigned, staleRefunds] = await Promise.all([
       this.toCollect(),
       this.db.vehicle.count({ where: { status: "AVAILABLE" } }),
       this.db.lead.count({ where: { status: "NEW", isTest: false } }),
       activeRentalsWithoutSignedContract(this.db),
+      this.db.reimbursementRequest.count({ where: { status: "PENDING", createdAt: { lt: staleBefore } } }),
     ]);
     const parts = [
       charges.count > 0
@@ -294,6 +332,9 @@ export class NotificationRouter {
       newLeads > 0 ? `${newLeads} ${newLeads === 1 ? "lead novo" : "leads novos"}` : null,
       unsigned.length > 0
         ? `${unsigned.length} ${unsigned.length === 1 ? "locação ativa sem contrato assinado" : "locações ativas sem contrato assinado"} (${unsigned.map((r) => r.code).join(", ")})`
+        : null,
+      staleRefunds > 0
+        ? `${staleRefunds} ${staleRefunds === 1 ? "reembolso esperando análise" : "reembolsos esperando análise"} há mais de ${STALE_REIMBURSEMENT_HOURS} h`
         : null,
     ].filter(Boolean);
     return this.notifications.notify({

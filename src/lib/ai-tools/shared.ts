@@ -68,6 +68,13 @@ export interface AiWriteTool extends AiToolBase {
 
 export type AiTool = AiRunTool | AiWriteTool;
 
+/**
+ * A read tool returns `{..., [TOOL_FILES_KEY]: documentIds}` to show stored
+ * files to the model (it SEES them); the runner takes the key out of the JSON
+ * and loads the bytes.
+ */
+export const TOOL_FILES_KEY = "__arquivos";
+
 export const LIST_LIMIT = 20;
 export const money = (d: Prisma.Decimal | number | null | undefined) =>
   d == null ? null : typeof d === "number" ? d : d.toNumber();

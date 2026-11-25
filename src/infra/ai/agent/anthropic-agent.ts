@@ -4,6 +4,7 @@ import {
   AGENT_MAX_TOKENS,
   DEFAULT_MAX_STEPS,
   attachmentCaption,
+  toolFilesCaption,
   type AgentAttachment,
   type AgentRunInput,
   type AgentRunResult,
@@ -83,10 +84,20 @@ export async function runAnthropicAgent(model: string, apiKey: string, input: Ag
   }));
   const allFiles = [...input.history.flatMap((h) => h.attachments ?? []), ...(input.attachments ?? [])];
   const { sources, cleanup } = await prepareFiles(client, allFiles);
+  const later: (() => Promise<void>)[] = [];
+  // Files a tool returns go up the same way (once), and are deleted after the answer too.
+  const addFiles = async (files: AgentAttachment[]) => {
+    const fresh = files.filter((f) => !sources.has(f.id));
+    if (!fresh.length) return;
+    const more = await prepareFiles(client, fresh);
+    for (const [id, source] of more.sources) sources.set(id, source);
+    later.push(more.cleanup);
+  };
   try {
-    return await loop(client, model, input, tools, sources);
+    return await loop(client, model, input, tools, sources, addFiles);
   } finally {
     await cleanup();
+    await Promise.all(later.map((c) => c()));
   }
 }
 
@@ -96,6 +107,7 @@ async function loop(
   input: AgentRunInput,
   tools: Anthropic.Beta.BetaTool[],
   sources: Map<string, Source>,
+  addFiles: (files: AgentAttachment[]) => Promise<void>,
 ): Promise<AgentRunResult> {
   const userContent = (text: string, files: AgentAttachment[] | undefined) =>
     files?.length ? [...fileBlocks(files, sources), { type: "text" as const, text }] : text;
@@ -159,6 +171,19 @@ async function loop(
     for (const call of calls) {
       const outcome = await input.execute(call.name, call.input);
       steps.push({ tool: call.name, ok: outcome.ok });
+      if (outcome.ok && outcome.files?.length) {
+        await addFiles(outcome.files);
+        const blocks = fileBlocks(outcome.files, sources).filter(
+          (b): b is Anthropic.Beta.BetaImageBlockParam | Anthropic.Beta.BetaRequestDocumentBlock =>
+            b.type === "image" || b.type === "document",
+        );
+        results.push({
+          type: "tool_result",
+          tool_use_id: call.id,
+          content: [{ type: "text", text: outcome.content }, ...blocks, { type: "text", text: toolFilesCaption(call.name, outcome.files) }],
+        });
+        continue;
+      }
       results.push({ type: "tool_result", tool_use_id: call.id, content: outcome.content, is_error: !outcome.ok });
     }
     messages.push({ role: "user", content: results });

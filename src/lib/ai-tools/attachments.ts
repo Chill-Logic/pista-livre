@@ -129,6 +129,35 @@ export async function loadAiAttachments(ids: string[]): Promise<AgentAttachment[
   return files;
 }
 
+/** Files a read tool may hand to the model at once (each image costs tokens). */
+export const MAX_TOOL_FILES = 6;
+
+/**
+ * Files a tool hands over to be SEEN (a refund's receipts, the odometer photo):
+ * any stored document, by id. Unlike the person's attachments, a file that
+ * can't be read is skipped (with its name in `skipped`), never an error — the
+ * rest of the answer still matters.
+ */
+export async function loadToolFiles(ids: string[]): Promise<{ files: AgentAttachment[]; skipped: string[] }> {
+  const unique = [...new Set(ids)].slice(0, MAX_TOOL_FILES);
+  if (!unique.length) return { files: [], skipped: [] };
+  const docs = await prisma.document.findMany({ where: { id: { in: unique } } });
+  const files: AgentAttachment[] = [];
+  const skipped: string[] = [];
+  for (const doc of docs) {
+    if (doc.contentType.startsWith("audio/")) continue;
+    const data = await container.documents.readFile(doc.storageKey).catch(() => null);
+    const type = data ? sniffAttachmentType(data) : null;
+    const max = type === "application/pdf" ? PDF_MAX_BYTES : IMAGE_MAX_BYTES;
+    if (!data || !type || type === "heic" || data.byteLength > max) {
+      skipped.push(doc.filename);
+      continue;
+    }
+    files.push({ id: doc.id, filename: doc.filename, mediaType: type, data });
+  }
+  return { files, skipped };
+}
+
 /** Ids sent by the screen (strings only, capped). */
 export function readAttachmentIds(value: unknown, max = MAX_ATTACHMENTS_PER_MESSAGE): string[] {
   if (!Array.isArray(value)) return [];

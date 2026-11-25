@@ -1,8 +1,11 @@
 import type { AiToolContext } from "@/core/ai-tools/ai-tool.entity";
 import { isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
+import type { AgentAttachment } from "@/infra/ai/agent/agent";
 import { type AiPendingActionView, proposeAction } from "./actions";
+import { loadToolFiles } from "./attachments";
 import { aiToolByName } from "./catalog";
+import { TOOL_FILES_KEY } from "./shared";
 
 export interface AiToolOutcome {
   ok: boolean;
@@ -12,6 +15,16 @@ export interface AiToolOutcome {
   content: string;
   /** A write tool only proposed: the chat shows it with "Confirmar". */
   pendingAction?: AiPendingActionView;
+  /** Stored files the tool handed over for the model to SEE (images/PDFs). */
+  files?: AgentAttachment[];
+}
+
+
+function splitFiles(result: unknown): { result: unknown; ids: string[] } {
+  if (!result || typeof result !== "object" || !(TOOL_FILES_KEY in result)) return { result, ids: [] };
+  const { [TOOL_FILES_KEY]: raw, ...rest } = result as Record<string, unknown>;
+  const ids = Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
+  return { result: rest, ids };
 }
 
 export interface AiToolRequestMeta {
@@ -69,8 +82,22 @@ export async function runAiTool(
           pendingAction: action,
         };
       } else {
-        const result = await tool.run(input, ctx);
-        outcome = { ok: true, result: tool.auditRedact ? tool.auditRedact(result) : result, content: JSON.stringify(result) };
+        const { result: raw, ids } = splitFiles(await tool.run(input, ctx));
+        const { files, skipped } = await loadToolFiles(ids);
+        const result =
+          ids.length && raw && typeof raw === "object"
+            ? {
+                ...(raw as object),
+                arquivos_que_voce_esta_vendo: files.map((f) => f.filename),
+                ...(skipped.length ? { arquivos_que_nao_deu_para_abrir: skipped } : {}),
+              }
+            : raw;
+        outcome = {
+          ok: true,
+          result: tool.auditRedact ? tool.auditRedact(result) : result,
+          content: JSON.stringify(result),
+          ...(files.length ? { files } : {}),
+        };
       }
     } catch (error) {
       const message = isDomainError(error) ? error.message : "Falha ao executar a ferramenta.";

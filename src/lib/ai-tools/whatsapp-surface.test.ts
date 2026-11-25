@@ -15,6 +15,7 @@ import {
   quotedMessageContext,
   whatsappRules,
 } from "./whatsapp-surface";
+import { noticeRefsContext } from "./whatsapp-surface";
 
 const at = (iso: string) => new Date(iso);
 
@@ -237,4 +238,11 @@ describe("WhatsApp: áudios e mensagem marcada", () => {
     assert.match(text, /"transcreve"/);
     assert.match(text, /nunca sobre a última do histórico nem sobre outro áudio/);
   });
+});
+
+it("aviso de reembolso citado: acha o id do pedido pelo link", () => {
+  const quoted = '🔔 *Reembolso pedido*\nRafael · LOC-O45TWLJQ · R$ 52,00\nhttps://app.gestao.pistalivrelocacoes.com.br/gestao/reembolsos?pedido=cmabc12345xyz';
+  const line = noticeRefsContext([quoted, "@estagiario cria a manutenção a partir desse"]);
+  assert.ok(line.includes("reembolso_id cmabc12345xyz"));
+  assert.equal(noticeRefsContext(["oi", null]), "");
 });

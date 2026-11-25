@@ -32,7 +32,7 @@ export async function runNotificationsJob(
     if (hour >= digestHour && hour < digestHour + DIGEST_WINDOW_HOURS) {
       const today = todayCalendarInBrasilia(now);
       if (await container.notifications.claimDigest(today.toISOString().slice(0, 10))) {
-        digest = await container.notificationRouter.sendDailyDigest(today);
+        digest = await container.notificationRouter.sendDailyDigest(today, now);
       }
     }
   } catch (error) {

@@ -11,7 +11,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
  * POST /api/v1/reimbursements/:id/paid {paidAt (YYYY-MM-DD), paidAmount, note?}
  * → {id, status, paidAt, paidAmount, paidNote, reviewedAt}. Records a refund
  * paid OUTSIDE the system (pix sent in Asaas/the bank by hand): no money moves
- * here. PENDING or FAILED only (else 409). The receipt goes as a document:
+ * here. Approved first (POST /:id/approve) or a failed legacy transfer (else 409). The receipt goes as a document:
  * POST /documents ownerType=REIMBURSEMENT.
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(

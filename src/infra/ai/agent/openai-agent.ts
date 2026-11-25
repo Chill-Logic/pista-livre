@@ -3,6 +3,7 @@ import { OPENAI_CHAT_ENDPOINT, openAiUsage, type OpenAiChatUsage } from "../open
 import {
   DEFAULT_MAX_STEPS,
   attachmentCaption,
+  toolFilesCaption,
   type AgentAttachment,
   type AgentRunInput,
   type AgentRunResult,
@@ -13,16 +14,20 @@ type UserPart =
   | { type: "image_url"; image_url: { url: string } }
   | { type: "file"; file: { filename: string; file_data: string } };
 
-/** Text alone, or the files (inline) + their caption + the text. */
-function userContent(text: string, files: AgentAttachment[] | undefined): string | UserPart[] {
-  if (!files?.length) return text;
-  const parts: UserPart[] = files.map((f) => {
+/** The files inline (images as data URLs, PDFs as files). */
+function fileParts(files: AgentAttachment[]): UserPart[] {
+  return files.map((f) => {
     const dataUrl = `data:${f.mediaType};base64,${f.data.toString("base64")}`;
     return f.mediaType === "application/pdf"
       ? { type: "file", file: { filename: f.filename, file_data: dataUrl } }
       : { type: "image_url", image_url: { url: dataUrl } };
   });
-  return [...parts, { type: "text", text: attachmentCaption(files) }, { type: "text", text }];
+}
+
+/** Text alone, or the files (inline) + their caption + the text. */
+function userContent(text: string, files: AgentAttachment[] | undefined): string | UserPart[] {
+  if (!files?.length) return text;
+  return [...fileParts(files), { type: "text", text: attachmentCaption(files) }, { type: "text", text }];
 }
 
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
@@ -71,6 +76,8 @@ export async function runOpenAiAgent(model: string, apiKey: string, input: Agent
     if (round === maxSteps) return { reply: text, steps, stopReason: "max_steps" };
 
     messages.push({ role: "assistant", content: choice?.message?.content ?? null, tool_calls: calls });
+    // A tool message only carries text: files a tool returned follow as a user turn.
+    const returned: { tool: string; files: AgentAttachment[] }[] = [];
     for (const call of calls) {
       let args: unknown = {};
       try {
@@ -84,6 +91,11 @@ export async function runOpenAiAgent(model: string, apiKey: string, input: Agent
           : await input.execute(call.function.name, args);
       steps.push({ tool: call.function.name, ok: outcome.ok });
       messages.push({ role: "tool", tool_call_id: call.id, content: outcome.content });
+      const files = "files" in outcome ? outcome.files : undefined;
+      if (outcome.ok && files?.length) returned.push({ tool: call.function.name, files });
+    }
+    for (const r of returned) {
+      messages.push({ role: "user", content: [...fileParts(r.files), { type: "text", text: toolFilesCaption(r.tool, r.files) }] });
     }
   }
   return { reply: "", steps, stopReason: "max_steps" };

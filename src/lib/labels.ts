@@ -149,7 +149,7 @@ export function rentBillingTimingLabel(timing: string): string {
 
 export const REIMBURSEMENT_STATUS_LABELS: Record<string, string> = {
   PENDING: "Aguardando análise",
-  APPROVED: "Aprovado (processando)",
+  APPROVED: "Aprovado · aguardando pagamento",
   REJECTED: "Recusado",
   PAID: "Pago",
   FAILED: "Falhou",

@@ -3,6 +3,7 @@ import { GEMINI_ENDPOINT, geminiUsage, type GeminiUsageMeta } from "../gemini-ll
 import {
   DEFAULT_MAX_STEPS,
   attachmentCaption,
+  toolFilesCaption,
   type AgentAttachment,
   type AgentRunInput,
   type AgentRunResult,
@@ -80,6 +81,7 @@ export async function runGeminiAgent(model: string, apiKey: string, input: Agent
 
     contents.push({ role: "model", parts });
     const responses: Part[] = [];
+    const returned: Part[] = [];
     for (const part of calls) {
       const call = part.functionCall!;
       const outcome = await input.execute(call.name, call.args ?? {});
@@ -91,7 +93,14 @@ export async function runGeminiAgent(model: string, apiKey: string, input: Agent
           response: outcome.ok ? { result: outcome.content } : { error: outcome.content },
         },
       });
+      if (outcome.ok && outcome.files?.length) {
+        returned.push(
+          ...outcome.files.map((f) => ({ inlineData: { mimeType: f.mediaType, data: f.data.toString("base64") } })),
+          { text: toolFilesCaption(call.name, outcome.files) },
+        );
+      }
     }
+    responses.push(...returned);
     contents.push({ role: "user", parts: responses });
   }
   return { reply: "", steps, stopReason: "max_steps" };

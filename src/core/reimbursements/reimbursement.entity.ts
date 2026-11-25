@@ -35,6 +35,10 @@ export interface ReimbursementRequest {
   reviewedByUserId: string | null;
   reviewedAt: Date | null;
   transferId: string | null;
+  /** Approved (no money moves): who/when + the required link — a maintenance or why it isn't one. */
+  approvedAt: Date | null;
+  approvedByUserId: string | null;
+  notMaintenanceReason: string | null;
   /** Paid outside the system (recorded by staff): when, how much, note. */
   paidAt: Date | null;
   paidAmount: number | null;
@@ -69,9 +73,39 @@ export function missingItemLabels(codes: string[]): string[] {
   );
 }
 
-/** Only PENDING requests can be approved/rejected. */
+/**
+ * The rejection note the customer reads: "Faltou: Recibo, Nota fiscal — <note>".
+ * Empty when nothing was given (the caller refuses it).
+ */
+export function composeRejectionNote(missing: string[], note: string): string {
+  const labels = missingItemLabels(missing);
+  const parts: string[] = [];
+  if (labels.length) parts.push(`Faltou: ${labels.join(", ")}`);
+  if (note.trim()) parts.push(note.trim());
+  return parts.join(" — ");
+}
+
+/** Only PENDING requests can be approved. */
 export function isReviewable(status: ReimbursementStatus): boolean {
   return status === "PENDING";
+}
+
+/**
+ * Approved here and waiting for the pix sent by hand (Asaas/bank). The legacy
+ * APPROVED with a transferId is a provider transfer still processing.
+ */
+export function isAwaitingPayment(r: Pick<ReimbursementRequest, "status" | "transferId">): boolean {
+  return r.status === "APPROVED" && !r.transferId;
+}
+
+/** Rejectable: still under analysis, or approved and not paid yet. */
+export function isRejectable(r: Pick<ReimbursementRequest, "status" | "transferId">): boolean {
+  return r.status === "PENDING" || isAwaitingPayment(r);
+}
+
+/** Can be recorded as paid outside: approved (waiting) or a failed legacy transfer. */
+export function isPayable(r: Pick<ReimbursementRequest, "status" | "transferId">): boolean {
+  return isAwaitingPayment(r) || r.status === "FAILED";
 }
 
 /**

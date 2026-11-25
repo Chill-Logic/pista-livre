@@ -172,7 +172,12 @@ export async function POST(req: Request) {
       allowed,
       { grantId: principal.grantId, ...meta },
     );
-    return { content: [{ type: "text" as const, text: outcome.content }], isError: !outcome.ok };
+    // Images a tool hands over (a refund's receipts, the odometer photo) go as
+    // MCP image content: the client SEES them, nobody sends them again.
+    const images = (outcome.files ?? [])
+      .filter((f) => f.mediaType !== "application/pdf")
+      .map((f) => ({ type: "image" as const, data: f.data.toString("base64"), mimeType: f.mediaType }));
+    return { content: [{ type: "text" as const, text: outcome.content }, ...images], isError: !outcome.ok };
   });
 
   const transport = new WebStandardStreamableHTTPServerTransport({

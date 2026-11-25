@@ -14,6 +14,7 @@ import {
 } from "@/core/analytics/maintenance-analysis";
 import { todayISOInBrasilia } from "@/core/shared/date";
 import { loadMaintenanceAnalysis } from "@/infra/analytics/maintenance-analysis-source";
+import { maintenanceCandidates } from "@/lib/reimbursements/approve";
 import { documentLink } from "./company";
 import {
   DOCUMENT_OWNER_LABELS,
@@ -603,7 +604,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
     name: "ver_reembolso",
     title: "Ver reembolso",
     description:
-      "Use depois de buscar_reembolsos, com o id, para o detalhe de UM pedido de reembolso: valor pedido, motivo, situação, cliente, locação, a manutenção de origem (data, tipo, custo; para mais, chame ver_manutencao), observação da equipe (ex.: motivo da recusa), quando foi analisado, o pagamento registrado por fora (data, valor, nota) e quantos comprovantes tem. Nunca a chave pix.",
+      "Use depois de buscar_reembolsos, com o id, para o detalhe de UM pedido de reembolso: valor pedido, motivo, situação, cliente, locação e veículo, a manutenção vinculada (data, tipo, serviços, custo; para mais, chame ver_manutencao) ou o motivo de não ser manutenção, quem aprovou e quando, observação da equipe (ex.: motivo da recusa), o pagamento registrado por fora (data, valor, nota), os anexos (nomes) e, se ainda não tem manutenção vinculada, as manutenções candidatas do veículo (para aprovar_reembolso). Para VER os anexos (recibo, hodômetro), chame anexos_do_reembolso. Nunca a chave pix.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -615,14 +616,20 @@ export const OPERATIONS_TOOLS: AiTool[] = [
       const { id } = parse(byIdOrCode, input);
       const [r] = await container.reimbursements.byIds([id]);
       if (!r) throw new ValidationError("Pedido de reembolso não encontrado.");
-      const [names, maintenance, receipts] = await Promise.all([
+      const [names, maintenance, receipts, approver] = await Promise.all([
         prisma.reimbursementRequest.findUnique({
           where: { id },
-          select: { customer: { select: { name: true } }, rental: { select: { code: true } } },
+          select: {
+            customer: { select: { name: true } },
+            rental: { select: { code: true, vehicle: { select: { plate: true } } } },
+          },
         }),
         r.maintenanceId ? container.maintenances.getById(r.maintenanceId).catch(() => null) : null,
         container.documents.listByOwner("REIMBURSEMENT", id),
+        r.approvedByUserId ? prisma.user.findUnique({ where: { id: r.approvedByUserId }, select: { name: true } }) : null,
       ]);
+      const candidates =
+        r.status === "PENDING" && !r.maintenanceId ? (await maintenanceCandidates(r)).candidates.slice(0, 5) : [];
       return {
         id: r.id,
         situacao: label(REIMBURSEMENT_STATUS_LABELS, r.status),
@@ -630,21 +637,37 @@ export const OPERATIONS_TOOLS: AiTool[] = [
         motivo: r.reason,
         cliente: { id: r.customerId, nome: names?.customer.name ?? r.customerName ?? null },
         locacao: r.rentalId ? { id: r.rentalId, codigo: names?.rental?.code ?? r.rentalCode ?? null } : null,
+        veiculo: names?.rental?.vehicle?.plate ?? null,
         manutencao: maintenance
           ? {
               id: maintenance.id,
               data: day(maintenance.performedAt),
               tipo: label(MAINTENANCE_TYPE_LABELS, maintenance.type),
+              servicos: maintenance.services.map((s) => label(MAINTENANCE_SERVICE_LABELS, s)),
               custo: money(maintenance.cost),
             }
           : null,
+        nao_e_manutencao: r.notMaintenanceReason,
+        vinculo:
+          maintenance || r.notMaintenanceReason
+            ? null
+            : "Sem manutenção vinculada: para aprovar, ligue a uma (manutencao_id), crie uma (nova_manutencao) ou diga por que não é manutenção.",
+        manutencoes_candidatas: candidates.map((c) => ({
+          id: c.id,
+          data: day(c.performedAt),
+          servicos: c.services.map((s) => label(MAINTENANCE_SERVICE_LABELS, s)),
+          custo: c.cost,
+          oficina: c.provider,
+          sugestao: c.match === "exact" ? "mesmo valor" : c.match === "close" ? "data próxima" : null,
+        })),
+        aprovado: r.approvedAt ? { em: brDay(r.approvedAt), por: approver?.name ?? null } : null,
         observacao_da_equipe: r.staffNote,
         pedido_em: brDay(r.createdAt),
         analisado_em: brDay(r.reviewedAt),
         pagamento_por_fora: r.paidAt
           ? { pago_em: brDay(r.paidAt), valor_pago: money(r.paidAmount), nota: r.paidNote }
           : null,
-        comprovantes: receipts.length,
+        anexos: receipts.map((d) => d.filename),
       };
     },
   },

@@ -23,6 +23,10 @@ export interface UpdateReimbursementData {
   reviewedByUserId?: string | null;
   reviewedAt?: Date | null;
   transferId?: string | null;
+  approvedAt?: Date | null;
+  approvedByUserId?: string | null;
+  maintenanceId?: string | null;
+  notMaintenanceReason?: string | null;
   /** Corrected destination key (staff may fix it at approval time). */
   pixKey?: string;
   pixKeyType?: PixKeyType;

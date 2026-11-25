@@ -48,6 +48,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("locação encerrada com saldo"), "saldo-de-locacao-encerrada");
     assert.equal(first("locação cancelada"), "situacao-da-locacao");
   });
+  it("acha o reembolso: aprovar, vincular a manutenção e marcar como pago", () => {
+    assert.equal(first("aprovar reembolso"), "reembolso");
+    assert.equal(first("vincular manutenção ao reembolso"), "reembolso");
+    assert.equal(first("marcar reembolso como pago"), "reembolso");
+  });
   it("acha o extrato bancário e a transferência interna", () => {
     assert.equal(first("transferência interna"), "extrato-bancario");
     assert.equal(first("extrato do inter"), "extrato-bancario");

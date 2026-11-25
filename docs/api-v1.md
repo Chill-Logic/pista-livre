@@ -509,20 +509,28 @@ recebe eventos; cai na expiração do token).
 
 ### Reembolsos e fornecedores
 
-- `GET /reimbursements` → `{ pending: [R], history: [R] }`, R = `{ id, status, amount, reason, staffNote,
-  customer{id,name}, rental{id,code}|null, destination{pixKey, pixKeyType, ownerName, validated},
-  maintenance{id,type,performedAt,cost,description,documents[]}|null, documents[], transferId, reviewedAt,
-  paidAt, paidAmount, paidNote, createdAt }` (concilia os APPROVED com o provedor antes, como a página da gestão;
-  aprovar = pix out NÃO existe — dinheiro não sai pelo sistema)
-- `GET /reimbursements` também traz `missingItems: [{code, label}]` (o checklist da recusa).
+- `GET /reimbursements` → `{ pending: [R], toPay: [R], history: [R], missingItems }`. `pending` = Aguardando análise;
+  `toPay` = APPROVED sem `transferId` (aprovado, aguardando o pix feito por fora); `history` = o resto. R = `{ id,
+  status, amount, reason, staffNote, customer{id,name}, rental{id,code}|null, vehicle{id,plate}|null (o da locação),
+  destination{pixKey, pixKeyType, ownerName, validated}, maintenance{id,type,performedAt,cost,description,services[],
+  provider,mileage,documents[]}|null, documents[], transferId, approvedAt, approvedByName, notMaintenanceReason,
+  reviewedAt, paidAt, paidAmount, paidNote, createdAt }`. `missingItems: [{code, label}]` = o checklist da recusa.
+- `GET /reimbursements/:id/maintenance-candidates` → `{ vehicle{id,plate}|null, candidates: [{ id, performedAt, type,
+  services, cost, provider, description, mileage, rentalCode, match: "exact"|"close"|null }] }` — manutenções do
+  veículo do pedido em ±45 dias, sem outro pedido vivo, as prováveis primeiro (exact = mesmo valor; close = até 7 dias).
+- `POST /reimbursements/:id/approve` `{ link }` → `{ id, status: "APPROVED", maintenanceId, notMaintenanceReason,
+  approvedAt, createdMaintenanceId, copiedFiles }`. **Não move dinheiro.** O vínculo é OBRIGATÓRIO, um de:
+  `{mode:"EXISTING", maintenanceId}` (mesmo veículo, sem outro pedido vivo) · `{mode:"NEW", maintenance:{vehicleId?
+  (só sem locação), type, performedAt, services[], serviceDetails?, mileage?, cost? (padrão = valor pedido), provider?,
+  description?}}` (cria a manutenção na locação do pedido e COPIA os anexos do pedido para ela) · `{mode:"NONE",
+  reason}` ("Não é manutenção"). Só PENDING (senão 422).
 - `POST /reimbursements/:id/paid` `{ paidAt (YYYY-MM-DD), paidAmount, note? }` → `{ id, status: "PAID", paidAt,
   paidAmount, paidNote, reviewedAt }`. **Registro** de reembolso pago POR FORA (pix no Asaas/banco à mão) — nada sai
-  daqui. Só PENDING ou FAILED (senão **409**). O valor pode diferir do pedido. Comprovante: `POST /documents` com
-  `ownerType=REIMBURSEMENT`, `ownerId` = id do pedido.
+  daqui. Só APPROVED sem transferência (aprovar antes) ou FAILED (senão **409**). O valor pode diferir do pedido.
+  Comprovante: `POST /documents` com `ownerType=REIMBURSEMENT`, `ownerId` = id do pedido.
 - `POST /reimbursements/:id/reject` `{ missing?: code[], note? }` → `{ id, status: "REJECTED", staffNote, reviewedAt }`.
-  `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). Só PENDING (senão 422);
-  código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`. **Aprovar/pagar não existe no v1**:
-  dinheiro não sai pelo sistema (decisão do dono); "marcar como pago" por fora aguarda o dono (ver handoff).
+  `staffNote` = "Faltou: Recibo, Nota fiscal — <note>" (o cliente vê e pode pedir de novo). PENDING ou APPROVED ainda
+  não pago (senão 422); código desconhecido → 422 `fields.missing`; nada informado → 422 `fields.note`.
 - `GET /suppliers?scope=COMPANY|VEHICLE&active=true|false&q=&page=&pageSize=` → lista paginada `{ items: [{ id, name,
   scope, monthlyAmount, active, billing, dueDay, startsOn, endsOn, vehicleCount, currentMonthly, createdAt }], total,
   page, pageSize }`. `currentMonthly` = o peso real do custo por mês (COMPANY: o valor; VEHICLE: a soma dos vínculos

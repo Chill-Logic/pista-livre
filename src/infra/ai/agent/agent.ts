@@ -29,6 +29,12 @@ export interface AgentHistoryItem {
   attachments?: AgentAttachment[];
 }
 
+/** Caption for files a tool returned (said apart from the person's own attachments). */
+export function toolFilesCaption(tool: string, files: AgentAttachment[]): string {
+  return `Arquivos devolvidos por ${tool} (já guardados no sistema; não peça para reenviar):
+${attachmentCaption(files)}`;
+}
+
 /** Tells the model which file is which (ids for the tools). */
 export function attachmentCaption(files: AgentAttachment[]): string {
   return files.map((f, i) => `[Anexo ${i + 1}: "${f.filename}" · anexo_id ${f.id}]`).join("\n");
@@ -44,8 +50,12 @@ export interface AgentRunInput {
   /** Files sent with this message. */
   attachments?: AgentAttachment[];
   tools: AgentTool[];
-  /** Runs one tool call (permission + audit live there) → what the model reads back. */
-  execute: (name: string, input: unknown) => Promise<{ ok: boolean; content: string }>;
+  /**
+   * Runs one tool call (permission + audit live there) → what the model reads
+   * back, and the files the tool handed over to be SEEN (e.g. the receipts and
+   * the odometer photo of a refund request), so nobody has to send them again.
+   */
+  execute: (name: string, input: unknown) => Promise<{ ok: boolean; content: string; files?: AgentAttachment[] }>;
   /** Every model round trip is billed: record it (best-effort, never throws). */
   onUsage: (usage: AiTokenUsage) => Promise<void>;
   maxSteps?: number;

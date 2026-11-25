@@ -6,6 +6,8 @@ import type {
 } from "../ports/transfer-gateway.port";
 import type { TransferWebhookEvent } from "../ports/payment-gateway.port";
 import {
+  isPayable,
+  isRejectable,
   isReviewable,
   mapTransferStatus,
   PIX_KEY_TYPES,
@@ -27,11 +29,27 @@ export interface RequestReimbursementCommand {
   pixKeyType: PixKeyType;
 }
 
+/** What an approval is tied to: the maintenance paid for, or why it isn't one. */
+export type ReimbursementLink =
+  | { maintenanceId: string }
+  | { notMaintenanceReason: string };
+
+/** Throws unless the request can still be approved (PENDING). */
+export function assertApprovable(request: ReimbursementRequest): void {
+  if (!isReviewable(request.status)) {
+    throw new ValidationError(
+      request.status === "APPROVED"
+        ? "Este reembolso já foi aprovado"
+        : "Solicitação já foi analisada",
+    );
+  }
+}
+
 /**
- * Reimbursement (pix out) use-cases. A customer requests a refund in the portal;
- * staff approves — which fires a transfer at the provider — or rejects. Approval
- * is the ONLY place we move money out, always staff-triggered (never automated).
- * The transfer webhook later settles the request to PAID/FAILED.
+ * Reimbursement use-cases. A customer requests a refund in the portal; staff
+ * approves (tying it to a maintenance, or saying why it isn't one) or rejects,
+ * pays by hand outside the system and records it as paid. Nothing here moves
+ * money. Legacy provider transfers (transferId) still settle by webhook/read-back.
  */
 export class ReimbursementService {
   constructor(
@@ -119,60 +137,56 @@ export class ReimbursementService {
   }
 
   /**
-   * Approve a request: fire the pix transfer at the provider, then persist the
-   * transfer id + move to APPROVED (or PAID if the provider already settled it).
-   * Only PENDING requests can be approved. Staff may correct the destination
-   * pix key at approval time (e.g. the customer's key wasn't found) — the key
-   * actually used is persisted on the request.
+   * Approve a request. No money moves (the pix is sent by hand in Asaas/the
+   * bank, then "Marcar como pago"). The link is REQUIRED — the customer always
+   * says why they ask, so the staff can tell: the maintenance it paid for, or
+   * why it isn't one. Only PENDING requests.
    */
   async approve(
     id: string,
     userId: string,
-    override?: { pixKey?: string; pixKeyType?: PixKeyType },
+    link: ReimbursementLink,
   ): Promise<ReimbursementRequest> {
     const request = await this.mustFind(id);
-    if (!isReviewable(request.status)) {
-      throw new ValidationError("Solicitação já foi analisada");
+    assertApprovable(request);
+    const maintenanceId = "maintenanceId" in link ? link.maintenanceId.trim() : null;
+    const notMaintenanceReason =
+      "notMaintenanceReason" in link ? link.notMaintenanceReason.trim() : null;
+    if (maintenanceId) {
+      const other = await this.repo.findActiveByMaintenanceId(maintenanceId);
+      if (other && other.id !== id) {
+        throw new ValidationError(
+          "Essa manutenção já está ligada a outro pedido de reembolso",
+        );
+      }
+    } else if (!notMaintenanceReason || notMaintenanceReason.length < 3) {
+      throw new ValidationError("Dados inválidos", {
+        reason: "Diga por que não é manutenção",
+      });
     }
 
-    const pixKey = (override?.pixKey ?? request.pixKey).trim();
-    const pixKeyType = override?.pixKeyType ?? request.pixKeyType;
-    if (!pixKey) throw new ValidationError("Informe a chave pix de destino");
-    if (!PIX_KEY_TYPES.includes(pixKeyType)) {
-      throw new ValidationError("Tipo de chave pix inválido");
-    }
-
-    const transfer = await this.gateway.createTransfer({
-      value: request.amount,
-      pixKey,
-      pixKeyType,
-      description: `Reembolso ${request.rentalCode ?? ""}`.trim(),
-      // Idempotent at the provider: a retried approval never double-pays.
-      idempotencyKey: request.id,
-    });
-
+    const now = new Date();
     const updated = await this.repo.update(id, {
-      status: mapTransferStatus(transfer.status),
-      transferId: transfer.id,
+      status: "APPROVED",
+      maintenanceId,
+      notMaintenanceReason: maintenanceId ? null : notMaintenanceReason,
+      approvedAt: now,
+      approvedByUserId: userId,
       reviewedByUserId: userId,
-      reviewedAt: new Date(),
-      // Persist the key actually used (may differ from what the customer sent).
-      pixKey,
-      pixKeyType,
+      reviewedAt: now,
     });
-
     this.publishUpdated(updated);
     return updated;
   }
 
-  /** Reject a request with a note. Only PENDING requests can be rejected. */
+  /** Reject a request with a note: under analysis, or approved and not paid yet. */
   async reject(
     id: string,
     userId: string,
     note: string,
   ): Promise<ReimbursementRequest> {
     const request = await this.mustFind(id);
-    if (!isReviewable(request.status)) {
+    if (!isRejectable(request)) {
       throw new ValidationError("Solicitação já foi analisada");
     }
     const staffNote = note.trim();
@@ -193,8 +207,8 @@ export class ReimbursementService {
 
   /**
    * Record a request as paid OUTSIDE the system (pix sent in Asaas/the bank by
-   * hand — money never leaves through here). PENDING or FAILED only: an
-   * APPROVED one still has a transfer in flight. `paidAt` is a calendar date
+   * hand — money never leaves through here). Approved first (the link to the
+   * maintenance is decided there), or a failed legacy transfer. `paidAt` is a calendar date
    * (midnight UTC); the amount may differ from what was asked (partial/rounded).
    */
   async markPaid(
@@ -203,11 +217,13 @@ export class ReimbursementService {
     command: { paidAt: Date; paidAmount: number; note?: string | null },
   ): Promise<ReimbursementRequest> {
     const request = await this.mustFind(id);
-    if (request.status !== "PENDING" && request.status !== "FAILED") {
+    if (!isPayable(request)) {
       throw new ConflictError(
         request.status === "PAID"
           ? "Este reembolso já está pago"
-          : "Este reembolso não pode mais ser marcado como pago",
+          : request.status === "PENDING"
+            ? "Aprove o reembolso antes (com a manutenção vinculada) e depois marque como pago"
+            : "Este reembolso não pode mais ser marcado como pago",
       );
     }
     const paidAmount = Number(command.paidAmount);

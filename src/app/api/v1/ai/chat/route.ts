@@ -15,6 +15,7 @@ import {
   conversationKeyOf,
   decidedActionsContext,
   mayDecideFor,
+  noticeRefsContext,
   pendingActionTools,
   pendingActionsContext,
   pendingIdFrom,
@@ -343,6 +344,7 @@ export const POST = apiRoute(async (req) => {
     surface === "whatsapp" ? whatsappRules(staff.name) : describePage(page),
     peopleLine,
     quotedLine,
+    noticeRefsContext([JSON.stringify(body.quoted ?? null), message]),
     whatsappFiles.ids.length
       ? "ANEXOS DO WHATSAPP: as fotos/PDFs desta mensagem vieram do WhatsApp (a citada, ou as mandadas na conversa nos últimos minutos); o nome de cada um diz quem mandou e quando. Use-os no pedido (ex.: registrar a manutenção com os dados do comprovante e anexá-lo com o anexo_id). Se a conversa começou um registro (\"inicia o registro\"), \"vincula essa imagem\"/\"esse comprovante\" é juntar a ESSE registro em montagem: diga o que tirou do arquivo e o que falta, sem oferecer registros antigos. Se não der para saber a qual deles o pedido se refere, pergunte."
       : "",

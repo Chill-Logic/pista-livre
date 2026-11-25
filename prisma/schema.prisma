@@ -469,7 +469,7 @@ enum WebhookStatus {
 // webhook drives it to PAID/FAILED.
 enum ReimbursementStatus {
   PENDING // solicitado, aguardando análise
-  APPROVED // aprovado → transferência disparada (em processamento)
+  APPROVED // aprovado; sem transferId = aguardando o pagamento por fora (legado: transferência em processamento)
   REJECTED // recusado pelo staff
   PAID // pix concluído (webhook TRANSFER_DONE)
   FAILED // transferência falhou/cancelada no provedor
@@ -1182,6 +1182,11 @@ model ReimbursementRequest {
   staffNote        String? // observação do staff (ex.: motivo da recusa)
   reviewedByUserId String? // quem analisou (staff)
   reviewedAt       DateTime?
+  // Aprovação (sem mover dinheiro): quem/quando, e o vínculo obrigatório —
+  // maintenanceId OU notMaintenanceReason ("Não é manutenção", com o motivo).
+  approvedAt           DateTime?
+  approvedByUserId     String?
+  notMaintenanceReason String?
   transferId       String?             @unique // id da transferência no Asaas
   // Pago POR FORA (Asaas/banco) e registrado pelo staff — o sistema não move dinheiro.
   paidAt           DateTime?
