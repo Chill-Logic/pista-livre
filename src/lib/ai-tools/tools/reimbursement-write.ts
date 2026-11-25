@@ -19,6 +19,7 @@ import {
   maintenanceCandidates,
 } from "@/lib/reimbursements/approve";
 import { type AiTool, TOOL_FILES_KEY, day, isoDay, label, parse } from "../shared";
+import { checkFiles, fileList, fileUnder } from "./maintenance-write";
 
 const gestao = (path: string) => `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/${path}`;
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -43,6 +44,28 @@ const maintenanceType = z
   .pipe(z.enum(MAINTENANCE_TYPES, { errorMap: () => ({ message: "use Preventiva, Corretiva, Revisão ou Outra" }) }));
 
 const idSchema = z.object({ reembolso_id: z.string().trim().min(1).max(60) });
+
+/** Document categories (slugs from seed-config) of a refund request's files. */
+const REIMBURSEMENT_FILE_KINDS = ["recibo", "nota-fiscal", "comprovante", "orcamento", "foto", "outro"] as const;
+const FILE_KIND_LABELS: Record<string, string> = {
+  recibo: "Recibo",
+  "nota-fiscal": "Nota fiscal",
+  comprovante: "Comprovante",
+  orcamento: "Orçamento",
+  foto: "Foto",
+  outro: "Outro",
+};
+const attachSchema = z.object({
+  reembolso_id: z.string().trim().min(1).max(60),
+  anexos: fileList(REIMBURSEMENT_FILE_KINDS),
+});
+const STATUS_LABELS = {
+  PENDING: "Aguardando análise",
+  APPROVED: "Aprovado",
+  PAID: "Pago",
+  REJECTED: "Recusado",
+  FAILED: "Falhou",
+};
 
 const approveSchema = z.object({
   reembolso_id: z.string().trim().min(1).max(60),
@@ -134,6 +157,66 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
         })),
         observacao: all.length ? null : "O pedido não tem anexos.",
         [TOOL_FILES_KEY]: all.map((d) => d.id),
+      };
+    },
+  },
+  {
+    name: "anexar_ao_reembolso",
+    title: "Anexar ao reembolso",
+    description: `Guarda arquivos NO PEDIDO de reembolso do cliente, pela equipe: o recibo, a nota, o comprovante ou a foto que o cliente mandou por fora (WhatsApp, e-mail) e não pôs no pedido. reembolso_id (de buscar_reembolsos, ou o do aviso na conversa) + anexos (anexo_id + tipo: ${REIMBURSEMENT_FILE_KINDS.join(", ")}) — o anexo_id é o do arquivo que a pessoa mandou na conversa (ou a foto da mensagem marcada), ou o de listar_anexos_enviados/link_para_enviar_arquivo. Vale em qualquer situação do pedido (o comprovante costuma chegar depois). Use em vez de mandar recusar o pedido só porque faltou o anexo, quando a equipe já tem o arquivo. Depois de guardado, anexos_do_reembolso mostra o arquivo e aprovar_reembolso com manutenção nova o copia para ela. O cliente vê o anexo no portal. ${CONFIRM_NOTE}`,
+    kind: "write",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        reembolso_id: { type: "string", description: "Id do pedido (de buscar_reembolsos)" },
+        anexos: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { anexo_id: { type: "string" }, tipo: { type: "string", enum: [...REIMBURSEMENT_FILE_KINDS] } },
+            required: ["anexo_id", "tipo"],
+          },
+        },
+      },
+      required: ["reembolso_id", "anexos"],
+    },
+    async prepare(input) {
+      const data = parse(attachSchema, input);
+      const r = await mustFind(data.reembolso_id);
+      const files = await checkFiles(data.anexos);
+      if (!files.length) {
+        throw new ValidationError(
+          "Diga qual arquivo anexar: o anexo_id do que a pessoa mandou na conversa (ou de listar_anexos_enviados).",
+        );
+      }
+      const existing = await container.documents.listByOwner("REIMBURSEMENT", r.id);
+      return {
+        summary: `Anexar ${files.length} arquivo(s) ao reembolso de ${r.customerName ?? "cliente"} (${brl(r.amount)})`,
+        details: {
+          Pedido: `${r.customerName ?? "Cliente"} · ${brl(r.amount)}${r.rentalCode ? ` · ${r.rentalCode}` : ""}`,
+          Situação: label(STATUS_LABELS, r.status),
+          Motivo: r.reason,
+          Anexar: files.map((f) => `${FILE_KIND_LABELS[f.kind] ?? f.kind} (${f.filename})`).join(", "),
+          "Já no pedido": existing.length ? `${existing.length} anexo(s)` : "nenhum anexo",
+        },
+        payload: { id: r.id, files },
+      };
+    },
+    async execute(payload) {
+      const p = payload as { id: string; files: { id: string; kind: string }[] };
+      const r = await mustFind(p.id);
+      const filed = await fileUnder("REIMBURSEMENT", r.id, p.files);
+      const total = (await container.documents.listByOwner("REIMBURSEMENT", r.id)).length;
+      return {
+        reembolso_id: r.id,
+        anexos_guardados: filed,
+        anexos_no_pedido: total,
+        situacao: label(STATUS_LABELS, r.status),
+        ...(r.maintenanceId
+          ? { observacao: "O pedido já tem manutenção vinculada: o arquivo ficou no PEDIDO (aparece junto no card do reembolso), não na manutenção." }
+          : {}),
+        link: gestao(`reembolsos?pedido=${r.id}`),
       };
     },
   },

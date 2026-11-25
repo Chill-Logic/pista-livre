@@ -85,7 +85,7 @@ export async function checkFiles(items: { anexo_id: string; tipo: string }[] | u
 
 /** Moves the files under their new owner, each in its category (only if still unfiled). */
 export async function fileUnder(
-  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT" | "EXPENSE",
+  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT" | "EXPENSE" | "REIMBURSEMENT",
   ownerId: string,
   files: { id: string; kind: string }[],
 ): Promise<number> {

@@ -255,5 +255,5 @@ export function noticeRefsContext(texts: (string | null | undefined)[]): string 
     for (const m of (text ?? "").matchAll(/reembolsos\?pedido=([A-Za-z0-9_-]{8,60})/g)) ids.add(m[1]);
   }
   if (!ids.size) return "";
-  return `AVISO DE REEMBOLSO NA CONVERSA: o pedido citado é reembolso_id ${[...ids].join(", ")}. Para "esse/desse pedido": ver_reembolso e anexos_do_reembolso (você VÊ os recibos e a foto do hodômetro, não peça para reenviar), depois aprovar_reembolso com a manutenção existente, uma nova a partir dos anexos, ou não é manutenção.`;
+  return `AVISO DE REEMBOLSO NA CONVERSA: o pedido citado é reembolso_id ${[...ids].join(", ")}. Para "esse/desse pedido": ver_reembolso e anexos_do_reembolso (você VÊ os recibos e a foto do hodômetro, não peça para reenviar), depois aprovar_reembolso com a manutenção existente, uma nova a partir dos anexos, ou não é manutenção. Se pedirem para pôr um arquivo no pedido (o recibo que o cliente mandou por fora): anexar_ao_reembolso com o anexo_id do arquivo da conversa.`;
 }

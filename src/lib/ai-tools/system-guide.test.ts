@@ -54,6 +54,8 @@ describe("manual: novas seções", () => {
     assert.equal(first("aprovar reembolso"), "reembolso");
     assert.equal(first("vincular manutenção ao reembolso"), "reembolso");
     assert.equal(first("marcar reembolso como pago"), "reembolso");
+    assert.equal(first("anexar ao reembolso"), "reembolso");
+    assert.equal(first("anexar recibo no pedido de reembolso"), "reembolso");
   });
   it("acha o extrato bancário e a transferência interna", () => {
     assert.equal(first("transferência interna"), "extrato-bancario");
