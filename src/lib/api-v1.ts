@@ -8,7 +8,7 @@ import {
   UnauthorizedError,
 } from "@/core/shared/errors";
 import { normalizePageQuery } from "@/core/shared/pagination";
-import { samePhone } from "@/core/shared/phone";
+import { ownsPhone } from "@/core/shared/phone";
 import { SIGNATURE_MAX_AGE_MS, verifyServiceSignature } from "@/core/oauth/service-signature";
 import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
@@ -293,7 +293,11 @@ function touchLastSeen(kind: "user" | "customer" | "partner", id: string): void 
 }
 
 /** Staff behind a request that may come through a service app (see below). */
-export type ActingStaff = StaffSession & { clientId: string | null };
+export type ActingStaff = StaffSession & {
+  clientId: string | null;
+  /** Through a service app: the number that wrote (may be one of the person's extra phones). */
+  actingPhone?: string;
+};
 
 /**
  * Signatures already used (replay guard), kept on `globalThis` (one process on
@@ -343,17 +347,17 @@ export async function requireStaffOrService(req: Request): Promise<ActingStaff> 
   if (!claimSignature(signature, now)) throw new UnauthorizedError("Pedido repetido");
   const client = { id: clientId };
   // Few staff users: compare in the app, where the 9th digit and +55 are handled.
+  // A person may have other numbers (the company mobile they use): any of them is them.
   const users = await prisma.user.findMany({
-    where: { phone: { not: null } },
-    select: { id: true, name: true, email: true, role: true, phone: true },
+    select: { id: true, name: true, email: true, role: true, phone: true, extraPhones: true },
   });
-  const matches = users.filter((u) => samePhone(phone, u.phone ?? ""));
+  const matches = users.filter((u) => ownsPhone(u, phone));
   // None, or two people with the same phone: nobody (never guess who is talking).
   // 403, not 401: the app is fine, this person (customer, partner, stranger) may not use it.
   if (matches.length !== 1) throw new ForbiddenError("Telefone sem usuário da equipe");
   const { id, name, email, role } = matches[0];
   touchLastSeen("user", id);
-  return { id, name, email, role, clientId: client.id };
+  return { id, name, email, role, clientId: client.id, actingPhone: phone };
 }
 
 /** Bearer equivalent of `assertStaff`: the staff user, or 401. */

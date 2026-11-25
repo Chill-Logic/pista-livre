@@ -1,4 +1,5 @@
-import { NotFoundError, ValidationError } from "../shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
+import { formatBrPhone, ownsPhone, samePhone } from "../shared/phone";
 import type { PasswordHasher } from "../ports/password-hasher.port";
 import {
   createUserSchema,
@@ -32,14 +33,48 @@ export class UserService {
     return user;
   }
 
+  /**
+   * The extra numbers as stored: no repeats, never the main one. And no number
+   * (main or extra) of ANOTHER user — the WhatsApp bot answers a phone only
+   * when it is of exactly one person, so a shared number would silence both.
+   */
+  private async phonesFor(
+    userId: string | null,
+    phone: string | null,
+    extraPhones: string[],
+  ): Promise<string[]> {
+    const extras: string[] = [];
+    for (const p of extraPhones) {
+      if (phone && samePhone(p, phone)) continue;
+      if (!extras.some((e) => samePhone(e, p))) extras.push(p);
+    }
+    const others = (await this.repo.list()).filter((u) => u.id !== userId);
+    const ownerOf = (p: string) => others.find((u) => ownsPhone(u, p));
+    const mainOwner = phone ? ownerOf(phone) : undefined;
+    if (mainOwner) {
+      const message = `Este telefone já está no cadastro de ${mainOwner.name}`;
+      throw new ConflictError(message, { phone: message });
+    }
+    for (const p of extras) {
+      const owner = ownerOf(p);
+      if (owner) {
+        const message = `O telefone ${formatBrPhone(p)} já está no cadastro de ${owner.name}`;
+        throw new ConflictError(message, { extraPhones: message });
+      }
+    }
+    return extras;
+  }
+
   async create(input: CreateUserInput): Promise<User> {
     const data = createUserSchema.parse(input);
+    const extraPhones = await this.phonesFor(null, data.phone, data.extraPhones ?? []);
     const passwordHash = await this.hasher.hash(data.password);
     return this.repo.create({
       name: data.name,
       email: data.email,
       cpf: data.cpf,
       phone: data.phone,
+      extraPhones,
       birthDate: data.birthDate,
       role: data.role,
       passwordHash,
@@ -48,8 +83,10 @@ export class UserService {
 
   async update(id: string, input: UpdateUserInput): Promise<User> {
     const data = updateUserSchema.parse(input);
-    await this.getById(id); // 404 if missing
-    return this.repo.update(id, data);
+    const current = await this.getById(id); // 404 if missing
+    // Left out = the stored ones (still checked against the new main phone).
+    const extraPhones = await this.phonesFor(id, data.phone, data.extraPhones ?? current.extraPhones);
+    return this.repo.update(id, { ...data, extraPhones });
   }
 
   async updatePassword(input: UpdatePasswordInput): Promise<void> {

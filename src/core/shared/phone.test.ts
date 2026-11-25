@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatBrPhone, isValidBrPhone, phoneDigits, samePhone } from "./phone";
+import { formatBrPhone, isValidBrPhone, ownsPhone, phoneDigits, phonesOf, samePhone } from "./phone";
 
 describe("phone", () => {
   it("accepts the number with or without the country code", () => {
@@ -38,5 +38,26 @@ describe("samePhone", () => {
     assert.equal(samePhone("5521993710218", "21993710219"), false);
     assert.equal(samePhone("", ""), false);
     assert.equal(samePhone("2133334444", "21933334444"), false);
+  });
+});
+
+describe("ownsPhone / phonesOf", () => {
+  const karina = { phone: "21993710218", extraPhones: ["21982736694"] };
+
+  it("o número extra também é da pessoa, venha como vier do WhatsApp", () => {
+    assert.equal(ownsPhone(karina, "5521982736694"), true);
+    assert.equal(ownsPhone(karina, "552182736694"), true);
+    assert.equal(ownsPhone(karina, "5521993710218"), true);
+  });
+
+  it("número de mais ninguém, e pessoa sem telefone nenhum", () => {
+    assert.equal(ownsPhone(karina, "21982736695"), false);
+    assert.equal(ownsPhone({ phone: null, extraPhones: [] }, "21982736694"), false);
+    assert.equal(ownsPhone({ phone: null }, ""), false);
+  });
+
+  it("lista o principal primeiro e depois os extras", () => {
+    assert.deepEqual(phonesOf(karina), ["21993710218", "21982736694"]);
+    assert.deepEqual(phonesOf({ phone: null, extraPhones: ["21982736694"] }), ["21982736694"]);
   });
 });

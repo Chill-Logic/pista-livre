@@ -8,7 +8,7 @@ import {
   preflight,
   requireBearerStaff,
 } from "@/lib/api-v1";
-import { toUserDetailDto, toUserListDto } from "./user-dto";
+import { stringList, toUserDetailDto, toUserListDto } from "./user-dto";
 
 export const OPTIONS = preflight;
 
@@ -30,9 +30,10 @@ export const GET = apiRoute(async (req) => {
 });
 
 /**
- * POST /api/v1/users {name, email, cpf, phone?, birthDate?, password (≥ 8), role
+ * POST /api/v1/users {name, email, cpf, phone?, extraPhones?, birthDate?, password (≥ 8), role
  * (ADMIN|AGENT)} → 201 + detail. ADMIN only (else 403). E-mail taken → 409
- * `fields.email`.
+ * `fields.email`. A phone that is already another user's → 409 `fields.phone` /
+ * `fields.extraPhones`.
  */
 export const POST = apiRoute(async (req) => {
   const me = await requireBearerStaff(req);
@@ -44,6 +45,7 @@ export const POST = apiRoute(async (req) => {
     email: str("email"),
     cpf: str("cpf"),
     phone: str("phone"),
+    extraPhones: stringList(body.extraPhones),
     birthDate: str("birthDate"),
     password: str("password"),
     role: body.role as never,

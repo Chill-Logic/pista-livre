@@ -3,7 +3,7 @@ import { ForbiddenError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { withSignatures } from "@/app/api/v1/document-dto";
-import { toUserDetailDto } from "../user-dto";
+import { stringList, toUserDetailDto } from "../user-dto";
 
 export const OPTIONS = preflight;
 
@@ -21,7 +21,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
 );
 
 /**
- * PUT /api/v1/users/:id {name, email, cpf, phone?, birthDate?, role} → detail. ADMIN
+ * PUT /api/v1/users/:id {name, email, cpf, phone?, extraPhones? (admin only), birthDate?, role} → detail. ADMIN
  * edits anyone; AGENT only themselves (else 403) and can't change their own
  * role — the stored one is kept, whatever is sent (no self-promotion).
  */
@@ -42,6 +42,9 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
       cpf: str("cpf"),
       // Left out = keeps the stored phone (old clients don't send it).
       phone: "phone" in body ? str("phone") : current.phone,
+      // Other numbers answer the WhatsApp bot AS this person: only the admin sets
+      // them (left out, or sent by an agent = the stored ones are kept).
+      extraPhones: isAdmin && "extraPhones" in body ? stringList(body.extraPhones) : undefined,
       birthDate: str("birthDate"),
       role: (isAdmin ? body.role : current.role) as never,
     });

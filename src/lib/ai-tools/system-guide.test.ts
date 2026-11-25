@@ -13,6 +13,8 @@ describe("manual do sistema", () => {
     assert.equal(first("cobrança automática"), "cobranca-automatica");
     assert.equal(first("enviar para assinatura"), "assinatura");
     assert.equal(first("permissões da ia"), "usuarios-ia");
+    assert.equal(first("outros telefones"), "usuarios-ia");
+    assert.equal(first("celular da empresa"), "usuarios-ia");
   });
   it("assunto sem relação não acha nada (vai o índice)", () => {
     assert.deepEqual(findGuideSections("quicksort em python"), []);

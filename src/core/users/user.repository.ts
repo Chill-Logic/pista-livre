@@ -6,6 +6,8 @@ export interface CreateUserData {
   email: string;
   cpf: string;
   phone?: string | null;
+  /** Left out = keeps what is stored. */
+  extraPhones?: string[];
   birthDate: Date | null;
   passwordHash: string;
   role: UserRole;
@@ -16,6 +18,8 @@ export interface UpdateUserData {
   email: string;
   cpf: string;
   phone?: string | null;
+  /** Left out = keeps what is stored. */
+  extraPhones?: string[];
   birthDate: Date | null;
   role: UserRole;
 }

@@ -71,6 +71,11 @@ export interface AiToolContext {
   conversationKey?: string;
   /** WhatsApp private chat (only the person reads the answer). Unknown = treated as not private. */
   privateChat?: boolean;
+  /**
+   * WhatsApp: the number that wrote. May be one of the person's extra phones
+   * (the company mobile): what it may read is decided by THIS number.
+   */
+  actingPhone?: string;
 }
 
 export type AiAuditChannel = AiChannel | "oauth" | "admin";

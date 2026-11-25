@@ -51,7 +51,12 @@ export const WHATSAPP_TOOLS: AiTool[] = [
       }
       const here = scope.scope === "here";
       const grupo = scope.group;
-      const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { phone: true } });
+      // Who reads the answer decides what may be read: on WhatsApp, the number
+      // that wrote (it may be the company mobile, in other groups than the
+      // person's own); on the screens, the person's registered phone.
+      const user = ctx.actingPhone
+        ? { phone: ctx.actingPhone }
+        : await prisma.user.findUnique({ where: { id: ctx.userId }, select: { phone: true } });
       if (!user?.phone) {
         throw new ValidationError(
           "Seu usuário não tem telefone cadastrado (Configurações › Usuários): sem ele não dá para saber em que grupos você está.",

@@ -17,6 +17,7 @@ function toEntity(row: UserRow): User {
     role: row.role as UserRole,
     cpf: fieldCipher.decrypt(row.cpf),
     phone: row.phone,
+    extraPhones: row.extraPhones ?? [],
     birthDate: row.birthDate,
     lastLoginAt: row.lastLoginAt,
     pwaFirstUsedAt: row.pwaFirstUsedAt,

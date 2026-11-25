@@ -725,10 +725,10 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
     REUSA o aberto (clicar de novo não invalida o link já enviado).
 - `GET /users?q=&role=ADMIN|AGENT&page=&pageSize=` → lista paginada `{ items: [{ id, name, email, role, lastLoginAt,
   pwaFirstUsedAt, pwaLastUsedAt, pwaInstalledAt, createdAt }], total, page, pageSize }`
-- `GET /users/:id` → item + `cpf` (só dígitos), `birthDate`, `updatedAt` (nunca o hash de senha)
-- `POST /users` `{ name, email, cpf, birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
+- `GET /users/:id` → item + `cpf` (só dígitos), `phone`, `extraPhones` (outros números da mesma pessoa, só dígitos: o bot do WhatsApp atende por eles como ela), `birthDate`, `updatedAt` (nunca o hash de senha)
+- `POST /users` `{ name, email, cpf, phone?, extraPhones?[] (até 5; telefone que já é de outro usuário → 409 `fields.phone`/`fields.extraPhones`), birthDate?, password (≥ 8), role (ADMIN|AGENT) }` → 201 + detalhe. Só ADMIN (403).
   E-mail repetido → 409 `fields.email`.
-- `PUT /users/:id` `{ name, email, cpf, birthDate?, role }` → detalhe. ADMIN edita qualquer um; AGENT só a si (403) e o
+- `PUT /users/:id` `{ name, email, cpf, phone?, extraPhones?[] (só ADMIN grava; ausente = mantém), birthDate?, role }` → detalhe. ADMIN edita qualquer um; AGENT só a si (403) e o
   `role` dele é IGNORADO (mantém o atual — sem autopromoção).
 - `PUT /users/:id/password` `{ currentPassword, newPassword (≥ 8) }`. A própria: confirma com a senha atual → **200
   `{ token }`** (os tokens anteriores dela morrem; troque o guardado por este). ADMIN trocando a de outro confirma com

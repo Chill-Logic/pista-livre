@@ -37,6 +37,17 @@ const phone = z
   .refine((v) => v === "" || (v.length >= 10 && v.length <= 13), "Telefone inválido")
   .transform((v) => v || null);
 
+export const MAX_EXTRA_PHONES = 5;
+
+// Other numbers of the same person. Blank entries are dropped; absent =
+// undefined (the service keeps what is stored). Repeats are removed in the service.
+const extraPhones = z
+  .array(z.string().nullable())
+  .optional()
+  .transform((list) => list?.map((v) => (v ? onlyDigits(v) : "")).filter((v) => v !== ""))
+  .refine((list) => !list || list.every((v) => v.length >= 10 && v.length <= 13), "Telefone inválido")
+  .refine((list) => !list || list.length <= MAX_EXTRA_PHONES, `No máximo ${MAX_EXTRA_PHONES} outros telefones`);
+
 export const createUserSchema = z.object({
   name: z.string().trim().min(1, "Nome é obrigatório").max(120),
   email: z
@@ -46,6 +57,7 @@ export const createUserSchema = z.object({
     .email("E-mail inválido"),
   cpf,
   phone,
+  extraPhones,
   birthDate,
   password: z.string().min(8, "A senha deve ter ao menos 8 caracteres"),
   role: z.enum(USER_ROLES, {
@@ -58,6 +70,7 @@ export const updateUserSchema = z.object({
   email: z.string().trim().toLowerCase().email("E-mail inválido"),
   cpf,
   phone,
+  extraPhones,
   birthDate,
   role: z.enum(USER_ROLES, {
     errorMap: () => ({ message: "Perfil inválido" }),

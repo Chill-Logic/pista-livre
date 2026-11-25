@@ -525,6 +525,9 @@ model User {
   role                 UserRole  @default(AGENT)
   cpf                  String? // nullable p/ registros antigos; obrigatório nas validações novas
   phone                String? // só dígitos (DDD + número); opcional
+  // Outros números da MESMA pessoa (ex.: o celular da empresa que ela usa): o
+  // Livrinho no WhatsApp atende por eles como se fosse ela. Só dígitos.
+  extraPhones          String[]  @default([])
   // Data de nascimento (data de calendário — formatar em UTC). Opcional:
   // usuários antigos não têm. Alimenta o banner de aniversariantes do painel.
   birthDate            DateTime?

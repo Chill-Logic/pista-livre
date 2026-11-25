@@ -322,6 +322,7 @@ export const POST = apiRoute(async (req) => {
     clientId: staff.clientId,
     document,
     ...(surface === "whatsapp" ? { surface: "whatsapp" as const } : {}),
+    ...(surface === "whatsapp" && staff.actingPhone ? { actingPhone: staff.actingPhone } : {}),
     ...(conversationKey ? { conversationKey } : {}),
     // Private only when the bridge says so (a group never falls back to "private").
     ...(surface === "whatsapp" && (body.conversation as { group?: unknown } | undefined)?.group === false

@@ -1,4 +1,4 @@
-import { samePhone } from "@/core/shared/phone";
+import { ownsPhone, phonesOf } from "@/core/shared/phone";
 import { prisma } from "@/infra/db/prisma";
 
 /**
@@ -13,9 +13,9 @@ export async function teamNamesByPhone(phones: unknown[]): Promise<Map<string, s
   ];
   const out = new Map<string, string>();
   if (wanted.length === 0) return out;
-  const users = await prisma.user.findMany({ where: { phone: { not: null } }, select: { name: true, phone: true } });
+  const users = await prisma.user.findMany({ select: { name: true, phone: true, extraPhones: true } });
   for (const phone of wanted) {
-    const user = users.find((u) => u.phone && samePhone(u.phone, phone));
+    const user = users.find((u) => ownsPhone(u, phone));
     if (user) out.set(phone, user.name);
   }
   return out;
@@ -28,12 +28,12 @@ const fold = (s: string) =>
     .toLowerCase()
     .trim();
 
-/** Phones of the team members whose registered name contains this ("jessica" → Jessica Souza's). */
+/** Phones (main and extra) of the team members whose registered name contains this ("jessica" → Jessica Souza's). */
 export async function teamPhonesByName(name: string | undefined): Promise<string[]> {
   const key = name ? fold(name) : "";
   if (key.length < 3) return [];
-  const users = await prisma.user.findMany({ where: { phone: { not: null } }, select: { name: true, phone: true } });
-  return users.filter((u) => u.phone && fold(u.name).includes(key)).map((u) => u.phone as string).slice(0, 5);
+  const users = await prisma.user.findMany({ select: { name: true, phone: true, extraPhones: true } });
+  return users.filter((u) => fold(u.name).includes(key)).flatMap(phonesOf).slice(0, 10);
 }
 
 /** "QUEM É QUEM" for the chat's context: the WhatsApp name → the registered one. */

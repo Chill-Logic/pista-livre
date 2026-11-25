@@ -46,3 +46,19 @@ export function samePhone(a: string, b: string): boolean {
   const x = key(a);
   return x.length >= 10 && x === key(b);
 }
+
+/** Someone with a main phone and, maybe, other numbers of their own. */
+export interface PhoneOwner {
+  phone: string | null;
+  extraPhones?: string[] | null;
+}
+
+/** Every number of the person: the main one first, then the extra ones. */
+export function phonesOf(owner: PhoneOwner): string[] {
+  return [owner.phone, ...(owner.extraPhones ?? [])].filter((p): p is string => !!p);
+}
+
+/** True when this number is one of the person's (main or extra). */
+export function ownsPhone(owner: PhoneOwner, phone: string): boolean {
+  return phonesOf(owner).some((p) => samePhone(p, phone));
+}

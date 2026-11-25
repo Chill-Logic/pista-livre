@@ -11,6 +11,11 @@ export interface User {
   cpf: string | null;
   /** Digits only (area code + number). null = not informed. */
   phone: string | null;
+  /**
+   * Other numbers of the same person (the company's mobile they use): the
+   * WhatsApp bot answers them as this user. Digits only; never the main one.
+   */
+  extraPhones: string[];
   /** Birth date (calendar date — format in UTC). null = not collected. */
   birthDate: Date | null;
   lastLoginAt: Date | null;
