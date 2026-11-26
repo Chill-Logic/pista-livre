@@ -32,6 +32,9 @@ export async function customerDebtsView(customerId: string) {
       incurredAt: s.debt.incurredAt,
       startsAt: s.debt.startsAt,
       notes: s.debt.notes,
+      /** The maintenance / expense of ours the customer pays back (null = none). */
+      maintenanceId: s.debt.maintenanceId,
+      expenseId: s.debt.expenseId,
       createdAt: s.debt.createdAt,
       paidFromRent: s.paidFromRent,
       paidDirect: s.paidDirect,
@@ -80,5 +83,7 @@ export function readCustomerDebtBody(body: Body) {
     incurredAt: str(body.incurredAt),
     startsAt: str(body.startsAt),
     notes: str(body.notes) || null,
+    maintenanceId: str(body.maintenanceId) || null,
+    expenseId: str(body.expenseId) || null,
   };
 }

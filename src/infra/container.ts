@@ -919,7 +919,7 @@ function build(): Container {
     ),
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
-    maintenances: new MaintenanceService(maintenanceRepo),
+    maintenances: new MaintenanceService(maintenanceRepo, rentalRepo),
     suppliers: new SupplierService(supplierRepo, paymentCards),
     paymentCards,
     exchangeRates,

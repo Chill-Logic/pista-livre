@@ -25,6 +25,10 @@ export interface CustomerDebt {
   /** Começa a abater a partir deste dia — antes dele, a diária é só aluguel. */
   startsAt: Date;
   notes: string | null;
+  /** A manutenção nossa que o cliente ressarce (null = não veio de uma). */
+  maintenanceId: string | null;
+  /** A despesa nossa que o cliente ressarce (null = não veio de uma). */
+  expenseId: string | null;
   createdByUserId: string | null;
   createdAt: Date;
 }

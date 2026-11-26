@@ -12,6 +12,8 @@ export interface CustomerDebtData {
   incurredAt: Date;
   startsAt: Date;
   notes: string | null;
+  maintenanceId?: string | null;
+  expenseId?: string | null;
   createdByUserId: string | null;
 }
 
@@ -19,7 +21,7 @@ export interface CustomerDebtRepository {
   create(data: CustomerDebtData): Promise<CustomerDebt>;
   update(
     id: string,
-    data: Omit<CustomerDebtData, "customerId" | "createdByUserId">,
+    data: Omit<CustomerDebtData, "customerId" | "createdByUserId" | "maintenanceId" | "expenseId">,
   ): Promise<CustomerDebt>;
   findById(id: string): Promise<CustomerDebt | null>;
   byIds(ids: string[]): Promise<CustomerDebt[]>;

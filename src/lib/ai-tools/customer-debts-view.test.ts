@@ -11,14 +11,14 @@ const ruan: CustomerDebtsOverview = {
     {
       debt: {
         id: "d1", customerId: "c1", origin: "CLAIM", description: "Franquia Seguro", amount: 1870.44,
-        incurredAt: d("2026-07-31"), startsAt: d("2026-10-06"), notes: null, createdByUserId: null, createdAt: d("2026-10-06"),
+        incurredAt: d("2026-07-31"), startsAt: d("2026-10-06"), notes: null, maintenanceId: null, expenseId: null, createdByUserId: null, createdAt: d("2026-10-06"),
       },
       paidFromRent: 497.14, paidDirect: 0, balance: 1373.3, settledAt: null, payments: [],
     },
     {
       debt: {
         id: "d2", customerId: "c1", origin: "SETTLEMENT", description: "Diferença do pix da pastilha de freio", amount: 10,
-        incurredAt: d("2026-07-22"), startsAt: d("2026-11-12"), notes: "troco não devolvido", createdByUserId: null, createdAt: d("2026-11-12"),
+        incurredAt: d("2026-07-22"), startsAt: d("2026-11-12"), notes: "troco não devolvido", maintenanceId: null, expenseId: null, createdByUserId: null, createdAt: d("2026-11-12"),
       },
       paidFromRent: 0, paidDirect: 0, balance: 10, settledAt: null, payments: [],
     },

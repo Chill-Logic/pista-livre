@@ -1111,15 +1111,23 @@ model CustomerDebt {
   incurredAt      DateTime // dia do fato (o "15/09" do sinistro)
   startsAt        DateTime // começa a abater a partir de (data de calendário)
   notes           String?
+  // De onde veio a conta que repassamos ao cliente (opcional): a manutenção
+  // ou a despesa NOSSA que ele deve ressarcir. Só vínculo — o valor é o do débito.
+  maintenanceId   String?
+  expenseId       String?
   createdByUserId String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  customer Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  payments CustomerDebtPayment[]
+  customer    Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  payments    CustomerDebtPayment[]
+  maintenance Maintenance?          @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
+  expense     Expense?              @relation(fields: [expenseId], references: [id], onDelete: SetNull)
 
   @@index([customerId])
   @@index([companyId])
+  @@index([maintenanceId])
+  @@index([expenseId])
   @@map("customer_debts")
 }
 
@@ -1408,6 +1416,7 @@ model Maintenance {
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
   reimbursementRequests ReimbursementRequest[]
+  customerDebts         CustomerDebt[]
 
   @@index([vehicleId])
   @@index([rentalId])
@@ -1714,6 +1723,7 @@ model Expense {
   // Custo com lançamento não se exclui (o histórico some junto): inativa.
   supplier    Supplier?    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   vehicle     Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  customerDebts CustomerDebt[]
 
   @@index([companyId])
   @@index([supplierId])

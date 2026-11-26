@@ -19,7 +19,10 @@ export interface CreateMaintenanceData {
 export type UpdateMaintenanceData = Omit<
   CreateMaintenanceData,
   "vehicleId" | "rentalId" | "performedByUserId" | "performedByCustomerId"
->;
+> & {
+  /** undefined = keeps the rental; null = unlinks. Always one of the SAME vehicle. */
+  rentalId?: string | null;
+};
 
 /** Read model for the global maintenance list. */
 export interface MaintenanceListItem {

@@ -23,6 +23,8 @@ function toEntity(row: CustomerDebtRow): CustomerDebt {
     incurredAt: row.incurredAt,
     startsAt: row.startsAt,
     notes: row.notes,
+    maintenanceId: row.maintenanceId,
+    expenseId: row.expenseId,
     createdByUserId: row.createdByUserId,
     createdAt: row.createdAt,
   };
@@ -48,7 +50,7 @@ export class PrismaCustomerDebtRepository implements CustomerDebtRepository {
 
   async update(
     id: string,
-    data: Omit<CustomerDebtData, "customerId" | "createdByUserId">,
+    data: Omit<CustomerDebtData, "customerId" | "createdByUserId" | "maintenanceId" | "expenseId">,
   ): Promise<CustomerDebt> {
     return toEntity(await this.db.customerDebt.update({ where: { id }, data }));
   }

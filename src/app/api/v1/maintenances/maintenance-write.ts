@@ -32,5 +32,7 @@ export function readMaintenanceBody(body: Record<string, unknown>) {
     cost: optNumber(body.cost),
     provider: body.provider == null ? "" : String(body.provider),
     description: body.description == null ? "" : String(body.description),
+    // Only on edit (create reads it apart): absent = keep, "" / null = unlink.
+    ...("rentalId" in body ? { rentalId: body.rentalId == null ? null : String(body.rentalId) } : {}),
   };
 }

@@ -66,6 +66,9 @@ export interface CustomerDebtInput {
   incurredAt: string;
   startsAt: string;
   notes?: string | null;
+  /** Só na criação: a manutenção/despesa nossa que o cliente vai ressarcir. */
+  maintenanceId?: string | null;
+  expenseId?: string | null;
 }
 
 /**
@@ -175,6 +178,8 @@ export class CustomerDebtService {
     return this.repo.create({
       customerId,
       ...validate(input),
+      maintenanceId: input.maintenanceId || null,
+      expenseId: input.expenseId || null,
       createdByUserId,
     });
   }

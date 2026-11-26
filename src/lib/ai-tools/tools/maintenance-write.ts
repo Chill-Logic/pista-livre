@@ -128,6 +128,8 @@ const adjustSchema = z.object({
   custo: z.number().min(0).max(1_000_000).optional(),
   oficina: z.string().trim().max(160).optional(),
   descricao: z.string().trim().max(2000).optional(),
+  /** Rental of the SAME vehicle (= the customer); "" or "nenhuma" unlinks. */
+  locacao_id: z.string().trim().max(60).optional(),
   anexos: fileList(MAINTENANCE_FILE_KINDS),
 });
 
@@ -141,7 +143,41 @@ const debtSchema = z.object({
   observacoes: z.string().trim().max(2000).optional(),
   anexos: fileList(DEBT_FILE_KINDS),
   mesmo_que_pareca_repetido: z.boolean().optional(),
+  manutencao_id: z.string().trim().min(1).max(60).optional(),
+  despesa_id: z.string().trim().min(1).max(60).optional(),
 });
+
+/** The cost of ours a customer debt passes on (maintenance or expense). */
+async function debtSource(maintenanceId?: string, expenseId?: string) {
+  if (maintenanceId && expenseId) throw new ValidationError("Use manutencao_id OU despesa_id, não os dois.");
+  if (maintenanceId) {
+    const m = await prisma.maintenance.findUnique({ where: { id: maintenanceId }, include: { vehicle: { select: { plate: true } } } });
+    if (!m) throw new ValidationError("Manutenção não encontrada. Busque com buscar_manutencoes.");
+    const what = `${MAINTENANCE_TYPE_LABELS[m.type] ?? m.type} na ${m.vehicle.plate} em ${day(m.performedAt)}`;
+    return {
+      maintenanceId: m.id,
+      expenseId: null,
+      amount: money(m.cost),
+      day: m.performedAt.toISOString().slice(0, 10),
+      description: `Manutenção ${what.charAt(0).toLowerCase()}${what.slice(1)}`,
+      label: `Manutenção ${what}${m.cost != null ? ` (${brl(money(m.cost)!)})` : ""}`,
+    };
+  }
+  if (expenseId) {
+    const e = await prisma.expense.findUnique({ where: { id: expenseId }, include: { supplier: { select: { name: true } }, vehicle: { select: { plate: true } } } });
+    if (!e) throw new ValidationError("Despesa não encontrada.");
+    const name = e.description ?? e.supplier?.name ?? "Despesa";
+    return {
+      maintenanceId: null,
+      expenseId: e.id,
+      amount: money(e.amount),
+      day: (e.paidAt ?? e.competence).toISOString().slice(0, 10),
+      description: name,
+      label: `Despesa: ${name}${e.vehicle ? ` (${e.vehicle.plate})` : ""}, ${brl(money(e.amount) ?? 0)}`,
+    };
+  }
+  return null;
+}
 
 /**
  * Maintenance history and customer debts, written by the AI (chat + MCP):
@@ -281,7 +317,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "ajustar_manutencao",
     title: "Ajustar manutenção já registrada",
-    description: `Corrige ou completa uma manutenção JÁ registrada (a que você acabou de registrar, ou achada com buscar_manutencoes): manutencao_id + só os campos que mudam — data AAAA-MM-DD, tipo, serviços (substitui a lista), especificações, km (ex.: o do painel na foto), custo, oficina, descrição — e anexos novos para guardar nela (anexo_id + tipo: recibo, nota-fiscal, painel-hodometro, foto…). Não troca o veículo nem a locação (isso é excluir e registrar de novo, na tela). Use em vez de dizer que não dá para alterar. ${CONFIRM_NOTE}`,
+    description: `Corrige ou completa uma manutenção JÁ registrada (a que você acabou de registrar, ou achada com buscar_manutencoes): manutencao_id + só os campos que mudam — data AAAA-MM-DD, tipo, serviços (substitui a lista), especificações, km (ex.: o do painel na foto), custo, oficina, descrição, locacao_id (liga a manutenção a uma locação DO MESMO veículo = ao cliente; "nenhuma" desliga) — e anexos novos para guardar nela (anexo_id + tipo: recibo, nota-fiscal, painel-hodometro, foto…). Não troca o veículo (isso é excluir e registrar de novo, na tela). Para cobrar a manutenção do cliente, use depois lancar_debito_cliente com manutencao_id. Use em vez de dizer que não dá para alterar. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -296,6 +332,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         custo: { type: "number", description: "Em reais" },
         oficina: { type: "string" },
         descricao: { type: "string" },
+        locacao_id: { type: "string", description: "Id da locação (do mesmo veículo) — ou \"nenhuma\" para desligar" },
         anexos: {
           type: "array",
           items: {
@@ -311,9 +348,25 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
       const data = parse(adjustSchema, input);
       const current = await prisma.maintenance.findUnique({
         where: { id: data.manutencao_id },
-        include: { vehicle: { include: VEHICLE_INCLUDE } },
+        include: {
+          vehicle: { include: VEHICLE_INCLUDE },
+          rental: { select: { code: true, customer: { select: { name: true } } } },
+        },
       });
       if (!current) throw new ValidationError("Manutenção não encontrada. Busque com buscar_manutencoes.");
+      const unlink = data.locacao_id !== undefined && ["", "nenhuma", "null"].includes(data.locacao_id.toLowerCase());
+      let nextRental: { id: string; code: string; customer: { name: string } } | null | undefined;
+      if (unlink) nextRental = null;
+      else if (data.locacao_id) {
+        const r = await prisma.rental.findFirst({
+          where: { OR: [{ id: data.locacao_id }, { code: data.locacao_id.toUpperCase() }] },
+          select: { id: true, code: true, vehicleId: true, customer: { select: { name: true } } },
+        });
+        if (!r) throw new ValidationError("Locação não encontrada. Busque com buscar_locacoes.");
+        if (r.vehicleId !== current.vehicleId) throw new ValidationError(`A ${r.code} é de outro veículo, não da ${current.vehicle.plate}.`);
+        nextRental = r;
+      }
+      const rentalText = (r: { code: string; customer: { name: string } } | null) => (r ? `${r.code} (${r.customer.name})` : "—");
       const performedAt = data.data ? new Date(`${data.data}T00:00:00Z`) : current.performedAt;
       if (performedAt > todayCalendarInBrasilia()) throw new ValidationError("A data da manutenção está no futuro.");
       const services = data.servicos ?? current.services;
@@ -349,6 +402,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         ],
         ["Oficina", show(current.provider), show(next.provider)],
         ["Descrição", show(current.description), show(next.description)],
+        ["Locação", rentalText(current.rental), rentalText(nextRental === undefined ? current.rental : nextRental)],
       ];
       const changed = changes.filter(([, before, after]) => before !== after);
       if (!changed.length && !files.length) throw new ValidationError("Nada muda nessa manutenção com esses dados.");
@@ -362,7 +416,11 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           ...Object.fromEntries(changed.map(([field, before, after]) => [field, `${before} → ${after}`])),
           "Anexos novos": files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
         },
-        payload: { id: current.id, maintenance: next, files },
+        payload: {
+          id: current.id,
+          maintenance: { ...next, ...(nextRental !== undefined ? { rentalId: nextRental?.id ?? null } : {}) },
+          files,
+        },
       };
     },
     async execute(payload) {
@@ -382,7 +440,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "lancar_debito_cliente",
     title: "Lançar débito do cliente",
-    description: `Lança um débito DO CLIENTE com a empresa (o que ele nos deve): origem (${CUSTOMER_DEBT_ORIGINS.map((o) => `${o} = ${CUSTOMER_DEBT_ORIGIN_LABELS[o]}`).join(", ")}), valor, data do fato (AAAA-MM-DD), a partir de quando abate (padrão: hoje; o débito é abatido pela parte da diária para débito e por pagamentos diretos), descrição, observações e anexos (anexo_id + tipo). Busque o cliente antes com buscar_clientes. Débito igual (mesmo cliente, origem, valor e dia) é recusado; se a pessoa disser que é outro, chame de novo com mesmo_que_pareca_repetido. Não cobra nada nem gera boleto. ${CONFIRM_NOTE}`,
+    description: `Lança um débito DO CLIENTE com a empresa (o que ele nos deve): origem (${CUSTOMER_DEBT_ORIGINS.map((o) => `${o} = ${CUSTOMER_DEBT_ORIGIN_LABELS[o]}`).join(", ")}), valor, data do fato (AAAA-MM-DD), a partir de quando abate (padrão: hoje; o débito é abatido pela parte da diária para débito e por pagamentos diretos), descrição, observações e anexos (anexo_id + tipo). Para repassar ao cliente uma conta NOSSA, passe manutencao_id (manutenção que ele deve ressarcir; o valor e a descrição vêm dela se não forem informados) ou despesa_id (despesa nossa, ex.: multa que pagamos) — o débito fica ligado a ela e depois é cobrado como qualquer outro (cobrar_saldo_devedor). Busque o cliente antes com buscar_clientes. Débito igual (mesmo cliente, origem, valor e dia) é recusado; se a pessoa disser que é outro, chame de novo com mesmo_que_pareca_repetido. Não cobra nada nem gera boleto. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -404,11 +462,19 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           },
         },
         mesmo_que_pareca_repetido: { type: "boolean" },
+        manutencao_id: { type: "string", description: "Manutenção nossa que o cliente vai ressarcir" },
+        despesa_id: { type: "string", description: "Despesa nossa que o cliente vai ressarcir" },
       },
-      required: ["cliente_id", "origem", "valor", "data_do_fato"],
+      required: ["cliente_id", "origem"],
     },
     async prepare(input) {
-      const data = parse(debtSchema, input);
+      const parsed = parse(debtSchema.extend({ valor: debtSchema.shape.valor.optional(), data_do_fato: isoDay.optional() }), input);
+      const source = await debtSource(parsed.manutencao_id, parsed.despesa_id);
+      const valor = parsed.valor ?? source?.amount ?? null;
+      const dataDoFato = parsed.data_do_fato ?? source?.day ?? null;
+      if (!valor) throw new ValidationError("Diga o valor do débito.");
+      if (!dataDoFato) throw new ValidationError("Diga o dia do fato (AAAA-MM-DD).");
+      const data = { ...parsed, valor, data_do_fato: dataDoFato, descricao: parsed.descricao ?? source?.description };
       const customer = await prisma.customer.findUnique({ where: { id: data.cliente_id }, select: { id: true, name: true } });
       if (!customer) throw new ValidationError("Cliente não encontrado. Busque com buscar_clientes.");
       const startsAt = data.abater_a_partir_de ?? day(todayCalendarInBrasilia())!;
@@ -432,6 +498,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           "Dia do fato": data.data_do_fato,
           "Abate a partir de": startsAt,
           Descrição: data.descricao || null,
+          "Repassa a conta": source?.label ?? null,
           Observações: data.observacoes || null,
           Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
           "Débitos que ele já tem": existing.length
@@ -447,6 +514,8 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
             startsAt,
             description: data.descricao ?? null,
             notes: data.observacoes ?? null,
+            maintenanceId: source?.maintenanceId ?? null,
+            expenseId: source?.expenseId ?? null,
           },
           files,
         },

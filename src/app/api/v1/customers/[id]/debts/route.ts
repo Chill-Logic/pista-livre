@@ -23,7 +23,8 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 
 /**
  * POST /api/v1/customers/:id/debts {origin (CLAIM|DAMAGES|TRAFFIC_FINE|
- * SETTLEMENT|OTHER), description?, amount, incurredAt, startsAt, notes?} → 201
+ * SETTLEMENT|OTHER), description?, amount, incurredAt, startsAt, notes?,
+ * maintenanceId?, expenseId? (the cost of ours being passed on)} → 201
  * view. Attachments (the customer can read them): POST /documents
  * ownerType=CUSTOMER_DEBT.
  */
@@ -32,6 +33,10 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const { id } = await params;
   await container.customers.getById(id); // 404
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
-  await container.customerDebts.create(id, readCustomerDebtBody(body), staff.id);
+  const input = readCustomerDebtBody(body);
+  // The source must exist (404 with the right name, not a FK error).
+  if (input.maintenanceId) await container.maintenances.getById(input.maintenanceId);
+  if (input.expenseId) await container.expenses.getById(input.expenseId);
+  await container.customerDebts.create(id, input, staff.id);
   return NextResponse.json(await customerDebtsView(id), { status: 201 });
 });

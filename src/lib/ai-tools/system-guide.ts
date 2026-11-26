@@ -382,6 +382,34 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "cobrar-do-cliente",
+    area: "Cobrança e financeiro",
+    title: "Cobrar do cliente uma manutenção ou despesa nossa",
+    keywords: [
+      "cobrar do cliente", "repassar custo", "repassar manutenção", "débito do cliente", "lançar débito",
+      "cliente paga a manutenção", "avaria", "multa que pagamos", "ressarcir", "ligar manutenção à locação",
+      "manutenção sem cliente", "trocar locação da manutenção",
+    ],
+    text: [
+      "Na manutenção: \"Editar\" agora tem o campo \"Locação / cliente\" — escolha uma locação do mesmo veículo (ou \"Nenhuma\", se o custo é só da empresa).",
+      "Para o cliente pagar: na tela da manutenção, \"Cobrar do cliente\". Vem preenchido com o cliente da locação, o valor e o dia da manutenção; ajuste se for cobrar só uma parte. Vira um débito do cliente ligado à manutenção, e a tela passa a mostrar \"Cobrada de Fulano\".",
+      "Despesa nossa (ex.: multa que a empresa pagou): em Financeiro › Contas do mês, na linha já lançada, o ícone de mão com moedas (\"Cobrar de um cliente\") faz o mesmo — escolha o cliente.",
+      "Depois é um débito como os outros: abate pela parte da diária para débitos, por pagamento à vista ou pelo link de \"Cobrar saldo devedor\" na ficha do cliente.",
+      "Pelo assistente (chat ou WhatsApp): \"cobra do Fulano a manutenção da TUJ-4I72\" — ele usa a manutenção como origem e mostra a prévia antes. Também liga uma manutenção a uma locação (\"essa manutenção é da LOC-…\").",
+    ].join("\n"),
+  },
+  {
+    id: "baixa-custo-fixo",
+    area: "Cobrança e financeiro",
+    title: "Dar baixa num custo fixo (contador, rastreador, seguro) com o comprovante",
+    keywords: ["baixa", "dar baixa", "pagar conta", "custo fixo", "contador", "comprovante", "boleto pago", "conta do mês paga"],
+    text: [
+      "Na tela: Financeiro › Contas do mês › \"Registrar\" na linha do custo, com situação Paga, o dia e o comprovante anexado.",
+      "Pelo assistente (chat ou WhatsApp): mande o comprovante e diga \"paguei o contador de novembro\". Ele acha o custo, usa o valor do comprovante (ou o mensal), mostra a prévia e só grava depois do seu \"sim\", com o comprovante guardado na conta. Se o mês já está pago, ele avisa.",
+      "Liberar em Configurações › Integrações › Permissões: \"Dar baixa em custo fixo do mês\".",
+    ].join("\n"),
+  },
+  {
     id: "notas",
     area: "Locação e contrato",
     title: "Notas da equipe na locação e no cliente (texto, arquivos e áudio)",

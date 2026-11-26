@@ -75,10 +75,10 @@ export const POST = apiRoute(async (req) => {
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
 
   const m = await container.maintenances.create({
+    ...readMaintenanceBody(body),
     vehicleId,
     rentalId,
     performedByUserId: staff.id,
-    ...readMaintenanceBody(body),
   } as never);
   return NextResponse.json(await maintenanceDetail(m.id), { status: 201 });
 });

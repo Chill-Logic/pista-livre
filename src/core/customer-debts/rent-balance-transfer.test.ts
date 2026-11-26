@@ -43,7 +43,7 @@ function setup(withSinistro = true) {
     debts.set("sinistro", {
       id: "sinistro", customerId: "c1", origin: "CLAIM", description: null, amount: 1000,
       incurredAt: day("2026-10-01"), startsAt: day("2026-10-01"), notes: null,
-      createdByUserId: null, createdAt: day("2026-10-01"),
+      maintenanceId: null, expenseId: null, createdByUserId: null, createdAt: day("2026-10-01"),
     });
   }
   let seq = 0;

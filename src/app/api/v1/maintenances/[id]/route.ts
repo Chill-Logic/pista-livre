@@ -18,8 +18,9 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
 
 /**
  * PUT /api/v1/maintenances/:id {type, performedAt, services[], serviceDetails?,
- * mileage?, cost?, provider?, description?} → detail. Never moves it to another
- * vehicle/rental nor changes who registered it (like the gestão).
+ * mileage?, cost?, provider?, description?, rentalId?} → detail. Never moves it
+ * to another vehicle nor changes who registered it; rentalId (a rental of the
+ * same vehicle, null = none) is changed only when sent.
  */
 export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
