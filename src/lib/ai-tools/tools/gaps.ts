@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { AI_GAP_REASONS } from "@/core/ai-tools/ai-tool.entity";
-import { type AiTool, parse } from "../shared";
+import { ForbiddenError } from "@/core/shared/errors";
+import { env } from "@/infra/config/env";
+import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
+import { formatDateTime } from "@/lib/format";
+import { type AiTool, isoDay, parse } from "../shared";
 
 export const GUIDE_TOOL = "guiar_na_tela";
 const GUIDE_KINDS = ["mostrar_origem", "ensinar_preencher"] as const;
@@ -115,6 +120,71 @@ export const GAP_TOOLS: AiTool[] = [
     async run(input) {
       parse(gap, input);
       return { registrado: true };
+    },
+  },
+];
+
+const gapsQuery = z.object({ de: isoDay.optional(), ate: isoDay.optional() });
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** A calendar day in Brasília, as Auditoria › Lacunas reads the period. */
+const brasiliaDay = (d: string) => new Date(`${d}T00:00:00-03:00`);
+
+/**
+ * Auditoria › Lacunas through the AI: the questions reported with
+ * registrar_pergunta_sem_resposta and the tools refused for lack of
+ * permission. Same report as GET /api/v1/ai/audit/gaps — ADMIN only, checked
+ * here too (it shows what everyone asked), and never in a WhatsApp group.
+ */
+export const GAP_ADMIN_TOOLS: AiTool[] = [
+  {
+    name: "ver_lacunas",
+    title: "Ver lacunas",
+    description:
+      "Só para administrador: o que perguntaram à IA (no chat, no WhatsApp ou pelo MCP) e ela não soube responder — as perguntas registradas com registrar_pergunta_sem_resposta, com o motivo (sem_ferramenta, sem_permissao, dado_insuficiente), quem perguntou e quando — e as ferramentas recusadas por falta de permissão, com quantas vezes e quem tentou. É a tela Auditoria › Lacunas. Use para \"o que a IA não soube responder?\", \"quais ferramentas faltam?\", \"quem ficou sem permissão?\". Período opcional (de/ate, AAAA-MM-DD); sem período, tudo. Traz as 100 perguntas mais recentes; o total e a contagem por motivo valem para o período inteiro.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        de: { type: "string", description: "Desde este dia (AAAA-MM-DD), inclusive" },
+        ate: { type: "string", description: "Até este dia (AAAA-MM-DD), inclusive" },
+      },
+    },
+    async run(input, ctx) {
+      const data = parse(gapsQuery, input);
+      const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { role: true } });
+      if (user?.role !== "ADMIN") throw new ForbiddenError("Só o administrador vê as lacunas.");
+      // In a WhatsApp group everyone reads the answer: what the whole team asked stays out of it.
+      if (ctx.surface === "whatsapp" && ctx.privateChat !== true) {
+        throw new ForbiddenError("As lacunas não aparecem no grupo: peça na conversa privada com o bot, no sistema ou pelo MCP.");
+      }
+      const report = await container.aiPermissions.gaps({
+        from: data.de ? brasiliaDay(data.de) : undefined,
+        to: data.ate ? new Date(brasiliaDay(data.ate).getTime() + DAY_MS) : undefined,
+      });
+      return {
+        periodo: { de: data.de ?? null, ate: data.ate ?? null },
+        perguntas_sem_resposta: {
+          total: report.questions.total,
+          por_motivo: report.questions.byReason.map((r) => ({ motivo: r.reason, quantas: r.count })),
+          mais_recentes: report.questions.items.map((q) => ({
+            quando: formatDateTime(q.createdAt),
+            canal: q.channel,
+            quem: q.userName,
+            app: q.clientName,
+            pergunta: q.question,
+            motivo: q.reason,
+            detalhe: q.detail,
+          })),
+        },
+        ferramentas_recusadas: report.denied.map((d) => ({
+          ferramenta: d.tool,
+          vezes: d.count,
+          quem_tentou: d.people,
+          ultima_vez: formatDateTime(d.lastAt),
+        })),
+        tela: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/auditoria/lacunas`,
+      };
     },
   },
 ];

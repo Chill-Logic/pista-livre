@@ -8,7 +8,7 @@ import { CRM_WRITE_TOOLS } from "./tools/crm-write";
 import { DRAFT_TOOLS } from "./tools/draft";
 import { EXPENSE_WRITE_TOOLS } from "./tools/expense-write";
 import { FINANCE_TOOLS } from "./tools/finance";
-import { GAP_TOOLS } from "./tools/gaps";
+import { GAP_ADMIN_TOOLS, GAP_TOOLS } from "./tools/gaps";
 import { GUIDE_TOOLS } from "./tools/guide";
 import { MAINTENANCE_WRITE_TOOLS } from "./tools/maintenance-write";
 import { OPERATIONS_TOOLS } from "./tools/operations";
@@ -59,6 +59,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Parceiros (escrita)", PARTNER_CONTRACT_WRITE_TOOLS],
   ["Documento no editor", DRAFT_TOOLS],
   ["Busca", SEARCH_TOOLS],
+  ["Auditoria", GAP_ADMIN_TOOLS],
   ["Sempre ligada", [...GUIDE_TOOLS, ...GAP_TOOLS]],
 ];
 
