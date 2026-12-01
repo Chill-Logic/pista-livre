@@ -928,6 +928,20 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   assinatura. Evento `partner_contract.updated` (staff) quando termos/calculadora mudam (chat, MCP ou tela).
   Ferramenta `ajustar_contrato_de_parceiro` (kind draft: SEM confirmação, só enquanto `workable`): termos,
   calculadora, `incluir_veiculos`, `refazer_texto`; devolve o estado e "quanto o parceiro recebe" no mês.
+- **Calcular repasse** (2026-11-30, backend 1.67.0): **`GET /partner-contracts/:id/payout?year=2026&month=11`**
+  (padrão: o mês atual em Brasília; qualquer situação — rascunho = simulação com os dados reais; nada é gravado) →
+  `{year, month, monthLabel, from, through, daysInMonth, partial, draft, mode, type, vehicles[{vehicleId, label,
+  plate, contractDays, paidDays, latePaidDays, unpaidDays, received, gross, fee, maintenanceCost, maintenanceShare,
+  net, rentals[{rentalId, code, customerName, rentedDays, paidDays, latePaidDays, paidLaterDays, unpaidDays,
+  waivedDays, discountDays, upcomingDays, received, value}], maintenances[{id, performedAt, cost, payer, payerLabel,
+  description, counted}]}], totals{paidDays, latePaidDays, unpaidDays, received, gross, fee, maintenanceCost,
+  maintenanceShare, subtotal, carryIn, payout, carryOut}, rule, warnings[], summaryText}`. Conta pura em
+  `core/partners/partner-payout.ts` (testada): mês civil; FIXED = valor fixo ÷ dias do mês × dias alugados e pagos
+  (razão de dias do aluguel, distribuição "mais antiga primeiro"), menos a taxa e a parte da manutenção que a
+  empresa pagou; SHARE = sobre o aluguel RECEBIDO no mês; dia pago em atraso entra no mês do pagamento; dia pago só
+  com desconto não conta; saldo negativo vai para o mês seguinte (cadeia desde o início do contrato). Seguro e
+  rastreador a cargo do parceiro não entram (aviso). Fatos carregados em `infra/partners/partner-payout-source.ts`.
+  Ferramenta `calcular_repasse` (chat e MCP, `defaultOff`).
 - **Repasse fixo no investimento + taxa sobre o repasse** (2026-11-22, backend 1.56.0): `payoutMode: "FIXED"` vale
   também em `type: "INVESTMENT"` (aí `shareBase`/`sharePercent` ficam null); em FIXED, `adminFeePercent` é a taxa da
   empresa SOBRE o repasse (R$ 1.000 com 5% → até R$ 950) e `adminFeeFixed` é sempre null. A simulação devolve

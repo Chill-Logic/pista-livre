@@ -18,7 +18,7 @@ const PAGES: { pattern: RegExp; describe: (id: string) => string }[] = [
   },
   {
     pattern: /^\/parceiros\/contratos\/([^/]+)(\/editar)?\/?$/,
-    describe: (id) => `A pessoa está no contrato de parceiro de id ${id} (ver_contrato_de_parceiro).`,
+    describe: (id) => `A pessoa está no contrato de parceiro de id ${id} (ver_contrato_de_parceiro; repasse de um mês: calcular_repasse)`,
   },
   {
     pattern: /^\/parceiros\/(?!novo\/?$)([^/]+)(\/editar)?\/?$/,

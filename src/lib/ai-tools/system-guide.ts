@@ -527,6 +527,26 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "repasse-do-parceiro",
+    area: "Parceiros",
+    title: "Calcular o repasse do parceiro (extrato do mês)",
+    keywords: [
+      "calcular repasse", "quanto o parceiro recebe no mês", "repasse do mês", "extrato do parceiro", "extrato do contrato", "demonstrativo do repasse",
+      "dias pagos do parceiro", "repasse de novembro", "fechar o repasse", "quanto pagar ao parceiro", "resumo do repasse", "copiar resumo",
+      "saldo para o próximo mês", "dia pago em atraso", "mês civil",
+    ],
+    text: [
+      "Operação › Parceiros › o contrato › \"Calcular repasse\" (em qualquer situação: no rascunho é uma simulação com os dados reais). Escolha o mês e o ano.",
+      "O cálculo é do servidor, com as regras do contrato, sobre o que de fato aconteceu: os veículos do contrato, as locações de cada um e os dias pagos (o mesmo extrato de dias do aluguel do cliente).",
+      "Repasse fixo: cada dia alugado e pago vale o valor fixo ÷ os dias do mês (28 a 31), então um mês inteiro alugado e pago dá o valor cheio. Sai a taxa da empresa e, se o contrato disser, a parte do parceiro na manutenção que a empresa pagou no mês. Repasse por percentual: vale o aluguel RECEBIDO no mês (sem caução, sem multa e juros, sem desconto).",
+      "Dia pago em atraso entra no mês em que o dinheiro chegou (aparece como \"de meses anteriores\"); dia de um mês pago só no mês seguinte aparece como \"pago depois\" e entra lá. Dia pago só com desconto, abonado ou em aberto não gera repasse.",
+      "Se os descontos passarem do repasse, o mês fica em zero e a diferença aparece como \"fica para o próximo mês\" — o mês seguinte já começa descontando.",
+      "Cada veículo abre com as locações (cliente, dias pagos, em aberto, ainda não vencidos, aluguel recebido) e as manutenções do mês (com quem pagou). \"Copiar resumo\" copia o texto pronto para mandar ao parceiro.",
+      "Seguro e rastreador marcados como do parceiro não entram no cálculo (aparece o aviso): desconte à mão. O sistema não paga o repasse: isso é sempre por fora.",
+      "No Livrinho: \"calcula o repasse do Italo de novembro\" (ferramenta \"calcular repasse\", liberada em Configurações › Integrações › Permissões).",
+    ].join("\n"),
+  },
+  {
     id: "financeiro",
     area: "Cobrança e financeiro",
     title: "Financeiro",

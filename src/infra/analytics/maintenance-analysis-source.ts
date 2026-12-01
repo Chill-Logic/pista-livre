@@ -21,7 +21,7 @@ import {
 const RAN = ["ACTIVE", "RETURNED"] as const;
 const SETTLED = ["RECEIVED", "CONFIRMED"] as const;
 
-function payerOf(
+export function payerOf(
   performedByCustomerId: string | null,
   statuses: string[],
 ): MaintenancePayer {

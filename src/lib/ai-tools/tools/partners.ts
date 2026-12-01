@@ -3,6 +3,10 @@ import { matchesSearch } from "@/core/shared/search";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { env } from "@/infra/config/env";
+import { calendarPartsInBrasilia } from "@/core/shared/date";
+import { loadPartnerPayout } from "@/infra/partners/partner-payout-source";
+import { partnerPayoutDto } from "@/lib/partner-payout-dto";
 import {
   PARTNER_COST_LABELS,
   PARTNER_COST_PAYER_LABELS,
@@ -161,6 +165,85 @@ export const PARTNER_TOOLS: AiTool[] = [
           saiu_em: v.leftAt,
         })),
         pdf_gerado_em: c.documentGeneratedAt,
+      };
+    },
+  },
+  {
+    name: "calcular_repasse",
+    title: "Calcular repasse do parceiro",
+    description:
+      "Use para \"quanto o Italo recebe em novembro?\", \"calcula o repasse do mês\", \"quantos dias pagos tiveram os veículos do parceiro\". Repasse de UM mês do calendário de um contrato de parceiro (id ou código PAR-…), em qualquer situação (rascunho = simulação com os dados reais), feito pelo servidor com as regras do contrato: por veículo, as locações e os dias pagos do mês (dia pago em atraso entra no mês em que o dinheiro chegou; dia pago só com desconto não conta), o aluguel recebido, o valor, a taxa da empresa, a manutenção descontada, o saldo vindo de meses anteriores e o total. Devolve também `resumo` (texto pronto para mandar ao parceiro) e os avisos. Não some nem recalcule: repasse os números. ano/mes padrão: o mês atual. O repasse em si é sempre feito por fora. Mande o link da tela.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Id ou código (PAR-…) do contrato" },
+        ano: { type: "integer", description: "Ano (ex.: 2026)" },
+        mes: { type: "integer", description: "Mês, de 1 a 12" },
+      },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id, ano, mes } = parse(
+        byId.extend({ ano: z.number().int().min(2020).max(2100).optional(), mes: z.number().int().min(1).max(12).optional() }),
+        input,
+      );
+      const all = await container.partners.listContracts();
+      const c = all.find((x) => x.id === id || x.code === id.toUpperCase());
+      if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
+      const now = calendarPartsInBrasilia();
+      const year = ano ?? now.year;
+      const month = mes ?? now.month;
+      const [partner, s] = await Promise.all([container.partners.getById(c.partnerId), loadPartnerPayout(c, year, month)]);
+      const dto = partnerPayoutDto(s, { code: c.code, partnerName: partner.name });
+      return {
+        contrato: c.code,
+        parceiro: partner.name,
+        mes: dto.monthLabel,
+        parcial: dto.partial,
+        simulacao_rascunho: dto.draft,
+        regra: dto.rule,
+        veiculos: dto.vehicles.map((v) => ({
+          veiculo: `${v.label} · ${v.plate}`,
+          dias_no_contrato: v.contractDays,
+          dias_pagos: v.paidDays,
+          dias_de_meses_anteriores_pagos_agora: v.latePaidDays,
+          dias_em_aberto: v.unpaidDays,
+          aluguel_recebido: v.received,
+          valor: v.gross,
+          taxa_da_empresa: v.fee,
+          manutencao_do_mes: v.maintenanceCost,
+          manutencao_descontada: v.maintenanceShare,
+          liquido: v.net,
+          locacoes: v.rentals.map((r) => ({
+            locacao: r.code,
+            cliente: r.customerName,
+            dias_pagos: r.paidDays,
+            dias_de_meses_anteriores_pagos_agora: r.latePaidDays,
+            dias_pagos_depois: r.paidLaterDays,
+            dias_em_aberto: r.unpaidDays,
+            dias_abonados_ou_sem_cobranca: r.waivedDays,
+            dias_so_com_desconto: r.discountDays,
+            dias_ainda_nao_vencidos: r.upcomingDays,
+            aluguel_recebido: r.received,
+          })),
+        })),
+        totais: {
+          dias_pagos: dto.totals.paidDays,
+          dias_de_meses_anteriores_pagos_agora: dto.totals.latePaidDays,
+          aluguel_recebido: dto.totals.received,
+          valor: dto.totals.gross,
+          taxa_da_empresa: dto.totals.fee,
+          manutencao_descontada: dto.totals.maintenanceShare,
+          saldo_de_meses_anteriores: dto.totals.carryIn,
+          repasse_do_mes: dto.totals.payout,
+          fica_para_o_proximo_mes: dto.totals.carryOut,
+        },
+        avisos: dto.warnings,
+        resumo: dto.summaryText,
+        link: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/parceiros/contratos/${c.id}/repasse?mes=${year}-${String(month).padStart(2, "0")}`,
       };
     },
   },

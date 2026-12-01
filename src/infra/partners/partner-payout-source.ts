@@ -1,0 +1,110 @@
+/**
+ * Loads the facts of a partner contract's month and hands them to the pure
+ * calculation (`core/partners/partner-payout.ts`): the contract's vehicles,
+ * the rentals of those vehicles (each one's rent statement, oldest-first —
+ * the same days as the customer's statement) and the maintenance with who
+ * paid it. Used by `GET /api/v1/partner-contracts/:id/payout` and the AI tool,
+ * so it imports nothing from `next/*`.
+ */
+import { prisma } from "@/infra/db/prisma";
+import { PrismaRentalRepository } from "@/infra/repositories/prisma-rental.repository";
+import { PrismaPaymentRepository } from "@/infra/repositories/prisma-payment.repository";
+import { PrismaRentReceiptRepository } from "@/infra/repositories/prisma-rent-receipt.repository";
+import { payerOf } from "@/infra/analytics/maintenance-analysis-source";
+import { maintenanceServiceLabel } from "@/lib/labels";
+import { buildRentStatement } from "@/core/rentals/rent-statement";
+import { todayCalendarInBrasilia } from "@/core/shared/date";
+import type { PartnerContract } from "@/core/partners/partner.entity";
+import {
+  partnerPayoutStatement,
+  type PartnerPayoutStatement,
+  type PayoutMaintenance,
+  type PayoutRental,
+  type PayoutVehicle,
+} from "@/core/partners/partner-payout";
+
+/** Rentals that never ran (draft, before the handover is irrelevant: the statement starts it). */
+const SKIPPED = ["DRAFT", "CANCELLED", "WITHDRAWN"] as const;
+
+export async function loadPartnerPayout(
+  contract: PartnerContract,
+  year: number,
+  month: number,
+): Promise<PartnerPayoutStatement> {
+  const vehicleIds = contract.vehicles.map((v) => v.vehicleId);
+  const rentalRepo = new PrismaRentalRepository(prisma);
+  const paymentRepo = new PrismaPaymentRepository(prisma);
+  const receiptRepo = new PrismaRentReceiptRepository(prisma);
+  const today = todayCalendarInBrasilia();
+
+  const [vehicleRows, rentalRows, maintenanceRows] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: { id: { in: vehicleIds } },
+      select: { id: true, plate: true, year: true, model: { select: { name: true, brand: { select: { name: true } } } } },
+    }),
+    prisma.rental.findMany({
+      where: { vehicleId: { in: vehicleIds }, status: { notIn: [...SKIPPED] }, customer: { isTest: false } },
+      select: { id: true },
+    }),
+    prisma.maintenance.findMany({
+      where: { vehicleId: { in: vehicleIds } },
+      select: {
+        id: true,
+        vehicleId: true,
+        performedAt: true,
+        cost: true,
+        description: true,
+        services: true,
+        performedByCustomerId: true,
+        reimbursementRequests: { select: { status: true } },
+      },
+    }),
+  ]);
+
+  const byId = new Map(vehicleRows.map((v) => [v.id, v]));
+  const vehicles: PayoutVehicle[] = contract.vehicles.map((link) => {
+    const v = byId.get(link.vehicleId);
+    return {
+      vehicleId: link.vehicleId,
+      label: v ? `${v.model.brand.name} ${v.model.name} ${v.year}` : "Veículo",
+      plate: v?.plate ?? "",
+      joinedAt: link.joinedAt,
+      leftAt: link.leftAt,
+    };
+  });
+
+  const rentals: PayoutRental[] = [];
+  for (const { id } of rentalRows) {
+    const rental = await rentalRepo.findById(id);
+    if (!rental) continue;
+    const [charges, receipts] = await Promise.all([paymentRepo.listByRental(id), receiptRepo.listByRental(id)]);
+    const statement = buildRentStatement({ rental, charges, receipts, today, mode: "OLDEST" });
+    if (!statement) continue;
+    rentals.push({
+      id: rental.id,
+      code: rental.code,
+      customerName: rental.customer.name,
+      vehicleId: rental.vehicle.id,
+      days: statement.days.map((d) => ({
+        date: d.date,
+        state: d.state,
+        paidOn: d.paidOn,
+        discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
+      })),
+      receipts: statement.payments
+        .filter((p) => p.kind === "payment" && p.amount > 0)
+        .map((p) => ({ paidAt: p.paidAt, amount: p.amount })),
+    });
+  }
+
+  const maintenances: PayoutMaintenance[] = maintenanceRows.map((m) => ({
+    id: m.id,
+    vehicleId: m.vehicleId,
+    performedAt: m.performedAt,
+    cost: m.cost?.toNumber() ?? null,
+    payer: payerOf(m.performedByCustomerId, m.reimbursementRequests.map((r) => r.status)),
+    description: m.description ?? (m.services.length ? m.services.map(maintenanceServiceLabel).join(", ") : null),
+  }));
+
+  return partnerPayoutStatement({ terms: contract, vehicles, rentals, maintenances, year, month, today });
+}
