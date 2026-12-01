@@ -70,9 +70,9 @@ const resolveSchema = z.discriminatedUnion("acao", [
 
 /**
  * "Pedidos de manutenção": someone saw the vehicle needs a service (the
- * customer in the portal, the team in the WhatsApp group). Recording one is ON
- * by default (owner's call, 01/12/2026): Karina says it in the group and it
- * stays in the system.
+ * customer in the portal, the team in the WhatsApp group). Recording and
+ * resolving are ON by default (owner's call, 01/12/2026): Karina says it in
+ * the group and it stays in the system.
  */
 export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
   {
@@ -224,6 +224,8 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
     title: "Resolver pedido de manutenção",
     description: `Fecha um pedido de manutenção em aberto (pedido_id de buscar_pedidos_manutencao): acao=vincular_manutencao com manutencao_id de uma manutenção JÁ registrada do mesmo veículo (o km e a foto do painel são copiados para ela), ou acao=dispensar com o motivo (cliente desistiu, não precisava). Para a manutenção que ainda vai ser registrada, use registrar_manutencao com pedido_id. Para cobrar do cliente, lancar_debito_cliente. ${CONFIRM_NOTE}`,
     kind: "write",
+    // Owner's call (01/12/2026): resolving is born ON too, like registering.
+    defaultOn: true,
     channels: ["chat", "mcp"],
     inputSchema: {
       type: "object",
