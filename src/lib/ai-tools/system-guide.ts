@@ -412,6 +412,20 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "lacunas",
+    area: "Configurações",
+    title: "Lacunas: o que o assistente não soube responder",
+    keywords: [
+      "lacunas", "lacuna", "o que a ia não soube", "perguntas sem resposta", "resolver lacuna",
+      "marcar como resolvida", "reabrir lacuna", "ferramenta que falta", "quem ficou sem permissão",
+    ],
+    text: [
+      "Só para administrador: Auditoria › Lacunas lista o que perguntaram ao assistente (tela, WhatsApp ou MCP) e ele não soube responder, com o motivo, quem perguntou e quando, e as ferramentas recusadas por falta de permissão.",
+      "A lista mostra as perguntas em aberto. Quando a lacuna foi atendida (a ferramenta foi criada, a permissão liberada ou decidiu-se não fazer), clique em \"Resolver\" e, se quiser, escreva como (ex.: \"feito na 1.64.0\"). Ela sai da lista, mas continua no filtro \"Resolvidas\", com quem resolveu e quando; \"Reabrir\" a devolve.",
+      "Pelo assistente (privado, tela ou MCP — nunca no grupo): \"quais lacunas estão abertas?\" e \"marca como resolvida a do custo fixo\"; ele mostra a prévia e pede o seu \"sim\". Liberar em Configurações › Integrações › Permissões: \"Resolver lacuna\".",
+    ].join("\n"),
+  },
+  {
     id: "notas",
     area: "Locação e contrato",
     title: "Notas da equipe na locação e no cliente (texto, arquivos e áudio)",

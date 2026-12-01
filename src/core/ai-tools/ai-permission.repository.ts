@@ -3,6 +3,7 @@ import type {
   AiAuditFilter,
   AiAuditRecord,
   AiGapQuery,
+  AiGapResolution,
   AiStaffMember,
   AiUserOverrides,
 } from "./ai-tool.entity";
@@ -22,6 +23,10 @@ export interface AiPermissionRepository {
   findAudit(id: string): Promise<AiAuditEntry | null>;
   /** The questions the AI reported unanswered (method gap.report), newest first. */
   gapReports(query: AiGapQuery, take: number): Promise<AiAuditEntry[]>;
+  /** Resolutions of these gap rows (missing id = open). */
+  gapResolutions(auditLogIds: string[]): Promise<AiGapResolution[]>;
+  resolveGap(auditLogId: string, byUserId: string, note: string | null): Promise<void>;
+  reopenGap(auditLogId: string): Promise<void>;
   /** Tool calls refused for lack of permission, newest first. */
   deniedCalls(query: AiGapQuery, take: number): Promise<AiAuditEntry[]>;
 }

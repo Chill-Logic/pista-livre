@@ -1,6 +1,7 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { AiPermissionRepository } from "./ai-permission.repository";
 import {
+  AI_GAP_METHOD,
   AI_STAFF_ROLES,
   type AiChannel,
   type AiAuditEntry,
@@ -96,10 +97,17 @@ export class AiPermissionService {
 
   /** Lacunas: the reported questions by reason, and the refused tools by count. */
   async gaps(query: AiGapQuery): Promise<AiGapsReport> {
-    const [reports, denied] = await Promise.all([
+    const [all, denied] = await Promise.all([
       this.repo.gapReports(query, 1000),
       this.repo.deniedCalls(query, 5000),
     ]);
+    const resolutions = new Map(
+      (await this.repo.gapResolutions(all.map((r) => r.id))).map((r) => [r.auditLogId, r]),
+    );
+    const status = query.status ?? "open";
+    const reports = all.filter((r) =>
+      status === "all" ? true : status === "resolved" ? resolutions.has(r.id) : !resolutions.has(r.id),
+    );
     const field = (input: unknown, key: string) => {
       const value = typeof input === "object" && input !== null ? (input as Record<string, unknown>)[key] : null;
       return typeof value === "string" ? value : null;
@@ -121,6 +129,8 @@ export class AiPermissionService {
     return {
       questions: {
         total: reports.length,
+        open: all.filter((r) => !resolutions.has(r.id)).length,
+        resolved: all.filter((r) => resolutions.has(r.id)).length,
         byReason: [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count),
         items: reports.slice(0, 100).map((r) => ({
           id: r.id,
@@ -131,12 +141,29 @@ export class AiPermissionService {
           question: field(r.input, "pergunta") ?? "",
           reason: field(r.input, "motivo") ?? "sem_motivo",
           detail: field(r.input, "detalhe"),
+          resolution: (() => {
+            const found = resolutions.get(r.id);
+            return found ? { resolvedAt: found.resolvedAt, resolvedByName: found.resolvedByName, note: found.note } : null;
+          })(),
         })),
       },
       denied: [...tools]
         .map(([tool, e]) => ({ tool, count: e.count, people: [...e.people].sort(), lastAt: e.lastAt }))
         .sort((a, b) => b.count - a.count),
     };
+  }
+
+  /** Marks a reported question as handled (or reopens it). Only gap rows. */
+  async setGapResolved(
+    auditLogId: string,
+    resolved: boolean,
+    byUserId: string,
+    note: string | null = null,
+  ): Promise<void> {
+    const entry = await this.repo.findAudit(auditLogId);
+    if (!entry || entry.method !== AI_GAP_METHOD) throw new NotFoundError("Lacuna", auditLogId);
+    if (resolved) await this.repo.resolveGap(auditLogId, byUserId, note?.trim() || null);
+    else await this.repo.reopenGap(auditLogId);
   }
 
   async auditEntry(id: string): Promise<AiAuditEntry> {

@@ -152,6 +152,22 @@ export type AiGapReason = (typeof AI_GAP_REASONS)[number];
 export interface AiGapQuery {
   from?: Date;
   to?: Date;
+  /** Which questions: still open (default), resolved, or all. */
+  status?: AiGapStatus;
+}
+
+/** Audit method of a question the AI reported unanswered. */
+export const AI_GAP_METHOD = "gap.report";
+
+export const AI_GAP_STATUSES = ["open", "resolved", "all"] as const;
+export type AiGapStatus = (typeof AI_GAP_STATUSES)[number];
+
+/** An admin marked the question as handled (built, granted, or not to do). */
+export interface AiGapResolution {
+  auditLogId: string;
+  resolvedAt: Date;
+  resolvedByName: string | null;
+  note: string | null;
 }
 
 /**
@@ -161,7 +177,11 @@ export interface AiGapQuery {
  */
 export interface AiGapsReport {
   questions: {
+    /** Of the chosen status in the period. */
     total: number;
+    /** Open and resolved in the period, whatever the status filter. */
+    open: number;
+    resolved: number;
     byReason: { reason: string; count: number }[];
     /** Newest first, up to 100. */
     items: {
@@ -173,6 +193,8 @@ export interface AiGapsReport {
       question: string;
       reason: string;
       detail: string | null;
+      /** null = open. */
+      resolution: Omit<AiGapResolution, "auditLogId"> | null;
     }[];
   };
   /** Refused tools, most refused first. */

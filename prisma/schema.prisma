@@ -2758,3 +2758,15 @@ model ChargeDiscount {
   @@index([rentalId, status])
   @@map("charge_discounts")
 }
+
+// Lacuna (pergunta que a IA não soube responder, linha gap.report do
+// ai_audit_logs) marcada como resolvida pelo admin. Tabela à parte: o log de
+// auditoria não muda. Sem linha = em aberto; apagar a linha = reabrir.
+model AiGapResolution {
+  auditLogId       String   @id
+  resolvedByUserId String?
+  note             String?
+  resolvedAt       DateTime @default(now())
+
+  @@map("ai_gap_resolutions")
+}

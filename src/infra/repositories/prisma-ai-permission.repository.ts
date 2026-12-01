@@ -1,11 +1,13 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { AiPermissionRepository } from "@/core/ai-tools/ai-permission.repository";
+import { AI_GAP_METHOD } from "@/core/ai-tools/ai-tool.entity";
 import type {
   AiAuditChannel,
   AiAuditEntry,
   AiAuditFilter,
   AiAuditRecord,
   AiGapQuery,
+  AiGapResolution,
   AiStaffMember,
   AiUserOverrides,
 } from "@/core/ai-tools/ai-tool.entity";
@@ -25,7 +27,6 @@ function auditJson(value: unknown): Prisma.InputJsonValue | undefined {
 
 /** How the runner words a refused tool (see runAiTool) and marks a gap report. */
 const DENIED_PREFIX = "Sem permissão para a ferramenta";
-const AI_GAP_METHOD = "gap.report";
 
 const period = (q: AiGapQuery): Prisma.AiAuditLogWhereInput =>
   q.from || q.to ? { createdAt: { ...(q.from ? { gte: q.from } : {}), ...(q.to ? { lt: q.to } : {}) } } : {};
@@ -144,6 +145,34 @@ export class PrismaAiPermissionRepository implements AiPermissionRepository {
       take,
     });
     return this.entries(rows);
+  }
+
+  async gapResolutions(auditLogIds: string[]): Promise<AiGapResolution[]> {
+    if (!auditLogIds.length) return [];
+    const rows = await this.db.aiGapResolution.findMany({ where: { auditLogId: { in: auditLogIds } } });
+    const userIds = [...new Set(rows.flatMap((r) => (r.resolvedByUserId ? [r.resolvedByUserId] : [])))];
+    const users = userIds.length
+      ? await this.db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })
+      : [];
+    const nameOf = new Map(users.map((u) => [u.id, u.name]));
+    return rows.map((r) => ({
+      auditLogId: r.auditLogId,
+      resolvedAt: r.resolvedAt,
+      resolvedByName: r.resolvedByUserId ? (nameOf.get(r.resolvedByUserId) ?? null) : null,
+      note: r.note,
+    }));
+  }
+
+  async resolveGap(auditLogId: string, byUserId: string, note: string | null): Promise<void> {
+    await this.db.aiGapResolution.upsert({
+      where: { auditLogId },
+      create: { auditLogId, resolvedByUserId: byUserId, note },
+      update: { resolvedByUserId: byUserId, note, resolvedAt: new Date() },
+    });
+  }
+
+  async reopenGap(auditLogId: string): Promise<void> {
+    await this.db.aiGapResolution.deleteMany({ where: { auditLogId } });
   }
 
   async deniedCalls(query: AiGapQuery, take: number): Promise<AiAuditEntry[]> {
