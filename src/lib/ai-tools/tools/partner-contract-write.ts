@@ -411,7 +411,7 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
     description: [
       "Ajusta um contrato de parceiro em RASCUNHO, direto (sem confirmação), enquanto nada foi enviado ao parceiro nem para assinatura: termos, cenário da calculadora, inclusão de veículos e, se pedido, refazer o texto a partir dos termos. Passe só o que muda. Sem nenhum campo, só devolve o estado atual (termos, calculadora, rascunho_id do texto e quanto o parceiro recebe no mês).",
       TERMS_HELP,
-      "incluir_veiculos: veículos do contrato (placa, semanal e/ou mensal = o valor oferecido em cada recorrência — sem diária —, entrada AAAA-MM-DD — padrão: o início do contrato); são obrigatórios antes de enviar. Os valores são de referência e o contrato diz que podem ser reajustados, qualquer que seja a recorrência.",
+      "incluir_veiculos: veículos do contrato (placa, semanal e/ou mensal = o valor oferecido em cada recorrência — sem diária —, entrada AAAA-MM-DD — padrão: o início do contrato; veículo que já está no contrato é CORRIGIDO — entrada e valores); são obrigatórios antes de enviar. Os valores são de referência e o contrato diz que podem ser reajustados, qualquer que seja a recorrência.",
       "Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho com o rascunho_id), para texto e cadastro dizerem o mesmo; refazer_texto: true remonta o texto inteiro a partir dos termos (o anterior fica no histórico — perde ajustes feitos à mão).",
       "Documentos do contrato: no investimento ou na administração com os veículos no nome da empresa, incluir_termo_de_aporte: true acrescenta o TERMO DE RECONHECIMENTO DE APORTE E TRANSFERÊNCIA DOS BENS (o parceiro pagou os veículos registrados no nome da empresa e recebe os próprios veículos — não o dinheiro — no fim). Ele tem texto próprio (documentos[].rascunho_id, editado com as mesmas ferramentas de texto), vai junto na proposta e no MESMO envelope de assinatura; remover_termo_de_aporte: true tira.",
       "Enviar para revisão do parceiro ou para assinatura é sempre da pessoa, na tela do contrato.",
@@ -470,6 +470,23 @@ export const PARTNER_CONTRACT_WRITE_TOOLS: AiTool[] = [
         const plate = v.placa.toUpperCase().replace(/[^A-Z0-9]/g, "");
         const vehicle = await prisma.vehicle.findFirst({ where: { plate }, select: { id: true, plate: true } });
         if (!vehicle) throw new ValidationError(`Veículo ${v.placa} não encontrado (busque com buscar_veiculos).`);
+        // Already in THIS contract: correct it (entry date, offered values) instead
+        // of failing with "já está em outro contrato" (30/11, the Italo entry dates).
+        const link = contract.vehicles.find((l) => l.vehicleId === vehicle.id && !l.leftAt);
+        if (link) {
+          const legacy = v.aluguel_oferecido != null;
+          await container.partners.updateVehicle(id, link.id, {
+            acquisitionValue: link.acquisitionValue,
+            offerWeekly: legacy ? null : (v.semanal ?? link.offerWeekly),
+            offerMonthly: legacy ? null : (v.mensal ?? link.offerMonthly),
+            offerRate: legacy ? v.aluguel_oferecido : null,
+            offerRatePeriod: legacy ? (v.cobrado ?? null) : null,
+            joinedAt: v.entrada ?? link.joinedAt,
+            leftAt: link.leftAt,
+          });
+          added.push(vehicle.plate);
+          continue;
+        }
         await container.partners.addVehicle(id, {
           vehicleId: vehicle.id,
           offerWeekly: v.semanal ?? null,
