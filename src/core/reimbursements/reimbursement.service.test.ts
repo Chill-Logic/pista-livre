@@ -6,7 +6,7 @@ import { ReimbursementService } from "./reimbursement.service";
 
 function request(over: Partial<ReimbursementRequest> = {}): ReimbursementRequest {
   return {
-    id: "r1", customerId: "c1", rentalId: "l1", maintenanceId: null, walletMethodId: "w1", pixOwnerName: "Rafael",
+    id: "r1", customerId: "c1", rentalId: "l1", maintenanceId: null, walletMethodId: "w1", pixOwnerName: "Rafael", mileage: null,
     amount: 52, reason: "Troca de óleo", pixKey: "x", pixKeyType: "CPF", status: "PENDING", staffNote: null,
     reviewedByUserId: null, reviewedAt: null, transferId: null, approvedAt: null, approvedByUserId: null,
     notMaintenanceReason: null, paidAt: null, paidAmount: null, paidNote: null, createdAt: new Date(), ...over,

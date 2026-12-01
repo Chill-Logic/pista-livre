@@ -26,6 +26,8 @@ export interface ReimbursementRequest {
   /** Wallet method chosen + snapshot of the validated pix owner. */
   walletMethodId: string | null;
   pixOwnerName: string | null;
+  /** Km do painel no pedido (null = pedido de antes da regra). */
+  mileage: number | null;
   amount: number;
   reason: string;
   pixKey: string;

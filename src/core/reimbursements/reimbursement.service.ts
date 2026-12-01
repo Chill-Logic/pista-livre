@@ -24,6 +24,8 @@ export interface RequestReimbursementCommand {
   walletMethodId?: string | null;
   pixOwnerName?: string | null;
   amount: number;
+  /** Km do painel (o portal exige; null = sem a regra, ex.: testes). */
+  mileage?: number | null;
   reason: string;
   pixKey: string;
   pixKeyType: PixKeyType;
@@ -61,6 +63,11 @@ export class ReimbursementService {
   ) {}
 
   /** Customer creates a PENDING request. Validated here (domain owns the rules). */
+  /** Undo a just-created request whose required photo couldn't be stored. */
+  async deleteRequest(id: string): Promise<void> {
+    await this.repo.delete(id);
+  }
+
   async request(
     command: RequestReimbursementCommand,
   ): Promise<ReimbursementRequest> {
@@ -96,6 +103,7 @@ export class ReimbursementService {
       walletMethodId: command.walletMethodId ?? null,
       pixOwnerName: command.pixOwnerName ?? null,
       amount,
+      mileage: command.mileage ?? null,
       reason,
       pixKey,
       pixKeyType: command.pixKeyType,

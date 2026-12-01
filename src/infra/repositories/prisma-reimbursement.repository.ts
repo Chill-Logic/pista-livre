@@ -27,6 +27,7 @@ function toEntity(row: Row): ReimbursementRequest {
     maintenanceId: row.maintenanceId,
     walletMethodId: row.walletMethodId,
     pixOwnerName: row.pixOwnerName,
+    mileage: row.mileage,
     amount: row.amount.toNumber(),
     reason: row.reason,
     pixKey: fieldCipher.decrypt(row.pixKey),
@@ -51,6 +52,10 @@ function toEntity(row: Row): ReimbursementRequest {
 export class PrismaReimbursementRepository implements ReimbursementRepository {
   constructor(private readonly db: PrismaClient) {}
 
+  async delete(id: string): Promise<void> {
+    await this.db.reimbursementRequest.delete({ where: { id } });
+  }
+
   async create(data: CreateReimbursementData): Promise<ReimbursementRequest> {
     const row = await this.db.reimbursementRequest.create({
       data: {
@@ -59,6 +64,7 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
         maintenanceId: data.maintenanceId,
         walletMethodId: data.walletMethodId,
         pixOwnerName: data.pixOwnerName,
+        mileage: data.mileage ?? null,
         amount: data.amount,
         reason: data.reason,
         pixKey: fieldCipher.encrypt(data.pixKey),

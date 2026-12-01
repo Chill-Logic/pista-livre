@@ -358,9 +358,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "anexar recibo no pedido de reembolso",
       "cliente esqueceu o recibo do reembolso",
       "anexar no pedido do cliente",
+      "km do reembolso",
+      "foto do hodômetro obrigatória",
     ],
     text: [
-      "O cliente pede no portal, diz o motivo e manda os anexos (recibo, nota, foto do painel). O pedido aparece em Operação › Reembolsos, em \"Aguardando análise\", e chega o aviso \"Reembolso pedido\" (sininho e, se marcado em Integrações › WhatsApp › Avisos no grupo, no grupo).",
+      "O cliente pede no portal, diz o motivo e manda os anexos (recibo, nota). Desde 30/11/2026 o km que está no painel e a foto do painel (hodômetro) são obrigatórios no pedido; os pedidos de antes continuam valendo sem eles. O km aparece no card do pedido. O pedido aparece em Operação › Reembolsos, em \"Aguardando análise\", e chega o aviso \"Reembolso pedido\" (sininho e, se marcado em Integrações › WhatsApp › Avisos no grupo, no grupo).",
       "Para aprovar, ligue o pedido a uma manutenção — é obrigatório: \"Já registrada\" (o sistema sugere as do veículo com o mesmo valor ou data próxima), \"Criar nova\" (cria a manutenção a partir do pedido; os anexos vão junto) ou \"Outro gasto\" (não é manutenção: diga o motivo).",
       "Faltou o recibo e o cliente mandou por fora (WhatsApp)? A equipe anexa no próprio pedido, sem recusar: no card do reembolso, \"Anexar\" (clique, arraste ou cole o arquivo e escolha o tipo: recibo, nota fiscal, comprovante, orçamento, foto). Vale em qualquer situação do pedido, e o cliente vê o anexo no portal. Pelo Livrinho: mande o arquivo (ou responda à foto no grupo) e peça \"anexa isso no pedido de reembolso do Fulano\"; ele mostra a prévia e pede o seu \"sim\".",
       "Aprovar não move dinheiro: o pedido vai para \"Aprovados · aguardando pagamento\". Faça o pix por fora (Asaas ou banco) e clique em \"Marcar como pago\" com a data e o valor. Se já pagou, marque \"Já paguei por fora\" no próprio diálogo de aprovar.",

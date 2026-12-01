@@ -635,6 +635,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
         situacao: label(REIMBURSEMENT_STATUS_LABELS, r.status),
         valor: money(r.amount),
         motivo: r.reason,
+        km_no_painel: r.mileage ?? null,
         cliente: { id: r.customerId, nome: names?.customer.name ?? r.customerName ?? null },
         locacao: r.rentalId ? { id: r.rentalId, codigo: names?.rental?.code ?? r.rentalCode ?? null } : null,
         veiculo: names?.rental?.vehicle?.plate ?? null,

@@ -1186,6 +1186,9 @@ model ReimbursementRequest {
   walletMethodId   String?
   pixOwnerName     String?
   amount           Decimal             @db.Decimal(10, 2)
+  // Km do painel no pedido (obrigatório desde 30/11/2026, com a foto do
+  // hodômetro). null = pedido antigo, de antes da regra.
+  mileage          Int?
   reason           String // justificativa do cliente
   pixKey           String // chave pix de destino do reembolso (do método)
   pixKeyType       PixKeyType

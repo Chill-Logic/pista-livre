@@ -54,6 +54,8 @@ export const GET = apiRoute(async (req) => {
       status: r.status,
       amount: r.amount,
       reason: r.reason,
+      /** Km do painel informado no pedido (null = pedido de antes da regra). */
+      mileage: r.mileage,
       staffNote: r.staffNote,
       customer: { id: r.customerId, name: r.customerName ?? null },
       rental: r.rentalId ? { id: r.rentalId, code: r.rentalCode ?? null } : null,

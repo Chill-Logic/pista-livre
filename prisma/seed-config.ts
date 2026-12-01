@@ -209,7 +209,7 @@ export async function seedConfig(
     PROPOSAL: ["Proposta"],
     // Comprovante que o cliente anexa ao PEDIDO de reembolso (opcional).
     // A equipe também anexa (o recibo que o cliente mandou por WhatsApp).
-    REIMBURSEMENT: ["Recibo", "Nota Fiscal", "Comprovante", "Orçamento", "Foto", "Outro"],
+    REIMBURSEMENT: ["Recibo", "Nota Fiscal", "Comprovante", "Orçamento", "Painel/Hodômetro", "Foto", "Outro"],
     // O que prova um pagamento — sobretudo o que entra FORA do Asaas (pix
     // direto), onde não há fatura do gateway para servir de prova.
     PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],

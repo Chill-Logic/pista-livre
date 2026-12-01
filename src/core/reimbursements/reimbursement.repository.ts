@@ -11,6 +11,7 @@ export interface CreateReimbursementData {
   walletMethodId: string | null;
   pixOwnerName: string | null;
   amount: number;
+  mileage?: number | null;
   reason: string;
   pixKey: string;
   pixKeyType: PixKeyType;
@@ -38,6 +39,8 @@ export interface UpdateReimbursementData {
 
 /** Outbound port for reimbursement persistence. Services never touch Prisma. */
 export interface ReimbursementRepository {
+  /** Undo a request that couldn't be completed (e.g. its photo didn't store). */
+  delete(id: string): Promise<void>;
   create(data: CreateReimbursementData): Promise<ReimbursementRequest>;
   findById(id: string): Promise<ReimbursementRequest | null>;
   findByTransferId(transferId: string): Promise<ReimbursementRequest | null>;
