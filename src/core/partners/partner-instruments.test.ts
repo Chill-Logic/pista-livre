@@ -147,13 +147,32 @@ describe("outro termo (livre, com nome)", () => {
     assert.deepEqual(rows.map((r) => r.title), ["Aditivo de reajuste", "Termo de entrega do veículo"]);
   });
 
-  it("o termo de aporte continua um só (e só no investimento)", async () => {
+  it("o termo de aporte continua um só, no investimento e na administração", async () => {
     const inv = service("INVESTMENT");
     const a = await inv.svc.addInstrument("c1", "CONTRIBUTION_TERM");
     const b = await inv.svc.addInstrument("c1", "CONTRIBUTION_TERM");
     assert.equal(a.id, b.id);
     assert.equal(inv.rows.length, 1);
-    await assert.rejects(service("MANAGEMENT").svc.addInstrument("c1", "CONTRIBUTION_TERM"), /só existe no contrato de investimento/);
+    const adm = service("MANAGEMENT");
+    await adm.svc.addInstrument("c1", "CONTRIBUTION_TERM");
+    assert.deepEqual(adm.rows.map((r) => r.kind), ["CONTRIBUTION_TERM"]);
+  });
+
+  it("na administração, o termo e o contrato falam em ADMINISTRADORA e PROPRIETÁRIO e a rescisão cita o termo", () => {
+    const admVars: PartnerContractDocVars = {
+      ...vars,
+      contract: { ...contract, type: "MANAGEMENT", contributionType: null },
+      vehicles: vars.vehicles.map((v) => ({ ...v, titledToCompany: true })),
+    };
+    const term = partnerInstrumentBody({ kind: "CONTRIBUTION_TERM", title: null }, admVars);
+    assert.match(term, /<strong>ADMINISTRADORA:<\/strong>/);
+    assert.match(term, /<strong>PROPRIETÁRIO:<\/strong> Italo/);
+    assert.match(term, /feitos diretamente pelo PROPRIETÁRIO/);
+    assert.doesNotMatch(term, /\bPARCEIRO\b|\bEMPRESA\b/);
+    const body = partnerContractBody({ ...admVars, instruments: ["CONTRIBUTION_TERM"] });
+    assert.match(body, /CONTRATO DE ADMINISTRAÇÃO DE VEÍCULOS/);
+    assert.match(body, /nos termos do Termo de Reconhecimento de Aporte/);
+    assert.doesNotMatch(partnerContractBody(admVars), /Termo de Reconhecimento de Aporte/);
   });
 
   it("o texto-base do termo livre traz o nome, as partes e o contrato", () => {

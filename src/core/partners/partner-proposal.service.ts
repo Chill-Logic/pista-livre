@@ -46,7 +46,7 @@ export class PartnerProposalService {
   async addInstrument(contractId: string, kind: PartnerInstrumentKind, title?: string | null): Promise<PartnerContractInstrument> {
     const contract = await this.contract(contractId);
     if (!instrumentAllowed(kind, contract)) {
-      throw new ValidationError("O termo de aporte só existe no contrato de investimento.");
+      throw new ValidationError("Este documento não vale para este tipo de contrato.");
     }
     const name = title?.trim().replace(/\s+/g, " ").slice(0, 120) || null;
     if (kind === "CUSTOM" && !name) {

@@ -232,8 +232,9 @@ function managementTitle(vehicles: PartnerContractVehicleDoc[]): { intro: string
   return { intro: "de sua propriedade, registrados em seu nome ou em nome da ADMINISTRADORA, conforme indicado em cada um", mixed: true, anyCompany: true };
 }
 
-function management({ company, partner, contract, vehicles }: PartnerContractDocVars): string {
+function management({ company, partner, contract, vehicles, instruments }: PartnerContractDocVars): string {
   const title = managementTitle(vehicles);
+  const hasTerm = instruments?.includes("CONTRIBUTION_TERM") ?? false;
   const fee = [
     contract.adminFeePercent != null ? `${percent(contract.adminFeePercent)} da receita efetivamente recebida` : null,
     contract.adminFeeFixed != null ? `${money(contract.adminFeeFixed)} por mês por veículo` : null,
@@ -260,6 +261,10 @@ ${costsClause(contract, "PROPRIETÁRIO")}
 <p>4.1. Este contrato vigora ${term(contract)}.</p>
 <p>4.2. Qualquer das partes poderá rescindi-lo mediante aviso prévio por escrito de 30 (trinta) dias. Na rescisão, encerradas as locações em curso e feito o acerto final, a ADMINISTRADORA devolverá os veículos ao PROPRIETÁRIO${
     title.anyCompany ? ", transferindo para o nome dele os que estiverem registrados em nome da ADMINISTRADORA" : ""
+  }${
+    hasTerm
+      ? ", nos termos do Termo de Reconhecimento de Aporte e Obrigação de Transferência dos Bens, que integra este contrato e é assinado junto com ele"
+      : ""
   }.</p>
 <h2>CLÁUSULA QUINTA – DO FORO</h2>
 <p>5.1. Fica eleito o foro da comarca de ${esc(company.city)} para dirimir quaisquer questões oriundas deste contrato.</p>

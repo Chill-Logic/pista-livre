@@ -947,8 +947,9 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   empresa SOBRE o repasse (R$ 1.000 com 5% → até R$ 950) e `adminFeeFixed` é sempre null. A simulação devolve
   `payoutFee`. Contratos FIXED antigos (sem taxa) não mudam: o retrato dos termos já levava `adminFeePercent`.
 - **Documentos do contrato** (2026-11-22, backend 1.56.0 — caso do Italo): além do contrato, o contrato de parceiro
-  tem `instruments` (hoje só `CONTRIBUTION_TERM`, o termo de reconhecimento de aporte e transferência dos bens, só no
-  investimento). `GET /partner-contracts/:id/instruments` → `{items[{id, kind, title, allowed, document,
+  tem `instruments` (hoje só `CONTRIBUTION_TERM`, o termo de reconhecimento de aporte e transferência dos bens; no
+  investimento e, desde 01/12/2026 / 1.67.0, também na administração — o texto usa ADMINISTRADORA/PROPRIETÁRIO e a
+  rescisão do contrato de administração o cita). `GET /partner-contracts/:id/instruments` → `{items[{id, kind, title, allowed, document,
   generatedAt, createdAt}], available[{kind, title}]}`; `POST` `{kind}` → 201 a lista (409 se travado, 422 se não
   couber no tipo); `DELETE /partner-contracts/:id/instruments/:instrumentId` → 204. Texto vivo:
   `GET /partner-contracts/:id/instruments/:instrumentId/text-draft` (mesmo formato do `/text-draft`, o draft traz
@@ -967,8 +968,8 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   ganha os dois quando os dois existem (versões antigas continuam batendo). Administração: titular do veículo pode ser o
   parceiro ou a empresa (1.57.0). No texto, o parceiro do investimento é "PARCEIRO" (era "INVESTIDOR").
 - **"Outro termo"** (2026-11-22, backend 1.58.0): `instruments` ganhou o tipo `CUSTOM` (nome livre em `title`, vários por
-  contrato, investimento e administração; nomes não se repetem) além do `CONTRIBUTION_TERM` (um por contrato, só
-  investimento). `POST /partner-contracts/:id/instruments {kind, title?}` (CUSTOM exige `title`); a lista traz o `title`
+  contrato, investimento e administração; nomes não se repetem) além do `CONTRIBUTION_TERM` (um por contrato, investimento
+  ou administração). `POST /partner-contracts/:id/instruments {kind, title?}` (CUSTOM exige `title`); a lista traz o `title`
   de cada um e `available[{kind, title, needsTitle}]` (CUSTOM sempre disponível). Na área do parceiro, os anexos da
   proposta trazem `index` e o PDF sai em `…/document?anexo=<index>` (`?anexo=<kind>` segue valendo). Livrinho:
   `ajustar_contrato_de_parceiro {incluir_termo: "<nome>"}`.

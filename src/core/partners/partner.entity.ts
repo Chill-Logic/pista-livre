@@ -168,9 +168,15 @@ export const PARTNER_INSTRUMENT_TITLES: Record<PartnerInstrumentKind, string> = 
 /** Kinds that exist at most once per contract (CUSTOM can repeat). */
 export const SINGLE_INSTRUMENT_KINDS: readonly PartnerInstrumentKind[] = ["CONTRIBUTION_TERM"];
 
-/** Which contracts can carry each document. */
+/**
+ * Which contracts can carry each document. The contribution term goes with an
+ * investment AND, since 01/12/2026, with a management contract (the Italo
+ * deal: his vehicles, registered in the company's name, administered by it
+ * and transferred to him at the end — the owner chose "Administração" over
+ * "Investimento" for what it really is).
+ */
 export function instrumentAllowed(kind: PartnerInstrumentKind, c: Pick<PartnerContract, "type">): boolean {
-  if (kind === "CONTRIBUTION_TERM") return c.type === "INVESTMENT";
+  if (kind === "CONTRIBUTION_TERM") return c.type === "INVESTMENT" || c.type === "MANAGEMENT";
   return kind === "CUSTOM";
 }
 
