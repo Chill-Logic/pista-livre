@@ -86,7 +86,13 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
     if (res.status === 409) {
       throw new ValidationError(typeof data?.message === "string" ? data.message : "O bot está sem número na ponte.");
     }
-    if (!res.ok) throw new ProviderError(`A ponte do WhatsApp respondeu ${res.status}.`);
+    if (!res.ok) {
+      // Said to the AI too: only THIS read failed (e.g. WhatsApp rate limit),
+      // not the chat — it once concluded it "couldn't hear audios" (27/11).
+      throw new ProviderError(
+        `A leitura na ponte do WhatsApp falhou agora (${res.status}); tente de novo em instantes. Isso não afeta as mensagens e áudios desta conversa, que continuam chegando.`,
+      );
+    }
     return data;
   }
 

@@ -91,6 +91,7 @@ export function whatsappRules(name: string): string {
     "Registro em montagem (a conversa começou com \"inicia o registro…\" e vieram arquivos): \"vincula\", \"esse é o comprovante\", \"e esse km\" juntam a ESSE registro novo. Não busque nem ofereça registros antigos para vincular, a não ser que a pessoa cite um (data, código).",
     "Diga sempre \"veículo\", nunca \"moto\".",
     AUDIO_RULE,
+    STALE_DIAGNOSIS_RULE,
   ].join("\n");
 }
 
@@ -101,7 +102,16 @@ export function whatsappRules(name: string): string {
  * chat) as if it were this one (24/11).
  */
 const AUDIO_RULE =
-  "ÁUDIOS: \"(áudio) …\" é um áudio já transcrito (pode ter erros); \"[áudio … não consegui transcrever…]\" é um áudio SEM texto. Cada áudio é uma mensagem diferente: nunca use a transcrição de um áudio para responder sobre outro. Se o áudio de que a pessoa fala está sem texto, diga que não conseguiu ouvir ESSE áudio e peça para responder a ele de novo ou escrever, sem oferecer nem citar a transcrição de outros áudios.";
+  "ÁUDIOS: \"(áudio) …\" é um áudio já transcrito (pode ter erros); \"[áudio … não consegui transcrever…]\" é um áudio SEM texto. Cada áudio é uma mensagem diferente: nunca use a transcrição de um áudio para responder sobre outro. Se o áudio de que a pessoa fala está sem texto, diga que não conseguiu ouvir ESSE áudio e peça para responder a ele de novo ou escrever, sem oferecer nem citar a transcrição de outros áudios. A mensagem ATUAL que começa com \"(áudio)\" FOI ouvida: responda ao que ela diz. \"O que eu disse nesse áudio?\" = repita a transcrição dela. Nunca diga que não recebeu ou não ouviu um áudio que chegou como \"(áudio) …\".";
+
+/**
+ * The private chat carries the bot's own past replies. After one failed group
+ * read (WhatsApp rate limit, 27/11) the bot said "the bridge is broken, I can't
+ * hear audios" and kept repeating it for days, even answering transcribed
+ * audios with "I can't hear audios" (27–30/11).
+ */
+const STALE_DIAGNOSIS_RULE =
+  "SUAS RESPOSTAS ANTERIORES podem estar erradas: não repita avisos antigos de erro, falha da ponte ou de áudio. Só fale de erro quando uma ferramenta falhar NESTA resposta, e diga só o que falhou. Falha ao ler mensagens do grupo (conversa_do_grupo) não afeta esta conversa: os áudios e mensagens continuam chegando, já transcritos.";
 
 /**
  * The message the person replied to (`quoted` from the bridge; a voice note
