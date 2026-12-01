@@ -23,12 +23,17 @@ export function readMaintenanceBody(body: Record<string, unknown>) {
             .map(([code, v]) => [code, String(v).trim()]),
         )
       : {};
+  const mileage = optNumber(typeof body.mileage === "string" ? body.mileage.replace(/\D/g, "") : body.mileage);
+  if (mileage == null) {
+    const message = "Informe o km do painel";
+    throw new ValidationError(message, { mileage: message });
+  }
   return {
     type: body.type,
     performedAt: new Date(performedAt),
     services,
     serviceDetails: Object.keys(details).length ? details : null,
-    mileage: optNumber(body.mileage),
+    mileage,
     cost: optNumber(body.cost),
     provider: body.provider == null ? "" : String(body.provider),
     description: body.description == null ? "" : String(body.description),

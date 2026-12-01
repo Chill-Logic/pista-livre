@@ -375,10 +375,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "vistoria-manutencao",
     area: "Locação e contrato",
     title: "Vistorias e manutenções",
-    keywords: ["vistoria", "fotos da moto", "fotos da vistoria", "quilometragem", "km", "km da moto", "manutenção", "oficina", "troca de óleo", "corrigir manutenção", "ajustar manutenção", "km do painel"],
+    keywords: ["vistoria", "fotos da moto", "fotos da vistoria", "quilometragem", "km", "km da moto", "manutenção", "oficina", "troca de óleo", "corrigir manutenção", "ajustar manutenção", "km do painel", "km obrigatório", "foto do hodômetro"],
     text: [
       "Frota › Vistorias e Frota › Manutenções (também nas telas do veículo e da locação). O cliente pode fazer vistoria e registrar manutenção pelo portal.",
       "O km atual do veículo vem da vistoria ou manutenção mais recente.",
+      "Toda manutenção nova pede o km do painel e a foto do hodômetro (desde 01/12/2026): na tela, no portal do cliente, pelo Livrinho e ao aprovar um reembolso criando a manutenção. Quando ela resolve um pedido de manutenção, o km e a foto do pedido já valem. As antigas sem km continuam como estão, mas editar uma delas pede o km.",
       "O assistente também registra manutenção (inclusive antiga) e lança débito do cliente, como multa: mande o recibo e diga o que foi; ele mostra a prévia e só grava depois do seu \"sim\". Se já existir uma igual (mesmo dia e valor), ele avisa em vez de duplicar.",
       "Faltou algo numa manutenção já registrada (o km do painel, o valor certo, a oficina, um recibo)? Mande para o assistente: ele ajusta a mesma manutenção (prévia com o antes → depois, e só grava depois do seu \"sim\"). Liberar em Configurações › Integrações › Permissões: \"Ajustar manutenção já registrada\".",
     ].join("\n"),

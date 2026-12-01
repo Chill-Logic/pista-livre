@@ -26,13 +26,13 @@ export const createMaintenanceSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
-  mileage: z
-    .number()
-    .int()
-    .min(0, "Quilometragem inválida")
-    .nullable()
-    .optional()
-    .transform((v) => v ?? null),
+  // Required since 01/12/2026 (owner's call), with the dashboard photo (checked
+  // at the edges: files are polymorphic). Old records keep null until edited.
+  mileage: z.coerce
+    .number({ invalid_type_error: "Informe o km do painel", required_error: "Informe o km do painel" })
+    .int("Quilometragem inválida")
+    .min(1, "Informe o km do painel")
+    .max(9_999_999, "Quilometragem inválida"),
   cost: z
     .number()
     .min(0, "Valor inválido")

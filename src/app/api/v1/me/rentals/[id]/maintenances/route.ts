@@ -3,13 +3,17 @@ import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
 import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
+import { attachMaintenanceOdometer, odometerPhotoError } from "@/lib/maintenances/odometer";
+import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { filesOf, ownOpenRental, readForm } from "../../../me-write";
 
 export const OPTIONS = preflight;
 
 /**
  * POST /api/v1/me/rentals/:id/maintenances — multipart/form-data: `description`,
- * `cost` (what the customer paid), `performedAt?` (YYYY-MM-DD, default today)
+ * `cost` (what the customer paid), `performedAt?` (YYYY-MM-DD, default today),
+ * `mileage` + `odometerPhoto` (REQUIRED since 01/12/2026, unless it resolves a
+ * request — the request's km and photo count)
  * and the receipt(s) as repeatable `files` (≥ 1, required — same as the
  * portal; they go under "Recibo"). One request: a maintenance without its
  * receipt can't be refunded. `maintenanceRequestId?`: one of HIS open
@@ -39,6 +43,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       throw new ValidationError(message, { files: message });
     }
     const requestId = String(form.get("maintenanceRequestId") ?? "").trim() || null;
+    let requestMileage: number | null = null;
     if (requestId) {
       const r = await container.maintenanceRequests.getById(requestId).catch(() => null);
       if (!r || r.rentalId !== id || r.customerId !== customer.id) {
@@ -47,7 +52,17 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       if (r.status !== "OPEN") {
         throw new ValidationError("Esse pedido já foi resolvido", { maintenanceRequestId: "Esse pedido já foi resolvido" });
       }
+      requestMileage = r.mileage;
     }
+    // Km and dashboard photo are required (01/12/2026); the request's count.
+    const typed = String(form.get("mileage") ?? "").replace(/\D/g, "");
+    const mileage = typed ? Number(typed) : requestMileage;
+    const photo = fileFrom(form.get("odometerPhoto"));
+    const fields: Record<string, string> = {};
+    if (!mileage) fields.mileage = "Informe o km que está no painel";
+    const photoError = requestId && !photo ? null : odometerPhotoError(photo);
+    if (photoError) fields.odometerPhoto = photoError;
+    if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
 
     const maintenance = await container.maintenances.create({
       vehicleId: rental.vehicle.id,
@@ -55,10 +70,18 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       type: "CORRECTIVE",
       performedAt: performedAtRaw ? new Date(performedAtRaw) : new Date(),
       services: [],
+      mileage: mileage!,
       cost,
       description,
       performedByCustomerId: customer.id,
     });
+    if (photo) {
+      await attachMaintenanceOdometer(
+        maintenance.id,
+        { filename: photo.name, contentType: photo.type, body: Buffer.from(await photo.arrayBuffer()) },
+        customer.id,
+      );
+    }
 
     const categories = await container.documentCategories.listForOwner("MAINTENANCE");
     const receiptCat = categories.find((c) => c.slug === "recibo") ?? categories[0];

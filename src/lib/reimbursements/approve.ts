@@ -7,6 +7,7 @@ import { NotFoundError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
+import { hasOdometerPhoto, requireOdometerFrom } from "@/lib/maintenances/odometer";
 
 /** Days around the request date where a maintenance may be the one it paid for. */
 export const CANDIDATE_WINDOW_DAYS = 45;
@@ -140,6 +141,15 @@ export async function checkApproval(id: string, link: ApproveLink, maintenanceRe
     if (new Date(`${link.maintenance.performedAt}T00:00:00Z`) > todayCalendarInBrasilia()) {
       throw new ValidationError("A data da manutenção está no futuro", { performedAt: "Data no futuro" });
     }
+    // Every new maintenance has km + dashboard photo (01/12/2026): the refund
+    // request's (required since 30/11) or the maintenance request's count.
+    if (!(link.maintenance.mileage ?? request.mileage)) {
+      throw new ValidationError("Informe o km do painel da manutenção", { mileage: "Informe o km do painel" });
+    }
+    const photo =
+      (await hasOdometerPhoto("REIMBURSEMENT", request.id)) ||
+      (maintenanceRequestId ? await hasOdometerPhoto("MAINTENANCE_REQUEST", maintenanceRequestId) : false);
+    requireOdometerFrom(photo, "anexe a foto do painel ao pedido de reembolso (botão Anexar) antes de criar a manutenção");
     return { request, vehicle, vehicleId };
   }
   return { request, vehicle, vehicleId: vehicle?.id ?? null };
@@ -202,7 +212,7 @@ export async function approveReimbursement(
     performedAt: new Date(`${m.performedAt}T00:00:00Z`),
     services: m.services,
     serviceDetails: m.serviceDetails && Object.keys(m.serviceDetails).length ? m.serviceDetails : null,
-    mileage: m.mileage ?? null,
+    mileage: (m.mileage ?? request.mileage)!,
     cost: m.cost ?? request.amount,
     provider: m.provider ?? undefined,
     description,

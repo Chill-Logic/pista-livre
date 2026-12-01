@@ -111,7 +111,8 @@ const registerSchema = z.object({
   tipo: maintenanceType,
   servicos: z.array(z.enum(MAINTENANCE_SERVICES)).min(1, "informe ao menos um serviço").max(9),
   especificacoes: z.record(z.string().trim().max(120)).optional(),
-  km: z.number().int().min(0).max(2_000_000).optional(),
+  // Required since 01/12/2026 (with the dashboard photo); a request's km counts.
+  km: z.number().int().min(1, "informe o km do painel").max(9_999_999).optional(),
   custo: z.number().min(0).max(1_000_000).optional(),
   oficina: z.string().trim().max(160).optional(),
   descricao: z.string().trim().max(2000).optional(),
@@ -192,7 +193,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "registrar_manutencao",
     title: "Registrar manutenção",
-    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. Pagamento que não é serviço no veículo (vistoria do seguro, taxa, documento, despachante, multa paga pela empresa) NÃO é manutenção: use lancar_despesa. ${CONFIRM_NOTE}`,
+    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km do painel e a FOTO DO PAINEL (anexo tipo painel-hodometro) — os dois OBRIGATÓRIOS; se faltarem, peça antes de propor (com pedido_id, o km e a foto do pedido valem) —, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. Pagamento que não é serviço no veículo (vistoria do seguro, taxa, documento, despachante, multa paga pela empresa) NÃO é manutenção: use lancar_despesa. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -268,6 +269,14 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
       }
       const files = await checkFiles(data.anexos);
       const request = await openRequestFor(data.pedido_id, vehicle.id);
+      // Km and dashboard photo are required: from the conversation, or from the request it resolves.
+      const km = data.km ?? request?.mileage ?? null;
+      if (!km) throw new ValidationError("Falta o km do painel: peça o km (e a foto do painel) antes de propor.");
+      if (!request && !files.some((f) => f.kind === "painel-hodometro")) {
+        throw new ValidationError(
+          "Falta a foto do painel (hodômetro): peça a foto e mande o anexo_id com tipo painel-hodometro. Se a manutenção resolve um pedido aberto, passe pedido_id (a foto do pedido vale).",
+        );
+      }
       const servicesText = data.servicos
         .map((s) => `${MAINTENANCE_SERVICE_LABELS[s] ?? s}${details[s] ? ` (${details[s]})` : ""}`)
         .join(", ");
@@ -279,7 +288,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           Data: day(performedAt),
           Tipo: MAINTENANCE_TYPE_LABELS[data.tipo] ?? data.tipo,
           Serviços: servicesText,
-          Km: data.km ?? null,
+          Km: km,
           Custo: data.custo != null ? brl(data.custo) : null,
           Oficina: data.oficina || null,
           Descrição: data.descricao || null,
@@ -299,7 +308,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
             performedAt: data.data,
             services: data.servicos,
             serviceDetails: Object.keys(details).length ? details : null,
-            mileage: data.km ?? null,
+            mileage: km,
             cost: data.custo ?? null,
             provider: data.oficina ?? "",
             description: data.descricao ?? "",
