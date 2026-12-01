@@ -232,6 +232,66 @@ describe("partnerPayoutStatement — SHARE", () => {
   });
 });
 
+describe("períodos de cada locação", () => {
+  it("o caso real do Daniel: pagos de 14/11 a 27/11, ainda não vencidos de 28 a 30/11", () => {
+    const s = partnerPayoutStatement({
+      ...base,
+      today: d("2026-12-01"),
+      rentals: [
+        {
+          id: "r1",
+          code: "LOC-NZU81KKV",
+          customerName: "Daniel",
+          vehicleId: "v1",
+          days: [
+            ...days("2026-11-14", "2026-11-20", "PAID", "2026-11-19"),
+            ...days("2026-11-21", "2026-11-27", "PAID", "2026-11-28"),
+            ...days("2026-11-28", "2026-11-30", "UPCOMING"),
+          ],
+          receipts: [],
+        },
+      ],
+    });
+    const r = s.vehicles[0].rentals[0];
+    assert.equal(r.paidDays, 14);
+    assert.equal(s.totals.payout, 443.34);
+    assert.deepEqual(
+      r.periods.map((p) => [p.kind, p.from.toISOString().slice(0, 10), p.through.toISOString().slice(0, 10), p.days]),
+      [
+        ["PAID", "2026-11-14", "2026-11-27", 14],
+        ["UPCOMING", "2026-11-28", "2026-11-30", 3],
+      ],
+    );
+    const text = partnerPayoutSummary(s, { code: "PAR-1", partnerName: "Italo" });
+    assert.match(text, /Pagos: 14\/11 a 27\/11 \(14 dias\)/);
+    assert.match(text, /Ainda não vencidos: 28\/11 a 30\/11 \(3 dias\)/);
+  });
+
+  it("separa os dias de outro mês pagos agora, os pagos depois e os em aberto, e um dia só diz \"1 dia\"", () => {
+    const rentals = [
+      {
+        id: "r",
+        code: "LOC",
+        customerName: "X",
+        vehicleId: "v1",
+        days: [
+          ...days("2026-11-28", "2026-11-30", "PAID", "2026-12-02"),
+          ...days("2026-12-01", "2026-12-01", "PAID", "2026-12-02"),
+          ...days("2026-12-02", "2026-12-03", "OPEN"),
+        ],
+        receipts: [],
+      },
+    ];
+    const nov = partnerPayoutStatement({ ...base, rentals, today: d("2026-12-03") });
+    assert.deepEqual(nov.vehicles[0].rentals[0].periods.map((p) => [p.kind, p.days]), [["PAID_LATER", 3]]);
+    const dec = partnerPayoutStatement({ ...base, rentals, month: 12, today: d("2026-12-03") });
+    const kinds = dec.vehicles[0].rentals[0].periods.map((p) => [p.kind, p.days]);
+    assert.deepEqual(kinds, [["LATE", 3], ["PAID", 1], ["UNPAID", 2]]);
+    const text = partnerPayoutSummary(dec, { code: "PAR-1", partnerName: "Italo" });
+    assert.match(text, /Pagos: 01\/12 \(1 dia\)/);
+  });
+});
+
 describe("partnerPayoutSummary", () => {
   it("writes the month, each vehicle and the total", () => {
     const s = partnerPayoutStatement({

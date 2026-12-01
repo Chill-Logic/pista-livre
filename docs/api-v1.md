@@ -933,7 +933,9 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   `{year, month, monthLabel, from, through, daysInMonth, partial, draft, mode, type, vehicles[{vehicleId, label,
   plate, contractDays, paidDays, latePaidDays, unpaidDays, received, gross, fee, maintenanceCost, maintenanceShare,
   net, rentals[{rentalId, code, customerName, rentedDays, paidDays, latePaidDays, paidLaterDays, unpaidDays,
-  waivedDays, discountDays, upcomingDays, received, value}], maintenances[{id, performedAt, cost, payer, payerLabel,
+  waivedDays, discountDays, upcomingDays, received, value, periods[{kind (PAID|LATE|PAID_LATER|UNPAID|UPCOMING|
+  WAIVED|DISCOUNT), from, through, days, label, text}] (1.67.1: dias seguidos da mesma situação — "Pagos: 14/11 a
+  27/11 (14 dias)")}], maintenances[{id, performedAt, cost, payer, payerLabel,
   description, counted}]}], totals{paidDays, latePaidDays, unpaidDays, received, gross, fee, maintenanceCost,
   maintenanceShare, subtotal, carryIn, payout, carryOut}, rule, warnings[], summaryText}`. Conta pura em
   `core/partners/partner-payout.ts` (testada): mês civil; FIXED = valor fixo ÷ dias do mês × dias alugados e pagos

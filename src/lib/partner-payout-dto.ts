@@ -3,7 +3,12 @@
  * the plain-text summary). Shared by the API route and the AI tool — no
  * `next/*` here.
  */
-import { partnerPayoutSummary, type PartnerPayoutStatement } from "@/core/partners/partner-payout";
+import {
+  PAYOUT_PERIOD_LABELS,
+  partnerPayoutSummary,
+  periodText,
+  type PartnerPayoutStatement,
+} from "@/core/partners/partner-payout";
 import { MAINTENANCE_PAYER_LABELS } from "@/lib/labels";
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -15,6 +20,16 @@ export function partnerPayoutDto(s: PartnerPayoutStatement, header: { code: stri
     through: day(s.through),
     vehicles: s.vehicles.map((v) => ({
       ...v,
+      rentals: v.rentals.map((r) => ({
+        ...r,
+        periods: r.periods.map((p) => ({
+          ...p,
+          from: day(p.from),
+          through: day(p.through),
+          label: PAYOUT_PERIOD_LABELS[p.kind],
+          text: periodText(p),
+        })),
+      })),
       maintenances: v.maintenances.map((m) => ({
         ...m,
         performedAt: day(m.performedAt),

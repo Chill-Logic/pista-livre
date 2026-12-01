@@ -95,6 +95,23 @@ export interface PayoutInput {
   today: Date;
 }
 
+/**
+ * What a run of days was, for the statement ("pagos de 14/11 a 27/11"):
+ * PAID = of the month, counted now; LATE = of an earlier month, paid this
+ * month (counted now); PAID_LATER = of the month, paid in a later month
+ * (counted there); UNPAID; UPCOMING (cycle not due yet); WAIVED (waived or a
+ * day that doesn't charge); DISCOUNT (paid only by a discount).
+ */
+export type PayoutPeriodKind = "PAID" | "LATE" | "PAID_LATER" | "UNPAID" | "UPCOMING" | "WAIVED" | "DISCOUNT";
+
+export interface PayoutPeriod {
+  kind: PayoutPeriodKind;
+  /** Calendar days, both included. */
+  from: Date;
+  through: Date;
+  days: number;
+}
+
 export interface PayoutRentalLine {
   rentalId: string;
   code: string;
@@ -119,6 +136,8 @@ export interface PayoutRentalLine {
   received: number;
   /** FIXED: what the counted days are worth (before the fee). */
   value: number;
+  /** The days above as runs of consecutive days, oldest first. */
+  periods: PayoutPeriod[];
 }
 
 export interface PayoutMaintenanceLine {
@@ -215,6 +234,22 @@ const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curr
 
 export const monthLabelOf = (year: number, month: number) => `${MONTHS[month - 1]} de ${year}`;
 
+/** Consecutive days of the same kind become one period. */
+function toPeriods(days: { date: Date; kind: PayoutPeriodKind }[]): PayoutPeriod[] {
+  const sorted = [...days].sort((a, b) => a.date.getTime() - b.date.getTime());
+  const out: PayoutPeriod[] = [];
+  for (const d of sorted) {
+    const last = out.at(-1);
+    if (last && last.kind === d.kind && d.date.getTime() - last.through.getTime() === DAY_MS) {
+      last.through = d.date;
+      last.days += 1;
+    } else {
+      out.push({ kind: d.kind, from: d.date, through: d.date, days: 1 });
+    }
+  }
+  return out;
+}
+
 /** Company-paid maintenance (its cost reaches the partner's part). */
 const companyPaid = (p: MaintenancePayer) => p === "COMPANY" || p === "CUSTOMER_REIMBURSED";
 
@@ -272,7 +307,9 @@ function computeMonth(input: PayoutInput, idx: number): MonthResult {
         upcomingDays: 0,
         received: 0,
         value: 0,
+        periods: [],
       };
+      const tagged: { date: Date; kind: PayoutPeriodKind }[] = [];
       for (const d of r.days) {
         if (!inContract(d.date)) continue;
         const own = monthIndex(d.date);
@@ -283,17 +320,29 @@ function computeMonth(input: PayoutInput, idx: number): MonthResult {
             if (own === idx) line.paidDays += 1;
             else line.latePaidDays += 1;
             line.value += fixed / daysInMonthOf(d.date);
+            tagged.push({ date: d.date, kind: own === idx ? "PAID" : "LATE" });
           } else if (own === idx) {
             line.paidLaterDays += 1;
+            tagged.push({ date: d.date, kind: "PAID_LATER" });
           }
         }
         if (own !== idx) continue;
         line.rentedDays += 1;
-        if (d.state === "PAID" && d.discountOnly) line.discountDays += 1;
-        else if (d.state === "OPEN" || d.state === "PARTIAL") line.unpaidDays += 1;
-        else if (d.state === "WAIVED" || d.state === "OFF") line.waivedDays += 1;
-        else if (d.state === "UPCOMING") line.upcomingDays += 1;
+        if (d.state === "PAID" && d.discountOnly) {
+          line.discountDays += 1;
+          tagged.push({ date: d.date, kind: "DISCOUNT" });
+        } else if (d.state === "OPEN" || d.state === "PARTIAL") {
+          line.unpaidDays += 1;
+          tagged.push({ date: d.date, kind: "UNPAID" });
+        } else if (d.state === "WAIVED" || d.state === "OFF") {
+          line.waivedDays += 1;
+          tagged.push({ date: d.date, kind: "WAIVED" });
+        } else if (d.state === "UPCOMING") {
+          line.upcomingDays += 1;
+          tagged.push({ date: d.date, kind: "UPCOMING" });
+        }
       }
+      line.periods = toPeriods(tagged);
       line.received = r.receipts
         .filter((p) => monthIndex(p.paidAt) === idx && inContract(p.paidAt))
         .reduce((s, p) => s + p.amount, 0);
@@ -459,6 +508,24 @@ export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStateme
   };
 }
 
+export const PAYOUT_PERIOD_LABELS: Record<PayoutPeriodKind, string> = {
+  PAID: "Pagos",
+  LATE: "De meses anteriores, pagos agora",
+  PAID_LATER: "Pagos depois (entram no mês do pagamento)",
+  UNPAID: "Em aberto",
+  UPCOMING: "Ainda não vencidos",
+  WAIVED: "Abonados ou sem cobrança",
+  DISCOUNT: "Só com desconto (não entram)",
+};
+
+const ddmm = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
+
+/** "Pagos: 14/11 a 27/11 (14 dias)" — one day reads "Pagos: 30/11 (1 dia)". */
+export function periodText(p: PayoutPeriod): string {
+  const span = p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`;
+  return `${PAYOUT_PERIOD_LABELS[p.kind]}: ${span} (${p.days} ${p.days === 1 ? "dia" : "dias"})`;
+}
+
 /** The statement as plain text (to copy to WhatsApp). */
 export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: string; partnerName: string }): string {
   const lines: string[] = [];
@@ -477,6 +544,7 @@ export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: 
         r.upcomingDays ? `${r.upcomingDays} ainda não vencido(s)` : null,
       ].filter(Boolean);
       lines.push(`  ${r.code} · ${r.customerName}: ${parts.join(", ")}`);
+      for (const p of r.periods) lines.push(`    ${periodText(p)}`);
     }
     if (s.mode === "FIXED") {
       lines.push(`  Valor dos dias: ${money(v.gross)}${v.fee ? ` · taxa ${money(v.fee)}` : ""}${v.maintenanceShare ? ` · manutenção ${money(v.maintenanceShare)}` : ""} → ${money(v.net)}`);

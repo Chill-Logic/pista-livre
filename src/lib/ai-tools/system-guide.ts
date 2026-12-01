@@ -541,7 +541,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Repasse fixo: cada dia alugado e pago vale o valor fixo ÷ os dias do mês (28 a 31), então um mês inteiro alugado e pago dá o valor cheio. Sai a taxa da empresa e, se o contrato disser, a parte do parceiro na manutenção que a empresa pagou no mês. Repasse por percentual: vale o aluguel RECEBIDO no mês (sem caução, sem multa e juros, sem desconto).",
       "Dia pago em atraso entra no mês em que o dinheiro chegou (aparece como \"de meses anteriores\"); dia de um mês pago só no mês seguinte aparece como \"pago depois\" e entra lá. Dia pago só com desconto, abonado ou em aberto não gera repasse.",
       "Se os descontos passarem do repasse, o mês fica em zero e a diferença aparece como \"fica para o próximo mês\" — o mês seguinte já começa descontando.",
-      "Cada veículo abre com as locações (cliente, dias pagos, em aberto, ainda não vencidos, aluguel recebido) e as manutenções do mês (com quem pagou). \"Copiar resumo\" copia o texto pronto para mandar ao parceiro.",
+      "Cada veículo abre com as locações (cliente, dias pagos, em aberto, ainda não vencidos, aluguel recebido) e, embaixo de cada uma, os períodos — de que dia a que dia (ex.: \"Pagos: 14/11 a 27/11 (14 dias)\", \"Ainda não vencidos: 28/11 a 30/11\") —, e as manutenções do mês (com quem pagou). \"Copiar resumo\" copia o texto pronto para mandar ao parceiro, com os períodos.",
       "Seguro e rastreador marcados como do parceiro não entram no cálculo (aparece o aviso): desconte à mão. O sistema não paga o repasse: isso é sempre por fora.",
       "No Livrinho: \"calcula o repasse do Italo de novembro\" (ferramenta \"calcular repasse\", liberada em Configurações › Integrações › Permissões).",
     ].join("\n"),

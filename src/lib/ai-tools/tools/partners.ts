@@ -172,7 +172,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "calcular_repasse",
     title: "Calcular repasse do parceiro",
     description:
-      "Use para \"quanto o Italo recebe em novembro?\", \"calcula o repasse do mês\", \"quantos dias pagos tiveram os veículos do parceiro\". Repasse de UM mês do calendário de um contrato de parceiro (id ou código PAR-…), em qualquer situação (rascunho = simulação com os dados reais), feito pelo servidor com as regras do contrato: por veículo, as locações e os dias pagos do mês (dia pago em atraso entra no mês em que o dinheiro chegou; dia pago só com desconto não conta), o aluguel recebido, o valor, a taxa da empresa, a manutenção descontada, o saldo vindo de meses anteriores e o total. Devolve também `resumo` (texto pronto para mandar ao parceiro) e os avisos. Não some nem recalcule: repasse os números. ano/mes padrão: o mês atual. O repasse em si é sempre feito por fora. Mande o link da tela.",
+      "Use para \"quanto o Italo recebe em novembro?\", \"calcula o repasse do mês\", \"quantos dias pagos tiveram os veículos do parceiro\", \"de que dia a que dia\". Repasse de UM mês do calendário de um contrato de parceiro (id ou código PAR-…), em qualquer situação (rascunho = simulação com os dados reais), feito pelo servidor com as regras do contrato: por veículo, as locações, os dias pagos do mês e os `periodos` de cada locação (\"Pagos: 14/11 a 27/11 (14 dias)\" — use-os para dizer de que dia a que dia) (dia pago em atraso entra no mês em que o dinheiro chegou; dia pago só com desconto não conta), o aluguel recebido, o valor, a taxa da empresa, a manutenção descontada, o saldo vindo de meses anteriores e o total. Devolve também `resumo` (texto pronto para mandar ao parceiro) e os avisos. Não some nem recalcule: repasse os números. ano/mes padrão: o mês atual. O repasse em si é sempre feito por fora. Mande o link da tela.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -227,6 +227,7 @@ export const PARTNER_TOOLS: AiTool[] = [
             dias_abonados_ou_sem_cobranca: r.waivedDays,
             dias_so_com_desconto: r.discountDays,
             dias_ainda_nao_vencidos: r.upcomingDays,
+            periodos: r.periods.map((p) => p.text),
             aluguel_recebido: r.received,
           })),
         })),
