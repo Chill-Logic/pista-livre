@@ -11,6 +11,7 @@ import {
   EXPENSE_STATUS_LABELS,
   inspectionActorLabel,
   leadStatusLabel,
+  MAINTENANCE_REQUEST_STATUS_LABELS,
   maintenanceServiceLabel,
   maintenanceTypeLabel,
   paymentPurposeLabel,
@@ -70,6 +71,7 @@ export class PrismaSearchSource implements SearchSource {
     const [
       customers, vehicles, rentals, payments, maintenances, customerDebts, receipts,
       leads, proposals, documents, inspections, debts, expenses, suppliers, partners,
+      maintenanceRequests,
     ] = await Promise.all([
       db.customer.findMany({ select: { id: true, companyId: true, name: true, email: true, phone: true, status: true, isTest: true, profession: true, createdAt: true } }),
       db.vehicle.findMany({ select: { id: true, companyId: true, plate: true, year: true, color: true, status: true, chassis: true, renavam: true, createdAt: true, model: { select: { name: true, brand: { select: { name: true } } } } } }),
@@ -86,6 +88,7 @@ export class PrismaSearchSource implements SearchSource {
       db.expense.findMany({ select: { id: true, companyId: true, supplierId: true, vehicleId: true, competence: true, description: true, amount: true, status: true, paidAt: true, notes: true, supplier: { select: { name: true } } } }),
       db.supplier.findMany({ select: { id: true, companyId: true, name: true, scope: true, monthlyAmount: true, active: true } }),
       db.partner.findMany({ select: { id: true, companyId: true, name: true, tradeName: true, email: true, phone: true, active: true } }),
+      db.maintenanceRequest.findMany({ select: { id: true, companyId: true, vehicleId: true, rentalId: true, customerId: true, status: true, description: true, mileage: true, createdAt: true } }),
     ]);
 
     const customerById = new Map(customers.map((c) => [c.id, c]));
@@ -250,6 +253,37 @@ export class PrismaSearchSource implements SearchSource {
           ["Oficina", m.provider],
           ["Valor", cost != null ? money(cost) : null],
           ["Km", m.mileage != null ? m.mileage.toLocaleString("pt-BR") : null],
+        ]),
+      });
+    }
+
+    for (const r of maintenanceRequests) {
+      const v = vehicleById.get(r.vehicleId);
+      const rental = r.rentalId ? rentalById.get(r.rentalId) : null;
+      const who = r.customerId ? customerById.get(r.customerId) : null;
+      const status = MAINTENANCE_REQUEST_STATUS_LABELS[r.status] ?? r.status;
+      // createdAt is an instant: the day is Brasília's (UTC−3).
+      const day = calDay(new Date(r.createdAt.getTime() - 3 * 3_600_000));
+      out.push({
+        entityType: "maintenanceRequest",
+        entityId: r.id,
+        companyId: r.companyId,
+        title: join([`Pedido de manutenção`, v && plateText(v.plate)]) ?? "Pedido de manutenção",
+        subtitle: join([status, who?.name, rental?.code, br(day)]),
+        body: r.description,
+        keywords: words([...plateKeywords(v?.plate), rental?.code]),
+        targetType: "vehicle",
+        targetId: r.vehicleId,
+        dates: dates(day),
+        amounts: [],
+        boost: r.status === "OPEN" ? 1 : 0,
+        occurredAt: r.createdAt,
+        details: details([
+          ["Situação", status],
+          ["Veículo", v && `${plateText(v.plate)} · ${vehicleName(v)}`],
+          ["Cliente", who?.name],
+          ["O que precisa", r.description],
+          ["Km do painel", r.mileage.toLocaleString("pt-BR")],
         ]),
       });
     }

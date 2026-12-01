@@ -441,6 +441,19 @@ recebe eventos; cai na expiração do token).
   quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
 - Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
+- **Pedidos de manutenção** (1.68.0) — o que alguém viu que o veículo precisa e ainda não foi feito. Km do painel e foto
+  do hodômetro obrigatórios. `GET /maintenance-requests?status=OPEN|DONE|DISMISSED&vehicleId=&rentalId=&customerId=&q=`
+  → `{ items[{ id, status, origin (CUSTOMER|STAFF|ASSISTANT), description, services, mileage, createdAt,
+  vehicle{id,plate,label}, rental{id,code}|null, customer{id,name}|null, requestedByName, resolvedByName, resolvedAt,
+  resolutionNote, maintenance{id,performedAt,cost}|null, customerDebt{id,amount}|null, documents[] }], openCount }`
+  (abertos primeiro). `POST /maintenance-requests` multipart `vehicleId, description, services*, mileage,
+  odometerPhoto, photos*` → 201 (liga sozinho à locação ATIVA do veículo; foto não salva = pedido desfeito).
+  `GET|DELETE /maintenance-requests/:id` (excluir só em aberto). `POST /:id/maintenance {maintenanceId}` (vincula a
+  uma existente do mesmo veículo; copia km se faltar e as fotos), `POST /:id/dismiss {note}`, `POST /:id/reopen`.
+  Manutenção nova a partir do pedido: `POST /maintenances` com `maintenanceRequestId`; cobrar do cliente:
+  `POST /customers/:id/debts` com `maintenanceRequestId`. Portal: `GET|POST /me/rentals/:id/maintenance-requests`
+  (multipart `description, mileage, odometerPhoto, photos*`). Eventos `maintenance_request.created|updated`; aviso
+  `maintenance.requested`. Documentos `ownerType=MAINTENANCE_REQUEST`.
 - `GET /maintenances/analysis?groupBy=&from=&to=&key=` (1.40.0) → a **taxa de manutenção**: `{ dimension, from, to, totals,
   rows[], fleetWide, kmCoverage{vehicles,withKm}, maintenances?[] }`. `groupBy` ∈ vehicle|model|year|owner|customer|rental|
   month|tenure|type|service|provider|payer (sem ele: só `totals`); período `from`/`to` YYYY-MM-DD (padrão: últimos 12 meses,

@@ -55,6 +55,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   USER: { seg: "usuarios" },
   PARTNER: { seg: "parceiros" },
   NOTE: { seg: "notas" },
+  MAINTENANCE_REQUEST: { seg: "pedidos-de-manutencao", parent: "VEHICLE" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({
@@ -143,12 +144,19 @@ async function loadIndex() {
     idsOf("USER").length ? container.users.list() : [],
     idsOf("PARTNER").length ? container.partners.list() : [],
   ]);
+  const requestIds = idsOf("MAINTENANCE_REQUEST");
+  const maintenanceRequests = requestIds.length
+    ? (await Promise.all(requestIds.map((id) => container.maintenanceRequests.getById(id).catch(() => null)))).filter(
+        (r): r is NonNullable<typeof r> => r !== null,
+      )
+    : [];
   const [vehicles, leads] = await Promise.all([
     container.vehicles.byIds([
       ...new Set([
         ...idsOf("VEHICLE"),
         ...inspections.map((i) => i.vehicleId),
         ...maintenances.map((m) => m.vehicleId),
+        ...maintenanceRequests.map((r) => r.vehicleId),
       ]),
     ]),
     container.crm.leadsByIds([
@@ -242,6 +250,11 @@ async function loadIndex() {
     eventParent.set(m.id, m.vehicleId);
     eventLabel.set(m.id, `Manutenção ${formatDate(m.performedAt)}`);
     eventDate.set(m.id, m.performedAt);
+  }
+  for (const r of maintenanceRequests) {
+    eventParent.set(r.id, r.vehicleId);
+    eventLabel.set(r.id, `Pedido de manutenção ${formatDate(r.createdAt)}`);
+    eventDate.set(r.id, r.createdAt);
   }
   for (const a of activities) {
     eventParent.set(a.id, a.leadId);

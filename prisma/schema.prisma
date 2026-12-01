@@ -313,6 +313,7 @@ enum DocumentOwnerType {
   USER // documentos do usuário da gestão (contrato de trabalho, RG...)
   PARTNER // documentos do parceiro (RG, comprovante, contrato social...)
   NOTE // anexos de uma nota (Note)
+  MAINTENANCE_REQUEST // foto do painel e fotos do pedido de manutenção
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -679,6 +680,7 @@ model Customer {
 
   rentals               Rental[]
   reimbursementRequests ReimbursementRequest[]
+  maintenanceRequests   MaintenanceRequest[]
   walletMethods         WalletMethod[]
   // Débitos DO cliente com a gente (sinistro, avaria…).
   owedDebts             CustomerDebt[]
@@ -813,15 +815,16 @@ model Vehicle {
   titleHolderPartner Partner? @relation("VehicleTitleHolder", fields: [titleHolderPartnerId], references: [id], onDelete: Restrict)
   ownerPartner       Partner? @relation("VehicleOwner", fields: [ownerPartnerId], references: [id], onDelete: Restrict)
 
-  model         Model                    @relation(fields: [modelId], references: [id])
-  category      Category                 @relation(fields: [categoryId], references: [id])
-  rentals       Rental[]
-  inspections   Inspection[]
-  maintenances  Maintenance[]
-  supplierLinks VehicleSupplier[]
-  partnerLinks  PartnerContractVehicle[]
-  debts         Debt[]
-  expenses      Expense[]
+  model               Model                    @relation(fields: [modelId], references: [id])
+  category            Category                 @relation(fields: [categoryId], references: [id])
+  rentals             Rental[]
+  inspections         Inspection[]
+  maintenances        Maintenance[]
+  maintenanceRequests MaintenanceRequest[]
+  supplierLinks       VehicleSupplier[]
+  partnerLinks        PartnerContractVehicle[]
+  debts               Debt[]
+  expenses            Expense[]
 
   @@index([status])
   @@index([categoryId])
@@ -920,6 +923,7 @@ model Rental {
   contracts             Contract[]
   inspections           Inspection[]
   maintenances          Maintenance[]
+  maintenanceRequests   MaintenanceRequest[]
   reimbursementRequests ReimbursementRequest[]
 
   @@index([status])
@@ -1119,10 +1123,11 @@ model CustomerDebt {
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
 
-  customer    Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  payments    CustomerDebtPayment[]
-  maintenance Maintenance?          @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
-  expense     Expense?              @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  customer            Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  payments            CustomerDebtPayment[]
+  maintenance         Maintenance?          @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
+  expense             Expense?              @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  maintenanceRequests MaintenanceRequest[]
 
   @@index([customerId])
   @@index([companyId])
@@ -1174,40 +1179,40 @@ model RentReceipt {
 model ReimbursementRequest {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
-  companyId        String?
-  id               String              @id @default(cuid())
-  customerId       String
-  rentalId         String? // origem (a locação em que foi solicitado), se houver
+  companyId            String?
+  id                   String              @id @default(cuid())
+  customerId           String
+  rentalId             String? // origem (a locação em que foi solicitado), se houver
   // Manutenção que originou o reembolso (valor = custo, travado). null = pedido
   // avulso digitado pelo cliente.
-  maintenanceId    String?
+  maintenanceId        String?
   // Método da carteira escolhido (elo) + snapshot do dono validado (DICT), pra
   // cliente e staff verem pra quem vai sem reconsultar.
-  walletMethodId   String?
-  pixOwnerName     String?
-  amount           Decimal             @db.Decimal(10, 2)
+  walletMethodId       String?
+  pixOwnerName         String?
+  amount               Decimal             @db.Decimal(10, 2)
   // Km do painel no pedido (obrigatório desde 30/11/2026, com a foto do
   // hodômetro). null = pedido antigo, de antes da regra.
-  mileage          Int?
-  reason           String // justificativa do cliente
-  pixKey           String // chave pix de destino do reembolso (do método)
-  pixKeyType       PixKeyType
-  status           ReimbursementStatus @default(PENDING)
-  staffNote        String? // observação do staff (ex.: motivo da recusa)
-  reviewedByUserId String? // quem analisou (staff)
-  reviewedAt       DateTime?
+  mileage              Int?
+  reason               String // justificativa do cliente
+  pixKey               String // chave pix de destino do reembolso (do método)
+  pixKeyType           PixKeyType
+  status               ReimbursementStatus @default(PENDING)
+  staffNote            String? // observação do staff (ex.: motivo da recusa)
+  reviewedByUserId     String? // quem analisou (staff)
+  reviewedAt           DateTime?
   // Aprovação (sem mover dinheiro): quem/quando, e o vínculo obrigatório —
   // maintenanceId OU notMaintenanceReason ("Não é manutenção", com o motivo).
   approvedAt           DateTime?
   approvedByUserId     String?
   notMaintenanceReason String?
-  transferId       String?             @unique // id da transferência no Asaas
+  transferId           String?             @unique // id da transferência no Asaas
   // Pago POR FORA (Asaas/banco) e registrado pelo staff — o sistema não move dinheiro.
-  paidAt           DateTime?
-  paidAmount       Decimal?            @db.Decimal(10, 2)
-  paidNote         String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  paidAt               DateTime?
+  paidAmount           Decimal?            @db.Decimal(10, 2)
+  paidNote             String?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
 
   customer    Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
   rental      Rental?      @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1420,6 +1425,7 @@ model Maintenance {
   rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
   reimbursementRequests ReimbursementRequest[]
   customerDebts         CustomerDebt[]
+  requests              MaintenanceRequest[]
 
   @@index([vehicleId])
   @@index([rentalId])
@@ -1722,10 +1728,10 @@ model Expense {
   createdAt       DateTime              @default(now())
   updatedAt       DateTime              @updatedAt
 
-  paymentCard PaymentCard? @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
+  paymentCard   PaymentCard?   @relation(fields: [paymentCardId], references: [id], onDelete: SetNull)
   // Custo com lançamento não se exclui (o histórico some junto): inativa.
-  supplier    Supplier?    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  vehicle     Vehicle?     @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  supplier      Supplier?      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
   customerDebts CustomerDebt[]
 
   @@index([companyId])
@@ -2769,4 +2775,60 @@ model AiGapResolution {
   resolvedAt       DateTime @default(now())
 
   @@map("ai_gap_resolutions")
+}
+
+/// De onde veio o pedido de manutenção.
+enum MaintenanceRequestOrigin {
+  CUSTOMER // pelo portal do cliente
+  STAFF // pela equipe, na tela
+  ASSISTANT // pelo Livrinho (chat, MCP ou WhatsApp)
+}
+
+enum MaintenanceRequestStatus {
+  OPEN // pedido registrado, ninguém resolveu ainda
+  DONE // virou manutenção e/ou débito do cliente
+  DISMISSED // dispensado (cliente desistiu, alarme falso), com motivo
+}
+
+/// Pedido de manutenção: alguém viu que o veículo precisa de um serviço
+/// ("preciso trocar o óleo", "cliente viu que precisa trocar a relação").
+/// Ainda não é manutenção feita: fecha quando vira manutenção (nova ou já
+/// existente), débito do cliente, ou é dispensado. Km do painel e foto do
+/// hodômetro (documento MAINTENANCE_REQUEST) são obrigatórios; ao virar
+/// manutenção, os dois são copiados para ela.
+model MaintenanceRequest {
+  companyId             String?
+  id                    String                   @id @default(cuid())
+  vehicleId             String
+  // Locação ativa do veículo quando o pedido nasceu (= o cliente), se houver.
+  rentalId              String?
+  customerId            String?
+  origin                MaintenanceRequestOrigin
+  description           String
+  services              String[] // mesmos códigos da manutenção (opcional)
+  mileage               Int // km do painel (obrigatório)
+  status                MaintenanceRequestStatus @default(OPEN)
+  requestedByUserId     String? // equipe (tela ou Livrinho)
+  requestedByCustomerId String? // cliente (portal)
+  // Como foi resolvido (os dois podem existir: manutenção cobrada do cliente).
+  maintenanceId         String?
+  customerDebtId        String?
+  resolutionNote        String? // motivo da dispensa
+  resolvedByUserId      String?
+  resolvedAt            DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  vehicle      Vehicle       @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  rental       Rental?       @relation(fields: [rentalId], references: [id], onDelete: SetNull)
+  customer     Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  maintenance  Maintenance?  @relation(fields: [maintenanceId], references: [id], onDelete: SetNull)
+  customerDebt CustomerDebt? @relation(fields: [customerDebtId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([rentalId])
+  @@index([customerId])
+  @@index([status])
+  @@index([companyId])
+  @@map("maintenance_requests")
 }

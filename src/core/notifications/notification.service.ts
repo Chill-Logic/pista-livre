@@ -195,8 +195,10 @@ export class NotificationService {
       this.repo.settingsForType(input.type),
     ]);
     const only = input.userIds ? new Set(input.userIds) : null;
+    const except = new Set(input.exceptUserIds ?? []);
     const recipients = staff.filter((member) => {
       if (only && !only.has(member.id)) return false;
+      if (except.has(member.id)) return false;
       if (isTest) return true;
       return this.allowedFor(roles, member.role, input.type) && (prefs.get(member.id)?.enabled ?? true);
     });

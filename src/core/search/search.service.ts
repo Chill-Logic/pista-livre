@@ -24,7 +24,7 @@ export interface SearchResponse {
 
 /** Per pattern, which kinds it can land on. */
 const PATTERN_TYPES: Record<SearchPattern["kind"], SearchEntityType[] | undefined> = {
-  plate: ["vehicle", "rental", "maintenance", "inspection", "payment"],
+  plate: ["vehicle", "rental", "maintenance", "maintenanceRequest", "inspection", "payment"],
   rentalCode: ["rental", "payment", "receipt"],
   cpf: ["customer"],
   phone: ["customer", "lead", "partner", "proposal"],

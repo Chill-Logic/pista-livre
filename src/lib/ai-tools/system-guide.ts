@@ -384,6 +384,26 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "pedido-de-manutencao",
+    area: "Locação e contrato",
+    title: "Pedidos de manutenção",
+    keywords: [
+      "pedido de manutenção", "pedir manutenção", "subir pedido de manutenção", "cliente pediu manutenção",
+      "cliente viu que precisa", "precisa trocar", "trocar a relação", "trocar o óleo", "manutenção pendente",
+      "manutenção prevista", "intenção de manutenção", "dispensar pedido", "virou manutenção",
+    ],
+    text: [
+      "Pedido de manutenção é o que alguém viu que o veículo precisa e ainda NÃO foi feito (\"preciso trocar o óleo\", \"o cliente viu que precisa trocar a relação\"). Manutenção já feita continua em \"Nova manutenção\".",
+      "Quem registra: o cliente, no portal (na locação, \"Pedir manutenção\"); a equipe, na tela do veículo (card \"Pedidos de manutenção\" › \"Registrar pedido\"); ou o Livrinho, no chat ou no grupo do WhatsApp (\"@estagiario o cliente da TUJ4I72 viu que precisa trocar a relação\", mandando a foto do painel).",
+      "O km do painel e a foto do hodômetro são obrigatórios. A locação ativa do veículo (o cliente) é ligada sozinha.",
+      "A equipe recebe o aviso \"Pedido de manutenção\" no sininho e no push (quem registrou não é avisado), e os pedidos em aberto entram no resumo das 8h.",
+      "Onde aparece: sempre na tela do veículo; na locação, no card Manutenções, com o aviso \"Cliente pediu manutenção\"; e em Frota › Manutenções, no card \"Pedidos em aberto\".",
+      "Para fechar: \"Virou manutenção\" abre a manutenção nova já preenchida (ou ligue a uma que já existe) e copia o km e a foto do painel para ela; \"Cobrar do cliente\" lança o débito ligado ao pedido; \"Dispensar\" pede o motivo (cliente desistiu, não precisava). Dá para ter manutenção e débito no mesmo pedido.",
+      "Pelo Livrinho: \"quais pedidos de manutenção estão abertos?\", \"registra a manutenção desse pedido\" ou \"dispensa esse pedido, o cliente desistiu\". Ele mostra a prévia e só grava depois do seu \"sim\". Registrar pedido já vem ligado; resolver pedido se libera em Configurações › Integrações › Permissões.",
+      "Por enquanto é só registro: não tem prazo nem cobrança automática.",
+    ].join("\n"),
+  },
+  {
     id: "cobrar-do-cliente",
     area: "Cobrança e financeiro",
     title: "Cobrar do cliente uma manutenção ou despesa nossa",

@@ -6,8 +6,10 @@ import { ValidationError } from "@/core/shared/errors";
 type AiToolBase = Omit<AiToolInfo, "defaultOff" | "kind" | "area" | "alwaysOn" | "readOnly"> & {
   /** A read that saves a record (e.g. an export in the history): not read-only. */
   savesRecord?: boolean;
-  /** Off until the admin turns it on (sensitive reads). Writes are always off by default. */
+  /** Off until the admin turns it on (sensitive reads). Writes are off by default… */
   defaultOff?: boolean;
+  /** …unless the owner decided a write is born ON (e.g. registrar_pedido_manutencao). */
+  defaultOn?: boolean;
   /** Everyone has it and it can't be taken away (never a write). */
   alwaysOn?: boolean;
   /** The audit's `method` for this tool (default "tools/call"). */

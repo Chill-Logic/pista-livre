@@ -120,6 +120,12 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     description: "Um envio para assinatura foi cancelado ou alguém recusou assinar.",
   },
   {
+    type: "maintenance.requested",
+    group: "Operação",
+    title: "Pedido de manutenção",
+    description: "Alguém registrou que um veículo precisa de manutenção: o cliente pelo portal, a equipe ou o Livrinho (quem registrou não é avisado).",
+  },
+  {
     type: "reimbursement.requested",
     group: "Operação",
     title: "Reembolso pedido",
@@ -176,6 +182,8 @@ export interface NotificationInput {
   dedupKey?: string | null;
   /** Only these people (still filtered by the two layers). */
   userIds?: string[];
+  /** Never these (e.g. who did it: no need to tell them what they just did). */
+  exceptUserIds?: string[];
 }
 
 /** A person's choice for one type. */

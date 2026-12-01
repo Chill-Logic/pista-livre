@@ -24,6 +24,8 @@ export const DOCUMENT_OWNER_TYPES = [
   "PARTNER",
   /** Attachments of a staff note (Note); staff only. */
   "NOTE",
+  /** Dashboard photo and photos of a maintenance request (the customer sees his own). */
+  "MAINTENANCE_REQUEST",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

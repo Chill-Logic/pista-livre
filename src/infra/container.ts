@@ -35,6 +35,7 @@ import {
   InspectionPolicyService,
 } from "@/core/inspections/inspection.service";
 import { MaintenanceService } from "@/core/maintenances/maintenance.service";
+import { MaintenanceRequestService } from "@/core/maintenance-requests/maintenance-request.service";
 import { SupplierService } from "@/core/suppliers/supplier.service";
 import { PaymentCardService } from "@/core/payment-cards/payment-card.service";
 import { NoteService } from "@/core/notes/note.service";
@@ -137,6 +138,7 @@ import {
   PrismaInspectionPolicyRepository,
 } from "./repositories/prisma-inspection.repository";
 import { PrismaMaintenanceRepository } from "./repositories/prisma-maintenance.repository";
+import { PrismaMaintenanceRequestRepository } from "./repositories/prisma-maintenance-request.repository";
 import { PrismaSupplierRepository } from "./repositories/prisma-supplier.repository";
 import { PrismaExpenseRepository } from "./repositories/prisma-expense.repository";
 import { PrismaPaymentCardRepository } from "./repositories/prisma-payment-card.repository";
@@ -237,6 +239,8 @@ export interface Container {
   inspections: InspectionService;
   inspectionPolicy: InspectionPolicyService;
   maintenances: MaintenanceService;
+  /** "Pedidos de manutenção": what someone saw the vehicle needs (not done yet). */
+  maintenanceRequests: MaintenanceRequestService;
   suppliers: SupplierService;
   /** Cards the company pays bills with (holder + foreign surcharge). */
   paymentCards: PaymentCardService;
@@ -920,6 +924,7 @@ function build(): Container {
     inspections: new InspectionService(inspectionRepo, documentService),
     inspectionPolicy: new InspectionPolicyService(inspectionPolicyRepo),
     maintenances: new MaintenanceService(maintenanceRepo, rentalRepo),
+    maintenanceRequests: new MaintenanceRequestService(new PrismaMaintenanceRequestRepository(prisma), eventBus),
     suppliers: new SupplierService(supplierRepo, paymentCards),
     paymentCards,
     exchangeRates,

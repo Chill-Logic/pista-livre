@@ -11,6 +11,7 @@ import {
   MAINTENANCE_SERVICE_LABELS,
   MAINTENANCE_TYPE_LABELS,
 } from "@/lib/labels";
+import { linkRequestToMaintenance, openRequestFor } from "@/lib/maintenance-requests/link";
 import { SIMILAR_WINDOW_DAYS, sameDebt, similarMaintenance } from "../duplicates";
 import { type AiTool, VEHICLE_INCLUDE, day, isoDay, money, parse, vehicleLabel } from "../shared";
 
@@ -85,7 +86,7 @@ export async function checkFiles(items: { anexo_id: string; tipo: string }[] | u
 
 /** Moves the files under their new owner, each in its category (only if still unfiled). */
 export async function fileUnder(
-  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT" | "EXPENSE" | "REIMBURSEMENT",
+  ownerType: "MAINTENANCE" | "CUSTOMER_DEBT" | "EXPENSE" | "REIMBURSEMENT" | "MAINTENANCE_REQUEST",
   ownerId: string,
   files: { id: string; kind: string }[],
 ): Promise<number> {
@@ -116,6 +117,7 @@ const registerSchema = z.object({
   descricao: z.string().trim().max(2000).optional(),
   anexos: fileList(MAINTENANCE_FILE_KINDS),
   mesmo_que_pareca_repetida: z.boolean().optional(),
+  pedido_id: z.string().trim().min(1).max(60).optional(),
 });
 
 const adjustSchema = z.object({
@@ -145,6 +147,7 @@ const debtSchema = z.object({
   mesmo_que_pareca_repetido: z.boolean().optional(),
   manutencao_id: z.string().trim().min(1).max(60).optional(),
   despesa_id: z.string().trim().min(1).max(60).optional(),
+  pedido_id: z.string().trim().min(1).max(60).optional(),
 });
 
 /** The cost of ours a customer debt passes on (maintenance or expense). */
@@ -214,6 +217,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           },
         },
         mesmo_que_pareca_repetida: { type: "boolean", description: "Só depois que a pessoa confirmar que não é a mesma manutenção" },
+        pedido_id: { type: "string", description: "Pedido de manutenção em aberto que ela resolve (buscar_pedidos_manutencao): fecha o pedido e copia o km e a foto do painel" },
       },
       required: ["veiculo", "data", "tipo", "servicos"],
     },
@@ -263,6 +267,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         );
       }
       const files = await checkFiles(data.anexos);
+      const request = await openRequestFor(data.pedido_id, vehicle.id);
       const servicesText = data.servicos
         .map((s) => `${MAINTENANCE_SERVICE_LABELS[s] ?? s}${details[s] ? ` (${details[s]})` : ""}`)
         .join(", ");
@@ -279,6 +284,9 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           Oficina: data.oficina || null,
           Descrição: data.descricao || null,
           Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
+          "Resolve o pedido": request
+            ? `"${request.description}" de ${day(request.createdAt)} (copia o km ${request.mileage.toLocaleString("pt-BR")} se faltar e a foto do painel)`
+            : null,
           "Atenção — parecidas já registradas": matches.length
             ? matches.map(({ m }) => `${day(m.performedAt)} · ${money(m.cost) != null ? brl(money(m.cost)!) : "sem valor"} · ${m.services.map((s) => MAINTENANCE_SERVICE_LABELS[s] ?? s).join(", ")} (id ${m.id})`).join(" | ")
             : null,
@@ -297,13 +305,15 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
             description: data.descricao ?? "",
           },
           files,
+          requestId: request?.id ?? null,
         },
       };
     },
     async execute(payload, ctx) {
-      const { maintenance, files } = payload as {
+      const { maintenance, files, requestId } = payload as {
         maintenance: Record<string, unknown> & { performedAt: string };
         files: { id: string; kind: string }[];
+        requestId?: string | null;
       };
       const created = await container.maintenances.create({
         ...(maintenance as object),
@@ -311,7 +321,14 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         performedByUserId: ctx.userId,
       } as Parameters<typeof container.maintenances.create>[0]);
       const filed = await fileUnder("MAINTENANCE", created.id, files);
-      return { manutencao_id: created.id, gravado: await savedMaintenance(created.id), anexos_guardados: filed, link: gestao(`manutencoes/${created.id}`) };
+      const resolved = requestId ? await linkRequestToMaintenance(requestId, created.id, ctx.userId) : null;
+      return {
+        manutencao_id: created.id,
+        gravado: await savedMaintenance(created.id),
+        anexos_guardados: filed,
+        ...(resolved ? { pedido_resolvido: requestId, anexos_do_pedido_copiados: resolved.copiedFiles } : {}),
+        link: gestao(`manutencoes/${created.id}`),
+      };
     },
   },
   {
@@ -464,6 +481,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         mesmo_que_pareca_repetido: { type: "boolean" },
         manutencao_id: { type: "string", description: "Manutenção nossa que o cliente vai ressarcir" },
         despesa_id: { type: "string", description: "Despesa nossa que o cliente vai ressarcir" },
+        pedido_id: { type: "string", description: "Pedido de manutenção que este débito cobra do cliente (fecha o pedido)" },
       },
       required: ["cliente_id", "origem"],
     },
@@ -489,6 +507,10 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         );
       }
       const files = await checkFiles(data.anexos);
+      const request = await openRequestFor(data.pedido_id);
+      if (request?.customerId && request.customerId !== customer.id) {
+        throw new ValidationError("O pedido de manutenção é de outro cliente.");
+      }
       return {
         summary: `Lançar débito de ${customer.name}: ${CUSTOMER_DEBT_ORIGIN_LABELS[data.origem]} de ${brl(data.valor)} (fato em ${data.data_do_fato})`,
         details: {
@@ -499,6 +521,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           "Abate a partir de": startsAt,
           Descrição: data.descricao || null,
           "Repassa a conta": source?.label ?? null,
+          "Resolve o pedido": request ? `"${request.description}" de ${day(request.createdAt)}` : null,
           Observações: data.observacoes || null,
           Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
           "Débitos que ele já tem": existing.length
@@ -518,18 +541,26 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
             expenseId: source?.expenseId ?? null,
           },
           files,
+          requestId: request?.id ?? null,
         },
       };
     },
     async execute(payload, ctx) {
-      const { customerId, debt, files } = payload as {
+      const { customerId, debt, files, requestId } = payload as {
         customerId: string;
         debt: Parameters<typeof container.customerDebts.create>[1];
         files: { id: string; kind: string }[];
+        requestId?: string | null;
       };
       const created = await container.customerDebts.create(customerId, debt, ctx.userId);
       const filed = await fileUnder("CUSTOMER_DEBT", created.id, files);
-      return { debito_id: created.id, anexos_guardados: filed, link: gestao(`clientes/${customerId}`) };
+      if (requestId) await container.maintenanceRequests.linkDebt(requestId, created.id, ctx.userId);
+      return {
+        debito_id: created.id,
+        anexos_guardados: filed,
+        ...(requestId ? { pedido_resolvido: requestId } : {}),
+        link: gestao(`clientes/${customerId}`),
+      };
     },
   },
 ];

@@ -56,6 +56,14 @@ export type DomainEvent =
       };
     }
   | {
+      type: "maintenance_request.created";
+      payload: { id: string; vehicleId: string; rentalId: string | null; customerId: string | null; origin: string };
+    }
+  | {
+      type: "maintenance_request.updated";
+      payload: { id: string; vehicleId: string; rentalId: string | null; customerId: string | null; status: string };
+    }
+  | {
       type: "reimbursement.created";
       payload: { id: string; customerId: string; rentalId: string | null };
     }

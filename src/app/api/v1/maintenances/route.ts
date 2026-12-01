@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { linkRequestToMaintenance, openRequestFor } from "@/lib/maintenance-requests/link";
 import { maintenanceDetail } from "./maintenance-detail";
 import { readMaintenanceBody } from "./maintenance-write";
 import {
@@ -59,6 +60,8 @@ export const GET = apiRoute(async (req) => {
  * (yyyy-mm-dd, retroactive ok), services[], serviceDetails? {CODE: spec},
  * mileage?, cost?, provider?, description?} → 201 + detail. Registered as the
  * staff behind the Bearer. Attachments: POST /documents (ownerType=MAINTENANCE).
+ * `maintenanceRequestId` (optional): the request it resolves ("virou
+ * manutenção") — same vehicle; it is closed and its km/photos copied in.
  */
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
@@ -73,6 +76,8 @@ export const POST = apiRoute(async (req) => {
     fields.rentalId = "Locação não encontrada";
   }
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
+  const requestId = typeof body.maintenanceRequestId === "string" ? body.maintenanceRequestId : null;
+  await openRequestFor(requestId, vehicleId);
 
   const m = await container.maintenances.create({
     ...readMaintenanceBody(body),
@@ -80,5 +85,6 @@ export const POST = apiRoute(async (req) => {
     rentalId,
     performedByUserId: staff.id,
   } as never);
+  if (requestId) await linkRequestToMaintenance(requestId, m.id, staff.id);
   return NextResponse.json(await maintenanceDetail(m.id), { status: 201 });
 });

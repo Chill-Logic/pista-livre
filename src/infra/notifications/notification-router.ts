@@ -17,6 +17,9 @@ import {
   vehicleStatusLabel,
 } from "@/lib/labels";
 
+/** Time for the request's dashboard photo to be stored (else the request is undone). */
+export const MAINTENANCE_REQUEST_NOTICE_DELAY_MS = 8_000;
+
 /** Time for the portal to send the request's receipts before the notice counts them. */
 export const REIMBURSEMENT_NOTICE_DELAY_MS = 45_000;
 
@@ -198,6 +201,13 @@ export class NotificationRouter {
       case "signature.updated":
         await this.signature(event.payload.requestId, event.payload.documentId, event.payload.status);
         return;
+      case "maintenance_request.created": {
+        // The photo is filed right after the request; if it fails the request
+        // is undone, so wait a moment and only tell about one that stands.
+        await new Promise((resolve) => setTimeout(resolve, MAINTENANCE_REQUEST_NOTICE_DELAY_MS));
+        await this.maintenanceRequested(event.payload.id);
+        return;
+      }
       case "reimbursement.updated": {
         if (event.payload.status === "PENDING") return;
         const who = await this.customerName(event.payload.customerId);
@@ -313,16 +323,53 @@ export class NotificationRouter {
     });
   }
 
+  /** "Pedido de manutenção": who asked, what, which vehicle/rental and the km. */
+  async maintenanceRequested(id: string): Promise<void> {
+    const r = await this.db.maintenanceRequest.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        origin: true,
+        description: true,
+        mileage: true,
+        vehicleId: true,
+        requestedByUserId: true,
+        vehicle: { select: { plate: true } },
+        rental: { select: { code: true } },
+        customer: { select: { name: true } },
+      },
+    });
+    if (!r || r.status !== "OPEN") return;
+    const who =
+      r.origin === "CUSTOMER"
+        ? (r.customer?.name ?? "O cliente")
+        : r.requestedByUserId
+          ? ((await this.db.user.findUnique({ where: { id: r.requestedByUserId }, select: { name: true } }))?.name ?? "A equipe")
+          : "A equipe";
+    const where = [r.vehicle.plate, r.rental?.code, r.origin !== "CUSTOMER" ? r.customer?.name : null].filter(Boolean).join(" · ");
+    const text = r.description.length > 140 ? `${r.description.slice(0, 139)}…` : r.description;
+    await this.notifications.notify({
+      type: "maintenance.requested",
+      title: r.origin === "CUSTOMER" ? "Cliente pediu manutenção" : "Pedido de manutenção",
+      body: `${who}: "${text}" — ${where} · ${r.mileage.toLocaleString("pt-BR")} km`,
+      url: `${GESTAO.vehicle(r.vehicleId)}?pedido=${r.id}`,
+      dedupKey: `maintenance-request:${r.id}`,
+      exceptUserIds: r.requestedByUserId ? [r.requestedByUserId] : [],
+    });
+  }
+
   /** "Bom dia": what to do today, one notice (the details stay on the dashboard). */
   async sendDailyDigest(today: Date, now = new Date()): Promise<number> {
     const day = today.toISOString().slice(0, 10);
     const staleBefore = new Date(now.getTime() - STALE_REIMBURSEMENT_HOURS * 3_600_000);
-    const [charges, idle, newLeads, unsigned, staleRefunds] = await Promise.all([
+    const [charges, idle, newLeads, unsigned, staleRefunds, openMaintenanceRequests] = await Promise.all([
       this.toCollect(),
       this.db.vehicle.count({ where: { status: "AVAILABLE" } }),
       this.db.lead.count({ where: { status: "NEW", isTest: false } }),
       activeRentalsWithoutSignedContract(this.db),
       this.db.reimbursementRequest.count({ where: { status: "PENDING", createdAt: { lt: staleBefore } } }),
+      this.db.maintenanceRequest.count({ where: { status: "OPEN" } }),
     ]);
     const parts = [
       charges.count > 0
@@ -335,6 +382,9 @@ export class NotificationRouter {
         : null,
       staleRefunds > 0
         ? `${staleRefunds} ${staleRefunds === 1 ? "reembolso esperando análise" : "reembolsos esperando análise"} há mais de ${STALE_REIMBURSEMENT_HOURS} h`
+        : null,
+      openMaintenanceRequests > 0
+        ? `${openMaintenanceRequests} ${openMaintenanceRequests === 1 ? "pedido de manutenção em aberto" : "pedidos de manutenção em aberto"}`
         : null,
     ].filter(Boolean);
     return this.notifications.notify({

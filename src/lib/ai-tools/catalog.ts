@@ -11,6 +11,7 @@ import { FINANCE_TOOLS } from "./tools/finance";
 import { GAP_ADMIN_TOOLS, GAP_TOOLS } from "./tools/gaps";
 import { GUIDE_TOOLS } from "./tools/guide";
 import { MAINTENANCE_WRITE_TOOLS } from "./tools/maintenance-write";
+import { MAINTENANCE_REQUEST_TOOLS } from "./tools/maintenance-requests";
 import { OPERATIONS_TOOLS } from "./tools/operations";
 import { PARTNER_TOOLS } from "./tools/partners";
 import { PARTNER_CONTRACT_WRITE_TOOLS } from "./tools/partner-contract-write";
@@ -50,6 +51,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Documentos enviados", ATTACHMENT_TOOLS],
   ["Cadastro por documentos (escrita)", REGISTRATION_WRITE_TOOLS],
   ["Manutenção e débitos (escrita)", MAINTENANCE_WRITE_TOOLS],
+  ["Pedidos de manutenção", MAINTENANCE_REQUEST_TOOLS],
   ["Reembolsos", REIMBURSEMENT_TOOLS],
   ["Despesas (escrita)", EXPENSE_WRITE_TOOLS],
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
@@ -77,7 +79,7 @@ export function aiToolInfos(): AiToolInfo[] {
     kind: tool.kind,
     channels: tool.channels,
     inputSchema: tool.inputSchema,
-    defaultOff: tool.kind === "write" || tool.defaultOff === true,
+    defaultOff: tool.kind === "write" ? tool.defaultOn !== true : tool.defaultOff === true,
     area: AREA_OF.get(tool.name) ?? "",
     alwaysOn: tool.kind !== "write" && tool.alwaysOn === true,
     readOnly: tool.kind === "read" && tool.savesRecord !== true,

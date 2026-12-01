@@ -113,6 +113,7 @@ export async function seedConfig(
     "documents",
     "inspections",
     "maintenances",
+    "maintenance_requests",
     "suppliers",
     "inspection_requirements",
     "inspection_policy",
@@ -210,6 +211,8 @@ export async function seedConfig(
     // Comprovante que o cliente anexa ao PEDIDO de reembolso (opcional).
     // A equipe também anexa (o recibo que o cliente mandou por WhatsApp).
     REIMBURSEMENT: ["Recibo", "Nota Fiscal", "Comprovante", "Orçamento", "Painel/Hodômetro", "Foto", "Outro"],
+    // Pedido de manutenção: a foto do painel (obrigatória) e fotos do problema.
+    MAINTENANCE_REQUEST: ["Painel/Hodômetro", "Foto", "Orçamento", "Outro"],
     // O que prova um pagamento — sobretudo o que entra FORA do Asaas (pix
     // direto), onde não há fatura do gateway para servir de prova.
     PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],

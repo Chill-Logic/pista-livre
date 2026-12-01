@@ -106,3 +106,11 @@ describe("manual: novas seções", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });
 });
+
+describe("manual: pedidos de manutenção", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("tem como subir pedidos de manutenção"), "pedido-de-manutencao");
+    assert.equal(first("cliente viu que precisa trocar relação"), "pedido-de-manutencao");
+    assert.equal(first("dispensar pedido"), "pedido-de-manutencao");
+  });
+});

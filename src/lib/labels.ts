@@ -545,6 +545,19 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   USER: "Usuários",
   PARTNER: "Parceiros",
   NOTE: "Notas",
+  MAINTENANCE_REQUEST: "Pedidos de manutenção",
+};
+
+export const MAINTENANCE_REQUEST_STATUS_LABELS: Record<string, string> = {
+  OPEN: "Em aberto",
+  DONE: "Resolvido",
+  DISMISSED: "Dispensado",
+};
+
+export const MAINTENANCE_REQUEST_ORIGIN_LABELS: Record<string, string> = {
+  CUSTOMER: "Cliente, pelo portal",
+  STAFF: "Equipe",
+  ASSISTANT: "Livrinho",
 };
 
 export const CUSTOMER_DEBT_ORIGIN_LABELS: Record<CustomerDebtOrigin, string> = {

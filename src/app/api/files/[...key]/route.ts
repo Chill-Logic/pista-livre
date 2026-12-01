@@ -58,6 +58,12 @@ async function customerCanRead(
         if (maintenance.performedByCustomerId === customerId) return true;
         return rentalBelongs(maintenance.rentalId);
       }
+      case "MAINTENANCE_REQUEST": {
+        // Foto do painel do pedido que ele fez ou que é da locação dele.
+        const request = await container.maintenanceRequests.getById(doc.ownerId);
+        if (request.requestedByCustomerId === customerId) return true;
+        return request.customerId === customerId && rentalBelongs(request.rentalId);
+      }
       case "REIMBURSEMENT": {
         // Comprovante que o próprio cliente anexou ao pedido de reembolso.
         const request = await container.reimbursements.getById(doc.ownerId);
