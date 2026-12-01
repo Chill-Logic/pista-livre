@@ -39,6 +39,14 @@ export interface MaintenanceRequestView extends MaintenanceRequest {
   /** Who asked: the customer, or the staff member (screen or assistant). */
   requestedByName: string | null;
   resolvedByName: string | null;
-  maintenance: { id: string; performedAt: Date; cost: number | null } | null;
+  maintenance: {
+    id: string;
+    performedAt: Date;
+    cost: number | null;
+    /** The customer paid it (registered in the portal): he charges us, not the reverse. */
+    paidByCustomer: boolean;
+    /** His refund for it (the latest one), if he asked. */
+    reimbursement: { id: string; status: string; amount: number } | null;
+  } | null;
   customerDebt: { id: string; amount: number } | null;
 }

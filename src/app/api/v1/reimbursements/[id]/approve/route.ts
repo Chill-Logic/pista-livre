@@ -14,6 +14,8 @@ export const OPTIONS = preflight;
  *     performedAt YYYY-MM-DD, services[], serviceDetails?, mileage?, cost?,
  *     provider?, description?}} — the request's files are copied into it
  *   {mode: "NONE", reason} — "Não é manutenção"
+ * `maintenanceRequestId` (optional): the OPEN maintenance request the customer
+ * paid for — it closes with the approved maintenance (not with "NONE").
  * PENDING only (else 422).
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
@@ -21,7 +23,14 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
   const { id } = await params;
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const link = parseApproveLink(body.link);
-  const { request: r, createdMaintenanceId, copiedFiles } = await approveReimbursement(id, staff.id, link);
+  const maintenanceRequestId =
+    typeof body.maintenanceRequestId === "string" && body.maintenanceRequestId ? body.maintenanceRequestId : null;
+  const { request: r, createdMaintenanceId, copiedFiles } = await approveReimbursement(
+    id,
+    staff.id,
+    link,
+    maintenanceRequestId,
+  );
   return NextResponse.json({
     id: r.id,
     status: r.status,

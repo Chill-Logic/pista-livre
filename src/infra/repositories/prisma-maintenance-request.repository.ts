@@ -18,7 +18,19 @@ const VIEW_INCLUDE = {
   vehicle: { select: { id: true, plate: true, model: { select: { name: true, brand: { select: { name: true } } } } } },
   rental: { select: { id: true, code: true } },
   customer: { select: { id: true, name: true } },
-  maintenance: { select: { id: true, performedAt: true, cost: true } },
+  maintenance: {
+    select: {
+      id: true,
+      performedAt: true,
+      cost: true,
+      performedByCustomerId: true,
+      reimbursementRequests: {
+        select: { id: true, status: true, amount: true },
+        orderBy: { createdAt: "desc" as const },
+        take: 1,
+      },
+    },
+  },
   customerDebt: { select: { id: true, amount: true } },
 } as const;
 
@@ -136,7 +148,21 @@ export class PrismaMaintenanceRequestRepository implements MaintenanceRequestRep
           : null,
       resolvedByName: row.resolvedByUserId ? (userName.get(row.resolvedByUserId) ?? null) : null,
       maintenance: row.maintenance
-        ? { id: row.maintenance.id, performedAt: row.maintenance.performedAt, cost: row.maintenance.cost?.toNumber() ?? null }
+        ? {
+            id: row.maintenance.id,
+            performedAt: row.maintenance.performedAt,
+            cost: row.maintenance.cost?.toNumber() ?? null,
+            // Paid by the customer: registered by him, or refunded to him.
+            paidByCustomer:
+              row.maintenance.performedByCustomerId !== null || row.maintenance.reimbursementRequests.length > 0,
+            reimbursement: row.maintenance.reimbursementRequests[0]
+              ? {
+                  id: row.maintenance.reimbursementRequests[0].id,
+                  status: row.maintenance.reimbursementRequests[0].status,
+                  amount: row.maintenance.reimbursementRequests[0].amount.toNumber(),
+                }
+              : null,
+          }
         : null,
       customerDebt: row.customerDebt ? { id: row.customerDebt.id, amount: row.customerDebt.amount.toNumber() } : null,
     }));

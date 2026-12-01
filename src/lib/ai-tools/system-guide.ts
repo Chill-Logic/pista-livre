@@ -391,6 +391,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "pedido de manutenção", "pedir manutenção", "subir pedido de manutenção", "cliente pediu manutenção",
       "cliente viu que precisa", "precisa trocar", "trocar a relação", "trocar o óleo", "manutenção pendente",
       "manutenção prevista", "intenção de manutenção", "dispensar pedido", "virou manutenção",
+      "cliente pagou a manutenção", "cliente arcou com a manutenção", "pago pelo cliente",
     ],
     text: [
       "Pedido de manutenção é o que alguém viu que o veículo precisa e ainda NÃO foi feito (\"preciso trocar o óleo\", \"o cliente viu que precisa trocar a relação\"). Manutenção já feita continua em \"Nova manutenção\".",
@@ -400,6 +401,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Onde aparece: sempre na tela do veículo; na locação, no card Manutenções, com o aviso \"Cliente pediu manutenção\"; e em Frota › Manutenções, no card \"Pedidos em aberto\".",
       "Para fechar: \"Virou manutenção\" abre a manutenção nova já preenchida (ou ligue a uma que já existe) e copia o km e a foto do painel para ela; \"Cobrar do cliente\" lança o débito ligado ao pedido; \"Dispensar\" pede o motivo (cliente desistiu, não precisava). Dá para ter manutenção e débito no mesmo pedido.",
       "Pelo Livrinho: \"quais pedidos de manutenção estão abertos?\", \"registra a manutenção desse pedido\" ou \"dispensa esse pedido, o cliente desistiu\". Ele mostra a prévia e só grava depois do seu \"sim\". Registrar pedido já vem ligado; resolver pedido se libera em Configurações › Integrações › Permissões.",
+      "Quando é o cliente quem paga a oficina, é ele quem cobra de nós (reembolso), e não o contrário: no portal, ao registrar a manutenção que pagou, ele marca \"Esta manutenção resolve o seu pedido?\" e o pedido fecha sozinho; depois pede o reembolso. Se ele pediu o reembolso sem ligar ao pedido, a tela de aprovação do reembolso sugere \"Resolve o pedido de manutenção\" e o pedido fecha junto com a aprovação.",
+      "Pedido que virou manutenção paga pelo cliente mostra \"Pago pelo cliente\" e a situação do reembolso, no lugar de \"Cobrar do cliente\".",
       "Por enquanto é só registro: não tem prazo nem cobrança automática.",
     ].join("\n"),
   },

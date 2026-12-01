@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
+import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
 import { filesOf, ownOpenRental, readForm } from "../../../me-write";
 
 export const OPTIONS = preflight;
@@ -11,7 +12,9 @@ export const OPTIONS = preflight;
  * `cost` (what the customer paid), `performedAt?` (YYYY-MM-DD, default today)
  * and the receipt(s) as repeatable `files` (≥ 1, required — same as the
  * portal; they go under "Recibo"). One request: a maintenance without its
- * receipt can't be refunded. → 201 {id}. Closed rental → 409. A refund is then
+ * receipt can't be refunded. `maintenanceRequestId?`: one of HIS open
+ * requests on this rental that this maintenance resolves (closed, with the
+ * request's km and dashboard photo copied in). → 201 {id}. Closed rental → 409. A refund is then
  * POST /me/reimbursements with `maintenanceId` (amount locked to the cost).
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
@@ -34,6 +37,16 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     if (!files.length) {
       const message = "Anexe o recibo/comprovante da manutenção";
       throw new ValidationError(message, { files: message });
+    }
+    const requestId = String(form.get("maintenanceRequestId") ?? "").trim() || null;
+    if (requestId) {
+      const r = await container.maintenanceRequests.getById(requestId).catch(() => null);
+      if (!r || r.rentalId !== id || r.customerId !== customer.id) {
+        throw new ValidationError("Pedido não encontrado", { maintenanceRequestId: "Pedido não encontrado" });
+      }
+      if (r.status !== "OPEN") {
+        throw new ValidationError("Esse pedido já foi resolvido", { maintenanceRequestId: "Esse pedido já foi resolvido" });
+      }
     }
 
     const maintenance = await container.maintenances.create({
@@ -59,6 +72,11 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         body: Buffer.from(await file.arrayBuffer()),
         uploadedByCustomerId: customer.id,
       });
+    }
+    if (requestId) {
+      await linkRequestToMaintenance(requestId, maintenance.id, null).catch((error) =>
+        console.warn(`[portal] pedido ${requestId} não foi ligado:`, (error as Error).message),
+      );
     }
     return NextResponse.json({ id: maintenance.id }, { status: 201 });
   },

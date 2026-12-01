@@ -69,6 +69,7 @@ const STATUS_LABELS = {
 
 const approveSchema = z.object({
   reembolso_id: z.string().trim().min(1).max(60),
+  pedido_id: z.string().trim().min(1).max(60).optional(),
   manutencao_id: z.string().trim().min(1).max(60).optional(),
   nova_manutencao: z
     .object({
@@ -223,7 +224,7 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
   {
     name: "aprovar_reembolso",
     title: "Aprovar reembolso",
-    description: `Aprova um pedido de reembolso que está Aguardando análise, SEMPRE ligado a uma manutenção — escolha UM: manutencao_id (uma que já existe no veículo; ver_reembolso lista as candidatas), nova_manutencao (cria a manutenção a partir do pedido: data, tipo Preventiva/Corretiva/Revisão/Outra, serviços ${MAINTENANCE_SERVICES.join(", ")}, especificações, km, custo — padrão o valor pedido —, oficina e descrição; o veículo e a locação vêm do pedido; os anexos do pedido são copiados para ela) ou nao_e_manutencao (o motivo, quando o reembolso não é de serviço no veículo). Preencha a manutenção nova com o que está nos anexos (chame anexos_do_reembolso para vê-los: o km pode estar na foto do painel); não invente. Depois de aprovado, o pix é feito por fora e se registra com marcar_reembolso_pago. ${NO_MONEY} ${CONFIRM_NOTE}`,
+    description: `Aprova um pedido de reembolso que está Aguardando análise, SEMPRE ligado a uma manutenção — escolha UM: manutencao_id (uma que já existe no veículo; ver_reembolso lista as candidatas), nova_manutencao (cria a manutenção a partir do pedido: data, tipo Preventiva/Corretiva/Revisão/Outra, serviços ${MAINTENANCE_SERVICES.join(", ")}, especificações, km, custo — padrão o valor pedido —, oficina e descrição; o veículo e a locação vêm do pedido; os anexos do pedido são copiados para ela) ou nao_e_manutencao (o motivo, quando o reembolso não é de serviço no veículo). Se a locação tem pedido de manutenção em aberto que o cliente pagou (buscar_pedidos_manutencao), passe pedido_id: ele fecha junto. Preencha a manutenção nova com o que está nos anexos (chame anexos_do_reembolso para vê-los: o km pode estar na foto do painel); não invente. Depois de aprovado, o pix é feito por fora e se registra com marcar_reembolso_pago. ${NO_MONEY} ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -248,6 +249,10 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
           required: ["data", "tipo", "servicos"],
         },
         nao_e_manutencao: { type: "string", description: "Por que este reembolso não é manutenção" },
+        pedido_id: {
+          type: "string",
+          description: "Pedido de manutenção em aberto que o cliente pagou (buscar_pedidos_manutencao da locação): fecha junto com a aprovação",
+        },
       },
       required: ["reembolso_id"],
     },
@@ -280,10 +285,16 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
           },
         };
       }
-      const { request, vehicle } = await checkApproval(data.reembolso_id, link);
+      const { request, vehicle } = await checkApproval(data.reembolso_id, link, data.pedido_id);
+      const pedidoId = data.pedido_id ?? null;
+      const pedido = pedidoId ? await container.maintenanceRequests.getById(pedidoId) : null;
       const files = await container.documents.listByOwner("REIMBURSEMENT", request.id);
       const head = `${request.customerName ?? "Cliente"} · ${brl(request.amount)}${request.rentalCode ? ` · ${request.rentalCode}` : ""}${vehicle ? ` · ${vehicle.plate}` : ""}`;
-      const base = { Pedido: head, Motivo: request.reason };
+      const base = {
+        Pedido: head,
+        Motivo: request.reason,
+        "Resolve o pedido de manutenção": pedido ? `"${pedido.description}" de ${day(pedido.createdAt)}` : null,
+      };
 
       if (link.mode === "EXISTING") {
         const m = await container.maintenances.getById(link.maintenanceId);
@@ -299,14 +310,14 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
                 : null,
             Depois: "pagar o pix por fora e registrar com marcar_reembolso_pago",
           },
-          payload: { id: request.id, link },
+          payload: { id: request.id, link, pedidoId },
         };
       }
       if (link.mode === "NONE") {
         return {
           summary: `Aprovar o reembolso de ${head} — não é manutenção: ${link.reason}`,
           details: { ...base, "Não é manutenção": link.reason, Depois: "pagar o pix por fora e registrar com marcar_reembolso_pago" },
-          payload: { id: request.id, link },
+          payload: { id: request.id, link, pedidoId },
         };
       }
       const m = link.maintenance;
@@ -327,12 +338,12 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
             ? twins.map((c) => `${day(c.performedAt)} · ${c.cost != null ? brl(c.cost) : "sem valor"} · ${servicesText(c.services)} (id ${c.id})`).join(" | ")
             : null,
         },
-        payload: { id: request.id, link },
+        payload: { id: request.id, link, pedidoId },
       };
     },
     async execute(payload, ctx) {
-      const { id, link } = payload as { id: string; link: ApproveLink };
-      const { request, createdMaintenanceId, copiedFiles } = await approveReimbursement(id, ctx.userId, link);
+      const { id, link, pedidoId } = payload as { id: string; link: ApproveLink; pedidoId?: string | null };
+      const { request, createdMaintenanceId, copiedFiles } = await approveReimbursement(id, ctx.userId, link, pedidoId);
       return {
         reembolso_id: request.id,
         situacao: "Aprovado · aguardando pagamento",

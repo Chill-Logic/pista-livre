@@ -454,6 +454,11 @@ recebe eventos; cai na expiração do token).
   `POST /customers/:id/debts` com `maintenanceRequestId`. Portal: `GET|POST /me/rentals/:id/maintenance-requests`
   (multipart `description, mileage, odometerPhoto, photos*`). Eventos `maintenance_request.created|updated`; aviso
   `maintenance.requested`. Documentos `ownerType=MAINTENANCE_REQUEST`.
+  **Pago pelo cliente** (1.69.0): o item traz `maintenance.paidByCustomer` e `maintenance.reimbursement{id,status,amount}`
+  (ele cobra de nós, não o contrário). `POST /me/rentals/:id/maintenances` aceita `maintenanceRequestId` (pedido ABERTO
+  dele nesta locação: fecha ligado à manutenção que ele pagou) e `POST /reimbursements/:id/approve` aceita
+  `maintenanceRequestId` (fecha com a manutenção aprovada; não vale com `mode: NONE`). Portal: `becameMaintenance` ganhou
+  `paidByCustomer` e `reimbursementStatus`.
 - `GET /maintenances/analysis?groupBy=&from=&to=&key=` (1.40.0) → a **taxa de manutenção**: `{ dimension, from, to, totals,
   rows[], fleetWide, kmCoverage{vehicles,withKm}, maintenances?[] }`. `groupBy` ∈ vehicle|model|year|owner|customer|rental|
   month|tenure|type|service|provider|payer (sem ele: só `totals`); período `from`/`to` YYYY-MM-DD (padrão: últimos 12 meses,

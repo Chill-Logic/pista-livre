@@ -117,7 +117,16 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
           servicos: r.services.map((s) => MAINTENANCE_SERVICE_LABELS[s] ?? s),
           km_do_painel: r.mileage,
           quem_pediu: `${r.requestedByName ?? "—"} (${MAINTENANCE_REQUEST_ORIGIN_LABELS[r.origin] ?? r.origin})`,
-          virou_manutencao: r.maintenance ? { manutencao_id: r.maintenance.id, data: day(r.maintenance.performedAt) } : null,
+          virou_manutencao: r.maintenance
+            ? {
+                manutencao_id: r.maintenance.id,
+                data: day(r.maintenance.performedAt),
+                pago_pelo_cliente: r.maintenance.paidByCustomer,
+                reembolso: r.maintenance.reimbursement
+                  ? { reembolso_id: r.maintenance.reimbursement.id, situacao: r.maintenance.reimbursement.status }
+                  : null,
+              }
+            : null,
           cobrado_do_cliente: r.customerDebt ? { debito_id: r.customerDebt.id, valor: r.customerDebt.amount } : null,
           motivo_da_dispensa: r.status === "DISMISSED" ? r.resolutionNote : null,
           link: gestao(`veiculos/${r.vehicle.id}?pedido=${r.id}`),

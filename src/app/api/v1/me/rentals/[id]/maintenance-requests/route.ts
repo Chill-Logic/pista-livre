@@ -34,7 +34,13 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
       createdAt: v.createdAt,
       resolvedAt: v.resolvedAt,
       resolutionNote: v.status === "DISMISSED" ? v.resolutionNote : null,
-      becameMaintenance: v.maintenance ? { performedAt: v.maintenance.performedAt } : null,
+      becameMaintenance: v.maintenance
+        ? {
+            performedAt: v.maintenance.performedAt,
+            paidByCustomer: v.maintenance.paidByCustomer,
+            reimbursementStatus: v.maintenance.reimbursement?.status ?? null,
+          }
+        : null,
       documents: docs.filter((d) => d.ownerId === v.id).map(toDocumentDto),
     })),
   });

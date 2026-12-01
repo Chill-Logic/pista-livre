@@ -6,6 +6,7 @@ import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { NotFoundError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
 
 /** Days around the request date where a maintenance may be the one it paid for. */
 export const CANDIDATE_WINDOW_DAYS = 45;
@@ -105,10 +106,11 @@ export interface ApproveResult {
  * maintenance), then: links an existing maintenance, creates one from the
  * request (files copied), or records why it isn't one — and approves.
  */
-export async function checkApproval(id: string, link: ApproveLink) {
+export async function checkApproval(id: string, link: ApproveLink, maintenanceRequestId?: string | null) {
   const request = await mustFind(id);
   assertApprovable(request);
   const vehicle = await requestVehicle(request);
+  if (maintenanceRequestId) await checkMaintenanceRequest(maintenanceRequestId, link, vehicle?.id ?? null);
 
   if (link.mode === "EXISTING") {
     const m = await prisma.maintenance.findUnique({
@@ -143,11 +145,45 @@ export async function checkApproval(id: string, link: ApproveLink) {
   return { request, vehicle, vehicleId: vehicle?.id ?? null };
 }
 
-export async function approveReimbursement(id: string, userId: string, link: ApproveLink): Promise<ApproveResult> {
-  const { request, vehicleId } = await checkApproval(id, link);
+/**
+ * The customer paid what a maintenance request asked for: the request closes
+ * with the approved maintenance. Only an OPEN request of the same vehicle, and
+ * only when the approval is a maintenance ("Não é manutenção" can't close it).
+ */
+async function checkMaintenanceRequest(requestId: string, link: ApproveLink, vehicleId: string | null) {
+  if (link.mode === "NONE") {
+    throw new ValidationError("\"Não é manutenção\" não resolve um pedido de manutenção", {
+      maintenanceRequestId: "Tire o pedido ou ligue a uma manutenção",
+    });
+  }
+  const r = await container.maintenanceRequests.getById(requestId);
+  if (r.status !== "OPEN") throw new ValidationError("Esse pedido de manutenção não está mais em aberto");
+  const target =
+    link.mode === "EXISTING"
+      ? (await prisma.maintenance.findUnique({ where: { id: link.maintenanceId }, select: { vehicleId: true } }))?.vehicleId
+      : (vehicleId ?? link.maintenance.vehicleId);
+  if (target && r.vehicleId !== target) throw new ValidationError("O pedido de manutenção é de outro veículo");
+}
+
+/** Closes the request with the approved maintenance (best effort: the approval stands). */
+async function closeMaintenanceRequest(requestId: string | null | undefined, maintenanceId: string, userId: string) {
+  if (!requestId) return;
+  await linkRequestToMaintenance(requestId, maintenanceId, userId).catch((error) => {
+    console.warn(`[reimbursements] pedido de manutenção ${requestId} não foi ligado:`, (error as Error).message);
+  });
+}
+
+export async function approveReimbursement(
+  id: string,
+  userId: string,
+  link: ApproveLink,
+  maintenanceRequestId?: string | null,
+): Promise<ApproveResult> {
+  const { request, vehicleId } = await checkApproval(id, link, maintenanceRequestId);
 
   if (link.mode === "EXISTING") {
     const approved = await container.reimbursements.approve(id, userId, { maintenanceId: link.maintenanceId });
+    await closeMaintenanceRequest(maintenanceRequestId, link.maintenanceId, userId);
     return { request: approved, createdMaintenanceId: null, copiedFiles: 0 };
   }
   if (link.mode === "NONE") {
@@ -173,6 +209,7 @@ export async function approveReimbursement(id: string, userId: string, link: App
     performedByUserId: userId,
   });
   const approved = await container.reimbursements.approve(id, userId, { maintenanceId: created.id });
+  await closeMaintenanceRequest(maintenanceRequestId, created.id, userId);
   // Files last: a copy that fails doesn't undo an approval already recorded.
   const copiedFiles = await copyRequestFilesToMaintenance(id, created.id).catch((error) => {
     console.warn(`[reimbursements] cópia dos anexos para a manutenção falhou (${id}):`, (error as Error).message);

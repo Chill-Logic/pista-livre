@@ -112,5 +112,6 @@ describe("manual: pedidos de manutenção", () => {
     assert.equal(first("tem como subir pedidos de manutenção"), "pedido-de-manutencao");
     assert.equal(first("cliente viu que precisa trocar relação"), "pedido-de-manutencao");
     assert.equal(first("dispensar pedido"), "pedido-de-manutencao");
+    assert.equal(first("cliente arcou com a manutenção do pedido"), "pedido-de-manutencao");
   });
 });
