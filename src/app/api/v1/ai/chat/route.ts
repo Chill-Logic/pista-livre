@@ -6,7 +6,7 @@ import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
 import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter";
 import { container } from "@/infra/container";
-import { type AiPendingActionView, cancelAction, confirmAction } from "@/lib/ai-tools/actions";
+import { type AiPendingActionView, cancelAction, confirmAction, pendingWithForm } from "@/lib/ai-tools/actions";
 import { type AiToolOutcome, runAiTool } from "@/lib/ai-tools/runner";
 import {
   CANCEL_PENDING_TOOL,
@@ -469,6 +469,16 @@ export const POST = apiRoute(async (req) => {
   if (mode === "general") {
     if (intent.where || asksWhere(message)) guide.sources = true;
     if (intent.teach) guide.fill = true;
+  }
+  // Asked to fill on screen after the proposal was made (an earlier answer):
+  // the latest proposal still waiting comes back with "Preencher na tela".
+  if (guide.fill && surface !== "whatsapp" && !actions.some((a) => a.form)) {
+    const again = await pendingWithForm(ctx);
+    if (again) {
+      const same = actions.findIndex((a) => a.id === again.id);
+      if (same >= 0) actions[same] = again;
+      else actions.push(again);
+    }
   }
   // Out of scope (code, recipes, homework…) and the model answered anyway
   // without touching the system: the answer is replaced by the refusal. The

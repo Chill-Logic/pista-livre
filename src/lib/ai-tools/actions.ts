@@ -4,6 +4,7 @@ import type { AiChannel, AiToolContext } from "@/core/ai-tools/ai-tool.entity";
 import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { aiToolByName } from "./catalog";
 import type { AiToolRequestMeta } from "./runner";
 import { mayDecideFor } from "./whatsapp-surface";
 import type { AiProposalForm, AiWriteProposal, AiWriteTool } from "./shared";
@@ -80,6 +81,50 @@ export async function proposeAction(
     },
     token,
   };
+}
+
+/**
+ * "Preencher na tela" asked AFTER the proposal ("faz no formulário", "quero
+ * preencher eu"): the proposal came in an earlier answer, without the form, and
+ * this answer proposes nothing new — so the button never showed, while the AI
+ * said it had. The person's latest live proposal in the system's chat comes
+ * back with its form (same id: confirming either card runs it once). The form
+ * is rebuilt from the stored input (it's never stored). Null = nothing to offer.
+ */
+export async function pendingWithForm(ctx: AiToolContext): Promise<AiPendingActionView | null> {
+  if (ctx.channel !== "chat" || ctx.surface === "whatsapp") return null;
+  const rows = await prisma.aiPendingAction.findMany({
+    where: {
+      channel: "chat",
+      status: "PENDING",
+      expiresAt: { gt: new Date() },
+      userId: ctx.userId,
+      clientId: ctx.clientId,
+      conversationKey: null,
+    },
+    orderBy: { createdAt: "desc" },
+    take: 5,
+  });
+  for (const row of rows) {
+    const tool = aiToolByName(row.tool);
+    if (tool?.kind !== "write") continue;
+    try {
+      const proposal = await tool.prepare(row.input, ctx);
+      if (!proposal.form) continue;
+      return {
+        id: row.id,
+        tool: row.tool,
+        summary: row.summary,
+        details: row.details as Record<string, unknown>,
+        expiresAt: row.expiresAt,
+        form: proposal.form,
+      };
+    } catch (error) {
+      // The data changed meanwhile (e.g. the CPF is now taken): no form to offer.
+      if (!isDomainError(error)) console.warn("[ai] pendingWithForm:", (error as Error).message);
+    }
+  }
+  return null;
 }
 
 export interface AiActionCaller {
