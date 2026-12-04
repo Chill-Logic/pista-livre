@@ -79,6 +79,11 @@ export class PrismaContractDraftRepository implements ContractDraftRepository {
     return count === 1 ? this.findById(id) : null;
   }
 
+  async findByRental(rentalId: string): Promise<ContractDraft[]> {
+    const rows = await this.db.contractDraft.findMany({ where: { rentalId } });
+    return rows.map(toEntity);
+  }
+
   async deleteByRental(rentalId: string): Promise<void> {
     await this.db.contractDraft.deleteMany({ where: { rentalId } });
   }

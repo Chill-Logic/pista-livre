@@ -235,7 +235,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Precisa de CNH válida (número, emissão e validade). Pontos e multas na CNH não importam.",
       "A taxa de inclusão (padrão R$ 50,00, dá para mudar ou zerar) é cobrada UMA vez, na próxima cobrança de aluguel emitida, numa linha própria da descrição (\"Condutor adicional — FULANO: R$ 50,00\"). Ela não conta como aluguel no extrato.",
       "Não dá para remover um condutor adicional depois de incluído.",
-      "Depois de incluir, gere o contrato de novo: ele sai com o bloco do condutor, as cláusulas de solidariedade e uma linha de assinatura para cada um. No envio para assinatura, os condutores entram sozinhos como devedores solidários.",
+      "Depois de incluir, gere o contrato de novo: ele sai com o bloco do condutor, as cláusulas de solidariedade e uma linha de assinatura para cada um. Se já havia um rascunho do contrato aberto, ele é refeito a partir do modelo com o condutor (o texto anterior fica no histórico do rascunho: dá para desfazer e reaplicar os ajustes). O Livrinho monta e ajusta esse contrato com ou sem condutor, como qualquer outro. No envio para assinatura, os condutores entram sozinhos como devedores solidários.",
       "Pelo Livrinho: mande os documentos da pessoa no chat e peça para incluir como condutor adicional da locação; ele cadastra e prepara a inclusão para você confirmar.",
     ].join("\n"),
   },

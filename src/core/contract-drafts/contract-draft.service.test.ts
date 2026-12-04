@@ -39,6 +39,9 @@ class MemoryRepo implements ContractDraftRepository {
     });
     return this.findById(id);
   }
+  async findByRental(rentalId: string) {
+    return [...this.rows.values()].filter((r) => r.rentalId === rentalId);
+  }
   async deleteByRental(rentalId: string) {
     for (const [id, row] of this.rows) if (row.rentalId === rentalId) this.rows.delete(id);
   }
@@ -87,6 +90,20 @@ const ai = { via: "mcp" as const, userId: "u1" };
 const editor = { via: "editor" as const, userId: "u1" };
 
 describe("ContractDraftService", () => {
+  it("rebuilds the rental's drafts when the parties change (old text undoable)", async () => {
+    let template = "<p>Aluguel</p>";
+    const repo = new MemoryRepo();
+    const service = new ContractDraftService(repo, { publish: () => {} }, async () => template, async () => {}, (h) => h.trim());
+    const d = await service.open("r1", "t1", editor);
+    await service.save(d.id, "<p>Aluguel editado</p>", 1, editor);
+    template = "<p>Aluguel</p><p>CONDUTOR ADICIONAL</p>";
+    assert.equal(await service.rebuildForRental("r1", { via: "template", userId: "u1" }), 1);
+    const rebuilt = await service.get(d.id);
+    assert.equal(rebuilt.html, "<p>Aluguel</p><p>CONDUTOR ADICIONAL</p>");
+    assert.ok(rebuilt.history.some((r) => r.html === "<p>Aluguel editado</p>"));
+    assert.equal(await service.rebuildForRental("r1", { via: "template", userId: "u1" }), 0);
+  });
+
   it("opens once per rental + template, from the template", async () => {
     const { service } = setup();
     const a = await service.open("r1", "t1", editor);

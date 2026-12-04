@@ -49,6 +49,8 @@ export interface AddAdditionalDriverInput {
 interface Deps {
   rentals: RentalRepository;
   findCustomer: (id: string) => Promise<Customer | null>;
+  /** After an inclusion (e.g. rebuild the contract drafts). Best effort. */
+  afterAdd?: (rentalId: string, userId: string | null) => Promise<unknown>;
   now?: () => Date;
 }
 
@@ -103,7 +105,12 @@ export class AdditionalDriverService {
       createdByUserId: userId,
       createdAt: (this.deps.now?.() ?? new Date()).toISOString(),
     };
-    return this.deps.rentals.setAdditionalDrivers(rental.id, [...rental.additionalDrivers, driver]);
+    const saved = await this.deps.rentals.setAdditionalDrivers(rental.id, [...rental.additionalDrivers, driver]);
+    // A draft opened before had no driver: rebuilt so it is not signed without.
+    await this.deps.afterAdd?.(rental.id, userId).catch((error) =>
+      console.warn("[additional-drivers] rebuild drafts failed", error),
+    );
+    return saved;
   }
 
   /**

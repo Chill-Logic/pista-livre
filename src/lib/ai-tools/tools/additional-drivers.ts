@@ -110,7 +110,7 @@ export const ADDITIONAL_DRIVER_WRITE_TOOLS: AiTool[] = [
       return {
         incluido: true,
         condutores: list.map((d) => d.customer?.name ?? "?"),
-        proximo_passo: "Gerar o contrato de novo (com o condutor) e mandar para assinatura de todos.",
+        proximo_passo: "Rascunho do contrato desta locação, se havia, foi refeito do modelo já com o condutor (o texto anterior fica no histórico). Revise o rascunho, gere o contrato e mande para assinatura de todos.",
       };
     },
   },

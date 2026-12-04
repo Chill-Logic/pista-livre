@@ -190,6 +190,23 @@ export class ContractDraftService {
     return this.write(current, html, actor);
   }
 
+  /**
+   * The parties of the rental changed (an additional driver came in): every
+   * draft of it is rebuilt from the template, so the new clauses and signers
+   * are not missed. The old text stays in the history (undoable).
+   */
+  async rebuildForRental(rentalId: string, actor: ContractDraftActor): Promise<number> {
+    let rebuilt = 0;
+    for (const draft of await this.repo.findByRental(rentalId)) {
+      if (!draft.templateId) continue;
+      const html = await this.buildBody(rentalId, draft.templateId);
+      if (html === draft.html) continue;
+      await this.write(draft, html, actor);
+      rebuilt += 1;
+    }
+    return rebuilt;
+  }
+
   /** The contract was generated: its drafts are done. */
   async discardForRental(rentalId: string): Promise<void> {
     await this.repo.deleteByRental(rentalId);

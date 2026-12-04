@@ -770,6 +770,7 @@ function build(): Container {
   const additionalDrivers = new AdditionalDriverService({
     rentals: rentalRepo,
     findCustomer: (id) => customerRepo.findById(id),
+    afterAdd: (rentalId, userId) => contractDrafts.rebuildForRental(rentalId, { via: "template", userId }),
   });
 
   // Late fees above the rule, given back on the next rent charge. Bound after
