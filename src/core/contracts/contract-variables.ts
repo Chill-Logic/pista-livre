@@ -2,7 +2,7 @@ import { DEFAULT_NATIONALITY } from "../customers/customer.entity";
 import type { Customer } from "../customers/customer.entity";
 import type { InspectionPolicy } from "../inspections/inspection.entity";
 import { DEFAULT_FINE_PERCENT, DEFAULT_INTEREST_PERCENT } from "../payments/payment.entity";
-import type { Rental } from "../rentals/rental.entity";
+import type { AdditionalDriver, Rental } from "../rentals/rental.entity";
 import type { Vehicle } from "../vehicles/vehicle.entity";
 import type { CompanyVars } from "./company-vars";
 import type { CatalogDef } from "./variable-catalog";
@@ -24,6 +24,36 @@ export interface ContractVariableContext {
   company: CompanyVars;
   /** Raw rows backing the auto tier (see variable-source.port). */
   rows: ContractVariableRows;
+  /** Condutores adicionais (devedores solidários), na ordem de inclusão. */
+  drivers?: { driver: AdditionalDriver; customer: Customer }[];
+}
+
+/** Endereço completo numa linha só: "Rua X, nº 10, Centro, Niterói/RJ, CEP 24000-000". */
+function fullAddress(c: Customer): string {
+  const street = [c.addressLine, c.addressNumber ? `nº ${c.addressNumber}` : null, c.complement, c.neighborhood]
+    .filter(Boolean)
+    .join(", ");
+  const city = [c.city, c.state].filter(Boolean).join("/");
+  return [street, city, c.zip ? `CEP ${c.zip}` : null].filter(Boolean).join(", ");
+}
+
+/** Condutores adicionais, pré-formatados para `{{#each additionalDrivers.list}}`. */
+function drivers(c: ContractVariableContext) {
+  return (c.drivers ?? []).map(({ driver, customer }) => ({
+    name: customer.name,
+    nationality: customer.nationality ?? DEFAULT_NATIONALITY,
+    maritalStatus: customer.maritalStatus ?? "",
+    profession: customer.profession ?? "",
+    cpf: customer.document,
+    rg: customer.rg ?? "",
+    cnh: customer.driverLicense ?? "",
+    cnhValidUntil: short(customer.driverLicenseValidUntil),
+    address: fullAddress(customer),
+    phone: customer.phone,
+    email: customer.email,
+    startsAt: short(driver.startsAt),
+    fee: money(driver.feeAmount),
+  }));
 }
 
 interface FormattedInstallment {
@@ -374,6 +404,41 @@ export const CONTRACT_CATALOG: CatalogDef<ContractVariableContext> = {
           example: "Rio de Janeiro, 7 de setembro de 2026",
           kind: "text",
           resolve: (c) => `${c.company.city}, ${longDate()}`,
+        },
+      ],
+    },
+    {
+      key: "additionalDrivers",
+      label: "Condutores adicionais",
+      curated: [
+        {
+          key: "list",
+          label: "Condutores adicionais (lista)",
+          description:
+            "Lista para {{#each additionalDrivers.list}}; vazia quando a locação não tem condutor adicional — combine com {{#if additionalDrivers.list}}.",
+          kind: "list",
+          item: [
+            { key: "name", label: "Nome", kind: "text" },
+            { key: "nationality", label: "Nacionalidade", kind: "text" },
+            { key: "maritalStatus", label: "Estado civil", kind: "text" },
+            { key: "profession", label: "Profissão", kind: "text" },
+            { key: "cpf", label: "CPF", kind: "text" },
+            { key: "rg", label: "RG", kind: "text" },
+            { key: "cnh", label: "CNH", kind: "text" },
+            { key: "cnhValidUntil", label: "CNH — validade", kind: "date" },
+            { key: "address", label: "Endereço completo", kind: "text" },
+            { key: "phone", label: "Telefone", kind: "text" },
+            { key: "email", label: "E-mail", kind: "text" },
+            { key: "startsAt", label: "Início da inclusão", kind: "date" },
+            { key: "fee", label: "Taxa de inclusão", kind: "money" },
+          ],
+          resolve: (c) => drivers(c),
+        },
+        {
+          key: "count",
+          label: "Quantidade de condutores adicionais",
+          kind: "number",
+          resolve: (c) => (c.drivers ?? []).length,
         },
       ],
     },

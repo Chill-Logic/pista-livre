@@ -46,6 +46,25 @@ export interface RentalVehicleRef {
   year: number;
 }
 
+/**
+ * Condutor adicional autorizado e devedor solidário (ver `additional-drivers.ts`).
+ * É um cliente — pré-cadastro ou cliente de verdade — ligado à locação.
+ */
+export interface AdditionalDriver {
+  id: string;
+  customerId: string;
+  /** ISO date: a inclusão vale a partir deste dia. */
+  startsAt: string;
+  /** Taxa única de inclusão (0 = sem taxa). */
+  feeAmount: number;
+  /** PENDING = espera a próxima cobrança de aluguel; APPLIED = já entrou; NONE = sem taxa. */
+  feeStatus: "PENDING" | "APPLIED" | "NONE";
+  feePaymentId: string | null;
+  feeAppliedAt: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+}
+
 /** One line of an installment-based caução (kept for the contract). */
 export interface CautionInstallment {
   label: string;
@@ -92,6 +111,8 @@ export interface Rental {
   billingWaivedDays: WaivedDay[];
   /** Descontos em dinheiro no aluguel (contam como pagamento). */
   rentCredits: RentCredit[];
+  /** Condutores adicionais (devedores solidários). Não se removem. */
+  additionalDrivers: AdditionalDriver[];
   /**
    * Linha do tempo de valores (ver `rate-segments.ts`): cada dia usa o valor
    * vigente nele. `rate` é o vigente hoje.

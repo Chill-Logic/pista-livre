@@ -25,6 +25,7 @@ import { PAYMENT_LINK_TOOLS, PAYMENT_LINK_WRITE_TOOLS } from "./tools/payment-li
 import { BILLING_SETTINGS_TOOLS, BILLING_SETTINGS_WRITE_TOOLS } from "./tools/billing-settings";
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 import { NOTE_TOOLS, NOTE_WRITE_TOOLS } from "./tools/notes";
+import { ADDITIONAL_DRIVER_TOOLS, ADDITIONAL_DRIVER_WRITE_TOOLS } from "./tools/additional-drivers";
 import { WHATSAPP_TOOLS } from "./tools/whatsapp";
 import { CUSTOMER_DEBT_TOOLS } from "./tools/customer-debts";
 import { FINE_REVIEW_TOOLS, FINE_REVIEW_WRITE_TOOLS } from "./tools/fine-review";
@@ -44,7 +45,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Empresa", COMPANY_TOOLS],
   ["Contratos", CONTRACT_TOOLS],
   ["Financeiro", [...FINANCE_TOOLS, ...CUSTOMER_DEBT_TOOLS, ...FINE_REVIEW_TOOLS, ...RECONCILIATION_TOOLS, ...STATEMENT_TOOLS, ...PAYMENT_LINK_TOOLS, ...BILLING_SETTINGS_TOOLS]],
-  ["Operação", [...OPERATIONS_TOOLS, ...NOTE_TOOLS, ...WHATSAPP_TOOLS]],
+  ["Operação", [...OPERATIONS_TOOLS, ...NOTE_TOOLS, ...WHATSAPP_TOOLS, ...ADDITIONAL_DRIVER_TOOLS]],
   ["Comercial e painel", COMMERCIAL_TOOLS],
   ["Parceiros", PARTNER_TOOLS],
   ["CRM (escrita)", CRM_WRITE_TOOLS],
@@ -55,6 +56,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Reembolsos", REIMBURSEMENT_TOOLS],
   ["Despesas (escrita)", EXPENSE_WRITE_TOOLS],
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
+  ["Condutores adicionais (escrita)", ADDITIONAL_DRIVER_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],
   ["Cobrança e cliente (escrita)", [...BILLING_SETTINGS_WRITE_TOOLS, ...FINE_REVIEW_WRITE_TOOLS, ...RECONCILIATION_WRITE_TOOLS]],

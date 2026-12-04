@@ -115,3 +115,11 @@ describe("manual: pedidos de manutenção", () => {
     assert.equal(first("cliente arcou com a manutenção do pedido"), "pedido-de-manutencao");
   });
 });
+
+describe("manual: condutor adicional", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("condutor adicional"), "condutor-adicional");
+    assert.equal(first("como coloco o pai como condutor"), "condutor-adicional");
+    assert.equal(first("devedor solidário"), "condutor-adicional");
+  });
+});

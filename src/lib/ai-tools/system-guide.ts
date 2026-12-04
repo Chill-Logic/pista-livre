@@ -225,6 +225,21 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "condutor-adicional",
+    area: "Locação e contrato",
+    title: "Condutor adicional (devedor solidário)",
+    keywords: ["condutor adicional", "segundo condutor", "outro condutor", "devedor solidário", "responsável financeiro", "fiador", "avalista", "pai como condutor", "incluir condutor", "adicionar condutor", "taxa de condutor"],
+    text: [
+      "Na locação, card \"Condutores adicionais\" › \"Incluir condutor\": escolha um cliente que já existe (pode ser cliente de outra locação) ou cadastre a pessoa na hora (pré-cadastro com nome, CPF, contato, CNH e endereço). Pode haver vários.",
+      "O condutor adicional pode dirigir o veículo e é devedor solidário: responde junto com o locatário pelo aluguel, multas, avarias e franquia do período em que está incluído.",
+      "Precisa de CNH válida (número, emissão e validade). Pontos e multas na CNH não importam.",
+      "A taxa de inclusão (padrão R$ 50,00, dá para mudar ou zerar) é cobrada UMA vez, na próxima cobrança de aluguel emitida, numa linha própria da descrição (\"Condutor adicional — FULANO: R$ 50,00\"). Ela não conta como aluguel no extrato.",
+      "Não dá para remover um condutor adicional depois de incluído.",
+      "Depois de incluir, gere o contrato de novo: ele sai com o bloco do condutor, as cláusulas de solidariedade e uma linha de assinatura para cada um. No envio para assinatura, os condutores entram sozinhos como devedores solidários.",
+      "Pelo Livrinho: mande os documentos da pessoa no chat e peça para incluir como condutor adicional da locação; ele cadastra e prepara a inclusão para você confirmar.",
+    ].join("\n"),
+  },
+  {
     id: "nova-locacao",
     area: "Locação e contrato",
     title: "Criar uma locação",

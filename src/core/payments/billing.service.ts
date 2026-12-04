@@ -159,7 +159,23 @@ export class BillingService {
       rentalId: string,
       amount: number,
     ) => Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null>,
+    /**
+     * One-off fees owed on the next rent charge (e.g. an additional driver was
+     * added): added to the amount, one line each, and kept out of the rent.
+     */
+    private readonly rentFees?: (
+      rentalId: string,
+    ) => Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null>,
   ) {}
+
+  /** The pending one-off fees of the rental, added to a rent charge about to be created. */
+  private async takeRentFees(command: CreateChargeCommand) {
+    if (command.purpose !== "RENT" || !command.rentalId || !this.rentFees) return null;
+    return this.rentFees(command.rentalId).catch((error: unknown) => {
+      console.warn("[billing] taxa pendente não aplicada", command.rentalId, error);
+      return null;
+    });
+  }
 
   /** The pending discounts of the rental, taken off a rent charge about to be created. */
   private async takeRentDiscounts(command: CreateChargeCommand) {
@@ -263,12 +279,25 @@ export class BillingService {
   async createCharge(input: CreateChargeCommand): Promise<Payment> {
     const discount = await this.takeRentDiscounts(input);
     // "Desconto referente ao …: R$ x", one line per discount, under the description.
-    const command = discount
+    let command = discount
       ? { ...input, amount: discount.amount, description: withLines(input.description, discount.lines) ?? input.description }
       : input;
+    // "Condutor adicional — FULANO: R$ 50,00": added once, out of the rent in the ledger.
+    const fees = await this.takeRentFees(command);
+    if (fees) {
+      command = {
+        ...command,
+        amount: Math.round((command.amount + fees.amount) * 100) / 100,
+        description: withLines(command.description, fees.lines) ?? command.description,
+        surchargeIncluded: Math.round(((command.surchargeIncluded ?? 0) + fees.amount) * 100) / 100,
+      };
+    }
     const created = await this.createChargeRaw(command);
     await discount?.commit(created).catch((error: unknown) =>
       console.error("[billing] desconto aplicado no valor mas não registrado", created.id, error),
+    );
+    await fees?.commit(created).catch((error: unknown) =>
+      console.error("[billing] taxa somada no valor mas não registrada", created.id, error),
     );
     return created;
   }
@@ -416,6 +445,7 @@ export class BillingService {
       dueDate: new Date(command.dueDate),
       referenceDate: referenceDateOf(command),
       invoiceUrl: null,
+      ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
       // Mesma multa/juros das demais cobranças: o atraso de quem paga por fora
       // acumula igual ao de quem paga pelo Asaas. Só os dois percentuais — o
       // resto do retorno (ex.: `dailyRent`) não é coluna da tabela.

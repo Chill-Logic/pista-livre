@@ -1,3 +1,4 @@
+import { AdditionalDriverService } from "@/core/rentals/additional-drivers";
 import { ChargeDiscountService } from "@/core/payments/charge-discount";
 import { DEFAULT_FINE_PERCENT } from "@/core/payments/payment.entity";
 import { PrismaChargeDiscountRepository } from "@/infra/repositories/prisma-charge-discount.repository";
@@ -228,6 +229,8 @@ export interface Container {
   questionnaire: QuestionnaireService;
   customers: CustomerService;
   rentals: RentalService;
+  /** Condutores adicionais (devedores solidários) da locação. */
+  additionalDrivers: AdditionalDriverService;
   contractTemplates: ContractTemplateService;
   contracts: ContractService;
   /** The contract text under review (editor + chat + MCP on the same text). */
@@ -764,6 +767,11 @@ function build(): Container {
     transactionTypeLabel,
   );
 
+  const additionalDrivers = new AdditionalDriverService({
+    rentals: rentalRepo,
+    findCustomer: (id) => customerRepo.findById(id),
+  });
+
   // Late fees above the rule, given back on the next rent charge. Bound after
   // billing (it lowers charges through it; billing asks it for pending ones).
   // eslint-disable-next-line prefer-const
@@ -777,6 +785,7 @@ function build(): Container {
     rentalRepo,
     (rentalId) => rentReceipts.reallocate(rentalId),
     (rentalId, amount) => chargeDiscounts.takeForNewRentCharge(rentalId, amount),
+    (rentalId) => additionalDrivers.takeForNewRentCharge(rentalId),
   );
   const chargeDiscountRepo = new PrismaChargeDiscountRepository(prisma);
   chargeDiscounts = new ChargeDiscountService({
@@ -858,6 +867,7 @@ function build(): Container {
   };
 
   return {
+    additionalDrivers,
     asaasNotificationTemplates,
     notifications,
     notificationRouter,

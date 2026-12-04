@@ -15,6 +15,7 @@ import type {
   RentBillingTiming,
   WaivedDay,
   RentCredit,
+  AdditionalDriver,
   RentalTerminationReason,
 } from "@/core/rentals/rental.entity";
 import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
@@ -65,6 +66,7 @@ function toEntity(row: RentalRow): Rental {
     billingSkipWeekdays: row.billingSkipWeekdays,
     billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
     rentCredits: (row.rentCredits as RentCredit[] | null) ?? [],
+    additionalDrivers: (row.additionalDrivers as AdditionalDriver[] | null) ?? [],
     rateSegments: (row.rateSegments as RateSegment[] | null) ?? [],
     rentReconcileFrom: row.rentReconcileFrom,
     handoverAt: row.handoverAt,
@@ -334,6 +336,15 @@ export class PrismaRentalRepository implements RentalRepository {
         rate: current.rate,
         ratePeriod: current.ratePeriod,
       },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setAdditionalDrivers(id: string, drivers: AdditionalDriver[]): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { additionalDrivers: drivers as unknown as Prisma.InputJsonValue },
       include: rentalInclude,
     });
     return toEntity(row);

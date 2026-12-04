@@ -19,6 +19,18 @@
   {{customer.cnhValidUntil}}), residente e domiciliado à {{customer.address}},
   {{customer.city}}, {{customer.state}}, CEP {{customer.zip}}, telefone
   {{customer.phone}}, e-mail {{customer.email}}.</p>
+{{#each additionalDrivers.list}}
+  <p><strong>CONDUTOR ADICIONAL AUTORIZADO E DEVEDOR SOLIDÁRIO:</strong>
+  {{this.name}}, {{this.nationality}}, {{this.maritalStatus}}, {{this.profession}},
+  inscrito no CPF sob o nº {{this.cpf}}, portador da CNH nº {{this.cnh}} (válida até
+  {{this.cnhValidUntil}}), residente e domiciliado à {{this.address}}, telefone
+  {{this.phone}}, e-mail {{this.email}}, incluído a partir de {{this.startsAt}},
+  com taxa de inclusão de {{this.fee}}.</p>
+{{/each}}
+{{#if additionalDrivers.list}}
+  <p>Havendo mais de um CONDUTOR ADICIONAL, as referências a ele neste contrato
+  valem para cada um.</p>
+{{/if}}
 
   <p>As partes acima têm, entre si, justo e acertado o presente Contrato de
   Locação de Veículo Automotor, que se regerá pelas cláusulas seguintes:</p>
@@ -46,38 +58,87 @@
   <p>2.1. {{rental.termClause}}</p>
   <p>2.2. Qualquer das partes pode encerrar a locação a qualquer tempo, mediante
   aviso pela via de comunicação usual, com a devolução do veículo e o acerto dos
-  valores em aberto.</p>
+  valores em aberto.{{#if additionalDrivers.list}} A LOCADORA comunicará o
+  encerramento ao CONDUTOR ADICIONAL pelos canais cadastrados.{{/if}}</p>
 
   <h2>CLÁUSULA TERCEIRA – DO VALOR DA LOCAÇÃO E DAS REGRAS DE COBRANÇA</h2>
   <p>3.1. O valor da locação é de {{rental.weeklyRate}} {{rental.ratePeriodText}},
   pago por {{rental.paymentMethod}}, {{rental.dueText}}. A cobrança do aluguel se
   dá {{rental.billingTiming}}.</p>
-  <p>3.2. O atraso no pagamento sujeita o LOCATÁRIO a multa de {{rental.finePercent}} sobre o aluguel
+  <p>3.2. O atraso no pagamento sujeita {{#if additionalDrivers.list}}os responsáveis
+  pelo aluguel, conforme a cláusula 5.4,{{else}}o LOCATÁRIO{{/if}} a multa de {{rental.finePercent}} sobre o aluguel
   vencido e juros de {{rental.interestPercent}} ao mês, calculados por dia de atraso a partir do primeiro
   dia.</p>
-  <p>3.3. Constatado o atraso, a LOCADORA enviará ao LOCATÁRIO até 3 (três) avisos
-  de cobrança pelos canais de comunicação, concedendo prazo para pagamento. A
+  <p>3.3. Constatado o atraso, a LOCADORA enviará ao LOCATÁRIO{{#if additionalDrivers.list}}
+  e, se o débito estiver abrangido pela solidariedade, também ao CONDUTOR
+  ADICIONAL,{{/if}} até 3 (três) avisos de cobrança pelos canais de comunicação,
+  concedendo prazo para pagamento. A
   retomada do veículo só ocorrerá se a inadimplência persistir após o terceiro
   aviso, e será feita de forma combinada ou pelas vias legais cabíveis, sem
   recolhimento arbitrário na via pública.</p>
+{{#if additionalDrivers.list}}
+  <p>3.4. A inclusão de cada CONDUTOR ADICIONAL tem a taxa única indicada na sua
+  qualificação, cobrada uma única vez e discriminada na próxima cobrança de
+  aluguel emitida após a inclusão.</p>
+{{/if}}
 
   <h2>CLÁUSULA QUARTA – DA CAUÇÃO</h2>
   <!-- SLOT: variante de caução (fixo | parcelado semanal | parcelado em N) -->
   {{{caucaoClause}}}
 
+{{#if additionalDrivers.list}}
+  <h2>CLÁUSULA QUINTA – DAS OBRIGAÇÕES E DO CONDUTOR ADICIONAL</h2>
+  <p>5.1. O LOCATÁRIO e o CONDUTOR ADICIONAL devem usar o veículo conforme o Código
+  de Trânsito Brasileiro (CTB), zelando pela guarda, conservação e segurança do
+  bem.</p>
+  <p>5.2. Somente o LOCATÁRIO e o CONDUTOR ADICIONAL identificado neste contrato
+  podem conduzir o veículo, desde que estejam com habilitação válida e compatível.
+  A autorização do CONDUTOR ADICIONAL depende do atendimento das exigências da
+  apólice, inclusive cadastro ou aprovação prévia quando exigidos; atendidas essas
+  exigências, o CONDUTOR ADICIONAL fica coberto pelo seguro do veículo nas mesmas
+  condições do LOCATÁRIO. É proibido ceder, emprestar, sublocar ou deixar
+  terceiros não autorizados conduzirem o veículo, sob pena de rescisão e perda da
+  caução.</p>
+  <p>5.3. Combustível, lavagem e estacionamento são por conta do LOCATÁRIO.</p>
+  <p>5.4. O LOCATÁRIO e o CONDUTOR ADICIONAL obrigam-se solidariamente perante a
+  LOCADORA pelo aluguel correspondente ao período abrangido pela inclusão,
+  inclusive a parte proporcional do ciclo em curso, pelos encargos de atraso sobre
+  esse aluguel e pelos valores comprovadamente devidos pelas cláusulas 6, 7 e 8
+  por fatos ocorridos nesse período, incluindo avarias, multas decorrentes do uso
+  do veículo e franquia de seguro, quando aplicável. A LOCADORA poderá cobrar de
+  qualquer um deles o saldo integral desses valores, mesmo quando o outro estiver
+  conduzindo, com abatimento de pagamentos e valores já compensados na caução. A
+  cobrança de avarias será apurada com base na vistoria e nos demais registros
+  disponíveis, excluídos danos preexistentes, desgaste natural e despesas de
+  responsabilidade da LOCADORA.</p>
+  <p>5.5. A inclusão produz efeitos a partir da data indicada na qualificação do
+  CONDUTOR ADICIONAL e depende da assinatura de todas as partes, produzindo efeitos
+  a partir da última assinatura se ela ocorrer após a data indicada. O CONDUTOR
+  ADICIONAL responde somente pelas obrigações abrangidas pela cláusula 5.4 a
+  partir dessa data. As obrigações constituídas durante a sua inclusão continuam
+  exigíveis após a devolução do veículo ou o fim da autorização, inclusive quando
+  notificadas ou apuradas posteriormente.</p>
+  <p>5.6. A LOCADORA enviará ao LOCATÁRIO e ao CONDUTOR ADICIONAL, pelos canais
+  cadastrados, os avisos de cobrança a que se refere a cláusula 3.3 e as
+  comunicações relevantes sobre multas, avarias, sinistros, apreensão e
+  providências relacionadas ao uso do veículo durante a inclusão. Todos deverão
+  manter seus contatos atualizados.</p>
+{{else}}
   <h2>CLÁUSULA QUINTA – DAS OBRIGAÇÕES DO LOCATÁRIO</h2>
   <p>5.1. Usar o veículo conforme o Código de Trânsito Brasileiro (CTB), zelando
   pela guarda, conservação e segurança do bem.</p>
   <p>5.2. É proibido ceder, emprestar, sublocar ou deixar que terceiros não
   autorizados conduzam o veículo, sob pena de rescisão e perda da caução.</p>
   <p>5.3. Combustível, lavagem e estacionamento são por conta do LOCATÁRIO.</p>
+{{/if}}
 
   <h2>CLÁUSULA SEXTA – DAS MANUTENÇÕES</h2>
   <p>6.1. Por conta da LOCADORA (manutenção ordinária): manutenções preventivas
   por tempo/quilometragem e desgaste natural das peças — troca de óleo, pastilhas
   e fluidos de freio e revisões recomendadas pelo fabricante. Quando o LOCATÁRIO
   adiantar esses custos com autorização, a LOCADORA reembolsa mediante nota.</p>
-  <p>6.2. Por conta do LOCATÁRIO (manutenção extraordinária e danos externos):
+  <p>6.2. Por conta do LOCATÁRIO{{#if additionalDrivers.list}} e, conforme a
+  cláusula 5.4, do CONDUTOR ADICIONAL{{/if}} (manutenção extraordinária e danos externos):
   checagem diária de itens básicos (pneus e óleo) e conserto de danos causados por
   fatores externos, acidentes, quedas ou mau uso — como pneus furados/rasgados,
   retrovisores, manoplas, manetes, carenagens e afins — quando o custo do reparo
@@ -86,27 +147,57 @@
   podendo ser atualizada a cada renovação do seguro. Em sinistro de maior
   gravidade (como colisão, roubo, furto ou danos a terceiros) que exija o
   acionamento do seguro, o valor da franquia então vigente será cobrado do
-  LOCATÁRIO em percentual que varia de, no mínimo, 30% até a integralidade (100%),
+  LOCATÁRIO{{#if additionalDrivers.list}} e, conforme a cláusula 5.4, do CONDUTOR
+  ADICIONAL,{{/if}} em percentual que varia de, no mínimo, 30% até a integralidade (100%),
   conforme análise do caso; alternativamente, a LOCADORA poderá buscar orçamentos
   em oficinas de terceiros, prevalecendo sempre o menor valor. Em qualquer
   hipótese, o prazo de reparo depende de terceiros (seguradora e/ou oficinas) e
   está fora do controle da LOCADORA.</p>
 
   <h2>CLÁUSULA SÉTIMA – DAS MULTAS DE TRÂNSITO</h2>
+{{#if additionalDrivers.list}}
+  <p>7.1. A LOCADORA encaminhará ao LOCATÁRIO e ao CONDUTOR ADICIONAL, pelos canais
+  cadastrados, cópia das notificações de autuação e penalidade que receber
+  relativas a fatos abrangidos pela cláusula 5.4. Ambos deverão colaborar com a
+  identificação de quem conduzia o veículo e fornecer os documentos necessários
+  em tempo hábil para o prazo legal. A indicação e a atribuição de pontos
+  observarão o CTB, inclusive quando utilizado o aplicativo CDT ou o Termo de
+  Indicação de Condutor.</p>
+  <p>7.2. Se a multa decorrente do uso do veículo for cobrada da LOCADORA na
+  condição de proprietária, o LOCATÁRIO e, nos limites da cláusula 5.4, o
+  CONDUTOR ADICIONAL deverão reembolsar o valor comprovadamente devido em até 15
+  dias após o aviso de cobrança, sob pena de desconto na caução. A cobrança
+  contratual não altera a atribuição legal da infração nem afasta o direito de
+  defesa ou recurso.</p>
+{{else}}
   <p>7.1. O LOCATÁRIO é o único responsável pelas infrações cometidas enquanto o
   veículo estiver sob sua posse e uso, autorizando desde já a indicação como real
   condutor (pelo app da CNH Digital/CDT ou por Termo de Indicação de Condutor).</p>
   <p>7.2. Não sendo possível a indicação e recaindo a cobrança sobre a LOCADORA, o
   LOCATÁRIO reembolsa o valor da multa em até 15 dias após avisado, sob pena de
   desconto na caução.</p>
+{{/if}}
 
   <h2>CLÁUSULA OITAVA – DOS SINISTROS, FURTO E ROUBO</h2>
+{{#if additionalDrivers.list}}
+  <p>8.1. Em caso de acidente, colisão, furto ou roubo, o LOCATÁRIO ou o CONDUTOR
+  ADICIONAL que estiver utilizando ou tiver a guarda do veículo deverá avisar a
+  LOCADORA assim que puder fazê-lo com segurança e registrar Boletim de Ocorrência
+  em até 24 horas, enviando cópia à LOCADORA. Avarias e apreensões também devem ser
+  comunicadas à LOCADORA assim que possível.</p>
+  <p>8.2. O condutor responde pelos danos decorrentes de sua conduta, conforme a
+  legislação aplicável. Perante a LOCADORA, os valores comprovadamente devidos por
+  negligência, imprudência, imperícia, condução sob efeito de álcool ou outras
+  substâncias ou violação do contrato sujeitam-se à solidariedade prevista na
+  cláusula 5.4. Eventual responsabilidade criminal é pessoal, conforme a lei.</p>
+{{else}}
   <p>8.1. Em caso de acidente, colisão, furto ou roubo, o LOCATÁRIO deve avisar a
   LOCADORA imediatamente e registrar Boletim de Ocorrência em até 24 horas,
   enviando cópia à LOCADORA.</p>
   <p>8.2. O LOCATÁRIO responde civil e criminalmente pelo dano integral em caso de
   negligência, imprudência, imperícia, condução sob efeito de álcool/substâncias
   ou violação deste contrato.</p>
+{{/if}}
 
   <h2>CLÁUSULA NONA – DAS VISTORIAS</h2>
   <p>9.1. O LOCATÁRIO obriga-se a realizar vistoria completa do veículo a cada
@@ -133,5 +224,10 @@
     <p>_______________________________<br />
       LOCATÁRIO: {{customer.name}}<br />
       CPF {{customer.cpf}}</p>
+{{#each additionalDrivers.list}}
+    <p>_______________________________<br />
+      CONDUTOR ADICIONAL E DEVEDOR SOLIDÁRIO: {{this.name}}<br />
+      CPF {{this.cpf}}</p>
+{{/each}}
   </div>
 </article>

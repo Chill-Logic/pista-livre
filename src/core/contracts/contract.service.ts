@@ -134,6 +134,22 @@ export class ContractService {
       );
     }
 
+    // Condutores adicionais: mesma trava da CNH (decisão do dono: para nós só
+    // importa a CNH válida).
+    const driverCustomers = rental.additionalDrivers.length
+      ? await this.customers.findByIds(rental.additionalDrivers.map((d) => d.customerId))
+      : [];
+    const drivers = rental.additionalDrivers.flatMap((driver) => {
+      const found = driverCustomers.find((c) => c.id === driver.customerId);
+      return found ? [{ driver, customer: found }] : [];
+    });
+    const expired = drivers.filter((d) => !isCnhValid(d.customer)).map((d) => d.customer.name);
+    if (expired.length) {
+      throw new ValidationError(
+        `Cadastre uma CNH válida do condutor adicional antes de gerar o contrato: ${expired.join(", ")}.`,
+      );
+    }
+
     const [policy, company, rows] = await Promise.all([
       this.policy.get(),
       this.getCompany(),
@@ -147,6 +163,7 @@ export class ContractService {
       policy,
       company,
       rows,
+      drivers,
     });
   }
 

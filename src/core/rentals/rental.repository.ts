@@ -12,6 +12,7 @@ import type {
   RentBillingTiming,
   WaivedDay,
   RentCredit,
+  AdditionalDriver,
   RentalTerminationReason,
 } from "./rental.entity";
 
@@ -88,6 +89,8 @@ export interface RentalRepository {
   /** Dias específicos abonados na diária (substitui a lista). */
   setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
   setRentCredits(id: string, credits: RentCredit[]): Promise<Rental>;
+  /** Troca a lista de condutores adicionais (só cresce; ver `additional-drivers.ts`). */
+  setAdditionalDrivers(id: string, drivers: AdditionalDriver[]): Promise<Rental>;
   /** Troca a linha do tempo de valores e o valor vigente hoje. */
   setRateSegments(
     id: string,

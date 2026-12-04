@@ -915,6 +915,12 @@ model Rental {
   createdAt                 DateTime          @default(now())
   updatedAt                 DateTime          @updatedAt
 
+  // Condutores adicionais autorizados e devedores solidários (04/12/2026):
+  // [{id, customerId, startsAt, feeAmount, feeStatus, feePaymentId, feeAppliedAt,
+  // createdByUserId, createdAt}]. Cada um é um cliente (pré-cadastro ou cliente
+  // de verdade). Não se remove; a taxa entra UMA vez, na próxima cobrança de
+  // aluguel emitida, fora do aluguel no razão. Ver core/rentals/additional-drivers.ts.
+  additionalDrivers     Json                   @default("[]")
   customer              Customer               @relation(fields: [customerId], references: [id])
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id])
   payments              Payment[]

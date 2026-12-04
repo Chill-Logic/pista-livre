@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { additionalDriversView } from "@/lib/additional-drivers-view";
 import { ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { container } from "@/infra/container";
@@ -101,7 +102,7 @@ export const REGISTER_TOOLS: AiTool[] = [
     name: "ver_locacao",
     title: "Ver locação",
     description:
-      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, as notas da equipe (título, texto, quem escreveu, quando e quantos arquivos), cliente e veículo.",
+      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, condutores adicionais, as notas da equipe (título, texto, quem escreveu, quando e quantos arquivos), cliente e veículo.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -157,6 +158,11 @@ export const REGISTER_TOOLS: AiTool[] = [
           arquivos: noteFiles.find((f) => f.ownerId === n.id)?._count ?? 0,
         })),
         cliente: { id: r.customer.id, nome: r.customer.name, telefone: r.customer.phone, email: r.customer.email },
+        condutores_adicionais: (await additionalDriversView(r.id)).map((d) => ({
+          nome: d.customer?.name ?? "?",
+          desde: d.startsAt,
+          taxa: d.feeStatus === "PENDING" ? "na próxima cobrança de aluguel" : d.feeStatus === "APPLIED" ? "já cobrada" : "sem taxa",
+        })),
         veiculo: { id: r.vehicle.id, descricao: vehicleLabel(r.vehicle) },
       };
     },
