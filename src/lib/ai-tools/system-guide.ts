@@ -433,11 +433,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "regra de manutenção", "cliente cuida do óleo", "cliente paga o óleo", "troca de óleo pelo cliente",
       "registrar troca de óleo", "trocas de óleo", "histórico de cuidados", "cuidou bem do veículo",
       "trocou o óleo direitinho", "tirar reembolso do cliente", "esconder reembolso", "sem reembolso",
-      "contrato do felipe", "óleo atrasado", "fidelidade transferência do veículo",
+      "contrato do felipe", "óleo atrasado", "ligar regra do óleo", "mudar regra de manutenção", "fidelidade transferência do veículo",
     ],
     text: [
       "Cada locação tem uma regra de manutenção (desde 05/12/2026). \"Empresa arca com a manutenção\" é a de sempre: o cliente registra o que pagou e pede reembolso. \"Cliente cuida do óleo\" é para o contrato em que o cliente paga as trocas de óleo e as corretivas, e a empresa só a revisão por km e o desgaste natural.",
-      "Para mudar: na locação, card \"Histórico de cuidados\" › \"Regra de manutenção\". Só muda o que o portal mostra dali em diante; o contrato continua sendo o que foi assinado.",
+      "Para mudar: na locação, card \"Histórico de cuidados\" › \"Regra de manutenção\", ou peça ao Livrinho (\"liga cliente cuida do óleo na LOC-…\"; ele mostra a prévia e só muda quando você confirmar). Só muda o que o portal mostra dali em diante; o contrato continua sendo o que foi assinado.",
       "Com \"Cliente cuida do óleo\", o portal do cliente não mostra reembolso (nem deixa pedir) e ganha o card \"Trocas de óleo\": a cada troca ele registra o km do painel e a foto do hodômetro (obrigatórios), o dia e, se quiser, a nota. Cada troca vira uma manutenção preventiva de fluidos, feita pelo cliente e sem custo para a empresa, e mostra quantos km se passaram desde a anterior.",
       "O pedido de manutenção continua no portal, com o tipo: Preventiva (a revisão por km está chegando) ou Corretiva (algo quebrou; pelo contrato, por conta do cliente).",
       "Histórico de cuidados (na locação, e pelo Livrinho em \"ver a locação\"): as trocas de óleo com o km entre elas, as revisões e os pedidos, do mais antigo ao mais novo. Intervalo acima de 1.000 km entre duas trocas fica destacado, e o card mostra o km rodado desde a última troca pelo último km que o sistema conhece (vistoria, pedido ou manutenção). Como o rastreador não está integrado, o km depende do que o cliente e a equipe registram. É esse histórico que pesa no fim de um contrato de fidelidade (mau cuidado pode impedir a transferência do veículo).",

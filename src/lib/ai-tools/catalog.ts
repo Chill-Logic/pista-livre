@@ -26,6 +26,7 @@ import { BILLING_SETTINGS_TOOLS, BILLING_SETTINGS_WRITE_TOOLS } from "./tools/bi
 import { ATTACHMENT_TOOLS } from "./tools/attachments";
 import { NOTE_TOOLS, NOTE_WRITE_TOOLS } from "./tools/notes";
 import { ADDITIONAL_DRIVER_TOOLS, ADDITIONAL_DRIVER_WRITE_TOOLS } from "./tools/additional-drivers";
+import { MAINTENANCE_RULE_WRITE_TOOLS } from "./tools/maintenance-rule";
 import { WHATSAPP_TOOLS } from "./tools/whatsapp";
 import { CUSTOMER_DEBT_TOOLS } from "./tools/customer-debts";
 import { FINE_REVIEW_TOOLS, FINE_REVIEW_WRITE_TOOLS } from "./tools/fine-review";
@@ -57,6 +58,7 @@ const AREAS: [area: string, tools: AiTool[]][] = [
   ["Despesas (escrita)", EXPENSE_WRITE_TOOLS],
   ["Notas (escrita)", NOTE_WRITE_TOOLS],
   ["Condutores adicionais (escrita)", ADDITIONAL_DRIVER_WRITE_TOOLS],
+  ["Regra de manutenção (escrita)", MAINTENANCE_RULE_WRITE_TOOLS],
   ["Extrato (escrita)", STATEMENT_WRITE_TOOLS],
   ["Cobrança do saldo (escrita)", PAYMENT_LINK_WRITE_TOOLS],
   ["Cobrança e cliente (escrita)", [...BILLING_SETTINGS_WRITE_TOOLS, ...FINE_REVIEW_WRITE_TOOLS, ...RECONCILIATION_WRITE_TOOLS]],

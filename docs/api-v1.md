@@ -442,6 +442,8 @@ recebe eventos; cai na expiração do token).
   quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
 - Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
+- **Livrinho/MCP** (1.74.0): `definir_regra_de_manutencao {locacao, regra: empresa|cliente_cuida_do_oleo}` (escrita com
+  prévia e confirmação, ligada por padrão) chama o mesmo `setMaintenanceRule`.
 - **Regra de manutenção + tipo do pedido** (1.73.0, 05/12/2026). Locação: `maintenanceRule` (`COMPANY` padrão |
   `CUSTOMER_OIL` = o cliente paga óleo e corretivas) no detalhe; `POST /rentals/:id/maintenance-rule {rule}` → a locação.
   `GET /rentals/:id/care-history` → `{ rule, ruleLabel, oilIntervalKm (1000), oil{ changes[{id, performedAt, mileage,
