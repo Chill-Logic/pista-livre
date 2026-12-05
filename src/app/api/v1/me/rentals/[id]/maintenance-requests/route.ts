@@ -4,7 +4,7 @@ import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
-import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readMileage } from "@/lib/maintenance-requests/link";
+import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readKind, readMileage } from "@/lib/maintenance-requests/link";
 import { ownRental } from "../../../me-dto";
 import { filesOf, ownOpenRental, readForm } from "../../../me-write";
 
@@ -29,6 +29,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
     items: views.map((v) => ({
       id: v.id,
       status: v.status,
+      kind: v.kind,
       description: v.description,
       mileage: v.mileage,
       createdAt: v.createdAt,
@@ -47,7 +48,9 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 });
 
 /**
- * POST /api/v1/me/rentals/:id/maintenance-requests — multipart: description
+ * POST /api/v1/me/rentals/:id/maintenance-requests — multipart: kind
+ * (PREVENTIVE = revisão por km | CORRECTIVE = quebrou/deu problema; REQUIRED
+ * since 05/12/2026), description
  * ("preciso trocar o óleo"), mileage (km do painel) and odometerPhoto
  * (REQUIRED, both), photos (repeatable, optional) → 201 {id}. The team is
  * told (bell + push). Closed rental → 409.
@@ -59,7 +62,9 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const form = await readForm(req);
   const photo = fileFrom(form.get("odometerPhoto"));
   const mileage = readMileage(form.get("mileage"));
+  const kind = readKind(form.get("kind"));
   const fields: Record<string, string> = {};
+  if (!kind) fields.kind = "Escolha se é preventiva ou corretiva";
   if (!String(form.get("description") ?? "").trim()) fields.description = "Diga o que precisa ser feito";
   if (!Number.isInteger(mileage) || mileage <= 0) fields.mileage = "Informe o km que está no painel";
   const photoError = checkOdometerPhoto(photo);
@@ -70,6 +75,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     vehicleId: rental.vehicle.id,
     rentalId: id,
     origin: "CUSTOMER",
+    kind,
     description: String(form.get("description") ?? ""),
     mileage,
     requestedByCustomerId: customer.id,

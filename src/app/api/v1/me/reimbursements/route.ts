@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
-import { NotFoundError, ValidationError } from "@/core/shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { ownOpenRental, readForm } from "../me-write";
@@ -86,7 +86,11 @@ export const POST = apiRoute(async (req) => {
   const rentalId = String(body.rentalId ?? "");
   const maintenanceId = String(body.maintenanceId ?? "") || null;
   const walletMethodId = String(body.walletMethodId ?? "");
-  await ownOpenRental(rentalId, customer.id);
+  const rental = await ownOpenRental(rentalId, customer.id);
+  if (rental.maintenanceRule === "CUSTOMER_OIL") {
+    // 05/12/2026: on this rule he pays the oil and corrective work — no refund.
+    throw new ConflictError("Nesta locação a manutenção é por sua conta, conforme o contrato: não há reembolso");
+  }
 
   if (!walletMethodId) {
     const message = "Escolha uma chave pix cadastrada na carteira";

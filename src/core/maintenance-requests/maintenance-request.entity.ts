@@ -1,6 +1,19 @@
 export const MAINTENANCE_REQUEST_ORIGINS = ["CUSTOMER", "STAFF", "ASSISTANT"] as const;
 export type MaintenanceRequestOrigin = (typeof MAINTENANCE_REQUEST_ORIGINS)[number];
 
+/**
+ * What kind of request (05/12/2026): PREVENTIVE = the km revision is coming
+ * (he tells us, we schedule); CORRECTIVE = something broke or went wrong.
+ * Null on requests made before that.
+ */
+export const MAINTENANCE_REQUEST_KINDS = ["PREVENTIVE", "CORRECTIVE"] as const;
+export type MaintenanceRequestKind = (typeof MAINTENANCE_REQUEST_KINDS)[number];
+
+export const MAINTENANCE_REQUEST_KIND_LABELS: Record<MaintenanceRequestKind, string> = {
+  PREVENTIVE: "Preventiva (revisão por km)",
+  CORRECTIVE: "Corretiva",
+};
+
 export const MAINTENANCE_REQUEST_STATUSES = ["OPEN", "DONE", "DISMISSED"] as const;
 export type MaintenanceRequestStatus = (typeof MAINTENANCE_REQUEST_STATUSES)[number];
 
@@ -17,6 +30,7 @@ export interface MaintenanceRequest {
   rentalId: string | null;
   customerId: string | null;
   origin: MaintenanceRequestOrigin;
+  kind: MaintenanceRequestKind | null;
   description: string;
   services: string[];
   mileage: number;

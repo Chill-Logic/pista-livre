@@ -17,6 +17,7 @@ import type {
   RentCredit,
   AdditionalDriver,
   RentalTerminationReason,
+  MaintenanceRule,
 } from "@/core/rentals/rental.entity";
 import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
 import type {
@@ -59,6 +60,7 @@ function toEntity(row: RentalRow): Rental {
     paymentWeekday: row.paymentWeekday,
     autoBillingEnabled: row.autoBillingEnabled,
     cautionAutoBilling: row.cautionAutoBilling,
+    maintenanceRule: row.maintenanceRule as MaintenanceRule,
     rentBillingTiming: row.rentBillingTiming as RentBillingTiming,
     // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
@@ -390,6 +392,15 @@ export class PrismaRentalRepository implements RentalRepository {
     const row = await this.db.rental.update({
       where: { id },
       data: { cautionAutoBilling: enabled },
+      include: rentalInclude,
+    });
+    return toEntity(row);
+  }
+
+  async setMaintenanceRule(id: string, rule: MaintenanceRule): Promise<Rental> {
+    const row = await this.db.rental.update({
+      where: { id },
+      data: { maintenanceRule: rule },
       include: rentalInclude,
     });
     return toEntity(row);

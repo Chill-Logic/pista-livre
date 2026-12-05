@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { additionalDriversView } from "@/lib/additional-drivers-view";
+import { careHistory } from "@/lib/rentals/care-history";
+import type { MaintenanceRule } from "@/core/rentals/rental.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { container } from "@/infra/container";
@@ -102,7 +104,7 @@ export const REGISTER_TOOLS: AiTool[] = [
     name: "ver_locacao",
     title: "Ver locação",
     description:
-      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, condutores adicionais, as notas da equipe (título, texto, quem escreveu, quando e quantos arquivos), cliente e veículo.",
+      "Detalhe de uma locação pelo id ou código (LOC-…): datas, valor e periodicidade, forma e dia de cobrança, caução, observações, condutores adicionais, a regra de manutenção (empresa arca × cliente cuida do óleo) com o histórico de cuidados (trocas de óleo com o km entre elas — intervalo acima de 1.000 km aparece como atrasado —, km rodado desde a última troca, revisões e pedidos de manutenção com o tipo: use para 'o cliente trocou o óleo direitinho?', 'cuidou bem do veículo?'), as notas da equipe (título, texto, quem escreveu, quando e quantos arquivos), cliente e veículo.",
     kind: "read",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -150,6 +152,7 @@ export const REGISTER_TOOLS: AiTool[] = [
             }
           : null,
         observacoes: r.notes,
+        ...(await careHistoryForTool(r)),
         notas: notes.map((n) => ({
           titulo: n.title,
           texto: n.body,
@@ -416,3 +419,40 @@ export const REGISTER_TOOLS: AiTool[] = [
     },
   },
 ];
+
+/** ver_locacao: the maintenance rule and the care history, in Portuguese. */
+async function careHistoryForTool(r: { id: string; maintenanceRule: string }) {
+  const h = await careHistory({ id: r.id, maintenanceRule: r.maintenanceRule as MaintenanceRule });
+  const km = (n: number | null) => (n == null ? null : `${n.toLocaleString("pt-BR")} km`);
+  return {
+    regra_de_manutencao: h.ruleLabel,
+    historico_de_cuidados: {
+      trocas_de_oleo: h.oil.changes.map((c) => ({
+        dia: day(c.performedAt),
+        km: km(c.mileage),
+        desde_a_anterior: km(c.kmSincePrevious),
+        dias_desde_a_anterior: c.daysSincePrevious,
+        atrasada: c.late,
+        quem_registrou: c.byCustomer ? "cliente" : "equipe",
+      })),
+      trocas_atrasadas: h.oil.lateCount,
+      ultimo_km_conhecido: km(h.oil.lastKnownMileage),
+      km_desde_a_ultima_troca: km(h.oil.kmSinceLastChange),
+      oleo_vencido_pelo_ultimo_km: h.oil.overdue,
+      outras_manutencoes: h.maintenances.map((m) => ({
+        dia: day(m.performedAt),
+        tipo: m.type,
+        km: km(m.mileage),
+        descricao: m.description,
+        quem_registrou: m.byCustomer ? "cliente" : "equipe",
+      })),
+      pedidos_de_manutencao: h.requests.map((q) => ({
+        dia: day(q.createdAt),
+        tipo: q.kindLabel ?? "sem tipo (antes de 05/12/2026)",
+        situacao: q.status,
+        o_que_precisa: q.description,
+        km: km(q.mileage),
+      })),
+    },
+  };
+}

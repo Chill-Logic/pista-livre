@@ -34,6 +34,7 @@ export function toRentalDetailDto(r: Rental) {
     billingChannel: r.billingChannel,
     autoBillingEnabled: r.autoBillingEnabled,
     cautionAutoBilling: r.cautionAutoBilling,
+    maintenanceRule: r.maintenanceRule,
     rentBillingTiming: r.rentBillingTiming,
     billingSkipWeekdays: r.billingSkipWeekdays,
     caution: r.cautionType

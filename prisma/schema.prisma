@@ -921,6 +921,9 @@ model Rental {
   // de verdade). Não se remove; a taxa entra UMA vez, na próxima cobrança de
   // aluguel emitida, fora do aluguel no razão. Ver core/rentals/additional-drivers.ts.
   additionalDrivers     Json                   @default("[]")
+  // Regra de manutenção (05/12/2026): COMPANY = como sempre; CUSTOMER_OIL = o
+  // cliente cuida do óleo (portal sem reembolso, com "Trocas de óleo").
+  maintenanceRule       MaintenanceRule        @default(COMPANY)
   customer              Customer               @relation(fields: [customerId], references: [id])
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id])
   payments              Payment[]
@@ -2790,6 +2793,18 @@ enum MaintenanceRequestOrigin {
   ASSISTANT // pelo Livrinho (chat, MCP ou WhatsApp)
 }
 
+/// Tipo do pedido (05/12/2026). Null nos pedidos anteriores a isso.
+enum MaintenanceRequestKind {
+  PREVENTIVE // revisão por km: o cliente avisa que está chegando, a equipe agenda
+  CORRECTIVE // algo quebrou ou deu problema (ex.: bateu e quebrou o guidom)
+}
+
+/// Quem paga o quê na manutenção da locação (05/12/2026).
+enum MaintenanceRule {
+  COMPANY // a empresa arca com a manutenção; o cliente pede reembolso do que pagar
+  CUSTOMER_OIL // o cliente paga o óleo e as corretivas; a empresa só a revisão por km e o desgaste natural
+}
+
 enum MaintenanceRequestStatus {
   OPEN // pedido registrado, ninguém resolveu ainda
   DONE // virou manutenção e/ou débito do cliente
@@ -2810,6 +2825,7 @@ model MaintenanceRequest {
   rentalId              String?
   customerId            String?
   origin                MaintenanceRequestOrigin
+  kind                  MaintenanceRequestKind? // preventiva | corretiva (null = antes de 05/12/2026)
   description           String
   services              String[] // mesmos códigos da manutenção (opcional)
   mileage               Int // km do painel (obrigatório)

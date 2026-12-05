@@ -1,5 +1,6 @@
 import type {
   MaintenanceRequest,
+  MaintenanceRequestKind,
   MaintenanceRequestOrigin,
   MaintenanceRequestStatus,
   MaintenanceRequestView,
@@ -10,6 +11,7 @@ export interface CreateMaintenanceRequestData {
   rentalId: string | null;
   customerId: string | null;
   origin: MaintenanceRequestOrigin;
+  kind: MaintenanceRequestKind | null;
   description: string;
   services: string[];
   mileage: number;
@@ -31,6 +33,7 @@ export type UpdateMaintenanceRequestData = Partial<
 
 export interface MaintenanceRequestFilter {
   status?: MaintenanceRequestStatus;
+  kind?: MaintenanceRequestKind;
   vehicleId?: string;
   rentalId?: string;
   customerId?: string;

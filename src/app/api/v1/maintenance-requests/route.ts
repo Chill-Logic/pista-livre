@@ -4,7 +4,7 @@ import { NotFoundError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
-import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readMileage } from "@/lib/maintenance-requests/link";
+import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readKind, readMileage } from "@/lib/maintenance-requests/link";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { filesOf, readForm } from "@/app/api/v1/me/me-write";
 import { requestDto, requestDtos } from "./request-dto";
@@ -12,7 +12,7 @@ import { requestDto, requestDtos } from "./request-dto";
 export const OPTIONS = preflight;
 
 /**
- * GET /api/v1/maintenance-requests?status=OPEN|DONE|DISMISSED&vehicleId=&rentalId=&customerId=&q=
+ * GET /api/v1/maintenance-requests?status=OPEN|DONE|DISMISSED&kind=PREVENTIVE|CORRECTIVE&vehicleId=&rentalId=&customerId=&q=
  * → {items, openCount}. Open first, then newest. `q` matches plate, vehicle,
  * rental code, customer and the description.
  */
@@ -26,6 +26,7 @@ export const GET = apiRoute(async (req) => {
   const q = url.searchParams.get("q")?.trim() || undefined;
   const all = await container.maintenanceRequests.list({
     status,
+    kind: readKind(url.searchParams.get("kind")) ?? undefined,
     vehicleId: url.searchParams.get("vehicleId") || undefined,
     rentalId: url.searchParams.get("rentalId") || undefined,
     customerId: url.searchParams.get("customerId") || undefined,
@@ -40,7 +41,8 @@ export const GET = apiRoute(async (req) => {
 });
 
 /**
- * POST /api/v1/maintenance-requests — multipart: vehicleId, description,
+ * POST /api/v1/maintenance-requests — multipart: vehicleId, kind
+ * (PREVENTIVE|CORRECTIVE, optional for the team), description,
  * services (repeatable, optional), mileage (km do painel) and odometerPhoto
  * (REQUIRED, both), photos (repeatable, optional). Registered by the staff
  * behind the Bearer; tied to the vehicle's running rental, if any → 201 + the
@@ -66,6 +68,7 @@ export const POST = apiRoute(async (req) => {
   const created = await container.maintenanceRequests.create({
     vehicleId,
     origin: "STAFF",
+    kind: readKind(form.get("kind")),
     description: String(form.get("description") ?? ""),
     services: form.getAll("services").map(String).filter(Boolean),
     mileage,

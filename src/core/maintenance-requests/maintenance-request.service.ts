@@ -1,8 +1,10 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { EventBus } from "../ports/event-bus.port";
 import { MAINTENANCE_SERVICES } from "../maintenances/maintenance.entity";
+import { MAINTENANCE_REQUEST_KINDS } from "./maintenance-request.entity";
 import type {
   MaintenanceRequest,
+  MaintenanceRequestKind,
   MaintenanceRequestOrigin,
   MaintenanceRequestView,
 } from "./maintenance-request.entity";
@@ -16,6 +18,8 @@ export interface CreateMaintenanceRequestInput {
   /** The customer's own rental (portal); absent = the vehicle's running one. */
   rentalId?: string | null;
   origin: MaintenanceRequestOrigin;
+  /** Preventive or corrective (required in the portal; the team may leave it out). */
+  kind?: MaintenanceRequestKind | null;
   description: string;
   services?: string[];
   mileage: number;
@@ -48,6 +52,10 @@ export class MaintenanceRequestService {
     if (services.some((s) => !(MAINTENANCE_SERVICES as readonly string[]).includes(s))) {
       fields.services = "Serviço inválido";
     }
+    const kind = input.kind ?? null;
+    if (kind && !(MAINTENANCE_REQUEST_KINDS as readonly string[]).includes(kind)) {
+      fields.kind = "Escolha preventiva ou corretiva";
+    }
     if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
 
     let rentalId = input.rentalId ?? null;
@@ -64,6 +72,7 @@ export class MaintenanceRequestService {
       rentalId,
       customerId,
       origin: input.origin,
+      kind,
       description,
       services,
       mileage: input.mileage,

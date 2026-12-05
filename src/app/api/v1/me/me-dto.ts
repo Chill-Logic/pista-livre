@@ -32,6 +32,8 @@ export function toPortalRentalDto(r: Rental) {
     termination: r.termination ? { date: r.termination.date } : null,
     paymentMethod: r.paymentMethod,
     paymentWeekday: r.paymentWeekday,
+    /** CUSTOMER_OIL = no refunds on this rental (the home hides it from "Pedir reembolso"). */
+    maintenanceRule: r.maintenanceRule,
     caution: r.cautionType
       ? {
           type: r.cautionType,

@@ -6,6 +6,7 @@ import {
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { loadCustomerFinance } from "@/lib/customer-finance";
+import { OIL_CHANGE_INTERVAL_KM, oilSummary } from "@/core/rentals/care-history";
 import { toPortalChargeDto } from "./me-dto";
 
 function isContractCategory(slug: string | undefined): boolean {
@@ -22,11 +23,14 @@ function isContractCategory(slug: string | undefined): boolean {
  * - reimbursements/inspections/maintenances/documents: from "Ativa" on
  *   (`operationalVisible`) — empty arrays before that;
  * - personalDocuments: the customer's own documents ("Meus documentos").
+ * - maintenanceRule CUSTOMER_OIL (05/12/2026): no refunds (empty, the portal
+ *   hides the card) and `oil` = his oil changes with the km between them.
  */
 export async function portalSections(rental: Rental) {
   const id = rental.id;
   const customer = { id: rental.customer.id };
   const operational = rentalOperationalVisible(rental.status);
+  const customerOil = rental.maintenanceRule === "CUSTOMER_OIL";
 
   const [rentalDocs, contracts, vehicleDocs, finance, personalDocs] = await Promise.all([
     container.documents.listByOwner("RENTAL", id),
@@ -48,9 +52,10 @@ export async function portalSections(rental: Rental) {
     ? await Promise.all([
         container.inspections.listByRental(id),
         container.maintenances.listByRental(id),
-        container.reimbursements.listByRental(id),
+        customerOil ? Promise.resolve([]) : container.reimbursements.listByRental(id),
       ])
     : [[], [], []];
+  const oil = customerOil && operational ? oilSummary(maintenances, inspections.map((i) => ({ mileage: i.mileage, at: i.createdAt }))) : null;
   const [inspectionDocs, maintenanceDocs, reimbursementDocs] =
     await Promise.all([
       container.documents.listByOwnerIds("INSPECTION", inspections.map((i) => i.id)),
@@ -73,6 +78,20 @@ export async function portalSections(rental: Rental) {
 
   return {
     status: rental.status,
+    maintenanceRule: rental.maintenanceRule,
+    oilIntervalKm: OIL_CHANGE_INTERVAL_KM,
+    /** CUSTOMER_OIL only: his oil changes (oldest first) and the km since the last one. */
+    oil: oil
+      ? {
+          changes: oil.changes.map((c) => ({
+            ...c,
+            documents: docsOf(maintenanceDocs, c.id),
+          })),
+          lastKnownMileage: oil.lastKnownMileage,
+          kmSinceLastChange: oil.kmSinceLastChange,
+          overdue: oil.overdue,
+        }
+      : null,
     closed: ["RETURNED", "CANCELLED", "WITHDRAWN"].includes(rental.status),
     financialVisible: rentalFinancialVisible(rental.status),
     operationalVisible: operational,

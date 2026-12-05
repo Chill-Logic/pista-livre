@@ -11,6 +11,7 @@ export async function requestDtos(views: MaintenanceRequestView[]) {
     id: v.id,
     status: v.status,
     origin: v.origin,
+    kind: v.kind,
     description: v.description,
     services: v.services,
     mileage: v.mileage,

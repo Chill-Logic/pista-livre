@@ -442,6 +442,18 @@ recebe eventos; cai na expiração do token).
   quem registrou. `DELETE /maintenances/:id` → 204 (+ anexos; o reembolso que veio dela continua, sem o elo).
 - Anexos: `POST /documents` com `ownerType=MAINTENANCE` (abaixo).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
+- **Regra de manutenção + tipo do pedido** (1.73.0, 05/12/2026). Locação: `maintenanceRule` (`COMPANY` padrão |
+  `CUSTOMER_OIL` = o cliente paga óleo e corretivas) no detalhe; `POST /rentals/:id/maintenance-rule {rule}` → a locação.
+  `GET /rentals/:id/care-history` → `{ rule, ruleLabel, oilIntervalKm (1000), oil{ changes[{id, performedAt, mileage,
+  byCustomer, kmSincePrevious, daysSincePrevious, late}], lastKnownMileage, lastKnownMileageAt, kmSinceLastChange,
+  overdue, lateCount }, maintenances[{id,type,performedAt,mileage,services,byCustomer,description}],
+  requests[{id,kind,kindLabel,status,description,mileage,createdAt,resolvedAt}] }` (mais antigo primeiro; troca de óleo
+  = manutenção com `FLUIDS`). Pedido: `kind` (`PREVENTIVE|CORRECTIVE|null` nos antigos) nos itens, filtro `?kind=` e
+  campo `kind` no `POST` (opcional para a equipe, **obrigatório no portal**). Portal com `CUSTOMER_OIL`: `sections`
+  traz `maintenanceRule`, `oilIntervalKm` e `oil{changes[…+documents], lastKnownMileage, kmSinceLastChange, overdue}`
+  (null na outra regra) e `reimbursements: []`; `POST /me/reimbursements` → 409; `POST /me/rentals/:id/oil-changes`
+  multipart `mileage, odometerPhoto, performedAt?, files*` → 201 `{id}` (manutenção PREVENTIVE/FLUIDS do cliente, custo
+  null; 409 na regra COMPANY). `toPortalRentalDto` traz `maintenanceRule`.
 - **Pedidos de manutenção** (1.68.0) — o que alguém viu que o veículo precisa e ainda não foi feito. Km do painel e foto
   do hodômetro obrigatórios. `GET /maintenance-requests?status=OPEN|DONE|DISMISSED&vehicleId=&rentalId=&customerId=&q=`
   → `{ items[{ id, status, origin (CUSTOMER|STAFF|ASSISTANT), description, services, mileage, createdAt,

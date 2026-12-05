@@ -1,4 +1,8 @@
-import type { MaintenanceRequest } from "@/core/maintenance-requests/maintenance-request.entity";
+import {
+  MAINTENANCE_REQUEST_KINDS,
+  type MaintenanceRequest,
+  type MaintenanceRequestKind,
+} from "@/core/maintenance-requests/maintenance-request.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
@@ -41,6 +45,12 @@ export function checkOdometerPhoto(photo: { type: string } | null | undefined): 
 export function readMileage(value: unknown): number {
   const digits = String(value ?? "").replace(/\D/g, "");
   return digits ? Number(digits) : NaN;
+}
+
+/** `kind` from a form/body: PREVENTIVE | CORRECTIVE, or null (absent/invalid). */
+export function readKind(value: unknown): MaintenanceRequestKind | null {
+  const v = String(value ?? "").trim().toUpperCase();
+  return (MAINTENANCE_REQUEST_KINDS as readonly string[]).includes(v) ? (v as MaintenanceRequestKind) : null;
 }
 
 /**

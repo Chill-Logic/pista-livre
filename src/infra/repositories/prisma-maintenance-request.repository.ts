@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type {
   MaintenanceRequest,
+  MaintenanceRequestKind,
   MaintenanceRequestOrigin,
   MaintenanceRequestStatus,
   MaintenanceRequestView,
@@ -43,6 +44,7 @@ function toEntity(row: Row): MaintenanceRequest {
     rentalId: row.rentalId,
     customerId: row.customerId,
     origin: row.origin as MaintenanceRequestOrigin,
+    kind: (row.kind as MaintenanceRequestKind | null) ?? null,
     description: row.description,
     services: row.services,
     mileage: row.mileage,
@@ -86,6 +88,7 @@ export class PrismaMaintenanceRequestRepository implements MaintenanceRequestRep
     const rows = await this.db.maintenanceRequest.findMany({
       where: {
         ...(filter.status ? { status: filter.status } : {}),
+        ...(filter.kind ? { kind: filter.kind } : {}),
         ...(filter.vehicleId ? { vehicleId: filter.vehicleId } : {}),
         ...(filter.rentalId ? { rentalId: filter.rentalId } : {}),
         ...(filter.customerId ? { customerId: filter.customerId } : {}),

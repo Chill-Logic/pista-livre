@@ -27,6 +27,8 @@ import {
 import {
   type RentCredit,
   canTransition,
+  MAINTENANCE_RULES,
+  type MaintenanceRule,
   type Rental,
   RENTAL_TERMINATION_REASONS,
   type RentalTerminationReason,
@@ -559,6 +561,15 @@ export class RentalService {
     await this.syncVehicle(updated);
 
     return updated;
+  }
+
+  /** Who pays what in the upkeep (05/12/2026): COMPANY | CUSTOMER_OIL. */
+  async setMaintenanceRule(id: string, rule: MaintenanceRule): Promise<Rental> {
+    if (!(MAINTENANCE_RULES as readonly string[]).includes(rule)) {
+      throw new ValidationError("Regra de manutenção inválida", { rule: "Escolha uma das regras" });
+    }
+    await this.getById(id);
+    return this.repo.setMaintenanceRule(id, rule);
   }
 
   /** Caução on automatic: the job emits the next parcels (needs a caução). */

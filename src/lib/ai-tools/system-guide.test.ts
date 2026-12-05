@@ -116,6 +116,16 @@ describe("manual: pedidos de manutenção", () => {
   });
 });
 
+describe("manual: regra de manutenção", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("cliente cuida do óleo"), "regra-de-manutencao");
+    assert.equal(first("registrar troca de óleo"), "regra-de-manutencao");
+    assert.equal(first("histórico de cuidados"), "regra-de-manutencao");
+    assert.equal(first("esconder reembolso do cliente"), "regra-de-manutencao");
+    assert.equal(first("pedido corretivo"), "pedido-de-manutencao");
+  });
+});
+
 describe("manual: condutor adicional", () => {
   it("acha pelo jeito que a equipe pergunta", () => {
     assert.equal(first("condutor adicional"), "condutor-adicional");

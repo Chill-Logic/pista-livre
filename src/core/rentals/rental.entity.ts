@@ -3,6 +3,21 @@ import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 
 /** Page size for the rentals list (infinite scroll). */
+/**
+ * Who pays what in the vehicle's upkeep (05/12/2026). COMPANY = as always (the
+ * company pays; what the customer pays he asks back as a refund).
+ * CUSTOMER_OIL = the customer pays the oil changes and corrective work; the
+ * company only the km revision and natural wear — the portal has no refund and
+ * gains "Trocas de óleo" (his care history counts at the end of the fidelity).
+ */
+export const MAINTENANCE_RULES = ["COMPANY", "CUSTOMER_OIL"] as const;
+export type MaintenanceRule = (typeof MAINTENANCE_RULES)[number];
+
+export const MAINTENANCE_RULE_LABELS: Record<MaintenanceRule, string> = {
+  COMPANY: "Empresa arca com a manutenção",
+  CUSTOMER_OIL: "Cliente cuida do óleo",
+};
+
 export const RENTALS_PAGE_SIZE = 12;
 
 export const RENTAL_STATUSES = [
@@ -96,6 +111,8 @@ export interface Rental {
   autoBillingEnabled: boolean;
   /** Caução: the job emits the next parcels by itself (opt-in). */
   cautionAutoBilling: boolean;
+  /** Who pays what in the upkeep (see MAINTENANCE_RULES). */
+  maintenanceRule: MaintenanceRule;
   /** Rent charge timing (prepaid/postpaid). Caução has its own rules. */
   rentBillingTiming: RentBillingTiming;
   /**
