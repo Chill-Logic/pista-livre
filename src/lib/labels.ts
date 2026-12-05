@@ -554,6 +554,18 @@ export const MAINTENANCE_REQUEST_STATUS_LABELS: Record<string, string> = {
   DISMISSED: "Dispensado",
 };
 
+/** Tipo do pedido de manutenção (05/12/2026). */
+export const MAINTENANCE_REQUEST_KIND_LABELS: Record<string, string> = {
+  PREVENTIVE: "Preventiva",
+  CORRECTIVE: "Corretiva",
+};
+
+/** Regra de manutenção da locação (05/12/2026). */
+export const MAINTENANCE_RULE_LABELS: Record<string, string> = {
+  COMPANY: "Empresa arca com a manutenção",
+  CUSTOMER_OIL: "Cliente cuida do óleo",
+};
+
 export const MAINTENANCE_REQUEST_ORIGIN_LABELS: Record<string, string> = {
   CUSTOMER: "Cliente, pelo portal",
   STAFF: "Equipe",
