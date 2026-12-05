@@ -121,5 +121,6 @@ describe("manual: condutor adicional", () => {
     assert.equal(first("condutor adicional"), "condutor-adicional");
     assert.equal(first("como coloco o pai como condutor"), "condutor-adicional");
     assert.equal(first("devedor solidário"), "condutor-adicional");
+    assert.equal(first("dispensar taxa do condutor"), "condutor-adicional");
   });
 });

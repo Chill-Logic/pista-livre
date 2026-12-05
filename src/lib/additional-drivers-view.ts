@@ -18,6 +18,7 @@ export async function additionalDriversView(rentalId: string) {
       feeStatus: d.feeStatus,
       feePaymentId: d.feePaymentId,
       feeAppliedAt: d.feeAppliedAt,
+      feeWaivedAt: d.feeWaivedAt ?? null,
       createdAt: d.createdAt,
       customer: c
         ? {

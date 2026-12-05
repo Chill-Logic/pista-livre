@@ -52,7 +52,7 @@ function drivers(c: ContractVariableContext) {
     phone: customer.phone,
     email: customer.email,
     startsAt: short(driver.startsAt),
-    fee: money(driver.feeAmount),
+    fee: driver.feeStatus === "WAIVED" ? "R$ 0,00 (dispensada)" : money(driver.feeAmount),
   }));
 }
 

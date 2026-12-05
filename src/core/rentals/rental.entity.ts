@@ -57,10 +57,16 @@ export interface AdditionalDriver {
   startsAt: string;
   /** Taxa única de inclusão (0 = sem taxa). */
   feeAmount: number;
-  /** PENDING = espera a próxima cobrança de aluguel; APPLIED = já entrou; NONE = sem taxa. */
-  feeStatus: "PENDING" | "APPLIED" | "NONE";
+  /**
+   * PENDING = espera a próxima cobrança de aluguel; APPLIED = já entrou; NONE =
+   * sem taxa; WAIVED = dispensada depois de incluída (ex.: o valor foi embutido
+   * no aluguel mensal).
+   */
+  feeStatus: "PENDING" | "APPLIED" | "NONE" | "WAIVED";
   feePaymentId: string | null;
   feeAppliedAt: string | null;
+  feeWaivedAt?: string | null;
+  feeWaivedByUserId?: string | null;
   createdByUserId: string | null;
   createdAt: string;
 }

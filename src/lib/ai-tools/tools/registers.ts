@@ -161,7 +161,7 @@ export const REGISTER_TOOLS: AiTool[] = [
         condutores_adicionais: (await additionalDriversView(r.id)).map((d) => ({
           nome: d.customer?.name ?? "?",
           desde: d.startsAt,
-          taxa: d.feeStatus === "PENDING" ? "na próxima cobrança de aluguel" : d.feeStatus === "APPLIED" ? "já cobrada" : "sem taxa",
+          taxa: d.feeStatus === "PENDING" ? "na próxima cobrança de aluguel" : d.feeStatus === "APPLIED" ? "já cobrada" : d.feeStatus === "WAIVED" ? "dispensada" : "sem taxa",
         })),
         veiculo: { id: r.vehicle.id, descricao: vehicleLabel(r.vehicle) },
       };

@@ -114,6 +114,36 @@ export class AdditionalDriverService {
   }
 
   /**
+   * Dispensa a taxa ainda pendente de um condutor (ela não entra em cobrança
+   * nenhuma). Só a pendente: a já cobrada se resolve na própria cobrança.
+   */
+  async waiveFee(rentalId: string, driverId: string, userId: string | null): Promise<AdditionalDriver> {
+    const rental = await this.deps.rentals.findById(rentalId);
+    if (!rental) throw new NotFoundError("Locação", rentalId);
+    const driver = rental.additionalDrivers.find((d) => d.id === driverId);
+    if (!driver) throw new NotFoundError("Condutor adicional", driverId);
+    if (driver.feeStatus === "WAIVED") return driver;
+    if (driver.feeStatus !== "PENDING") {
+      throw new ValidationError(
+        driver.feeStatus === "APPLIED"
+          ? "A taxa deste condutor já entrou numa cobrança: ajuste ou dê desconto nessa cobrança."
+          : "Este condutor não tem taxa a dispensar.",
+      );
+    }
+    const waived: AdditionalDriver = {
+      ...driver,
+      feeStatus: "WAIVED",
+      feeWaivedAt: (this.deps.now?.() ?? new Date()).toISOString(),
+      feeWaivedByUserId: userId,
+    };
+    await this.deps.rentals.setAdditionalDrivers(
+      rental.id,
+      rental.additionalDrivers.map((d) => (d.id === driverId ? waived : d)),
+    );
+    return waived;
+  }
+
+  /**
    * Uma cobrança de aluguel vai nascer: as taxas pendentes entram nela (somam no
    * valor, uma linha cada na descrição, e ficam fora do aluguel). `commit` marca
    * como cobradas depois que a cobrança existe.

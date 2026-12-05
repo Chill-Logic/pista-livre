@@ -77,3 +77,25 @@ describe("condutor adicional", () => {
     assert.equal(additionalDriverFeeLine("joão", 49.9), "Condutor adicional — JOÃO: R$ 49,90");
   });
 });
+
+describe("dispensar a taxa do condutor", () => {
+  it("a pendente vira dispensada e não entra na cobrança", async () => {
+    const { service, get } = setup();
+    await service.add("r1", { customerId: "pai" }, "u1");
+    const id = get().additionalDrivers[0].id;
+    const waived = await service.waiveFee("r1", id, "u2");
+    assert.equal(waived.feeStatus, "WAIVED");
+    assert.equal(waived.feeWaivedByUserId, "u2");
+    assert.equal(await service.takeForNewRentCharge("r1"), null);
+    // De novo: nada muda.
+    assert.equal((await service.waiveFee("r1", id, "u2")).feeStatus, "WAIVED");
+  });
+
+  it("a já cobrada não se dispensa por aqui", async () => {
+    const { service, get } = setup();
+    await service.add("r1", { customerId: "pai" }, "u1");
+    const taken = await service.takeForNewRentCharge("r1");
+    await taken!.commit({ id: "pay1" } as never);
+    await assert.rejects(service.waiveFee("r1", get().additionalDrivers[0].id, "u2"), /já entrou numa cobrança/);
+  });
+});
