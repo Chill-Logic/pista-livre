@@ -4,6 +4,7 @@ import { container } from "@/infra/container";
 import { env } from "@/infra/config/env";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { toLeadDetailDto } from "./lead-dto";
+import { technicalSheet } from "./lead-quality-dto";
 
 /**
  * Every attempt of the same prospect: the root lead and all its reopenings
@@ -35,13 +36,15 @@ function reopenChain(lead: Lead, all: Lead[]): Lead[] {
 export async function leadDetail(id: string) {
   const lead = await container.crm.getLead(id); // 404 if missing
 
-  const [all, activities, proposals, questionnaire, plan] = await Promise.all([
+  const [all, activities, proposals, questionnaire, plan, allSignals] = await Promise.all([
     container.crm.listLeads(),
     container.crm.listActivities(id),
     container.proposals.listByLead(id),
     container.questionnaire.latestForLead(id),
     container.plans.findById(lead.interestedPlanId),
+    container.leadSignals.list(),
   ]);
+  const quality = await container.leadSignals.assess(all, allSignals);
   const [activityDocs, proposalDocs] = await Promise.all([
     Promise.all(
       activities.map((a) =>
@@ -59,7 +62,14 @@ export async function leadDetail(id: string) {
     !isSessionExpired(questionnaire);
 
   return {
-    ...toLeadDetailDto(lead),
+    ...toLeadDetailDto(lead, quality.get(lead.id)),
+    technical: technicalSheet(
+      lead,
+      allSignals.filter((s) => s.leadId === lead.id),
+      all,
+      allSignals,
+      quality,
+    ),
     interestedPlan: plan
       ? {
           id: plan.id,

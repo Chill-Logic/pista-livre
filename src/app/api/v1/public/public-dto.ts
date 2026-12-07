@@ -5,6 +5,8 @@ import { hitRateLimit } from "@/lib/rate-limit";
 import { pickLatestMileage } from "@/lib/maintenance-view";
 import { planPriceLabel, planTermsLabel } from "@/lib/plan-view";
 import type { LeadTouch } from "@/core/crm/lead.entity";
+import type { ClientSignals } from "@/core/crm/lead-signal.entity";
+import type { RequestSignals } from "@/core/crm/lead-signal.service";
 import type { Plan } from "@/core/plans/plan.entity";
 
 /**
@@ -37,6 +39,92 @@ export const touchSchema = z
   .partial()
   .nullish();
 
+const shortText = (max: number) => z.string().max(max).nullish();
+const count = z.number().int().min(0).max(1_000_000).nullish();
+
+/**
+ * What the browser tells about itself WITHOUT any permission prompt (device,
+ * timezone, how the form was filled). Lenient: a bad payload is dropped, never
+ * blocks the submission. Sizes are bounded (it's public input).
+ */
+export const clientSignalsSchema = z
+  .object({
+    visitorId: shortText(64),
+    deviceHash: shortText(128),
+    device: z
+      .object({
+        timezone: shortText(64),
+        languages: z.array(z.string().max(20)).max(10).nullish(),
+        screen: shortText(20),
+        viewport: shortText(20),
+        pixelRatio: z.number().min(0).max(10).nullish(),
+        cores: count,
+        memoryGb: z.number().min(0).max(1024).nullish(),
+        touchPoints: count,
+        platform: shortText(60),
+        model: shortText(80),
+        platformVersion: shortText(40),
+        mobile: z.boolean().nullish(),
+        connection: shortText(20),
+        gpu: shortText(160),
+        webdriver: z.boolean().nullish(),
+      })
+      .partial()
+      .nullish(),
+    behavior: z
+      .object({
+        fillMs: count,
+        firstInteractionMs: count,
+        pointerMoves: count,
+        touches: count,
+        focusChanges: count,
+        scrollDepth: z.number().min(0).max(1).nullish(),
+        fields: z
+          .record(
+            z.string().max(40),
+            z.object({
+              ms: z.number().int().min(0).max(10_000_000),
+              keys: z.number().int().min(0).max(100_000),
+              pastes: z.number().int().min(0).max(1000),
+              autofill: z.boolean(),
+              deletes: z.number().int().min(0).max(100_000),
+            }),
+          )
+          .refine((v) => Object.keys(v).length <= 40)
+          .nullish(),
+      })
+      .partial()
+      .nullish(),
+    visit: z
+      .object({ firstVisitAt: shortText(40), visits: count, pagesSeen: count })
+      .partial()
+      .nullish(),
+  })
+  .partial();
+
+/** The browser's signals, or null when absent/invalid (never an error). */
+export function parseClientSignals(raw: unknown): ClientSignals | null {
+  let value = raw;
+  if (typeof raw === "string") {
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  const parsed = clientSignalsSchema.safeParse(value);
+  return parsed.success ? (parsed.data as ClientSignals) : null;
+}
+
+/** What the server itself sees of a public request (behind Railway's proxy). */
+export function requestSignals(headers: Headers): RequestSignals {
+  return {
+    ip: headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || null,
+    userAgent: headers.get("user-agent"),
+    acceptLanguage: headers.get("accept-language"),
+  };
+}
+
 /** Last-touch from the URL now, first-touch from the visitor's durable cookie. */
 export const startSchema = z.object({
   name: z.string(),
@@ -49,6 +137,7 @@ export const startSchema = z.object({
   website: z.string().nullish(),
   first: touchSchema,
   last: touchSchema,
+  signals: z.unknown().optional(),
 });
 
 const blank = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);

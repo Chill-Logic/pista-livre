@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
-import { guardPublicRate, startSchema, toTouch } from "../public-dto";
+import { guardPublicRate, parseClientSignals, requestSignals, startSchema, toTouch } from "../public-dto";
 
 export const OPTIONS = preflight;
 
 /**
  * POST /api/v1/public/questionnaire {name, phone, email?, desiredModelId?,
- * desiredVehicle?, ref?, website?, first?, last?} → 201 {token}. Opens the lead
+ * desiredVehicle?, ref?, website?, first?, last?, signals?} → 201 {token}.
+ * `signals` = what the browser tells about itself (see clientSignalsSchema),
+ * recorded for the lead's technical sheet; a returning person reuses the lead. Opens the lead
  * and its questionnaire session: /quero-alugar offers "Responder agora" with
  * it, /questionario goes straight in. `website` is the honeypot: filled = a bot,
  * answered 201 with no token and nothing created.
@@ -33,5 +35,12 @@ export const POST = apiRoute(async (req) => {
     first,
     last,
   });
+  await container.leadSignals.record(
+    session.leadId,
+    "LEAD_CREATED",
+    "SITE",
+    requestSignals(req.headers),
+    parseClientSignals(body.signals),
+  );
   return NextResponse.json({ token: session.token }, { status: 201 });
 });

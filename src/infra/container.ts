@@ -124,6 +124,9 @@ import { PrismaCompanyRepository } from "./repositories/prisma-company.repositor
 import { PrismaIntegrationRepository } from "./repositories/prisma-integration.repository";
 import { PrismaCampaignLinkRepository } from "./repositories/prisma-campaign-link.repository";
 import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
+import { PrismaLeadSignalRepository } from "./repositories/prisma-lead-signal.repository";
+import { MmdbNetworkLookup } from "./geoip/mmdb-network-lookup";
+import { LeadSignalService } from "@/core/crm/lead-signal.service";
 import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
 import { PrismaPlanRepository } from "./repositories/prisma-plan.repository";
 import { PrismaCatalogRepository } from "./repositories/prisma-catalog.repository";
@@ -223,6 +226,8 @@ export interface Container {
   company: CompanyService;
   integrations: IntegrationService;
   crm: CrmService;
+  /** Sinais dos formulários públicos + nota de qualidade do lead. */
+  leadSignals: LeadSignalService;
   plans: PlanService;
   catalog: CatalogService;
   landing: LandingService;
@@ -561,6 +566,11 @@ function build(): Container {
     documentService,
     eventBus,
   );
+  const leadSignals = new LeadSignalService(
+    new PrismaLeadSignalRepository(prisma),
+    new MmdbNetworkLookup(),
+    () => prisma.customer.findMany({ select: { phone: true, email: true } }),
+  );
   const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
   const catalogRepo = new PrismaCatalogRepository(prisma);
   const catalog = new CatalogService(catalogRepo, companyRepo, storage, brandRepo, modelRepo);
@@ -895,6 +905,7 @@ function build(): Container {
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),
     crm,
+    leadSignals,
     plans,
     catalog,
     landing: new LandingService(new PrismaLandingRepository(prisma), companyRepo),

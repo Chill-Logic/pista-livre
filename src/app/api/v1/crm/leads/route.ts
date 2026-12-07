@@ -23,11 +23,13 @@ const querySchema = z.object({
   status: z.enum(LEAD_STATUSES).optional(),
   source: z.string().trim().min(1).optional(),
   test: z.enum(["real", "test", "all"]).default("real"),
+  quality: z.enum(["SUSPECT", "ATTENTION", "OK", "FLAGGED"]).optional(),
 });
 
 /**
- * GET /api/v1/crm/leads?q=&status=&source=&test=real|test|all&page=&pageSize=
- * → paged leads, newest first. `source` is the first-touch origin ("direto"
+ * GET /api/v1/crm/leads?q=&status=&source=&test=real|test|all&quality=&page=&pageSize=
+ * → paged leads, newest first. Each carries `quality {score, level, flags}`;
+ * `quality=SUSPECT|ATTENTION|OK|FLAGGED` (FLAGGED = not OK) filters by it. `source` is the first-touch origin ("direto"
  * when none); sandbox leads (`isTest`) are out unless `test=test|all`.
  */
 export const GET = apiRoute(async (req) => {
@@ -37,19 +39,28 @@ export const GET = apiRoute(async (req) => {
     status: url.searchParams.get("status") || undefined,
     source: url.searchParams.get("source") || undefined,
     test: url.searchParams.get("test") || undefined,
+    quality: url.searchParams.get("quality")?.toUpperCase() || undefined,
   });
   const q = url.searchParams.get("q")?.trim() || undefined;
 
-  const leads = (await container.crm.listLeads()).filter(
+  const all = await container.crm.listLeads();
+  const quality = await container.leadSignals.assess(all);
+  const level = (id: string) => quality.get(id)?.level;
+  const leads = all.filter(
     (l) =>
       (query.test === "all" || l.isTest === (query.test === "test")) &&
+      (!query.quality ||
+        (query.quality === "FLAGGED" ? level(l.id) !== "OK" : level(l.id) === query.quality)) &&
       (!query.status || l.status === query.status) &&
       (!query.source || leadSource(l) === query.source) &&
       matchesSearch(q, l.name, l.phone, l.email),
   );
 
   const page = pageOf(leads, url);
-  return NextResponse.json({ ...page, items: page.items.map(toLeadListDto) });
+  return NextResponse.json({
+    ...page,
+    items: page.items.map((l) => toLeadListDto(l, quality.get(l.id))),
+  });
 });
 
 /**

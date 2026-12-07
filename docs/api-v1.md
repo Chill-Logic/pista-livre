@@ -730,7 +730,22 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
 
 - `GET /crm/funnel` → `{ byStatus{NEW…LOST: n}, bySource[{source, total, won}], lostReasons[{code, label, count}] }`
   (lead de sandbox nunca conta)
-- `GET /crm/leads?q=&status=&source=&test=real|test|all&page=&pageSize=` → lista paginada, mais novo primeiro;
+- `GET /crm/leads?q=&status=&source=&test=real|test|all&quality=SUSPECT|ATTENTION|OK|FLAGGED&page=&pageSize=` → lista paginada, mais novo primeiro;
+  cada item traz `quality { score 0–100, level OK|ATTENTION|SUSPECT, flags[{code,label,detail,weight,strong}] }`
+  (calculada na leitura, `core/crm/lead-quality.ts`); `FLAGGED` = tudo que não é OK. O detalhe traz também
+  `technical { entryChannel{code,label}, events[{event,eventLabel,createdAt,ip,network{country,asn,org,kind},
+  browser,userAgent,acceptLanguage,visitorId,deviceHash,device,behavior,visit,anonymized}], linked[{id,name,
+  phone,status,isTest,createdAt,reasons[],qualityLevel}], networkSource }`.
+- `POST /crm/leads/discard {ids[] (até 200), reason: INVALID|DUPLICATE, note?}` → `{discarded, skipped}`: cada lead
+  ABERTO vira LOST com o motivo (mesma trilha do "perdido"); ganho/perdido é pulado. Descartados saem de
+  `byStatus`/`bySource` do funil, que ganhou `discarded`.
+- Formulários públicos (`POST /public/questionnaire`, `…/:token/qualification` JSON; `…/:token/registration` e
+  `POST /public/pre-registration` multipart) aceitam `signals` (objeto ou JSON string, `clientSignalsSchema` em
+  `public/public-dto.ts`): `visitorId, deviceHash, device{timezone,languages,screen,viewport,pixelRatio,cores,
+  memoryGb,touchPoints,platform,model,platformVersion,mobile,connection,gpu,webdriver}, behavior{fillMs,
+  firstInteractionMs,pointerMoves,touches,focusChanges,scrollDepth,fields{<campo>:{ms,keys,pastes,autofill,deletes}}},
+  visit{firstVisitAt,visits,pagesSeen}`. Inválido = ignorado (nunca barra o envio). O servidor grava junto IP,
+  User-Agent, Accept-Language e país/provedor pela base local do DB-IP (`npm run geoip:download`).
   item `{ id, name, phone, email, status, isTest, interest, source (first-touch utm_source ou "direto"),
   campaign, campaignLabel, customerId, reopenedFromId, createdAt }`. `test` padrão `real` (sandbox fora).
 - `GET /crm/leads/:id` → item + `desiredModelId, desiredVehicle, notes, lostReasons[{code,label}], lostReason,

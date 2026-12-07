@@ -39,6 +39,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # `npm run build` já roda `prisma generate` antes do `next build`.
 RUN npm run build
+# Base de IP (país + provedor) da ficha técnica do lead. Sem rede no build, o
+# sistema sobe sem ela (só não mostra país/provedor).
+RUN node scripts/geoip-download.mjs && mkdir -p data/geoip
 
 # --- Runtime ---
 FROM base AS runner
@@ -57,6 +60,7 @@ COPY --from=build /app/server.ts ./server.ts
 COPY --from=build /app/next.config.ts ./next.config.ts
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY --from=build /app/src ./src
+COPY --from=build /app/data/geoip ./data/geoip
 # docs/contracts alimenta o seed do template de contrato (db:seed:config).
 COPY --from=build /app/docs ./docs
 

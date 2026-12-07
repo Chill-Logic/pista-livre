@@ -64,6 +64,8 @@ export interface LeadRepository {
   statsBySource(): Promise<LeadSourceStat[]>;
   /** Perdas por motivo mapeado (relatório). */
   lostReasonStats(): Promise<{ code: string; count: number }[]>;
+  /** Real leads discarded as invalid or duplicate (out of the funnel). */
+  countDiscarded(): Promise<number>;
 }
 
 export interface LeadActivityRepository {

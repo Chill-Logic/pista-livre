@@ -78,8 +78,23 @@ export const LEAD_LOST_REASONS = [
   { code: "NO_STOCK", label: "Sem veículo disponível" },
   { code: "GAVE_UP", label: "Desistiu" },
   { code: "DUPLICATE", label: "Lead duplicado" },
+  { code: "INVALID", label: "Inválido (spam, teste, dados falsos)" },
   { code: "OTHER", label: "Outro" },
 ] as const;
+
+/**
+ * Loss reasons that mean "this was never a real prospect": the lead is
+ * DISCARDED and stays out of the funnel counts and the conversion by source
+ * (it still shows in the loss reasons report, so the volume of junk is seen).
+ */
+export const DISCARD_REASONS = ["INVALID", "DUPLICATE"] as const;
+
+export function isDiscardedLead(lead: { status: string; lostReasons: string[] }): boolean {
+  return (
+    lead.status === "LOST" &&
+    lead.lostReasons.some((r) => (DISCARD_REASONS as readonly string[]).includes(r))
+  );
+}
 
 export function lostReasonLabel(code: string): string {
   return LEAD_LOST_REASONS.find((r) => r.code === code)?.label ?? code;
