@@ -19,6 +19,8 @@ import {
   checkContractText,
   contractSummary,
   contractText,
+  emptyFieldsIssue,
+  emptyTemplateFields,
   type ContractIssue,
   type ContractReviewFacts,
   type ContractReviewItem,
@@ -69,9 +71,38 @@ export class ContractService {
   async review(
     rentalId: string,
     html: string,
+    options: {
+      /** The template the body came from: enables the signature and empty-field checks. */
+      templateId?: string | null;
+      /** `html` already carries the signature block (a frozen contract). */
+      withSignatures?: boolean;
+    } = {},
   ): Promise<{ summary: ContractReviewItem[]; issues: ContractIssue[] }> {
     const rental = await this.rentals.findById(rentalId);
     if (!rental) throw new NotFoundError("Rental", rentalId);
+
+    // The variables (names of the drivers, empty fields). A rental that can't
+    // build them (CNH expired) still gets the text checks; generating is
+    // blocked elsewhere with its own message.
+    const variables = await this.buildVariables(rentalId).catch(() => null);
+    const driverNames = (
+      (variables?.additionalDrivers as { list?: { name?: string }[] } | undefined)?.list ?? []
+    ).map((d) => String(d.name ?? ""));
+
+    const template =
+      options.templateId ? await this.templates.findById(options.templateId) : null;
+
+    let fullHtml = html;
+    let expectedSigners: number | undefined;
+    if (options.withSignatures) {
+      expectedSigners = 2 + driverNames.length;
+    } else if (template && variables) {
+      const { body } = splitAtSignatures(html);
+      const signatures = this.mergeSignatures(template, variables);
+      fullHtml = signatures ? `${body}\n${signatures}` : body;
+      expectedSigners = 2 + driverNames.length;
+    }
+
     const facts: ContractReviewFacts = {
       rate: rental.rate,
       ratePeriod: rental.ratePeriod,
@@ -82,18 +113,65 @@ export class ContractService {
       cautionTotal: rental.cautionTotal ?? null,
       customerName: rental.customer.name,
       vehicleLabel: `${rental.vehicle.plate} · ${rental.vehicle.brand} ${rental.vehicle.model}`,
+      maintenanceRule: rental.maintenanceRule,
+      partyNames: [rental.customer.name, ...driverNames],
+      expectedSigners,
     };
-    return {
-      summary: contractSummary(facts),
-      issues: checkContractText(contractText(html), facts),
-    };
+    const issues = checkContractText(contractText(fullHtml), facts);
+
+    // Required fields the template prints and the records left empty: one
+    // issue that names them (it replaces the generic ", , ," one).
+    if (template && variables) {
+      const assembled = this.assemble(template, rental.cautionType);
+      const fieldsIssue = emptyFieldsIssue(
+        emptyTemplateFields(assembled, variables, this.fieldLabels()),
+      );
+      if (fieldsIssue) {
+        const at = issues.findIndex((i) => i.code === "empty_field");
+        if (at >= 0) issues.splice(at, 1);
+        issues.push(fieldsIssue);
+      }
+    }
+
+    return { summary: contractSummary(facts), issues };
   }
 
   /** The review of a contract already generated (its frozen text), found by its PDF. */
   async reviewDocument(rentalId: string, documentId: string) {
     const contract = await this.contracts.findByDocumentId(documentId);
     if (!contract || contract.rentalId !== rentalId) throw new NotFoundError("Contract", documentId);
-    return this.review(rentalId, contract.renderedHtml);
+    return this.review(rentalId, contract.renderedHtml, {
+      templateId: contract.templateId,
+      withSignatures: true,
+    });
+  }
+
+  /**
+   * What blocks a generated contract from going to signature: the review of
+   * its frozen text. Empty = may go. A document that is not a contract = [].
+   */
+  async blockersForDocument(documentId: string): Promise<string[]> {
+    const contract = await this.contracts.findByDocumentId(documentId);
+    if (!contract) return [];
+    const { issues } = await this.reviewDocument(contract.rentalId, documentId);
+    return issues.map((issue) => issue.message);
+  }
+
+  /** Labels of the catalog's variables, for messages ("Estado civil"). */
+  private fieldLabels() {
+    const catalog = this.describeVariables();
+    const variables = catalog.groups.flatMap((g) => g.variables);
+    const drivers = variables.find((v) => v.key === "additionalDrivers.list")?.itemFields ?? [];
+    return {
+      field: (path: string) => variables.find((v) => v.key === path)?.label ?? path,
+      item: (field: string) => drivers.find((v) => v.key === field)?.label ?? field,
+    };
+  }
+
+  /** Base body with the caução variant clause in its slot. */
+  private assemble(template: ContractTemplate, cautionType: string | null | undefined): string {
+    const clause = cautionType ? (template.caucaoClauses[cautionType] ?? "") : "";
+    return template.bodyHtml.split(SLOT).join(clause);
   }
 
   listByRental(rentalId: string): Promise<Contract[]> {
@@ -181,10 +259,7 @@ export class ContractService {
     const rental = await this.rentals.findById(rentalId);
     if (!rental) throw new NotFoundError("Rental", rentalId);
 
-    const clause = rental.cautionType
-      ? (template.caucaoClauses[rental.cautionType] ?? "")
-      : "";
-    const assembled = template.bodyHtml.split(SLOT).join(clause);
+    const assembled = this.assemble(template, rental.cautionType);
 
     const variables = await this.buildVariables(rentalId);
     const merged = this.renderer.merge(assembled, variables);
@@ -247,6 +322,19 @@ export class ContractService {
     const signaturesHtml = this.mergeSignatures(template, variables);
     const html = signaturesHtml ? `${body}\n${signaturesHtml}` : body;
 
+    // The review BLOCKS: a contract with a problem the review finds is never
+    // generated (LOC-ELEDGQ6M went out with "[a preencher]", signatures twice
+    // and the oil on the wrong party). Recomputed here, never taken from the screen.
+    const { issues } = await this.review(input.rentalId, html, {
+      templateId: input.templateId,
+      withSignatures: true,
+    });
+    if (issues.length) {
+      throw new ValidationError(
+        `Corrija antes de gerar o contrato: ${issues.map((i) => i.message).join(" ")}`,
+      );
+    }
+
     const pdf = await this.htmlPdf.fromHtml(html, { title: "Contrato" });
 
     const rentalCategories = await this.docCategories.listByOwnerType("RENTAL");
@@ -268,9 +356,6 @@ export class ContractService {
       body: pdf,
     });
 
-    // What the automatic review says about THIS text (recomputed here, never
-    // taken from the screen), recorded with who confirmed it.
-    const { issues } = await this.review(input.rentalId, body);
     return this.contracts.create({
       rentalId: input.rentalId,
       templateId: template?.id ?? null,

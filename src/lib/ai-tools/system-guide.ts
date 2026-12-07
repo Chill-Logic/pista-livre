@@ -204,10 +204,16 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "gerar-contrato",
     area: "Locação e contrato",
     title: "Gerar o contrato da locação",
-    keywords: ["gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato", "revisar contrato", "revisei os termos"],
+    keywords: [
+      "gerar contrato", "contrato", "minuta", "pdf do contrato", "editar contrato", "modelo de contrato", "revisar contrato", "revisei os termos",
+      "corrija antes de gerar", "contrato bloqueado", "não deixa gerar o contrato", "a preencher", "assinatura repetida", "campo em branco no contrato",
+      "cliente cuida do óleo no contrato", "nome em minúscula",
+    ],
     text: [
       "Operação › Locações › abra a locação › seção Contratos › \"Gerar contrato\" → escolha o modelo → o texto abre no editor (dá para ajustar à mão ou pedindo ao assistente) → gere o PDF.",
-      "Antes do PDF abre a revisão: o resumo do combinado na locação (valor e periodicidade, forma de pagamento, prazo, caução) e os pontos em que o texto diz outra coisa (ex.: \"por semana\" numa locação mensal, data de fim que não aparece). Só gera depois de marcar \"Revisei os termos\"; fica registrado quem revisou, quando e se havia aviso.",
+      "Antes do PDF abre a revisão: o resumo do combinado na locação (valor e periodicidade, forma de pagamento, prazo, caução) e os pontos em que o texto diz outra coisa (ex.: \"por semana\" numa locação mensal, data de fim que não aparece). Só gera depois de marcar \"Revisei os termos\"; fica registrado quem revisou e quando.",
+      "Desde 07/12/2026 a revisão BLOQUEIA: com qualquer problema, o contrato não é gerado nem vai para assinatura (não existe mais \"seguir mesmo assim\"). Além do combinado, ela barra: texto provisório (\"[a preencher]\", \"XXX\", \"a definir\"), dado em branco (\"Brasileiro(a), , ,\", \"nº ,\"), dado obrigatório vazio no cadastro do cliente, do veículo ou do condutor adicional (RG, estado civil, profissão…), nome com palavra em minúscula (\"miranda\"), assinaturas repetidas (não escreva linhas de assinatura no texto: o sistema põe o bloco certo no fim) e a troca de óleo do lado errado (o texto tem de seguir a regra de manutenção da locação: \"Cliente cuida do óleo\" → por conta do LOCATÁRIO; \"Empresa arca\" → da LOCADORA).",
+      "Como resolver: dado do cadastro se corrige no cadastro (cliente, veículo, locação) e o contrato é gerado de novo; texto se corrige no editor. No modelo, a cláusula de óleo pode trocar sozinha com a variável \"Cliente cuida do óleo\" ({{#if rental.customerPaysOil}}…{{else}}…{{/if}}).",
       "Precisa da CNH válida do cliente (número, emissão e validade): o fluxo pede se faltar.",
       "O PDF entra na locação com o tipo \"Contrato de Locação\" e, quando é assinado, passa sozinho para \"Contrato de Locação Assinado\" (o mesmo vale para \"Contrato\" → \"Contrato assinado\"). Locação que já tem contrato mostra \"Reemitir contrato\": quando o novo for assinado, o anterior do mesmo tipo fica marcado como \"Revogado\" (outros tipos, como um termo, não são tocados).",
       "Locação retroativa (lançada como histórico) não gera contrato.",
@@ -220,7 +226,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Mandar o contrato para assinatura",
     keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários"],
     text: [
-      "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato. Abre a revisão (o combinado e o que o texto diz de diferente), a escolha de como o cliente recebe (WhatsApp por padrão quando tem telefone, ou e-mail) e \"Revisei os termos\"; depois, no pedido, inclua quem mais assina e solicite. Fica registrado quem revisou e quem enviou.",
+      "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato. Abre a revisão (o combinado e o que o texto diz de diferente), a escolha de como o cliente recebe (WhatsApp por padrão quando tem telefone, ou e-mail) e \"Revisei os termos\"; depois, no pedido, inclua quem mais assina e solicite. Fica registrado quem revisou e quem enviou. Contrato em que a revisão acha problema não é enviado (nem pelo pedido de assinatura): gere um novo depois de corrigir.",
       "O acompanhamento de todos os pedidos fica em Operação › Assinaturas (reenviar, cancelar, ver quem já assinou).",
       "Quando todos assinam, o contrato fica \"Assinado\" na locação e o veículo passa a \"Alugado\".",
     ].join("\n"),

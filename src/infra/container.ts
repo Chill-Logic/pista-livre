@@ -690,6 +690,8 @@ function build(): Container {
     signatureReader,
     eventBus,
     contractSigning,
+    // Declared below; only called on "Enviar", long after the container exists.
+    (documentId) => contractService.blockersForDocument(documentId),
   );
   const partnerDocuments = new PartnerContractDocumentService(
     partnerRepo,

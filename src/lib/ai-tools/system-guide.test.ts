@@ -135,3 +135,12 @@ describe("manual: condutor adicional", () => {
     assert.equal(first("dispensar taxa do condutor"), "condutor-adicional");
   });
 });
+
+describe("manual: contrato bloqueado pela revisão", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("não deixa gerar o contrato"), "gerar-contrato");
+    assert.equal(first("contrato bloqueado"), "gerar-contrato");
+    assert.equal(first("assinatura repetida"), "gerar-contrato");
+    assert.equal(first("campo em branco no contrato"), "gerar-contrato");
+  });
+});

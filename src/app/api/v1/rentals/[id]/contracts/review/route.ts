@@ -6,15 +6,20 @@ import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 export const OPTIONS = preflight;
 
 /**
- * POST /api/v1/rentals/:id/contracts/review {html} → {summary[{label, value}],
+ * POST /api/v1/rentals/:id/contracts/review {html, templateId?} → {summary[{label, value}],
  * issues[{code, message}]}. Before "Gerar PDF": the rental's main terms (what
- * was agreed) and where the edited text says otherwise. Read-only.
+ * was agreed) and where the edited text says otherwise. With `templateId` it
+ * also checks the signature block and the required fields left empty. Any
+ * issue BLOCKS generating (finalize re-runs it). Read-only.
  */
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { html?: unknown };
-  return NextResponse.json(await container.contracts.review(id, String(body.html ?? "")));
+  const body = (await req.json().catch(() => ({}))) as { html?: unknown; templateId?: unknown };
+  const templateId = typeof body.templateId === "string" && body.templateId ? body.templateId : null;
+  return NextResponse.json(
+    await container.contracts.review(id, String(body.html ?? ""), { templateId }),
+  );
 });
 
 /**

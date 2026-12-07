@@ -398,6 +398,15 @@ export const CONTRACT_CATALOG: CatalogDef<ContractVariableContext> = {
             c.rental.rentBillingTiming,
         },
         {
+          key: "customerPaysOil",
+          label: "Cliente cuida do óleo",
+          description:
+            "\"sim\" quando a regra de manutenção da locação é \"cliente cuida do óleo\"; vazio quando a empresa arca. Use {{#if rental.customerPaysOil}}…{{else}}…{{/if}} na cláusula de manutenção — a revisão barra contrato que diga o contrário da regra.",
+          example: "sim",
+          kind: "text",
+          resolve: (c) => (c.rental.maintenanceRule === "CUSTOMER_OIL" ? "sim" : ""),
+        },
+        {
           key: "signaturePlaceDate",
           label: "Local e data da assinatura",
           description: "Cidade da locadora + a data de hoje, em texto.",

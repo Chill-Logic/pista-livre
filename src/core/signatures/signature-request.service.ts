@@ -69,6 +69,11 @@ export class SignatureRequestService {
     private readonly events: EventBus,
     /** O que acontece quando o assinado é um CONTRATO (fecha o funil). */
     private readonly contractSigning: ContractSigningService,
+    /**
+     * What the contract review blocks in a generated contract (empty = may go).
+     * Documents that are not contracts return []. Optional for tests.
+     */
+    private readonly contractBlockers?: (documentId: string) => Promise<string[]>,
   ) {}
 
   /**
@@ -223,6 +228,16 @@ export class SignatureRequestService {
 
     const blockers = signatureBlockers(request);
     if (blockers.length) throw new ValidationError(blockers.join("; "));
+
+    // A contract the review finds a problem in never goes out (LOC-ELEDGQ6M).
+    for (const documentId of [request.documentId, ...request.attachedDocumentIds]) {
+      const problems = (await this.contractBlockers?.(documentId)) ?? [];
+      if (problems.length) {
+        throw new ValidationError(
+          `Corrija o contrato antes de enviar (gere um novo): ${problems.join(" ")}`,
+        );
+      }
+    }
 
     const doc = await this.documents.findById(request.documentId);
     if (!doc) throw new NotFoundError("Document", request.documentId);

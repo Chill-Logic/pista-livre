@@ -28,6 +28,12 @@ export interface ContractReviewFacts {
   cautionTotal: number | null;
   customerName: string;
   vehicleLabel: string;
+  /** The rental's maintenance rule (COMPANY | CUSTOMER_OIL); omitted = not checked. */
+  maintenanceRule?: string | null;
+  /** Names of everyone who signs as a person (customer + additional drivers). */
+  partyNames?: string[];
+  /** How many signature lines the contract must have (company + people); omitted = not checked. */
+  expectedSigners?: number;
 }
 
 export interface ContractReviewItem {
@@ -37,7 +43,19 @@ export interface ContractReviewItem {
 
 export interface ContractIssue {
   /** Stable code (the screen may group by it). */
-  code: "rate" | "period" | "end_date" | "caution" | "payment_method" | "fine" | "unfilled";
+  code:
+    | "rate"
+    | "period"
+    | "end_date"
+    | "caution"
+    | "payment_method"
+    | "fine"
+    | "unfilled"
+    | "placeholder"
+    | "empty_field"
+    | "name_case"
+    | "maintenance_rule"
+    | "signatures";
   message: string;
 }
 
@@ -166,5 +184,230 @@ export function checkContractText(text: string, facts: ContractReviewFacts): Con
     issues.push({ code: "unfilled", message: "Ficou campo do modelo sem preencher ({{…}})." });
   }
 
+  const placeholders = placeholderSnippets(text);
+  if (placeholders.length) {
+    issues.push({
+      code: "placeholder",
+      message: `O contrato tem texto provisório: ${placeholders.map((p) => `"${p}"`).join(", ")}. Preencha o dado de verdade (no cadastro ou no texto).`,
+    });
+  }
+
+  const blanks = emptySpotSnippets(text);
+  if (blanks.length) {
+    issues.push({
+      code: "empty_field",
+      message: `Ficou dado em branco no texto: ${blanks.map((b) => `"${b}"`).join(", ")}.`,
+    });
+  }
+
+  for (const name of facts.partyNames ?? [facts.customerName]) {
+    const lower = lowercaseNameWords(name);
+    if (lower.length) {
+      issues.push({
+        code: "name_case",
+        message: `O nome "${name}" tem palavra começando com minúscula (${lower.join(", ")}). Corrija o nome no cadastro antes de gerar.`,
+      });
+    }
+  }
+
+  if (facts.maintenanceRule) {
+    const customerOil = textSaysCustomerPaysOil(text);
+    if (facts.maintenanceRule === "CUSTOMER_OIL" && customerOil !== true) {
+      issues.push({
+        code: "maintenance_rule",
+        message:
+          "Na locação, a troca de óleo é do cliente, mas o contrato não diz isso. Ajuste o texto (ou a regra de manutenção da locação).",
+      });
+    }
+    if (facts.maintenanceRule !== "CUSTOMER_OIL" && customerOil === true) {
+      issues.push({
+        code: "maintenance_rule",
+        message:
+          'O contrato põe a troca de óleo por conta do LOCATÁRIO, mas na locação a manutenção é da empresa. Ajuste o texto ou mude a regra da locação para "cliente cuida do óleo".',
+      });
+    }
+  }
+
+  if (facts.expectedSigners != null) {
+    const lines = (text.match(/_{8,}/g) ?? []).length;
+    const reps = (text.match(/\bRep\.\s*por\s*:/gi) ?? []).length;
+    if (lines > facts.expectedSigners || reps > 1) {
+      issues.push({
+        code: "signatures",
+        message: `As assinaturas aparecem repetidas (${lines} linhas de assinatura para ${facts.expectedSigners} assinantes). Apague do texto as linhas de assinatura: o sistema acrescenta o bloco certo sozinho.`,
+      });
+    }
+  }
+
   return issues;
+}
+
+/** Name particles that are written in lowercase. */
+const NAME_PARTICLES = new Set(["da", "de", "do", "das", "dos", "e", "di", "du", "del", "la", "le", "van", "von", "y"]);
+
+/** Words of a person's name that start lowercase (particles aside): "miranda". */
+export function lowercaseNameWords(name: string): string[] {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter((word) => /^\p{Ll}/u.test(word) && !NAME_PARTICLES.has(word));
+}
+
+/** Placeholder text left in the contract: "[a preencher]", "XXX", "???", "a definir", "TODO". */
+const PLACEHOLDER_RE =
+  /\[[^\]\n]{0,60}\]|\bX{3,}\b|\?{3,}|\b(?:a|para) (?:preencher|definir|completar|confirmar)\b|\bpreencher depois\b|\bTODO\b/gi;
+
+function placeholderSnippets(text: string): string[] {
+  return [...new Set([...text.matchAll(PLACEHOLDER_RE)].map((m) => m[0].trim()))].slice(0, 5);
+}
+
+/** Spots where a merged value came out empty: "Brasileiro(a), , ,", "nº ,", "( )", "à ,". */
+const EMPTY_SPOT_RE = /,[ \t]*,|\bn[º°][ \t]*[,.;)]|\([ \t]*\)|(?:^|\s)(?:à|ao|em|de)[ \t]+,/g;
+
+function emptySpotSnippets(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(EMPTY_SPOT_RE)) {
+    const at = m.index ?? 0;
+    out.push(text.slice(Math.max(0, at - 25), at + m[0].length + 5).replace(/\s+/g, " ").trim());
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+const OIL_CHANGE_RE = /trocas?\s+d[eo]\s+[óo]leo/i;
+const DUTY_RE =
+  /(?:conta|cargo|responsabilidade|custo)\s+d[oa]\s+(LOCAT[AÁ]RIO|LOCADORA)|\b(?:o|a)\s+(LOCAT[AÁ]RIO|LOCADORA)\s+(?:dever[aá]|arcar[aá]|custear[aá]|providenciar[aá]|realizar[aá]|far[aá]|[ée] respons[aá]vel|ser[aá] respons[aá]vel)/gi;
+
+/**
+ * Who the text puts in charge of the oil change: true = the LOCATÁRIO, false =
+ * the LOCADORA, null = the text doesn't say. Read sentence by sentence: the
+ * party "por conta / a cargo / de responsabilidade" in the sentence that names
+ * the oil change ("checagem diária (pneus e óleo)" alone is not an oil change).
+ */
+export function textSaysCustomerPaysOil(text: string): boolean | null {
+  const sentences = text.split(/\n+|(?<=[\p{L})\]])\.\s+/u);
+  let company = false;
+  for (const sentence of sentences) {
+    if (!OIL_CHANGE_RE.test(sentence)) continue;
+    const parties = [...sentence.matchAll(DUTY_RE)].map((m) => (m[1] ?? m[2]).toUpperCase());
+    if (parties.some((p) => p.startsWith("LOCAT"))) return true;
+    if (parties.includes("LOCADORA")) company = true;
+  }
+  return company ? false : null;
+}
+
+/** Fields that must never print empty in a contract (they qualify the parties and the vehicle). */
+export const REQUIRED_CONTRACT_FIELDS = [
+  "customer.name",
+  "customer.cpf",
+  "customer.rg",
+  "customer.nationality",
+  "customer.maritalStatus",
+  "customer.profession",
+  "customer.cnh",
+  "customer.address",
+  "customer.city",
+  "customer.state",
+  "customer.zip",
+  "customer.phone",
+  "customer.email",
+  "vehicle.brandModel",
+  "vehicle.year",
+  "vehicle.color",
+  "vehicle.plate",
+  "vehicle.renavam",
+  "vehicle.chassis",
+  "rental.weeklyRate",
+  "rental.paymentMethod",
+] as const;
+
+/** Item fields of `additionalDrivers.list` that must never print empty. */
+export const REQUIRED_DRIVER_FIELDS = [
+  "name",
+  "nationality",
+  "maritalStatus",
+  "profession",
+  "cpf",
+  "rg",
+  "cnh",
+  "address",
+  "phone",
+  "email",
+] as const;
+
+export interface EmptyTemplateField {
+  /** Whose record to fix: "Cliente", "Veículo", "Locação" or the driver's name. */
+  owner: string;
+  /** Human label of the field ("Estado civil"). */
+  label: string;
+}
+
+function lookup(source: unknown, path: string): unknown {
+  return path
+    .split(".")
+    .reduce<unknown>(
+      (value, key) =>
+        value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined,
+      source,
+    );
+}
+
+const isBlank = (value: unknown) => value == null || String(value).trim() === "";
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** The template prints `{{path}}` and does not guard it with `{{#if path}}`/`{{#unless path}}`. */
+function printsUnguarded(template: string, path: string): boolean {
+  const p = escapeRegExp(path);
+  const printed = new RegExp(`\\{\\{\\{?\\s*${p}\\s*\\}?\\}\\}`).test(template);
+  const guarded = new RegExp(`\\{\\{\\s*#(?:if|unless)\\s+${p}\\s*\\}\\}`).test(template);
+  return printed && !guarded;
+}
+
+const FIELD_OWNER: Record<string, string> = { customer: "Cliente", vehicle: "Veículo", rental: "Locação" };
+
+/**
+ * Required fields the template prints that came out empty for THIS rental
+ * (customer, vehicle, additional drivers). The cure is the record, not the text.
+ */
+export function emptyTemplateFields(
+  template: string,
+  variables: Record<string, unknown>,
+  labels: { field: (path: string) => string; item: (field: string) => string },
+): EmptyTemplateField[] {
+  const out: EmptyTemplateField[] = [];
+  for (const path of REQUIRED_CONTRACT_FIELDS) {
+    if (printsUnguarded(template, path) && isBlank(lookup(variables, path))) {
+      out.push({ owner: FIELD_OWNER[path.split(".")[0]] ?? "Cliente", label: labels.field(path) });
+    }
+  }
+  const drivers = lookup(variables, "additionalDrivers.list");
+  if (Array.isArray(drivers) && /\{\{\s*#each\s+additionalDrivers\.list\s*\}\}/.test(template)) {
+    for (const driver of drivers as Record<string, unknown>[]) {
+      for (const field of REQUIRED_DRIVER_FIELDS) {
+        if (printsUnguarded(template, `this.${field}`) && isBlank(driver[field])) {
+          out.push({ owner: String(driver.name || "Condutor adicional"), label: labels.item(field) });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** One issue listing every empty required field, grouped by whose record to fix. */
+export function emptyFieldsIssue(fields: EmptyTemplateField[]): ContractIssue | null {
+  if (!fields.length) return null;
+  const byOwner = new Map<string, string[]>();
+  for (const f of fields) {
+    const list = byOwner.get(f.owner) ?? [];
+    if (!list.includes(f.label)) list.push(f.label);
+    byOwner.set(f.owner, list);
+  }
+  const parts = [...byOwner].map(([owner, list]) => `${owner}: ${list.join(", ")}`);
+  return {
+    code: "empty_field",
+    message: `Faltam dados no cadastro, e o contrato sairia com campo em branco — ${parts.join("; ")}.`,
+  };
 }
