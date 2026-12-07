@@ -134,12 +134,14 @@
 
   <h2>CLÁUSULA SEXTA – DAS MANUTENÇÕES</h2>
   <p>6.1. Por conta da LOCADORA (manutenção ordinária): manutenções preventivas
-  por tempo/quilometragem e desgaste natural das peças — troca de óleo, pastilhas
+  por tempo/quilometragem e desgaste natural das peças — {{#unless rental.customerPaysOil}}troca de óleo, {{/unless}}pastilhas
   e fluidos de freio e revisões recomendadas pelo fabricante. Quando o LOCATÁRIO
   adiantar esses custos com autorização, a LOCADORA reembolsa mediante nota.</p>
   <p>6.2. Por conta do LOCATÁRIO{{#if additionalDrivers.list}} e, conforme a
   cláusula 5.4, do CONDUTOR ADICIONAL{{/if}} (manutenção extraordinária e danos externos):
-  checagem diária de itens básicos (pneus e óleo) e conserto de danos causados por
+  checagem diária de itens básicos (pneus e óleo){{#if rental.customerPaysOil}}, troca do óleo do motor
+  a cada 1.000 km rodados (registrada no portal do cliente com a quilometragem e a foto do painel){{/if}}
+  e conserto de danos causados por
   fatores externos, acidentes, quedas ou mau uso — como pneus furados/rasgados,
   retrovisores, manoplas, manetes, carenagens e afins — quando o custo do reparo
   for inferior à franquia do seguro ou o seguro não for acionado.</p>

@@ -77,6 +77,9 @@ const PERIOD_WORDS: Record<string, RegExp> = {
 /** The contract's HTML as plain text (tags out, entities and spaces normalized). */
 export function contractText(html: string): string {
   return html
+    // A line break in the SOURCE is just a space (the template wraps long
+    // paragraphs); only tags make lines.
+    .replace(/\s*\n\s*/g, " ")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|li|h[1-6]|div)>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
