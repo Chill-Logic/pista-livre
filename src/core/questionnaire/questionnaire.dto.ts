@@ -1,18 +1,50 @@
 import { z } from "zod";
 import { createCustomerSchema } from "../customers/customer.dto";
 
+/** Código de "Ainda não trabalho com aplicativo" (APPS_EXPERIENCE_OPTIONS). */
+export const NO_APPS_EXPERIENCE = "NONE";
+
+/**
+ * Texto que NEGA em vez de nomear um app ("Não trabalho em aplicativo",
+ * "nenhum"). Já entrou pelo campo "Outro aplicativo" junto com Uber marcado.
+ */
+const NEGATION = /\b(n[aã]o|nenhum|nenhuma|nada|nunca|sem)\b/i;
+
 /** Etapa 1 — perfil. Espelha o roteiro do SDR (apps, tempo, renda, objetivo). */
-export const qualificationSchema = z.object({
-  workApps: z.array(z.string().trim().max(40)).max(12).default([]),
-  appsExperience: z
-    .string()
-    .trim()
-    .min(1, "Diga há quanto tempo você trabalha com aplicativo"),
-  incomeType: z.enum(["PRIMARY", "COMPLEMENTARY"], {
-    errorMap: () => ({ message: "Escolha se é sua única renda ou complementar" }),
-  }),
-  wantsOwnVehicle: z.coerce.boolean(),
-});
+export const qualificationSchema = z
+  .object({
+    workApps: z.array(z.string().trim().max(40)).max(12).default([]),
+    appsExperience: z
+      .string()
+      .trim()
+      .min(1, "Diga há quanto tempo você trabalha com aplicativo"),
+    incomeType: z.enum(["PRIMARY", "COMPLEMENTARY"], {
+      errorMap: () => ({ message: "Escolha se é sua única renda ou complementar" }),
+    }),
+    wantsOwnVehicle: z.coerce.boolean(),
+  })
+  .superRefine((v, ctx) => {
+    // As respostas precisam contar a mesma história: ou trabalha em algum app
+    // (e diz há quanto tempo), ou ainda não trabalha (e não marca nenhum).
+    const apps = v.workApps.filter(Boolean);
+    const issue = (message: string) =>
+      ctx.addIssue({ code: "custom", path: ["workApps"], message });
+    if (apps.some((app) => NEGATION.test(app))) {
+      issue(
+        "Em “Outro aplicativo”, escreva só o nome do aplicativo. Se você ainda não trabalha com aplicativo, marque essa opção.",
+      );
+    } else if (apps.some((app) => app.replace(/[^\p{L}\p{N}]/gu, "").length < 2)) {
+      issue("Escreva o nome do aplicativo.");
+    } else if (v.appsExperience === NO_APPS_EXPERIENCE && apps.length > 0) {
+      issue(
+        "Você disse que ainda não trabalha com aplicativo: desmarque os aplicativos ou mude a resposta.",
+      );
+    } else if (v.appsExperience && v.appsExperience !== NO_APPS_EXPERIENCE && apps.length === 0) {
+      issue(
+        "Marque em quais aplicativos você trabalha, ou “Ainda não trabalho com aplicativo”.",
+      );
+    }
+  });
 
 export type QualificationInput = z.input<typeof qualificationSchema>;
 
