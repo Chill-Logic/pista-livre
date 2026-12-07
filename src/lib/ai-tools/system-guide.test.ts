@@ -9,6 +9,9 @@ describe("manual do sistema", () => {
     assert.equal(first("link que o cliente preenche"), "questionario");
     assert.equal(first("quero alugar"), "questionario");
     assert.equal(first("lead duplicado"), "questionario");
+    assert.equal(first("lead suspeito"), "qualidade-do-lead");
+    assert.equal(first("descartar como inválido"), "qualidade-do-lead");
+    assert.equal(first("ficha técnica do lead"), "qualidade-do-lead");
     assert.equal(first("gerar contrato"), "gerar-contrato");
     assert.equal(first("dar baixa"), "recebimento");
     assert.equal(first("cobrança automática"), "cobranca-automatica");

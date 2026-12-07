@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { ApiError, apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
-import { guardPublicRate } from "../../../public-dto";
+import { guardPublicRate, parseClientSignals, requestSignals } from "../../../public-dto";
 import { loadSession } from "../session";
 
 export const OPTIONS = preflight;
@@ -26,7 +26,7 @@ const FIELDS = [
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   guardPublicRate(req, "public:questionnaire:submit");
   const { token } = await params;
-  await loadSession(token);
+  const opened = await loadSession(token);
 
   const form = await req.formData().catch(() => {
     throw new ApiError("VALIDATION_ERROR", 422, "Envie o formulário do cadastro");
@@ -47,6 +47,13 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
       : null;
 
   await container.questionnaire.submitRegistration(token, input, cnh);
+  await container.leadSignals.record(
+    opened.leadId,
+    "REGISTRATION",
+    "SITE",
+    requestSignals(req.headers),
+    parseClientSignals(form.get("signals")),
+  );
 
   try {
     const link = buildHandoffLink(await container.questionnaire.handoff(token));

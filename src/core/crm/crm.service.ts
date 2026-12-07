@@ -8,7 +8,7 @@ import type {
   CampaignLink,
   CreateCampaignLinkInput,
 } from "./campaign-link.entity";
-import { isTerminalLeadStatus, lostReasonLabel, samePerson } from "./lead.entity";
+import { DISCARD_REASONS, isTerminalLeadStatus, lostReasonLabel, samePerson } from "./lead.entity";
 import type { LeadQualification } from "./lead.entity";
 import type {
   CreateLeadInput,
@@ -609,12 +609,35 @@ export class CrmService {
     byStatus: Record<LeadStatus, number>;
     bySource: LeadSourceStat[];
     lostReasons: { code: string; count: number }[];
+    discarded: number;
   }> {
-    const [byStatus, bySource, lostReasons] = await Promise.all([
+    const [byStatus, bySource, lostReasons, discarded] = await Promise.all([
       this.leads.countByStatus(),
       this.leads.statsBySource(),
       this.leads.lostReasonStats(),
+      this.leads.countDiscarded(),
     ]);
-    return { byStatus, bySource, lostReasons };
+    return { byStatus, bySource, lostReasons, discarded };
+  }
+
+  /**
+   * "Descartar" in bulk: each OPEN lead becomes LOST with the discard reason
+   * (INVALID or DUPLICATE) — same path as marking one lost, so the trail says
+   * who and why, and nothing is deleted. Won/lost leads are skipped.
+   */
+  async discardLeads(
+    ids: string[],
+    reason: (typeof DISCARD_REASONS)[number],
+    note: string | undefined,
+    userId?: string | null,
+  ): Promise<{ discarded: number; skipped: number }> {
+    const leads = await this.leads.findByIds([...new Set(ids)]);
+    let discarded = 0;
+    for (const lead of leads) {
+      if (isTerminalLeadStatus(lead.status)) continue;
+      await this.markLost(lead.id, [reason], note, userId);
+      discarded += 1;
+    }
+    return { discarded, skipped: ids.length - discarded };
   }
 }

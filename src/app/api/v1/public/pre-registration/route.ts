@@ -6,7 +6,7 @@ import { container } from "@/infra/container";
 import { sniffAttachmentType } from "@/lib/ai-tools/attachments";
 import { ApiError, apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
-import { guardPublicRate, toTouch, touchSchema } from "../public-dto";
+import { guardPublicRate, parseClientSignals, requestSignals, toTouch, touchSchema } from "../public-dto";
 
 export const OPTIONS = preflight;
 
@@ -64,7 +64,8 @@ async function readFile(form: FormData, key: string, label: string): Promise<Upl
  * data — the same fields as the questionnaire's registration, with address,
  * marital status, profession and a valid CNH REQUIRED — plus `cnhFile` and
  * `proofOfAddressFile` (required) and up to 3 `otherFiles`. Optional: `ref`
- * (campaign code), `first`/`last` (touch JSON) and `website` (honeypot).
+ * (campaign code), `first`/`last` (touch JSON), `signals` (browser JSON, see
+ * clientSignalsSchema) and `website` (honeypot).
  * → 201 {whatsappUrl | null}. Creates the lead + the customer (or reuses one
  * by CPF without overwriting), files the documents; the Asaas is not touched.
  */
@@ -118,6 +119,14 @@ export const POST = apiRoute(async (req) => {
     input,
     { cnh: cnh!, proofOfAddress: proofOfAddress!, others },
     todayCalendarInBrasilia(),
+  );
+  const session = await container.questionnaire.getSession(done.token).catch(() => null);
+  await container.leadSignals.record(
+    session?.leadId,
+    "PRE_REGISTRATION",
+    "PRE_REGISTRATION",
+    requestSignals(req.headers),
+    parseClientSignals(form.get("signals")),
   );
 
   // Best effort: the registration is saved; the WhatsApp handoff is a bonus.

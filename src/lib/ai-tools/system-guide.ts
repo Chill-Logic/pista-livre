@@ -548,6 +548,26 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "qualidade-do-lead",
+    area: "Comercial",
+    title: "Qualidade do lead: suspeitos, duplicados e ficha técnica",
+    keywords: [
+      "lead suspeito", "lead falso", "lead lixo", "spam", "lead inválido", "lead de teste", "descartar lead",
+      "descartar como inválido", "lead duplicado", "leads repetidos", "ficha técnica", "de onde veio o lead",
+      "ip do lead", "aparelho do lead", "nota do lead", "qualidade do lead", "robô",
+    ],
+    text: [
+      "Comercial › CRM: cada lead ganha uma nota de 0 a 100 e um selo. \"Suspeito\" (vermelho) = quase certamente lixo; \"Atenção\" (âmbar) = vale olhar; sem selo = normal. Passe o mouse no selo para ver os motivos.",
+      "O que pesa: nome sem sentido (\"kkkkk\", teclado), nome de teste, DDD que não existe, telefone inventado (00000-0000, 99999-9999), e-mail inventado ou descartável, respostas que se contradizem, mesmo telefone ou e-mail de outro lead, formulário preenchido rápido demais, nenhum toque na tela, acesso de servidor/VPN ou de fora do Brasil, e o mesmo aparelho usado por outro lead com outro telefone.",
+      "A nota nunca bloqueia ninguém: ela só marca. Quem decide é a equipe.",
+      "Para limpar: no filtro \"Qualidade\" escolha \"Suspeitos\" ou \"Com alerta\", marque os leads na tabela e use \"Descartar\" (Inválido ou Duplicado). Também dá para escolher o motivo \"Inválido\" ao marcar um lead como perdido.",
+      "Lead descartado como Inválido ou Duplicado sai do funil e da conversão por origem; o painel do CRM mostra quantos foram descartados. Nada é apagado: o lead fica com a trilha dizendo quem descartou.",
+      "Ficha técnica (no detalhe do lead): por onde entrou (site, pré-cadastro, equipe), a internet (país e provedor pelo IP; servidor/VPN aparece como tal), o navegador e o aparelho (fuso, tela, se é celular), como preencheu (tempo, o que foi digitado ou colado) e os leads ligados (mesmo aparelho, mesma internet, mesmo telefone ou e-mail).",
+      "Nada disso pede permissão ao visitante (sem localização, câmera nem contatos). A coleta é para prevenção de fraude e qualidade do cadastro, e deve constar na política de privacidade.",
+      "Leads antigos (antes de 07/12/2026) não têm ficha técnica: a nota deles usa só nome, telefone, e-mail e duplicados.",
+    ].join("\n"),
+  },
+  {
     id: "parceiros",
     area: "Parceiros",
     title: "Parceiros (investidores e proprietários)",

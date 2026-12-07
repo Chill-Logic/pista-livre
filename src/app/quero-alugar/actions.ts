@@ -49,6 +49,17 @@ export async function createLeadPublicAction(
       last,
     });
     token = session.token;
+    await container.leadSignals.record(
+      session.leadId,
+      "LEAD_CREATED",
+      "LEGACY_FORM",
+      {
+        ip: ip === "unknown" ? null : ip,
+        userAgent: h.get("user-agent"),
+        acceptLanguage: h.get("accept-language"),
+      },
+      null,
+    );
   });
 
   if (!result.ok) return result;

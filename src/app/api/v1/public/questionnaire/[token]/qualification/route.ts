@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
-import { guardPublicRate } from "../../../public-dto";
+import { guardPublicRate, parseClientSignals, requestSignals } from "../../../public-dto";
 import { loadSession } from "../session";
 
 export const OPTIONS = preflight;
@@ -13,6 +13,7 @@ const bodySchema = z.object({
   appsExperience: z.string().default(""),
   incomeType: z.string().default(""),
   wantsOwnVehicle: z.boolean().default(true),
+  signals: z.unknown().optional(),
 });
 
 /**
@@ -23,7 +24,7 @@ const bodySchema = z.object({
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   guardPublicRate(req, "public:questionnaire:step");
   const { token } = await params;
-  await loadSession(token);
+  const session = await loadSession(token);
   const body = bodySchema.parse(await req.json().catch(() => ({})));
   await container.questionnaire.saveQualification(token, {
     workApps: body.workApps.map((app) => app.trim()).filter(Boolean),
@@ -31,5 +32,12 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     incomeType: body.incomeType as never,
     wantsOwnVehicle: body.wantsOwnVehicle,
   });
+  await container.leadSignals.record(
+    session.leadId,
+    "QUALIFICATION",
+    "SITE",
+    requestSignals(req.headers),
+    parseClientSignals(body.signals),
+  );
   return new Response(null, { status: 204 });
 });

@@ -5,6 +5,8 @@ import {
   type Lead,
   type LeadTouch,
 } from "@/core/crm/lead.entity";
+import type { LeadQuality } from "@/core/crm/lead-quality";
+import { toQualityDto } from "./lead-quality-dto";
 
 /** Origin of a lead as the gestão shows it: first-touch utm_source, else "direto". */
 export function leadSource(lead: Lead): string {
@@ -24,8 +26,8 @@ function toTouchDto(t: LeadTouch) {
   };
 }
 
-/** A lead in the CRM list. */
-export function toLeadListDto(l: Lead) {
+/** A lead in the CRM list (`quality` = the badge; null when not assessed). */
+export function toLeadListDto(l: Lead, quality?: LeadQuality) {
   return {
     id: l.id,
     name: l.name,
@@ -41,6 +43,7 @@ export function toLeadListDto(l: Lead) {
     customerId: l.customerId,
     reopenedFromId: l.reopenedFromId,
     createdAt: l.createdAt,
+    quality: toQualityDto(quality),
   };
 }
 
@@ -48,9 +51,9 @@ export function toLeadListDto(l: Lead) {
  * The lead detail. Qualification and loss reasons carry their PT labels: the
  * option lists live in the CRM entity, not in `/labels`.
  */
-export function toLeadDetailDto(l: Lead) {
+export function toLeadDetailDto(l: Lead, quality?: LeadQuality) {
   return {
-    ...toLeadListDto(l),
+    ...toLeadListDto(l, quality),
     desiredModelId: l.desiredModelId,
     desiredVehicle: l.desiredVehicle,
     notes: l.notes,

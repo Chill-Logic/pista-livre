@@ -7,7 +7,9 @@ export const OPTIONS = preflight;
 
 /**
  * GET /api/v1/crm/funnel → { byStatus{<status>: n}, bySource[{source, total,
- * won}], lostReasons[{code, label, count}] }. Sandbox leads never count.
+ * won}], lostReasons[{code, label, count}], discarded }. Sandbox leads never
+ * count; leads discarded as invalid/duplicate are out of byStatus/bySource and
+ * counted in `discarded`.
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -19,5 +21,6 @@ export const GET = apiRoute(async (req) => {
       ...r,
       label: lostReasonLabel(r.code),
     })),
+    discarded: funnel.discarded,
   });
 });

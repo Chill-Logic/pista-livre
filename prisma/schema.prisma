@@ -242,6 +242,7 @@ model Lead {
   campaignLink CampaignLink?  @relation(fields: [campaignLinkId], references: [id])
   activities   LeadActivity[]
   proposals    Proposal[]
+  signals      LeadSignal[]
   // Cadeia de retomadas: uma cópia aponta pro lead de origem.
   reopenedFrom Lead?          @relation("LeadReopen", fields: [reopenedFromId], references: [id])
   reopenings   Lead[]         @relation("LeadReopen")
@@ -272,6 +273,35 @@ model Lead {
   @@index([status])
   @@index([campaignLinkId])
   @@map("leads")
+}
+
+// Sinais de cada envio de formulário público (antifraude/qualidade do lead):
+// o que o servidor vê (IP, rede, navegador) + o que o navegador conta sem pedir
+// permissão (aparelho, fuso, comportamento no formulário). Base legal: prevenção
+// à fraude (LGPD art. 7º IX / 11 II g). Os dados brutos são anonimizados após o
+// prazo de guarda; a nota de qualidade é calculada na leitura.
+model LeadSignal {
+  id             String   @id @default(cuid())
+  leadId         String
+  event          String // LEAD_CREATED | QUALIFICATION | PLAN | REGISTRATION | PRE_REGISTRATION
+  channel        String? // SITE | PRE_REGISTRATION | LEGACY_FORM (porta de entrada)
+  ip             String?
+  network        Json? // {country, region, city, asn, org, kind} (base de IP local)
+  userAgent      String?
+  acceptLanguage String?
+  client         Json? // {device, behavior, visit} do navegador
+  visitorId      String? // id próprio do visitante (cookie/localStorage)
+  deviceHash     String? // hash do aparelho (impressão digital)
+  anonymizedAt   DateTime? // dados brutos apagados pelo prazo de guarda
+  createdAt      DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([visitorId])
+  @@index([deviceHash])
+  @@index([ip])
+  @@map("lead_signals")
 }
 
 // Trilha de atividades do SDR num lead (timeline até efetivar ou perder).

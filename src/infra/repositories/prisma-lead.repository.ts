@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import {
+  DISCARD_REASONS,
   LEAD_STATUSES,
   type CreateLeadInput,
   type Lead,
@@ -10,6 +11,12 @@ import type {
   LeadRepository,
   LeadSourceStat,
 } from "@/core/crm/crm.repository";
+
+/** Funnel metrics: no sandbox, no lead discarded as invalid/duplicate. */
+const FUNNEL_WHERE: Prisma.LeadWhereInput = {
+  isTest: false,
+  NOT: { status: "LOST", lostReasons: { hasSome: [...DISCARD_REASONS] } },
+};
 
 const withRefs = {
   desiredModel: { select: { name: true, brand: { select: { name: true } } } },
@@ -230,7 +237,7 @@ export class PrismaLeadRepository implements LeadRepository {
   async countByStatus(): Promise<Record<LeadStatus, number>> {
     const grouped = await this.db.lead.groupBy({
       by: ["status"],
-      where: { isTest: false }, // métricas excluem sandbox
+      where: FUNNEL_WHERE, // métricas excluem sandbox e descartados
       _count: { _all: true },
     });
     const out = Object.fromEntries(
@@ -243,7 +250,7 @@ export class PrismaLeadRepository implements LeadRepository {
   async statsBySource(): Promise<LeadSourceStat[]> {
     // Volume modesto no início — agrega em memória por first-touch source.
     const rows = await this.db.lead.findMany({
-      where: { isTest: false }, // métricas excluem sandbox
+      where: FUNNEL_WHERE, // métricas excluem sandbox e descartados
       select: { firstUtmSource: true, status: true },
     });
     const map = new Map<string, { total: number; won: number }>();
@@ -257,6 +264,12 @@ export class PrismaLeadRepository implements LeadRepository {
     return [...map.entries()]
       .map(([source, v]) => ({ source, ...v }))
       .sort((a, b) => b.total - a.total);
+  }
+
+  countDiscarded(): Promise<number> {
+    return this.db.lead.count({
+      where: { isTest: false, status: "LOST", lostReasons: { hasSome: [...DISCARD_REASONS] } },
+    });
   }
 
   async lostReasonStats(): Promise<{ code: string; count: number }[]> {
