@@ -1,4 +1,4 @@
-import type { Contract, ContractStatus } from "./contract.entity";
+import type { Contract, ContractStatus, StoredAiReview } from "./contract.entity";
 
 export interface CreateContractData {
   rentalId: string;
@@ -12,6 +12,7 @@ export interface CreateContractData {
   reviewedByUserId?: string | null;
   reviewedAt?: Date | null;
   reviewWarnings?: string[];
+  aiReview?: StoredAiReview | null;
 }
 
 export interface ContractRepository {
@@ -32,5 +33,7 @@ export interface ContractRepository {
    * `contract`. Returns how many.
    */
   revokePreviousOfSameKind(contract: Contract, at: Date): Promise<number>;
+  /** Records the review by AI (and its justifications) on a generated contract. */
+  setAiReview(id: string, review: StoredAiReview): Promise<Contract>;
   delete(id: string): Promise<void>;
 }

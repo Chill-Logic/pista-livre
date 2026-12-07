@@ -714,6 +714,7 @@ function build(): Container {
     inspectionPolicyRepo,
     variableSchema,
     variableSource,
+    contractAssistant,
   );
   const partnerProposals: PartnerProposalService = new PartnerProposalService(
     partnerRepo,

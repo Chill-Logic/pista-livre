@@ -12,7 +12,9 @@ export type AiSessionType =
   /** A customer document (CNH, RG, comprovante) read to prefill the form. */
   | "customer_document_read"
   /** WhatsApp group: is this message (no trigger) still for the bot? */
-  | "whatsapp_continuation";
+  | "whatsapp_continuation"
+  /** The review by AI before a contract is generated or sent (incoherences + legal). */
+  | "contract_review";
 
 /**
  * Where the cost came from (`AiUsage.originType` + `originId`). A draft that

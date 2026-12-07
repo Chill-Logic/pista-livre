@@ -126,6 +126,12 @@ export class LlmContractAssistant implements ContractAssistant {
     return `Conexão OK — ${config.model} respondeu.`;
   }
 
+  async review(input: { system: string; user: string; trace: AiCallTrace }): Promise<string | null> {
+    const config = await this.resolveConfig();
+    if (!config) return null;
+    return this.call(config, "contract_review", input.trace, input.system, input.user);
+  }
+
   async personalize(input: ContractPersonalizeInput): Promise<string> {
     const config = await this.resolveConfig();
     if (!config) {

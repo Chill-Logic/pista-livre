@@ -1,11 +1,15 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import type { Contract, ContractStatus } from "@/core/contracts/contract.entity";
+import type { Contract, ContractStatus, StoredAiReview } from "@/core/contracts/contract.entity";
 import type {
   ContractRepository,
   CreateContractData,
 } from "@/core/contracts/contract.repository";
 
 type Row = Prisma.ContractGetPayload<Record<string, never>>;
+
+function readAiReview(value: unknown): StoredAiReview | null {
+  return value && typeof value === "object" ? (value as StoredAiReview) : null;
+}
 
 function toEntity(row: Row): Contract {
   return {
@@ -26,6 +30,7 @@ function toEntity(row: Row): Contract {
     reviewedByUserId: row.reviewedByUserId,
     reviewedAt: row.reviewedAt,
     reviewWarnings: Array.isArray(row.reviewWarnings) ? (row.reviewWarnings as string[]) : [],
+    aiReview: readAiReview((row as Row & { aiReview?: unknown }).aiReview),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -35,12 +40,22 @@ export class PrismaContractRepository implements ContractRepository {
   constructor(private readonly db: PrismaClient) {}
 
   async create(data: CreateContractData): Promise<Contract> {
+    const { aiReview, ...rest } = data;
     const row = await this.db.contract.create({
       data: {
-        ...data,
+        ...rest,
         variables: data.variables as unknown as Prisma.InputJsonValue,
         reviewWarnings: (data.reviewWarnings ?? []) as unknown as Prisma.InputJsonValue,
-      },
+        ...(aiReview ? { aiReview: aiReview as unknown as Prisma.InputJsonValue } : {}),
+      } as Prisma.ContractUncheckedCreateInput,
+    });
+    return toEntity(row);
+  }
+
+  async setAiReview(id: string, review: StoredAiReview): Promise<Contract> {
+    const row = await this.db.contract.update({
+      where: { id },
+      data: { aiReview: review as unknown as Prisma.InputJsonValue } as Prisma.ContractUncheckedUpdateInput,
     });
     return toEntity(row);
   }

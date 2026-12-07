@@ -42,4 +42,10 @@ export interface ContractAssistant {
    * when disabled. NEVER persists anything — the caller reviews before saving.
    */
   personalize(input: ContractPersonalizeInput): Promise<string>;
+  /**
+   * The review by AI (contract-ai-review.ts builds the prompt and reads the
+   * answer): the model's raw text, or null when no AI is configured. Throws
+   * on a failed call — the caller decides that it does not block.
+   */
+  review(input: { system: string; user: string; trace: AiCallTrace }): Promise<string | null>;
 }

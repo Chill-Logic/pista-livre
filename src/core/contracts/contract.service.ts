@@ -10,7 +10,7 @@ import type { DocumentService } from "../documents/document.service";
 import type { DocumentCategoryRepository } from "../document-categories/document-category.repository";
 import type { InspectionPolicyRepository } from "../inspections/inspection.repository";
 import { isCnhValid } from "../customers/customer.entity";
-import type { Contract, ContractTemplate } from "./contract.entity";
+import type { Contract, ContractTemplate, StoredAiReview } from "./contract.entity";
 import type { ContractRepository } from "./contract.repository";
 import type { ContractTemplateRepository } from "./contract-template.repository";
 import type { CompanyVars } from "./company-vars";
@@ -25,11 +25,36 @@ import {
   type ContractReviewFacts,
   type ContractReviewItem,
 } from "./contract-review";
+import {
+  AI_REVIEW_SYSTEM,
+  aiReviewUserPrompt,
+  changedParagraphs,
+  findingLine,
+  parseAiFindings,
+  textKey,
+  unresolvedFindings,
+  validDismissals,
+  type AiDismissal,
+  type AiReviewResult,
+} from "./contract-ai-review";
+import type { ContractAssistant } from "../ports/contract-assistant.port";
 import { describeCatalog, resolveVariables } from "./variable-catalog";
 import type { VariableCatalogDto } from "./variable-catalog.types";
 import type { DocumentVariableSource } from "./variable-source.port";
 
 const SLOT = "{{{caucaoClause}}}";
+
+/** The answer of the AI review, by text (single process; see aiReview). */
+const AI_REVIEW_TTL_MS = 2 * 60 * 60 * 1000;
+const AI_REVIEW_CACHE = new Map<string, { result: AiReviewResult; at: number }>();
+
+export interface ContractReviewOutcome {
+  summary: ContractReviewItem[];
+  /** Fixed rules: any of them blocks, no way around. */
+  issues: ContractIssue[];
+  /** Review by AI: a HIGH finding blocks until justified. */
+  ai: AiReviewResult;
+}
 
 // The signature block is authoritative and must never pass through the editor
 // (TipTap drops the `<div class="signatures">` wrapper → signatures stack). We
@@ -62,11 +87,15 @@ export class ContractService {
     private readonly policy: InspectionPolicyRepository,
     private readonly schema: VariableSchemaProvider,
     private readonly varSource: DocumentVariableSource,
+    /** The AI review's model (optional: without it the review is fixed rules only). */
+    private readonly assistant?: ContractAssistant,
   ) {}
 
   /**
    * The review before generating or sending: the rental's main terms (what
-   * was agreed) and where the text says otherwise (contract-review.ts).
+   * was agreed), where the text says otherwise (contract-review.ts, fixed
+   * rules — they block) and the review by AI (contract-ai-review.ts — a HIGH
+   * finding blocks until justified).
    */
   async review(
     rentalId: string,
@@ -76,12 +105,16 @@ export class ContractService {
       templateId?: string | null;
       /** `html` already carries the signature block (a frozen contract). */
       withSignatures?: boolean;
+      /** false = fixed rules only (no AI call). */
+      ai?: boolean;
+      /** Who asked: the AI call's cost is recorded against them. */
+      userId?: string | null;
     } = {},
-  ): Promise<{ summary: ContractReviewItem[]; issues: ContractIssue[] }> {
+  ): Promise<ContractReviewOutcome> {
     const rental = await this.rentals.findById(rentalId);
     if (!rental) throw new NotFoundError("Rental", rentalId);
 
-    // The variables (names of the drivers, empty fields). A rental that can't
+    // The variables (names of the drivers, empty fields). A rental that cannot
     // build them (CNH expired) still gets the text checks; generating is
     // blocked elsewhere with its own message.
     const variables = await this.buildVariables(rentalId).catch(() => null);
@@ -97,7 +130,7 @@ export class ContractService {
     if (options.withSignatures) {
       expectedSigners = 2 + driverNames.length;
     } else if (template && variables) {
-      const { body } = splitAtSignatures(html);
+      const body = splitAtSignatures(html).body.trim();
       const signatures = this.mergeSignatures(template, variables);
       fullHtml = signatures ? `${body}\n${signatures}` : body;
       expectedSigners = 2 + driverNames.length;
@@ -117,12 +150,13 @@ export class ContractService {
       partyNames: [rental.customer.name, ...driverNames],
       expectedSigners,
     };
-    const issues = checkContractText(contractText(fullHtml), facts);
+    const text = contractText(fullHtml);
+    const issues = checkContractText(text, facts);
 
     // Required fields the template prints and the records left empty: one
     // issue that names them (it replaces the generic ", , ," one).
-    if (template && variables) {
-      const assembled = this.assemble(template, rental.cautionType);
+    const assembled = template ? this.assemble(template, rental.cautionType) : null;
+    if (assembled && variables) {
       const fieldsIssue = emptyFieldsIssue(
         emptyTemplateFields(assembled, variables, this.fieldLabels()),
       );
@@ -133,28 +167,129 @@ export class ContractService {
       }
     }
 
-    return { summary: contractSummary(facts), issues };
-  }
+    const summary = contractSummary(facts);
+    const ai: AiReviewResult =
+      options.ai === false
+        ? { status: "off", findings: [] }
+        : await this.aiReview({
+            rentalId,
+            text,
+            agreed: summary,
+            // The template merged for this rental, as text: what differs from
+            // it is what was edited (the legal check looks only there).
+            templateText:
+              assembled && variables ? contractText(this.renderer.merge(assembled, variables)) : null,
+            userId: options.userId ?? null,
+          });
 
-  /** The review of a contract already generated (its frozen text), found by its PDF. */
-  async reviewDocument(rentalId: string, documentId: string) {
-    const contract = await this.contracts.findByDocumentId(documentId);
-    if (!contract || contract.rentalId !== rentalId) throw new NotFoundError("Contract", documentId);
-    return this.review(rentalId, contract.renderedHtml, {
-      templateId: contract.templateId,
-      withSignatures: true,
-    });
+    return { summary, issues, ai };
   }
 
   /**
-   * What blocks a generated contract from going to signature: the review of
-   * its frozen text. Empty = may go. A document that is not a contract = [].
+   * One AI review per text (cached 2 h: the dialog's review and the generate
+   * that follows read the same answer, and the cost is paid once). Off or
+   * failing never blocks — the fixed rules already hold the worst.
+   */
+  private async aiReview(input: {
+    rentalId: string;
+    text: string;
+    agreed: ContractReviewItem[];
+    templateText: string | null;
+    userId: string | null;
+  }): Promise<AiReviewResult> {
+    if (!this.assistant) return { status: "off", findings: [] };
+    const changed = input.templateText ? changedParagraphs(input.templateText, input.text) : [];
+    const key = textKey(`${input.text}\n--\n${JSON.stringify(input.agreed)}\n--\n${changed.join("\n")}`);
+    const cached = AI_REVIEW_CACHE.get(key);
+    if (cached && Date.now() - cached.at < AI_REVIEW_TTL_MS) return cached.result;
+
+    try {
+      const raw = await this.assistant.review({
+        system: AI_REVIEW_SYSTEM,
+        user: aiReviewUserPrompt({ text: input.text, agreed: input.agreed, changed }),
+        trace: { userId: input.userId ?? "system", origin: { type: "RENTAL", id: input.rentalId } },
+      });
+      if (raw == null) return { status: "off", findings: [] };
+      const findings = parseAiFindings(raw, input.text, changed);
+      if (!findings) {
+        return { status: "failed", findings: [], message: "A IA respondeu fora do formato esperado." };
+      }
+      const result: AiReviewResult = { status: "ok", findings };
+      if (AI_REVIEW_CACHE.size > 200) AI_REVIEW_CACHE.clear();
+      AI_REVIEW_CACHE.set(key, { result, at: Date.now() });
+      return result;
+    } catch (error) {
+      return {
+        status: "failed",
+        findings: [],
+        message: error instanceof Error ? error.message : "A revisão por IA falhou.",
+      };
+    }
+  }
+
+  /**
+   * The review of a contract already generated (its frozen text), found by its
+   * PDF. The AI part is the one recorded on the contract (with the
+   * justifications given when it was generated); a contract from before the
+   * AI review gets it now, recorded.
+   */
+  async reviewDocument(rentalId: string, documentId: string, userId?: string | null) {
+    const contract = await this.contracts.findByDocumentId(documentId);
+    if (!contract || contract.rentalId !== rentalId) throw new NotFoundError("Contract", documentId);
+    const stored = contract.aiReview;
+    const outcome = await this.review(rentalId, contract.renderedHtml, {
+      templateId: contract.templateId,
+      withSignatures: true,
+      ai: !stored,
+      userId,
+    });
+    if (stored) return { ...outcome, ai: stored, contractId: contract.id };
+    const record: StoredAiReview = { ...outcome.ai, dismissals: [], ranAt: new Date().toISOString() };
+    if (outcome.ai.status === "ok") await this.contracts.setAiReview(contract.id, record);
+    return { ...outcome, ai: record, contractId: contract.id };
+  }
+
+  /**
+   * Justifications for the AI findings of a generated contract (the "Enviar
+   * para assinatura" dialog). Only valid ones count; who and when are stamped.
+   */
+  async justifyDocument(
+    rentalId: string,
+    documentId: string,
+    dismissals: AiDismissal[],
+    userId: string,
+  ): Promise<StoredAiReview> {
+    const contract = await this.contracts.findByDocumentId(documentId);
+    if (!contract || contract.rentalId !== rentalId) throw new NotFoundError("Contract", documentId);
+    const stored = contract.aiReview;
+    if (!stored) throw new ValidationError("Este contrato ainda não tem revisão por IA. Abra a revisão de novo.");
+    const at = new Date().toISOString();
+    const fresh = validDismissals(stored.findings, dismissals).map((d) => ({
+      findingId: d.findingId,
+      reason: d.reason.trim(),
+      byUserId: userId,
+      at,
+    }));
+    const kept = stored.dismissals.filter((d) => !fresh.some((f) => f.findingId === d.findingId));
+    const updated: StoredAiReview = { ...stored, dismissals: [...kept, ...fresh] };
+    await this.contracts.setAiReview(contract.id, updated);
+    return updated;
+  }
+
+  /**
+   * What blocks a generated contract from going to signature: the fixed rules
+   * over its frozen text + the AI findings still without a justification.
+   * Empty = may go. A document that is not a contract = [].
    */
   async blockersForDocument(documentId: string): Promise<string[]> {
     const contract = await this.contracts.findByDocumentId(documentId);
     if (!contract) return [];
-    const { issues } = await this.reviewDocument(contract.rentalId, documentId);
-    return issues.map((issue) => issue.message);
+    const { issues, ai } = await this.reviewDocument(contract.rentalId, documentId);
+    const pending = unresolvedFindings(ai.findings, ai.dismissals);
+    return [
+      ...issues.map((issue) => issue.message),
+      ...pending.map((finding) => `${findingLine(finding)} (sem justificativa).`),
+    ];
   }
 
   /** Labels of the catalog's variables, for messages ("Estado civil"). */
@@ -311,6 +446,8 @@ export class ContractService {
     editedHtml: string;
     /** Who generates; they confirmed the review ("revisei os termos"). */
     byUserId?: string | null;
+    /** Justifications for the AI review's HIGH findings. */
+    dismissals?: AiDismissal[];
   }): Promise<Contract> {
     const body = input.editedHtml.trim();
     if (!body) throw new ValidationError("O conteúdo do contrato está vazio");
@@ -325,15 +462,31 @@ export class ContractService {
     // The review BLOCKS: a contract with a problem the review finds is never
     // generated (LOC-ELEDGQ6M went out with "[a preencher]", signatures twice
     // and the oil on the wrong party). Recomputed here, never taken from the screen.
-    const { issues } = await this.review(input.rentalId, html, {
+    const { issues, ai } = await this.review(input.rentalId, html, {
       templateId: input.templateId,
       withSignatures: true,
+      userId: input.byUserId ?? null,
     });
     if (issues.length) {
       throw new ValidationError(
         `Corrija antes de gerar o contrato: ${issues.map((i) => i.message).join(" ")}`,
       );
     }
+    // The AI's HIGH findings need a justification (the dialog collects them).
+    const pending = unresolvedFindings(ai.findings, input.dismissals);
+    if (pending.length) {
+      throw new ValidationError(
+        `A revisão por IA apontou ${pending.length === 1 ? "um problema" : `${pending.length} problemas`} sem justificativa. Revise de novo: ${pending.map((f) => findingLine(f)).join(" ")}`,
+        { aiReview: "Justifique ou corrija os apontamentos da IA" },
+      );
+    }
+    const at = new Date().toISOString();
+    const dismissals = validDismissals(ai.findings, input.dismissals).map((d) => ({
+      findingId: d.findingId,
+      reason: d.reason.trim(),
+      byUserId: input.byUserId ?? null,
+      at,
+    }));
 
     const pdf = await this.htmlPdf.fromHtml(html, { title: "Contrato" });
 
@@ -367,7 +520,12 @@ export class ContractService {
       generatedByUserId: input.byUserId ?? null,
       reviewedByUserId: input.byUserId ?? null,
       reviewedAt: input.byUserId ? new Date() : null,
-      reviewWarnings: issues.map((issue) => issue.message),
+      // What went out anyway: the AI findings (justified HIGH ones with the
+      // reason, LOW ones as they are) — the contract card shows these.
+      reviewWarnings: ai.findings.map((finding) =>
+        findingLine(finding, dismissals.find((d) => d.findingId === finding.id)?.reason),
+      ),
+      aiReview: { ...ai, dismissals, ranAt: at },
     });
   }
 

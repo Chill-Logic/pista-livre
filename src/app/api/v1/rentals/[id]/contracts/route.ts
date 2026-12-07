@@ -4,6 +4,7 @@ import { idempotent } from "@/lib/api-idempotency";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { contractAuthorNames, contractableRental, toContractDto } from "@/app/api/v1/contracts/contract-dto";
 import { ValidationError } from "@/core/shared/errors";
+import { readDismissals } from "./dismissals";
 
 export const OPTIONS = preflight;
 
@@ -55,6 +56,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
         templateId: String(body.templateId ?? ""),
         editedHtml: String(body.html ?? ""),
         byUserId: staff.id,
+        dismissals: readDismissals(body.dismissals),
       });
       // The text is frozen in the contract now: the draft is done.
       await container.contractDrafts.discardForRental(id).catch((error) => {

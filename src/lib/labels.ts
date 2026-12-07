@@ -415,6 +415,7 @@ export const AI_SESSION_TYPE_LABELS: Record<string, string> = {
   assistant_chat: "Assistente (fora do editor)",
   whatsapp_continuation: "WhatsApp: a conversa é com o bot?",
   customer_document_read: "Leitura de documento do cliente",
+  contract_review: "Revisão do contrato (IA)",
 };
 
 export const AI_USAGE_ORIGIN_LABELS: Record<string, string> = {

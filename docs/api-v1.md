@@ -371,8 +371,17 @@ recebe eventos; cai na expiração do token).
   - `POST /contracts/personalize` `{ html, instructions, rentalId? }` → `{ html }` (IA; nada gravado; falha/IA
     desligada → 502). Tokens e custo da chamada vão para `AiUsage` (staff + locação).
   - `POST /contracts/preview` `{ rentalId, templateId, html }` → `application/pdf` (corpo + assinaturas; nada gravado).
-  - `POST /rentals/:id/contracts` **IK** `{ templateId, html }` → 201 contrato. Congela o snapshot, gera o PDF e anexa
-    à locação em "Contrato". Mesmas travas do draft (409 retroativa, 422 `fields.cnh`).
+  - `POST /rentals/:id/contracts` **IK** `{ templateId, html, reviewed: true, dismissals?[{findingId, reason}] }` → 201
+    contrato. Congela o snapshot, gera o PDF e anexa à locação em "Contrato". Mesmas travas do draft (409 retroativa,
+    422 `fields.cnh`). **Revisão que bloqueia (1.76.0, 07/12/2026):** qualquer problema das regras fixas → 422; achado
+    ALTO da revisão por IA sem justificativa (10+ letras) → 422 `fields.aiReview` (reabra a revisão). As justificativas
+    ficam no contrato (`aiReview`) e os achados vão para `reviewWarnings`.
+  - `POST /rentals/:id/contracts/review` `{ html, templateId? }` → `{ summary[], issues[{code, message}], ai{ status
+    (ok|off|failed), findings[{id, kind (coherence|legal), severity (high|low), quote, problem, suggestion}], message? } }`.
+    `GET …/review?documentId=` → o mesmo sobre o texto congelado + `ai.dismissals[]`, `contractId` e `signer`.
+    `POST …/review/justify` `{ documentId, dismissals[{findingId, reason}] }` → a revisão por IA gravada (antes de
+    enviar para assinatura). Enviar o pedido de assinatura com problema ou achado alto sem justificativa → 422.
+    IA desligada ou falhando não bloqueia (`status` off/failed).
   - `DELETE /contracts/:id` → 204 (o PDF vai junto; PDF em pedido de assinatura → 409, exclua o pedido antes).
 - **NF (NFS-e, read-through do Asaas — nada nosso é gravado)**. NF = `{ id (inv_…), status (SCHEDULED|AUTHORIZED|
   CANCELED|ERROR…), number, value, serviceDescription, effectiveDate, pdfUrl, rentalId|null }`.

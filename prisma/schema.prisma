@@ -994,6 +994,10 @@ model Contract {
   /// Os avisos da revisão automática que estavam na tela quando a pessoa
   /// confirmou (ex.: "por semana" numa locação mensal) — vazio = nenhum.
   reviewWarnings      Json?
+  /// Revisão por IA (07/12/2026): {status, findings[], dismissals[{findingId,
+  /// reason, byUserId, at}], ranAt}. Achado alto sem justificativa bloqueia o
+  /// envio para assinatura. Nulo = contrato anterior à revisão por IA.
+  aiReview            Json?
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
 

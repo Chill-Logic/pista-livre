@@ -144,3 +144,10 @@ describe("manual: contrato bloqueado pela revisão", () => {
     assert.equal(first("campo em branco no contrato"), "gerar-contrato");
   });
 });
+
+describe("manual: revisão do contrato por IA", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("revisão por ia do contrato"), "gerar-contrato");
+    assert.equal(first("apontamento da ia"), "gerar-contrato");
+  });
+});
