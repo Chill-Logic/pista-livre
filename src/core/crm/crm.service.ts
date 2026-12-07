@@ -8,7 +8,7 @@ import type {
   CampaignLink,
   CreateCampaignLinkInput,
 } from "./campaign-link.entity";
-import { isTerminalLeadStatus, lostReasonLabel } from "./lead.entity";
+import { isTerminalLeadStatus, lostReasonLabel, samePerson } from "./lead.entity";
 import type { LeadQualification } from "./lead.entity";
 import type {
   CreateLeadInput,
@@ -177,6 +177,86 @@ export class CrmService {
       createdByUserId: userId ?? null,
     });
     return lead;
+  }
+
+  /**
+   * The OPEN lead (not won/lost) of the same person — same first name and the
+   * same phone or e-mail —
+   * so a public form filled again reuses it instead of opening a duplicate.
+   * A sandbox start only matches sandbox leads and a real one only real ones.
+   * The most recent wins when there are several (old duplicates).
+   */
+  async findOpenLeadByContact(contact: {
+    name: string;
+    phone: string;
+    email: string | null;
+    isTest: boolean;
+  }): Promise<Lead | null> {
+    const match = (await this.leads.listAll())
+      .filter(
+        (l) =>
+          !isTerminalLeadStatus(l.status) &&
+          l.isTest === contact.isTest &&
+          samePerson(contact, l),
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    return match[0] ?? null;
+  }
+
+  /**
+   * The same person came back through a public form: the lead keeps its
+   * history and stage; the visit becomes the last touch, what was missing is
+   * filled (never overwritten) and the trail says what was typed this time.
+   */
+  async recordPublicReturn(
+    leadId: string,
+    input: {
+      name: string;
+      phone: string;
+      email: string | null;
+      desiredModelId: string | null;
+      desiredVehicle: string | null;
+      last: CreateLeadInput["last"];
+      channel: string;
+    },
+  ): Promise<Lead> {
+    const lead = await this.getLead(leadId);
+    await this.leads.update(leadId, {
+      last: input.last,
+      ...(!lead.email && input.email ? { email: input.email.trim() } : {}),
+      ...(!lead.desiredModelId && !lead.desiredVehicle && input.desiredModelId
+        ? { desiredModelId: input.desiredModelId }
+        : {}),
+      ...(!lead.desiredModelId && !lead.desiredVehicle && !input.desiredModelId && input.desiredVehicle
+        ? { desiredVehicle: input.desiredVehicle.trim() }
+        : {}),
+    });
+    const typed = [
+      input.name.trim() !== lead.name.trim() ? `nome "${input.name.trim()}"` : null,
+      input.phone.replace(/\D/g, "") !== lead.phone.replace(/\D/g, "")
+        ? `telefone ${input.phone.trim()}`
+        : null,
+      input.email && input.email.trim().toLowerCase() !== (lead.email ?? "").toLowerCase()
+        ? `e-mail ${input.email.trim()}`
+        : null,
+    ].filter(Boolean);
+    await this.activities.create({
+      leadId,
+      type: "NOTE",
+      note: [
+        `Preencheu o formulário de novo (${input.channel}) — continuou neste lead em vez de abrir outro.`,
+        typed.length ? `Desta vez informou ${typed.join(", ")}.` : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      createdByUserId: null,
+    });
+    return this.getLead(leadId);
+  }
+
+  /** Campaign marked as sandbox (its leads stay out of the metrics). */
+  async isTestCampaign(campaignLinkId: string): Promise<boolean> {
+    return (await this.links.findById(campaignLinkId))?.isTest ?? false;
   }
 
   listLeads(): Promise<Lead[]> {

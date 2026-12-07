@@ -5,6 +5,7 @@ import type {
   LeadActivity,
   LeadActivityType,
   LeadStatus,
+  LeadTouch,
 } from "./lead.entity";
 
 export interface CampaignLinkRepository {
@@ -47,6 +48,11 @@ export interface LeadRepository {
       wantsOwnVehicle?: boolean | null;
       interestedPlanId?: string | null;
       qualifiedAt?: Date | null;
+      email?: string | null;
+      desiredModelId?: string | null;
+      desiredVehicle?: string | null;
+      /** Last-touch attribution (the visit that brought the lead back). */
+      last?: LeadTouch;
     },
   ): Promise<Lead>;
   delete(id: string): Promise<void>;

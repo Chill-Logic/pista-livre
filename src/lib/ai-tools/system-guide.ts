@@ -176,7 +176,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Link que o cliente preenche (quero alugar / questionário)",
     keywords: [
       "link que o cliente preenche", "quero alugar", "formulário", "questionário", "cadastro pelo cliente",
-      "dados do cliente", "link para mandar ao interessado",
+      "dados do cliente", "link para mandar ao interessado", "lead duplicado", "preencheu duas vezes",
+      "ainda não trabalho com aplicativo",
     ],
     text: [
       "Para quem ainda está conhecendo: a página \"Quero alugar\": {cliente}/quero-alugar — a pessoa deixa nome e telefone e segue para o questionário (qualificação, escolha do plano e cadastro com a CNH). Ao concluir, o cadastro do cliente nasce no sistema e a locação/contrato pode ser feita a partir dele. Para quem já vai fechar, o pré-cadastro ({cliente}/pre-cadastro) pede tudo o que o contrato precisa de uma vez.",

@@ -41,6 +41,8 @@ export interface StartQuestionnaireInput {
   campaignCode?: string | null;
   first: LeadTouch;
   last: LeadTouch;
+  /** Which public form (for the trail when the same person comes back). */
+  channel?: string;
 }
 
 /**
@@ -143,6 +145,36 @@ export class QuestionnaireService {
         last.utmMedium = last.utmMedium || link.utmMedium;
         last.utmCampaign = last.utmCampaign || link.utmCampaign;
       }
+    }
+
+    // Same person filling the form again (closed the tab, lost the link):
+    // continue the open lead and its live session instead of a duplicate.
+    const isTest = campaignLinkId ? await this.crm.isTestCampaign(campaignLinkId) : false;
+    const existing = await this.crm.findOpenLeadByContact({
+      name: input.name,
+      phone: input.phone,
+      email: input.email ?? null,
+      isTest,
+    });
+    if (existing) {
+      await this.crm.recordPublicReturn(existing.id, {
+        name: input.name,
+        phone: input.phone,
+        email: input.email ?? null,
+        desiredModelId: input.desiredModelId ?? null,
+        desiredVehicle: input.desiredVehicle ?? null,
+        last,
+        channel: input.channel ?? "site",
+      });
+      const live = await this.sessions.findLatestByLead(existing.id);
+      if (live && !live.submittedAt && !isSessionExpired(live)) return live;
+      return this.sessions.create({
+        token: this.newToken(),
+        leadId: existing.id,
+        campaignLinkId: campaignLinkId ?? live?.campaignLinkId ?? null,
+        expiresAt: this.expiry(),
+        companyId: await this.companyId(),
+      });
     }
 
     const lead = await this.crm.createLead({
@@ -387,6 +419,7 @@ export class QuestionnaireService {
   ): Promise<RegistrationResult & { token: string }> {
     const data = preRegistrationSchema(today).parse(input);
     const session = await this.startPublic({
+      channel: "pré-cadastro",
       ...start,
       name: data.name,
       phone: data.phone,

@@ -4,6 +4,7 @@ import {
   type CreateLeadInput,
   type Lead,
   type LeadStatus,
+  type LeadTouch,
 } from "@/core/crm/lead.entity";
 import type {
   LeadRepository,
@@ -167,6 +168,10 @@ export class PrismaLeadRepository implements LeadRepository {
       wantsOwnVehicle?: boolean | null;
       interestedPlanId?: string | null;
       qualifiedAt?: Date | null;
+      email?: string | null;
+      desiredModelId?: string | null;
+      desiredVehicle?: string | null;
+      last?: LeadTouch;
     },
   ): Promise<Lead> {
     const row = await this.db.lead.update({
@@ -188,6 +193,21 @@ export class PrismaLeadRepository implements LeadRepository {
           ? { interestedPlanId: data.interestedPlanId }
           : {}),
         ...(data.qualifiedAt !== undefined ? { qualifiedAt: data.qualifiedAt } : {}),
+        ...(data.email !== undefined ? { email: data.email } : {}),
+        ...(data.desiredModelId !== undefined ? { desiredModelId: data.desiredModelId } : {}),
+        ...(data.desiredVehicle !== undefined ? { desiredVehicle: data.desiredVehicle } : {}),
+        ...(data.last
+          ? {
+              lastUtmSource: data.last.utmSource,
+              lastUtmMedium: data.last.utmMedium,
+              lastUtmCampaign: data.last.utmCampaign,
+              lastUtmTerm: data.last.utmTerm,
+              lastUtmContent: data.last.utmContent,
+              lastReferrer: data.last.referrer,
+              lastLanding: data.last.landing,
+              lastTouchAt: data.last.touchAt,
+            }
+          : {}),
       },
       include: withRefs,
     });

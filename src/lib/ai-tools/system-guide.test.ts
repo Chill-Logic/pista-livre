@@ -8,6 +8,7 @@ describe("manual do sistema", () => {
   it("acha a seção pelo jeito que a equipe pergunta", () => {
     assert.equal(first("link que o cliente preenche"), "questionario");
     assert.equal(first("quero alugar"), "questionario");
+    assert.equal(first("lead duplicado"), "questionario");
     assert.equal(first("gerar contrato"), "gerar-contrato");
     assert.equal(first("dar baixa"), "recebimento");
     assert.equal(first("cobrança automática"), "cobranca-automatica");

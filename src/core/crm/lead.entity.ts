@@ -20,6 +20,54 @@ export function isTerminalLeadStatus(status: LeadStatus): boolean {
   return status === "LOST" || status === "WON";
 }
 
+/** Phone as a comparison key: digits only, without the Brazil country code. */
+export function phoneKey(phone: string | null | undefined): string {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  return digits.length >= 12 && digits.startsWith("55") ? digits.slice(2) : digits;
+}
+
+/** E-mail as a comparison key (trimmed, lower case); empty = no e-mail. */
+export function emailKey(email: string | null | undefined): string {
+  return (email ?? "").trim().toLowerCase();
+}
+
+/** First name as a comparison key: lower case, no accents. */
+export function firstNameKey(name: string | null | undefined): string {
+  return (name ?? "")
+    .trim()
+    .split(/\s+/)[0]
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+}
+
+/**
+ * Same contact: same phone (≥ 10 digits) or same e-mail. Alone it only hints
+ * at a duplicate; reusing a lead also needs the name (samePerson).
+ */
+export function sameContact(
+  a: { phone: string; email: string | null },
+  b: { phone: string; email: string | null },
+): boolean {
+  const pa = phoneKey(a.phone);
+  if (pa.length >= 10 && pa === phoneKey(b.phone)) return true;
+  const ea = emailKey(a.email);
+  return ea.length > 0 && ea === emailKey(b.email);
+}
+
+/**
+ * Same contact AND same first name. The public form only reuses a lead on
+ * this: the questionnaire prefills the lead's name and e-mail, so matching by
+ * phone alone would show someone's data to whoever typed their number.
+ */
+export function samePerson(
+  a: { name: string; phone: string; email: string | null },
+  b: { name: string; phone: string; email: string | null },
+): boolean {
+  const name = firstNameKey(a.name);
+  return name.length > 0 && name === firstNameKey(b.name) && sameContact(a, b);
+}
+
 /** Motivos de perda MAPEADOS (checkboxes) — código estável p/ relatório. */
 export const LEAD_LOST_REASONS = [
   { code: "PRICE", label: "Achou caro" },
