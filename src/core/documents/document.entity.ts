@@ -66,6 +66,8 @@ export const ALLOWED_IMAGE_TYPES = [
 export const ALLOWED_DOCUMENT_TYPES = [
   ...ALLOWED_IMAGE_TYPES,
   "application/pdf",
+  // Word (.docx): guardado como veio; a IA lê o texto.
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "text/plain",
   "application/x-pem-file",
   "application/pkix-cert",
@@ -110,6 +112,7 @@ export const AUDIO_EXTENSIONS = [
 // validamos TAMBÉM por extensão (o MIME sozinho não pega).
 export const ALLOWED_DOCUMENT_EXTENSIONS = [
   ".txt",
+  ".docx",
   ".pem",
   ".crt",
   ".cer",
@@ -125,7 +128,7 @@ export const ALLOWED_DOCUMENT_EXTENSIONS = [
 // validation still uses the lists above.
 export const IMAGE_ACCEPT = "image/*";
 export const FILE_ACCEPT =
-  "image/*,audio/*,application/pdf,text/plain,.txt,.pem,.crt,.cer,.der,.key,.csr,.p12,.pfx,.ogg,.opus";
+  "image/*,audio/*,application/pdf,text/plain,.txt,.docx,.pem,.crt,.cer,.der,.key,.csr,.p12,.pfx,.ogg,.opus";
 
 /** An audio file, by MIME or by extension (WhatsApp sends .ogg as octet-stream). */
 export function isAudioFile(contentType: string, filename?: string): boolean {

@@ -33,8 +33,8 @@ async function readFile(req: Request): Promise<{ filename: string; body: Buffer 
 /**
  * POST /api/v1/ai/attachments — multipart (`file`) or JSON `{filename, data
  * (base64)}` → 201 document {id, filename, contentType, size, url, …}. A file
- * for the AI chat: image (JPG/PNG/WebP, 5 MB) or PDF (15 MB), checked by its
- * bytes (HEIC → 422 with how to fix). Kept as a Document owned by who sent it
+ * for the AI chat: image (JPG/PNG/WebP, 5 MB), PDF or Word .docx (15 MB; the
+ * model reads its text), checked by its bytes (HEIC → 422 with how to fix). Kept as a Document owned by who sent it
  * (AI_ATTACHMENT) until a tool files it under a customer. The chat then sends
  * only the ids (`attachmentIds`): the model never carries the bytes.
  */

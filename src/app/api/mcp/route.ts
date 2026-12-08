@@ -2,6 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { container } from "@/infra/container";
+import { textAttachmentBlock } from "@/infra/ai/agent/agent";
 import { prisma } from "@/infra/db/prisma";
 import { isDomainError } from "@/core/shared/errors";
 import { confirmAction } from "@/lib/ai-tools/actions";
@@ -174,10 +175,15 @@ export async function POST(req: Request) {
     );
     // Images a tool hands over (a refund's receipts, the odometer photo) go as
     // MCP image content: the client SEES them, nobody sends them again.
-    const images = (outcome.files ?? [])
-      .filter((f) => f.mediaType !== "application/pdf")
+    // The text of a Word file goes as text.
+    const files = outcome.files ?? [];
+    const images = files
+      .filter((f) => f.mediaType.startsWith("image/"))
       .map((f) => ({ type: "image" as const, data: f.data.toString("base64"), mimeType: f.mediaType }));
-    return { content: [{ type: "text" as const, text: outcome.content }, ...images], isError: !outcome.ok };
+    const texts = files
+      .filter((f) => f.mediaType === "text/plain")
+      .map((f) => ({ type: "text" as const, text: textAttachmentBlock(f) }));
+    return { content: [{ type: "text" as const, text: outcome.content }, ...images, ...texts], isError: !outcome.ok };
   });
 
   const transport = new WebStandardStreamableHTTPServerTransport({

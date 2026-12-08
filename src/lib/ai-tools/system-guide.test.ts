@@ -37,6 +37,10 @@ describe("manual: novas seções", () => {
     assert.equal(first("enviar para revisão do parceiro"), "contrato-de-parceiro");
     assert.equal(first("onde fica o manual"), "manual");
   });
+  it("acha onde diz que o Livrinho lê Word", () => {
+    assert.equal(first("mandar word para o livrinho"), "documentos");
+    assert.equal(first("arquivo docx"), "documentos");
+  });
   it("acha o cálculo do repasse do parceiro", () => {
     assert.equal(first("calcular repasse"), "repasse-do-parceiro");
     assert.equal(first("extrato do parceiro"), "repasse-do-parceiro");

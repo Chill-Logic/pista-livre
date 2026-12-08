@@ -5,8 +5,9 @@ import { RECENT_ATTACHMENT_DAYS } from "./attachment-constants";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import type { AgentAttachment, AgentAttachmentType } from "@/infra/ai/agent/agent";
+import { DOCX_MIME, docxToText, isDocx } from "./docx";
 
-/** Photos the models read well, and PDFs. */
+/** Photos the models read well, PDFs and Word files (.docx, read as text). */
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const PDF_MAX_BYTES = 15 * 1024 * 1024;
 /** Per message, and for the whole conversation the model sees again. */
@@ -55,6 +56,7 @@ const EXTENSION: Record<AgentAttachmentType, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "application/pdf": "pdf",
+  "text/plain": "txt",
 };
 
 /** A readable name with the extension of what the file really is. */
@@ -72,13 +74,14 @@ export async function saveAiAttachment(
   userId: string,
   file: { filename: string; body: Buffer },
 ): Promise<Document> {
+  if (isDocx(file.body)) return saveDocx(userId, file);
   const type = sniffAttachmentType(file.body);
   if (type === "heic") {
     throw new ValidationError("Foto em HEIC (iPhone) não é lida pela IA. Envie em JPG ou PNG (no iPhone: Ajustes › Câmera › Formatos › Mais compatível).");
   }
   if (!type) {
     const audio = sniffAudio(file.body);
-    if (!audio) throw new ValidationError("Envie uma imagem (JPG, PNG, WebP), um PDF ou um áudio.");
+    if (!audio) throw new ValidationError("Envie uma imagem (JPG, PNG, WebP), um PDF, um Word (.docx) ou um áudio.");
     if (file.body.byteLength > AUDIO_MAX_BYTES) throw new ValidationError("Áudio acima de 15 MB.");
     const base = file.filename.replace(/\.[^./\\]+$/, "").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80);
     return container.documents.attach({
@@ -106,8 +109,34 @@ export async function saveAiAttachment(
 }
 
 /**
+ * A Word file (.docx): kept as it came (the original goes to the record), and
+ * the model reads its text. One without text is refused here, not later.
+ */
+async function saveDocx(userId: string, file: { filename: string; body: Buffer }): Promise<Document> {
+  if (file.body.byteLength > PDF_MAX_BYTES) throw new ValidationError("Arquivo do Word acima de 15 MB.");
+  if (!(await docxToText(file.body))) {
+    throw new ValidationError("Não consegui ler texto nesse Word. Se ele for só imagem, envie em PDF ou foto.");
+  }
+  const base = file.filename.replace(/\.[^./\\]+$/, "").replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80);
+  return container.documents.attach({
+    ownerType: "AI_ATTACHMENT",
+    ownerId: userId,
+    categoryId: null,
+    filename: `${base || "documento"}.docx`,
+    contentType: DOCX_MIME,
+    body: file.body,
+  });
+}
+
+/** A Word file as the model reads it: its text (null = no text). */
+async function docxAttachment(doc: { id: string; filename: string }, data: Buffer): Promise<AgentAttachment | null> {
+  const text = await docxToText(data);
+  return text ? { id: doc.id, filename: doc.filename, mediaType: "text/plain", data: Buffer.from(text, "utf8") } : null;
+}
+
+/**
  * The files of a conversation, as the model reads them. Staff read every
- * document anyway; still, only images and PDFs, and only what exists.
+ * document anyway; still, only images, PDFs and Word (as text), and only what exists.
  */
 export async function loadAiAttachments(ids: string[]): Promise<AgentAttachment[]> {
   const unique = [...new Set(ids)].slice(0, MAX_ATTACHMENTS_PER_CHAT);
@@ -122,8 +151,14 @@ export async function loadAiAttachments(ids: string[]): Promise<AgentAttachment[
     if (doc.contentType.startsWith("audio/")) continue;
     const data = await container.documents.readFile(doc.storageKey);
     if (!data) throw new ValidationError(`Não foi possível ler o anexo "${doc.filename}".`);
+    if (isDocx(data)) {
+      const text = await docxAttachment(doc, data);
+      if (!text) throw new ValidationError(`Não consegui ler o texto do Word "${doc.filename}".`);
+      files.push(text);
+      continue;
+    }
     const type = sniffAttachmentType(data);
-    if (!type || type === "heic") throw new ValidationError(`O anexo "${doc.filename}" não é imagem nem PDF.`);
+    if (!type || type === "heic") throw new ValidationError(`O anexo "${doc.filename}" não é imagem, PDF nem Word.`);
     files.push({ id: doc.id, filename: doc.filename, mediaType: type, data });
   }
   return files;
@@ -147,6 +182,12 @@ export async function loadToolFiles(ids: string[]): Promise<{ files: AgentAttach
   for (const doc of docs) {
     if (doc.contentType.startsWith("audio/")) continue;
     const data = await container.documents.readFile(doc.storageKey).catch(() => null);
+    if (data && isDocx(data)) {
+      const text = await docxAttachment(doc, data);
+      if (text) files.push(text);
+      else skipped.push(doc.filename);
+      continue;
+    }
     const type = data ? sniffAttachmentType(data) : null;
     const max = type === "application/pdf" ? PDF_MAX_BYTES : IMAGE_MAX_BYTES;
     if (!data || !type || type === "heic" || data.byteLength > max) {

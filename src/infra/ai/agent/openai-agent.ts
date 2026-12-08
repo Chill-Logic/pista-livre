@@ -3,6 +3,7 @@ import { OPENAI_CHAT_ENDPOINT, openAiUsage, type OpenAiChatUsage } from "../open
 import {
   DEFAULT_MAX_STEPS,
   attachmentCaption,
+  textAttachmentBlock,
   toolFilesCaption,
   type AgentAttachment,
   type AgentRunInput,
@@ -16,7 +17,8 @@ type UserPart =
 
 /** The files inline (images as data URLs, PDFs as files). */
 function fileParts(files: AgentAttachment[]): UserPart[] {
-  return files.map((f) => {
+  return files.map((f): UserPart => {
+    if (f.mediaType === "text/plain") return { type: "text", text: textAttachmentBlock(f) };
     const dataUrl = `data:${f.mediaType};base64,${f.data.toString("base64")}`;
     return f.mediaType === "application/pdf"
       ? { type: "file", file: { filename: f.filename, file_data: dataUrl } }

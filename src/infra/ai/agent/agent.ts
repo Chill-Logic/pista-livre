@@ -17,9 +17,18 @@ export interface AgentAttachment {
   data: Buffer;
 }
 
-/** What every provider reads: photos and PDFs. */
-export const AGENT_ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+/**
+ * What every provider reads: photos, PDFs and text. `text/plain` is the text
+ * taken out of a Word file (.docx): `data` is that text in UTF-8, and it goes
+ * to the model as text, not as a file.
+ */
+export const AGENT_ATTACHMENT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf", "text/plain"] as const;
 export type AgentAttachmentType = (typeof AGENT_ATTACHMENT_TYPES)[number];
+
+/** A text attachment (from a Word file) as the model reads it: its name, its id and the text. */
+export function textAttachmentBlock(file: AgentAttachment): string {
+  return `[Texto do arquivo Word "${file.filename}" · anexo_id ${file.id}]\n${file.data.toString("utf8")}`;
+}
 
 /** Earlier turns of the conversation, as plain text (provider-neutral). */
 export interface AgentHistoryItem {

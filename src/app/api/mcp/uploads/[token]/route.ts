@@ -63,7 +63,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const out = {
       anexo_id: doc.id,
       nome: doc.filename,
-      tipo: doc.contentType === "application/pdf" ? "PDF" : doc.contentType.startsWith("audio/") ? "áudio" : "imagem",
+      tipo: doc.contentType === "application/pdf" ? "PDF" : doc.contentType.startsWith("audio/") ? "áudio" : doc.contentType.includes("wordprocessingml") ? "Word" : "imagem",
     };
     await container.aiPermissions.audit({
       channel: "mcp", method: "attachment.upload", userId: user.id, ...meta,

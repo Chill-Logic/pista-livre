@@ -3,6 +3,7 @@ import { GEMINI_ENDPOINT, geminiUsage, type GeminiUsageMeta } from "../gemini-ll
 import {
   DEFAULT_MAX_STEPS,
   attachmentCaption,
+  textAttachmentBlock,
   toolFilesCaption,
   type AgentAttachment,
   type AgentRunInput,
@@ -19,11 +20,18 @@ type Part = {
 };
 type Content = { role: "user" | "model"; parts: Part[] };
 
+/** A file inline; the text of a Word file goes as text. */
+function filePart(f: AgentAttachment): Part {
+  return f.mediaType === "text/plain"
+    ? { text: textAttachmentBlock(f) }
+    : { inlineData: { mimeType: f.mediaType, data: f.data.toString("base64") } };
+}
+
 /** The files (inline) + their caption + the text. */
 function userParts(text: string, files: AgentAttachment[] | undefined): Part[] {
   if (!files?.length) return [{ text }];
   return [
-    ...files.map((f) => ({ inlineData: { mimeType: f.mediaType, data: f.data.toString("base64") } })),
+    ...files.map(filePart),
     { text: attachmentCaption(files) },
     { text },
   ];
@@ -95,7 +103,7 @@ export async function runGeminiAgent(model: string, apiKey: string, input: Agent
       });
       if (outcome.ok && outcome.files?.length) {
         returned.push(
-          ...outcome.files.map((f) => ({ inlineData: { mimeType: f.mediaType, data: f.data.toString("base64") } })),
+          ...outcome.files.map(filePart),
           { text: toolFilesCaption(call.name, outcome.files) },
         );
       }

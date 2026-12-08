@@ -25,7 +25,8 @@ async function prepareFiles(client: Anthropic, files: AgentAttachment[]) {
   const sources = new Map<string, Source>();
   const uploaded: string[] = [];
   for (const file of files) {
-    if (sources.has(file.id)) continue;
+    // Text (from a Word file) goes inline as a text document: nothing to upload.
+    if (sources.has(file.id) || file.mediaType === "text/plain") continue;
     try {
       const meta = await client.files.upload({
         file: await toFile(file.data, file.filename, { type: file.mediaType }),
@@ -48,6 +49,13 @@ async function prepareFiles(client: Anthropic, files: AgentAttachment[]) {
 function fileBlocks(files: AgentAttachment[] | undefined, sources: Map<string, Source>): Anthropic.Beta.BetaContentBlockParam[] {
   if (!files?.length) return [];
   const blocks: Anthropic.Beta.BetaContentBlockParam[] = files.map((f) => {
+    if (f.mediaType === "text/plain") {
+      return {
+        type: "document",
+        title: f.filename,
+        source: { type: "text", media_type: "text/plain", data: f.data.toString("utf8") },
+      };
+    }
     const source = sources.get(f.id)!;
     if (f.mediaType === "application/pdf") {
       return {
