@@ -163,6 +163,31 @@ export class PartnerProposalService {
     }
   }
 
+  /**
+   * "Enviar para assinatura" on a version already SENT to the partner (the
+   * deal closed outside app.parceiro): the same frozen version, recorded as
+   * ACCEPTED by the company, goes to signature with all its documents in one
+   * envelope. Terms changed since it was sent = send a new version instead.
+   */
+  async acceptByCompanyAndSign(contractId: string, versionId: string, userId: string): Promise<string> {
+    const version = await this.version(contractId, versionId);
+    if (version.status !== "PROPOSED") {
+      throw new ValidationError("Só a versão aguardando o parceiro pode ser enviada direto para assinatura.");
+    }
+    const contract = await this.contract(contractId);
+    if (!sameTerms(termsSnapshot(contract), version.terms)) {
+      throw new ValidationError("Os termos mudaram desde o envio desta versão: envie uma nova versão.");
+    }
+    const ok = await this.repo.decideVersion(version.id, "PROPOSED", {
+      status: "ACCEPTED",
+      decisionNote: "Aceita pela locadora: combinado fechado por fora, enviado direto para assinatura.",
+    });
+    if (!ok) throw new ConflictError("Esta versão já foi decidida.");
+    await this.repo.supersedeAccepted(contractId, version.id);
+    await this.repo.setAcceptedVersion(contractId, version.id);
+    return this.requestSignature(contractId, version.id, userId);
+  }
+
   /** The staff takes back a pending proposal. */
   async withdraw(contractId: string, versionId: string): Promise<void> {
     const version = await this.version(contractId, versionId);

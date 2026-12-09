@@ -1123,7 +1123,7 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
   decidedIp, signatureRequestId, document}], acceptedVersionId, acceptedMatchesTerms}`; `POST
   /partner-contracts/:id/proposals {html}` → 201 versão (congela termos, veículos e o PDF do texto; só rascunho; cada
   veículo precisa da locação oferecida; uma pendente vira WITHDRAWN); `POST …/proposals/:versionId/withdraw` → 204;
-  `POST …/proposals/:versionId/signature` → 201 `{signatureRequestId}` (só a ACEITA; cria o pedido em rascunho com o
+  `POST …/proposals/:versionId/signature {acceptByCompany?}` → 201 `{signatureRequestId}` (só a ACEITA, ou a ENVIADA com `acceptByCompany: true`, que vira aceita pela locadora; cria o pedido em rascunho com o
   PDF e o parceiro como signatário — a tela de Assinaturas completa e envia ao Clicksign; 409 se já existe). Mudar um
   termo do rascunho retira a pendente. **Ativar exige a versão aceita idêntica aos termos atuais** (422). Contrato
   ativo: termos travados (só a saída de veículo e o encerramento); veículo novo só em rascunho. Na base lucro

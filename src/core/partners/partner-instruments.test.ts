@@ -81,6 +81,14 @@ describe("proposta e assinatura levam os documentos do contrato", () => {
       },
       findVersion: async (id: string) => versions.find((v) => v.id === id) ?? null,
       setVersionSignature: async () => undefined,
+      decideVersion: async (id: string, from: string, data: Partial<PartnerContractVersion>) => {
+        const v = versions.find((x) => x.id === id);
+        if (!v || v.status !== from) return false;
+        Object.assign(v, data);
+        return true;
+      },
+      supersedeAccepted: async () => undefined,
+      setAcceptedVersion: async () => undefined,
     };
     const documents = {
       generate: async () => ({ ...contract, documentId: "doc-contrato" }),
@@ -113,6 +121,18 @@ describe("proposta e assinatura levam os documentos do contrato", () => {
     assert.deepEqual(t.signatureCalls, [
       { documentId: "doc-contrato", attachedDocumentIds: ["doc-t1"], name: "Contrato PAR-ITALO (versão 1) — Italo", createdByUserId: "u1" },
     ]);
+  });
+
+  it("versão enviada vai direto para assinatura, aceita pela locadora, com os dois PDFs", async () => {
+    const term: PartnerContractInstrument = { id: "t1", contractId: "c1", kind: "CONTRIBUTION_TERM", title: null, documentId: null, documentGeneratedAt: null, createdAt: new Date() };
+    const t = setup([term]);
+    const version = await t.service.propose("c1", "<p>contrato</p>", "u1");
+    version.status = "PROPOSED";
+    assert.equal(await t.service.acceptByCompanyAndSign("c1", version.id, "u1"), "sig1");
+    assert.equal(version.status, "ACCEPTED");
+    assert.match(version.decisionNote ?? "", /Aceita pela locadora/);
+    assert.deepEqual(t.signatureCalls[0]?.attachedDocumentIds, ["doc-t1"]);
+    await assert.rejects(t.service.acceptByCompanyAndSign("c1", version.id, "u1"), /aguardando o parceiro/);
   });
 
   it("sem documentos extras, nada muda", async () => {
