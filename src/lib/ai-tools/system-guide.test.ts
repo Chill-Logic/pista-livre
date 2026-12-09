@@ -41,6 +41,9 @@ describe("manual: novas seções", () => {
     assert.equal(first("mandar word para o livrinho"), "documentos");
     assert.equal(first("arquivo docx"), "documentos");
   });
+  it("acha que o Livrinho vê o contrato e os termos juntos", () => {
+    assert.equal(first("livrinho vê os termos"), "contrato-de-parceiro");
+  });
   it("acha o cálculo do repasse do parceiro", () => {
     assert.equal(first("calcular repasse"), "repasse-do-parceiro");
     assert.equal(first("extrato do parceiro"), "repasse-do-parceiro");

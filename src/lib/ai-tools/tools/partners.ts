@@ -2,6 +2,7 @@ import { z } from "zod";
 import { matchesSearch } from "@/core/shared/search";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
+import { instrumentTitle } from "@/core/partners/partner.entity";
 import { prisma } from "@/infra/db/prisma";
 import { env } from "@/infra/config/env";
 import { calendarPartsInBrasilia } from "@/core/shared/date";
@@ -108,7 +109,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "ver_contrato_de_parceiro",
     title: "Ver contrato de parceiro",
     description:
-      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, repasse (recorrência e dia; sempre feito por fora), quem paga cada despesa (manutenção, seguro, rastreador, IPVA, multas), vigência, situação, os veículos (com valor de aquisição, valor e recorrência da locação oferecida e período no contrato) e se já tem PDF gerado.",
+      "Termos de um contrato de parceiro pelo id ou código (PAR-…): tipo (investimento ou administração), aporte, base e percentual do parceiro, taxa da empresa, repasse (recorrência e dia; sempre feito por fora), quem paga cada despesa (manutenção, seguro, rastreador, IPVA, multas), vigência, situação, os veículos (com valor de aquisição, valor e recorrência da locação oferecida e período no contrato), se já tem PDF gerado e os `documentos` (o contrato e os termos, como o termo de aporte) com o rascunho_id do texto de cada um, para ler com ler_documento.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -118,10 +119,22 @@ export const PARTNER_TOOLS: AiTool[] = [
       const all = await container.partners.listContracts();
       const c = all.find((x) => x.id === id || x.code === id.toUpperCase());
       if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
-      const [partner, names] = await Promise.all([
+      const [partner, names, contractDraft, instruments] = await Promise.all([
         container.partners.getById(c.partnerId),
         plates(c.vehicles.map((v) => v.vehicleId)),
+        container.contractDrafts.findForPartnerContract(c.id),
+        container.partners.listInstruments(c.id),
       ]);
+      // The texts of the deal: the contract and each term (null = not opened yet).
+      const documentos = [
+        { titulo: "Contrato", rascunho_id: contractDraft?.id ?? null },
+        ...(await Promise.all(
+          instruments.map(async (instrument) => ({
+            titulo: instrumentTitle(instrument),
+            rascunho_id: (await container.contractDrafts.findForPartnerInstrument(instrument.id))?.id ?? null,
+          })),
+        )),
+      ];
       return {
         id: c.id,
         codigo: c.code,
@@ -165,6 +178,7 @@ export const PARTNER_TOOLS: AiTool[] = [
           saiu_em: v.leftAt,
         })),
         pdf_gerado_em: c.documentGeneratedAt,
+        documentos,
       };
     },
   },

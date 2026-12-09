@@ -32,6 +32,8 @@ import { confirmationFromReads } from "@/lib/ai-tools/fuzzy-fallback";
 import { prisma } from "@/infra/db/prisma";
 import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
 import { describePage } from "./page-context";
+import { loadPartnerDocuments } from "./partner-documents";
+import { partnerDocumentsContext } from "./partner-documents-context";
 import {
   MAX_ATTACHMENTS_PER_CHAT,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -140,6 +142,7 @@ function systemPrompt(mode: AiToolDocument["mode"]): string {
           "Este é um RASCUNHO VIVO: o texto e os termos ficam salvos no sistema e a tela atualiza enquanto vocês conversam, até alguém clicar em \"Enviar para revisão do parceiro\" ou \"Enviar para assinatura\" (isso é sempre da pessoa).",
           "Os termos (tipo, forma de repasse, repasse por veículo, taxa de manutenção, taxa, recorrência e dia do repasse, quem paga cada despesa, vigência), a calculadora e os veículos mudam com ajustar_contrato_de_parceiro (contrato_id do contexto) — direto, sem confirmação. Quando mudar um termo, ajuste também a cláusula correspondente no texto (substituir_trecho), para o texto e o cadastro dizerem a mesma coisa.",
           "ANEXOS NO CONTRATO DE PARCEIRO: um contrato antigo, um acordo assinado, um print da conversa, o CRLV ou a proposta do parceiro são fonte para ESTRUTURAR este contrato — aplique o combinado neles aos termos/calculadora/veículos (ajustar_contrato_de_parceiro) e às cláusulas do texto, e diga em uma frase o que veio de qual anexo. Se o anexo contradiz o que já está no rascunho, pergunte qual vale antes de trocar.",
+          "O contrato de parceiro pode ter mais de um documento (o contrato e os termos, como o termo de aporte), listados no contexto com o rascunho_id de cada um. Antes de responder sobre o que foi combinado ou de mudar uma regra, leia os documentos em que ela aparece (ler_documento com o rascunho_id); quando a mesma regra estiver em mais de um, mude em todos e diga em quais mexeu.",
           "O repasse ao parceiro é sempre feito por fora: o sistema nunca paga ninguém.",
         ]
       : []),
@@ -298,6 +301,8 @@ export const POST = apiRoute(async (req) => {
     if (!partnerContractId) throw new ValidationError("Informe o contrato de parceiro.");
     await container.partners.getContract(partnerContractId); // 404
   }
+  // The contract and its terms are one deal: the agent sees all of them, not only the open tab.
+  const partnerDocuments = partnerContractId ? await loadPartnerDocuments(partnerContractId, staff.id) : [];
   const rentalId = typeof body.rentalId === "string" && body.rentalId ? body.rentalId : null;
   const leadId = typeof body.leadId === "string" && body.leadId ? body.leadId : null;
   const origin: AiUsageOrigin = mode === "general"
@@ -364,6 +369,7 @@ export const POST = apiRoute(async (req) => {
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
+    partnerDocumentsContext(partnerDocuments, draft?.id ?? null),
     leadId && `Lead de origem: id ${leadId}.`,
   ]
     .filter(Boolean)
