@@ -23,6 +23,7 @@ import {
   whatsappRules,
 } from "@/lib/ai-tools/whatsapp-surface";
 import { apiErrorResponse, apiRoute, preflight, resolveStaffOrServiceCaller } from "@/lib/api-v1";
+import { customerModeFor } from "@/lib/support/customer-mode";
 import { handleCustomerChat } from "@/lib/support/support-chat";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
@@ -243,6 +244,32 @@ export const POST = apiRoute(async (req) => {
     );
   }
   const staff = caller.staff;
+  // "modo cliente" in the bot's private chat: someone of the team tests the
+  // Estagiário from their own number (only when it is also a customer's).
+  const privateChat = body.conversation as { id?: unknown; group?: unknown } | undefined;
+  if (
+    body.surface === "whatsapp" &&
+    staff.actingPhone &&
+    privateChat?.group === false &&
+    typeof privateChat.id === "string"
+  ) {
+    const text = typeof body.message === "string" ? clipMessage(body.message) : "";
+    const customerMode = await customerModeFor(staff, staff.actingPhone, text);
+    if (customerMode === "customer") {
+      return NextResponse.json(
+        await handleCustomerChat({
+          clientId: staff.clientId ?? "",
+          phone: staff.actingPhone,
+          chatId: privateChat.id,
+          contactName: typeof body.contactName === "string" ? body.contactName.slice(0, 120) : null,
+          messageId: typeof body.messageId === "string" ? body.messageId.slice(0, 200) : null,
+          text,
+          files: Array.isArray(body.files) ? (body.files as { name: string; base64: string }[]) : [],
+        }),
+      );
+    }
+    if (customerMode) return NextResponse.json({ reply: customerMode.reply });
+  }
   const mode: ChatMode =
     body.mode === "general"
       ? "general"

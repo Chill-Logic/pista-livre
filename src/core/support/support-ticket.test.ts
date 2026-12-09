@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  customerModeCommand,
   durationLabel,
   farewellText,
   signedStaffText,
@@ -156,5 +157,16 @@ describe("assinatura da equipe e despedida", () => {
     assert.match(farewellText(at("2026-12-09T13:00:00Z")), /Um ótimo dia/); // 10h
     assert.match(farewellText(at("2026-12-09T18:00:00Z")), /Uma ótima tarde/); // 15h
     assert.match(farewellText(at("2026-12-10T01:00:00Z")), /Uma ótima noite/); // 22h
+  });
+});
+
+describe("modo cliente no privado", () => {
+  it("liga e desliga só com o comando exato", () => {
+    assert.equal(customerModeCommand("Modo cliente"), "on");
+    assert.equal(customerModeCommand("modo cliente!"), "on");
+    assert.equal(customerModeCommand("modo equipe"), "off");
+    assert.equal(customerModeCommand("Sair do modo cliente."), "off");
+    assert.equal(customerModeCommand("o modo cliente é bom?"), null);
+    assert.equal(customerModeCommand("cliente"), null);
   });
 });

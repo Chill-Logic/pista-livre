@@ -296,3 +296,22 @@ export function farewellText(now: Date): string {
   const wish = h >= 5 && h < 12 ? "Um ótimo dia" : h >= 12 && h < 18 ? "Uma ótima tarde" : "Uma ótima noite";
   return `Obrigado por conversar com a gente. Qualquer coisa, é só chamar por aqui. ${wish} para você! 😊`;
 }
+
+/** How long "modo cliente" lasts when nobody turns it off. */
+export const CUSTOMER_MODE_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * "modo cliente" / "modo equipe" in the bot's private chat: someone of the team
+ * whose number is also a customer's tests the Estagiário from their own phone.
+ */
+export function customerModeCommand(text: string): "on" | "off" | null {
+  const t = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[.!]+$/, "")
+    .trim();
+  if (/^modo cliente$/.test(t)) return "on";
+  if (/^(modo|sair do modo) (equipe|operador|livrinho|normal)$|^sair do modo cliente$/.test(t)) return "off";
+  return null;
+}

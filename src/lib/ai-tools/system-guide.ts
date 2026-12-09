@@ -82,7 +82,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "atendimento", "atendimentos", "estagiário", "estagiario", "whatsapp do cliente", "cliente no whatsapp", "chat do cliente",
       "protocolo", "número de atendimento", "assumir atendimento", "assumir", "encerrar atendimento", "devolver ao estagiário",
-      "cliente pediu atendimento", "falar com a equipe", "responder cliente", "assinatura", "despedida", "sla", "tempo de espera", "chatwoot", "inbox",
+      "cliente pediu atendimento", "falar com a equipe", "responder cliente", "assinatura", "despedida", "modo cliente", "testar estagiário", "sla", "tempo de espera", "chatwoot", "inbox",
     ],
     text: [
       "O cliente escreve para o mesmo número do bot (o estagiário). Ele se apresenta como \"Estagiário\" e faz o que o portal faz, só da conta da pessoa: cobranças e link para pagar, extrato do aluguel, reembolso, pedido de manutenção, troca de óleo (quando é por conta dele), notas fiscais e chave pix. Pedido que grava algo (reembolso, manutenção, óleo, chave pix) só sai depois do \"sim\" do cliente, com km e foto do painel como no portal.",
@@ -94,6 +94,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Resposta pela tela sai assinada com o seu primeiro nome em negrito (\"*Karina, disse:*\"), para o cliente saber que agora é uma pessoa e não o estagiário.",
       "\"Devolver ao estagiário\" continua o mesmo protocolo com o bot, visível de novo para todos. \"Encerrar\" fecha (com observação opcional) e, com \"Enviar despedida ao cliente\" ligado (padrão), o estagiário agradece a conversa e diz que é só chamar; a próxima mensagem do cliente abre um protocolo novo.",
       "Quem responder pelo próprio celular do estagiário (ou WhatsApp Web) também cala o bot naquela conversa: o atendimento passa para a equipe sozinho.",
+      "Para testar o que o cliente vê: no privado do bot, mande \"modo cliente\" (seu número precisa estar no cadastro de um cliente, pode ser de teste). Por 2 horas quem responde é o Estagiário, só com os dados desse cliente; \"modo equipe\" volta para o Livrinho.",
       "No topo da tela ficam os números do período (hoje, 7 ou 30 dias): quantos atendimentos, quantos o estagiário resolveu sozinho, tempo até a equipe assumir, tempo até a primeira resposta, tempo até resolver, espera mais antiga agora e os assuntos mais pedidos. São números da equipe toda, sem separar por pessoa.",
     ].join("\n"),
   },
