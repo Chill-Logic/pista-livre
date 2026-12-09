@@ -28,7 +28,9 @@ const EVENT_LABEL: Record<string, string> = {
 export const STATUS_FILTERS: Record<string, Prisma.SupportTicketWhereInput> = {
   waiting: { status: "WAITING_TEAM" },
   human: { status: "HUMAN" },
-  bot: { status: "BOT" },
+  // Everything the Estagiário handled on its own (open with it, or closed without
+  // anyone of the team taking it): visible to the whole team, to evaluate it.
+  bot: { assignedUserId: null, status: { in: ["BOT", "CLOSED"] } },
   closed: { status: "CLOSED" },
   open: { status: { not: "CLOSED" } },
   all: {},

@@ -282,7 +282,8 @@ export async function returnToBot(ticketId: string, userId: string, now = new Da
   if (ticket.status === "CLOSED") throw new ConflictError("Este atendimento já foi encerrado.");
   const updated = await prisma.supportTicket.update({
     where: { id: ticketId },
-    data: { status: "BOT", lastMessageAt: now },
+    // Back with the Estagiário = back in everyone's list (only an assumed ticket is private).
+    data: { status: "BOT", assignedUserId: null, lastMessageAt: now },
   });
   await logEvent(ticketId, "RETURNED", { userId });
   publish(updated);

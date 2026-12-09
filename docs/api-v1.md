@@ -1262,7 +1262,7 @@ O cliente escreve para o mesmo número do bot. A ponte chama `POST /api/v1/ai/ch
 
 Telas (Bearer da equipe). **Atendimento assumido é privado de quem assumiu**: não aparece para os outros (404) e não pode ser tomado (409).
 
-- `GET /support/tickets?status=open|waiting|human|bot|closed|all&q=&page=&pageSize=` → `{items, total, counts:{waiting,human,bot,closed,open}}`.
+- `GET /support/tickets?status=open|waiting|human|bot|closed|all&q=&page=&pageSize=` → `{items, total, counts:{waiting,human,bot,closed,open}}`. `bot` = o que o estagiário atendeu sozinho (aberto com ele ou encerrado sem ninguém assumir), visível para toda a equipe; devolver ao estagiário tira o dono do atendimento.
 - `GET /support/tickets/:id` → conversa: `messages` (com `attachments`), `events` (com `label`), `rentals`, `previous`.
 - `POST /support/tickets/:id/assume` · `/return` · `/close {note?, farewell?}` → o atendimento atualizado. `farewell` (padrão `true`): o estagiário manda a despedida ao cliente; se ela falhar, o encerramento vale e a mensagem fica `FAILED`.
 - `POST /support/tickets/:id/messages {text}` → envia pelo número do bot assinada com o primeiro nome (`*Karina, disse:*` + linha em branco; o atendimento guarda o texto sem a assinatura) (`POST /bot/direct-messages` da ponte); falha da ponte = 502 `PROVIDER_ERROR` com a mensagem guardada como `FAILED`. Escrever num atendimento sem dono o assume.
