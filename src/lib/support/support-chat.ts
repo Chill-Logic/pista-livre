@@ -32,6 +32,8 @@ export interface CustomerChatInput {
   messageId: string | null;
   text: string;
   files: { name: string; base64: string }[];
+  /** The voice note itself (private chat): kept on the ticket to be played; `text` is its transcription. */
+  audio?: { base64: string; mimeType: string | null; seconds: number | null } | null;
 }
 
 export type CustomerChatReply = { reply: string; silent?: undefined } | { reply: ""; silent: true };
@@ -41,6 +43,9 @@ const HISTORY_MESSAGES = 20;
 const MAX_FILES = 5;
 const IMAGE_MAX = 5 * 1024 * 1024;
 const PDF_MAX = 15 * 1024 * 1024;
+const AUDIO_MAX = 16 * 1024 * 1024;
+/** Only photos/PDFs go to the model and to the tools (a voice note is for the team to play). */
+const NOT_AUDIO: Prisma.DocumentWhereInput = { NOT: { contentType: { startsWith: "audio/" } } };
 
 const UNKNOWN_REPLY =
   "Oi! Sou o Estagiário da Pista Livre. Não achei um cadastro com este número, então já chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
@@ -112,6 +117,47 @@ async function saveFiles(ticketId: string, customerId: string | null, files: Cus
   return { ids, skipped };
 }
 
+/**
+ * The voice note itself, kept on the ticket so the team can PLAY it on the
+ * screen (the transcription is the message's text; when it failed, this is
+ * the only way to know what was said). Stored as MP3 by the document service.
+ * Named by the WhatsApp message id, so a retry of the bridge keeps one copy.
+ */
+async function saveAudio(
+  ticketId: string,
+  customerId: string | null,
+  audio: CustomerChatInput["audio"],
+  messageId: string | null,
+): Promise<string | null> {
+  if (!audio || typeof audio.base64 !== "string" || !audio.base64) return null;
+  const body = Buffer.from(audio.base64, "base64");
+  if (body.byteLength === 0 || body.byteLength > AUDIO_MAX) return null;
+  const mime = typeof audio.mimeType === "string" && audio.mimeType.startsWith("audio/") ? audio.mimeType.split(";")[0].trim() : "audio/ogg";
+  const ext = ({ "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav", "audio/webm": "webm" } as Record<string, string>)[mime] ?? "ogg";
+  const tag = (messageId ?? String(Date.now())).replace(/[^A-Za-z0-9]/g, "").slice(-12) || "audio";
+  const base = `audio-${tag}`;
+  const existing = await prisma.document.findFirst({
+    where: { ownerType: "SUPPORT_TICKET", ownerId: ticketId, filename: { startsWith: base } },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  try {
+    const doc = await container.documents.attach({
+      ownerType: "SUPPORT_TICKET",
+      ownerId: ticketId,
+      categoryId: null,
+      filename: `${base}.${ext}`,
+      contentType: mime,
+      body,
+      uploadedByCustomerId: customerId,
+    });
+    return doc.id;
+  } catch (error) {
+    console.warn("[support] áudio do cliente não foi guardado:", (error as Error).message);
+    return null;
+  }
+}
+
 type Pending = { tool: string; summary: string; payload: unknown; createdAt: string };
 const PENDING_TTL_MS = 30 * 60 * 1000;
 
@@ -155,12 +201,13 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
   if (await messageByExternalId(ticket.id, input.messageId)) return SILENT;
 
   const files = await saveFiles(ticket.id, customer?.id ?? null, input.files);
-  const text = input.text.trim() || (files.ids.length ? "[mandou anexo]" : "");
+  const audioId = await saveAudio(ticket.id, customer?.id ?? null, input.audio, input.messageId);
+  const text = input.text.trim() || (files.ids.length ? "[mandou anexo]" : audioId ? "[mandou áudio]" : "");
   await addMessage(ticket.id, {
     author: "CUSTOMER",
     text: text || "[mensagem sem texto]",
     externalId: input.messageId,
-    attachmentIds: files.ids,
+    attachmentIds: audioId ? [...files.ids, audioId] : files.ids,
   });
 
   // Someone of the team has it: the bot stays quiet, the screen shows the message.
@@ -223,7 +270,7 @@ async function executePending(ticket: Ticket, customerId: string, pending: Pendi
 
 async function toolContext(ticket: Ticket, customerId: string): Promise<CustomerToolContext> {
   const docs = await prisma.document.findMany({
-    where: { ownerType: "SUPPORT_TICKET", ownerId: ticket.id },
+    where: { ownerType: "SUPPORT_TICKET", ownerId: ticket.id, ...NOT_AUDIO },
     select: { id: true },
   });
   return { customerId, ticketId: ticket.id, fileIds: new Set(docs.map((d) => d.id)) };
@@ -296,7 +343,7 @@ async function runCustomerAgent(
   }));
   // The model SEES this message's files and the newest earlier ones of the ticket.
   const allFiles = await prisma.document.findMany({
-    where: { ownerType: "SUPPORT_TICKET", ownerId: ticket.id },
+    where: { ownerType: "SUPPORT_TICKET", ownerId: ticket.id, ...NOT_AUDIO },
     orderBy: { createdAt: "desc" },
     take: 6,
     select: { id: true, filename: true, createdAt: true },

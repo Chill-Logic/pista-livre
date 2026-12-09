@@ -219,6 +219,17 @@ async function withAttachments(history: HistoryInput[], current: string[]) {
  * each becomes an `action` the screen confirms (POST /ai/actions/:id/confirm). Every model round
  * goes to Uso da IA; every tool call and the message itself to the audit.
  */
+/** The voice note the bridge sends along in a private chat (kept on a customer's ticket). */
+function voiceNoteOf(raw: unknown): { base64: string; mimeType: string | null; seconds: number | null } | null {
+  const a = raw as { base64?: unknown; mimeType?: unknown; seconds?: unknown } | null | undefined;
+  if (!a || typeof a.base64 !== "string" || !a.base64) return null;
+  return {
+    base64: a.base64,
+    mimeType: typeof a.mimeType === "string" ? a.mimeType.slice(0, 100) : null,
+    seconds: typeof a.seconds === "number" && Number.isFinite(a.seconds) ? a.seconds : null,
+  };
+}
+
 export const POST = apiRoute(async (req) => {
   // The person's own Bearer, or a service app (WhatsApp bot) acting as them.
   const caller = await resolveStaffOrServiceCaller(req);
@@ -240,6 +251,7 @@ export const POST = apiRoute(async (req) => {
         messageId: typeof body.messageId === "string" ? body.messageId.slice(0, 200) : null,
         text: typeof body.message === "string" ? clipMessage(body.message) : "",
         files: Array.isArray(body.files) ? (body.files as { name: string; base64: string }[]) : [],
+        audio: voiceNoteOf(body.audio),
       }),
     );
   }
@@ -265,6 +277,7 @@ export const POST = apiRoute(async (req) => {
           messageId: typeof body.messageId === "string" ? body.messageId.slice(0, 200) : null,
           text,
           files: Array.isArray(body.files) ? (body.files as { name: string; base64: string }[]) : [],
+          audio: voiceNoteOf(body.audio),
         }),
       );
     }
