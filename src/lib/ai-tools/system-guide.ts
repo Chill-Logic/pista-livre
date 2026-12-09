@@ -763,12 +763,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "documentos",
     area: "Primeiros passos",
     title: "Documentos",
-    keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta", "arrastar arquivo", "colar print", "ctrl+v", "comprovante", "word", "docx", "arquivo do word", "mandar word para o livrinho"],
+    keywords: ["documentos", "arquivo", "anexar", "pdf", "crlv", "cnh do cliente", "pasta", "arrastar arquivo", "colar print", "ctrl+v", "comprovante", "word", "docx", "arquivo do word", "mandar word para o livrinho", "colar contrato no livrinho", "texto cortado", "mensagem cortada"],
     text: [
       "Configurações › Documentos: todas as pastas (veículos, clientes, locações, empresa…). Cada tela também tem a sua seção de documentos para enviar e ver.",
       "Em todo lugar de anexo (comprovante de recebimento, documentos, manutenção, dívidas, vistoria, CRLV, documentos do cliente…) dá para clicar no botão, ARRASTAR o arquivo para a área tracejada ou COLAR um print com Ctrl+V — o arquivo vai para o anexo do diálogo aberto (ou o que está sob o mouse).",
       "Pelo chat: mande a foto/PDF e diga de quem é (\"essa é a CNH do Fulano\") que o assistente guarda no cadastro.",
       "O Livrinho também lê arquivos do Word (.docx, até 15 MB): ele lê o texto com a formatação simples (títulos, negrito, listas, tabelas), e o arquivo original fica guardado como veio. Imagens dentro do Word ele não vê; o Word antigo (.doc) não é aceito — salve como .docx ou PDF.",
+      "Também dá para colar o texto inteiro de um contrato direto na mensagem (até 150 mil caracteres, mais que um contrato longo). Se passar disso, o Livrinho avisa que a mensagem foi cortada.",
     ].join("\n"),
   },
 ];

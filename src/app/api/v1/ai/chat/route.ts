@@ -34,6 +34,7 @@ import { teamNamesByPhone, whoIsWhoContext } from "@/lib/ai-tools/team-names";
 import { describePage } from "./page-context";
 import { loadPartnerDocuments } from "./partner-documents";
 import { partnerDocumentsContext } from "./partner-documents-context";
+import { clipHistory, clipMessage } from "./message-limits";
 import {
   MAX_ATTACHMENTS_PER_CHAT,
   MAX_ATTACHMENTS_PER_MESSAGE,
@@ -169,7 +170,7 @@ function toolsNote(value: unknown): string {
 
 function readHistory(value: unknown): HistoryInput[] {
   if (!Array.isArray(value)) return [];
-  return value
+  const items = value
     .filter(
       (h): h is { role: string; content: string; attachmentIds?: unknown; tools?: unknown } =>
         typeof h === "object" && h !== null && typeof (h as { content?: unknown }).content === "string",
@@ -177,10 +178,11 @@ function readHistory(value: unknown): HistoryInput[] {
     .map((h) => ({
       role: h.role === "assistant" ? ("assistant" as const) : ("user" as const),
       text:
-        h.role === "assistant" && "tools" in h ? toolsNote(h.tools) + h.content.slice(0, 4000) : h.content.slice(0, 4000),
+        h.role === "assistant" && "tools" in h ? toolsNote(h.tools) + h.content : h.content,
       attachmentIds: h.role === "assistant" ? [] : readAttachmentIds(h.attachmentIds),
     }))
     .slice(-MAX_HISTORY);
+  return clipHistory(items);
 }
 
 /**
@@ -247,7 +249,7 @@ export const POST = apiRoute(async (req) => {
     ...earlierFiles.map((f) => f.id).reverse(),
   ].slice(0, MAX_ATTACHMENTS_PER_MESSAGE);
   const message =
-    (typeof body.message === "string" ? body.message.trim().slice(0, 4000) : "") ||
+    (typeof body.message === "string" ? clipMessage(body.message.trim()) : "") ||
     (attachmentIds.length ? "Veja os anexos." : "");
   // A saved draft (rental contract or partner contract): edits land on the server text.
   const draftId =

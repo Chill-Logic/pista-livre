@@ -40,6 +40,7 @@ describe("manual: novas seções", () => {
   it("acha onde diz que o Livrinho lê Word", () => {
     assert.equal(first("mandar word para o livrinho"), "documentos");
     assert.equal(first("arquivo docx"), "documentos");
+    assert.equal(first("colar contrato no livrinho"), "documentos");
   });
   it("acha que o Livrinho vê o contrato e os termos juntos", () => {
     assert.equal(first("livrinho vê os termos"), "contrato-de-parceiro");
