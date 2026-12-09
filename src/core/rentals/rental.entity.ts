@@ -2,6 +2,15 @@ import type { RateSegment } from "./rate-segments";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 
+/** Valor da 1ª cobrança: o ciclo inteiro ou só os dias desde o início. */
+export type FirstChargeAmount = "FULL" | "PRORATED";
+
+/** A 1ª cobrança da automação à espera do dia de sair (yyyy-mm-dd). */
+export interface PendingFirstCharge {
+  dueDate: string;
+  amount: FirstChargeAmount;
+}
+
 /** Page size for the rentals list (infinite scroll). */
 /**
  * Who pays what in the vehicle's upkeep (05/12/2026). COMPANY = as always (the
@@ -122,6 +131,12 @@ export interface Rental {
    * provider da cobrança que ele gera.
    */
   billingChannel: ChargeChannel;
+  /**
+   * 1ª cobrança da automação deixada para "perto do vencimento": o job a emite
+   * na antecedência da periodicidade (`rentLeadDays`) e limpa. Null = nada
+   * pendente (a série segue como sempre).
+   */
+  pendingFirstCharge: PendingFirstCharge | null;
   /**
    * Dias da semana (0=Dom..6=Sáb) em que a DIÁRIA não cobra — "domingo não
    * conta". A automação pula esses dias; nas outras periodicidades é ignorado.

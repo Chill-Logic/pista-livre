@@ -32,6 +32,7 @@ import {
   type Rental,
   RENTAL_TERMINATION_REASONS,
   type RentalTerminationReason,
+  type PendingFirstCharge,
 } from "./rental.entity";
 import type { ChargeChannel } from "../payments/payment.entity";
 import type { RentalRepository } from "./rental.repository";
@@ -341,6 +342,7 @@ export class RentalService {
     id: string,
     enabled: boolean,
     channel?: ChargeChannel,
+    pendingFirstCharge: PendingFirstCharge | null = null,
   ): Promise<Rental> {
     const rental = await this.getById(id); // 404 if missing
     if (enabled && rental.status !== "ACTIVE") {
@@ -348,7 +350,11 @@ export class RentalService {
         "A cobrança automática só pode ser ativada em locações ativas",
       );
     }
-    return this.repo.setAutoBilling(id, enabled, channel);
+    return this.repo.setAutoBilling(id, enabled, channel, enabled ? pendingFirstCharge : null);
+  }
+
+  clearPendingFirstCharge(id: string): Promise<void> {
+    return this.repo.clearPendingFirstCharge(id);
   }
 
   /**

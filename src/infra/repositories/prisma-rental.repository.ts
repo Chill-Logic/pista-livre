@@ -18,6 +18,7 @@ import type {
   AdditionalDriver,
   RentalTerminationReason,
   MaintenanceRule,
+  PendingFirstCharge,
 } from "@/core/rentals/rental.entity";
 import { DEFAULT_DAILY_SKIP_WEEKDAYS } from "@/core/rentals/rental.entity";
 import type {
@@ -65,6 +66,12 @@ function toEntity(row: RentalRow): Rental {
     // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
     billingChannel: row.billingChannel === "MANUAL" ? "manual" : "asaas",
+    pendingFirstCharge: row.pendingFirstChargeDate
+      ? {
+          dueDate: row.pendingFirstChargeDate.toISOString().slice(0, 10),
+          amount: row.pendingFirstChargeAmount === "PRORATED" ? "PRORATED" : "FULL",
+        }
+      : null,
     billingSkipWeekdays: row.billingSkipWeekdays,
     billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
     rentCredits: (row.rentCredits as RentCredit[] | null) ?? [],
@@ -301,11 +308,15 @@ export class PrismaRentalRepository implements RentalRepository {
     id: string,
     enabled: boolean,
     channel?: ChargeChannel,
+    pendingFirstCharge: PendingFirstCharge | null = null,
   ): Promise<Rental> {
+    const pending = enabled ? pendingFirstCharge : null;
     const row = await this.db.rental.update({
       where: { id },
       data: {
         autoBillingEnabled: enabled,
+        pendingFirstChargeDate: pending ? new Date(`${pending.dueDate}T00:00:00.000Z`) : null,
+        pendingFirstChargeAmount: pending ? pending.amount : null,
         // Desligar não mexe no canal: ele é a decisão tomada ao ligar, e
         // preservá-lo deixa o próximo "ligar" pré-selecionado certo.
         ...(enabled && channel
@@ -315,6 +326,13 @@ export class PrismaRentalRepository implements RentalRepository {
       include: rentalInclude,
     });
     return toEntity(row);
+  }
+
+  async clearPendingFirstCharge(id: string): Promise<void> {
+    await this.db.rental.update({
+      where: { id },
+      data: { pendingFirstChargeDate: null, pendingFirstChargeAmount: null },
+    });
   }
 
   async setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental> {

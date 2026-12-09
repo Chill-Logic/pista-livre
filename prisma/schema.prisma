@@ -910,6 +910,11 @@ model Rental {
   rentBillingTiming         RentBillingTiming @default(CYCLE_END)
   // Canal da automação: ASAAS emite no gateway, MANUAL só aqui (pix direto).
   billingChannel            BillingChannel    @default(ASAAS)
+  // 1ª cobrança da automação deixada para "perto do vencimento": o vencimento
+  // escolhido (data de calendário) e o valor (FULL|PRORATED). O job a emite na
+  // antecedência da periodicidade e limpa os dois; null = nada pendente.
+  pendingFirstChargeDate    DateTime?
+  pendingFirstChargeAmount  String?
   // Dias da semana sem cobrança na DIÁRIA (0=Dom..6=Sáb) — a automação pula.
   billingSkipWeekdays       Int[]             @default([])
   // Dias específicos abonados na diária ([{ date: "yyyy-mm-dd", reason }]) —

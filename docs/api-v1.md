@@ -179,6 +179,10 @@ recebe eventos; cai na expiração do token).
     volta em `firstChargeError`. Desligar mantém o canal para a próxima vez. `firstChargeAmount: "PRORATED"` cobra
     só os dias do início da locação ao vencimento (pós-pago, fora da diária, pedaço menor que um ciclo) e grava o
     corte (trecho `restart` no dia seguinte + "contar a partir de" = início) para o extrato ver o mesmo pedaço.
+    `firstChargeWhen: "NEAR_DUE"` (1.79.0) não emite agora: guarda a data (não pode ter passado) e o job emite a
+    1ª cobrança na antecedência da periodicidade (diária no dia, semanal 3, mensal 10 dias antes); já dentro da
+    janela, sai na hora. O billing traz `autoBilling.leadDays` e `autoBilling.pendingFirstCharge {dueDate, amount,
+    issueOn}|null`. Desligar descarta a pendência.
   - `GET /rentals/:id/auto-billing/first-charge?firstDueDate=` → `{ full, prorated: {amount, from, through, days,
     cycleDays}|null }` — a prévia da 1ª cobrança inteira × proporcional (null = não cabe proporcional).
   - `GET /rentals/:id/rate-segments/preview?from=&ratePeriod=` → `{ periodChanged, preview{start, firstDue,

@@ -208,6 +208,46 @@ function cycleDays(ratePeriod: string): number {
   }
 }
 
+/**
+ * Com quantos dias de antecedência a cobrança de aluguel sai, por
+ * periodicidade (decisão do dono em 09/12/2026): a diária no próprio dia, a
+ * semanal 3 dias antes e a mensal 10 dias antes. Fica sempre dentro de um
+ * ciclo (ver `plannedRentCharges`).
+ */
+export function rentLeadDays(ratePeriod: string): number {
+  switch (ratePeriod) {
+    case "DAILY":
+      return 0;
+    case "WEEKLY":
+      return 3;
+    default:
+      return 10;
+  }
+}
+
+/** A antecedência efetiva: a da periodicidade, nunca mais que um ciclo. */
+function effectiveLeadDays(ratePeriod: string): number {
+  return Math.max(0, Math.min(rentLeadDays(ratePeriod), cycleDays(ratePeriod) - 1));
+}
+
+/**
+ * O dia em que a automação emite uma cobrança que vence em `due` (yyyy-mm-dd
+ * na resposta): `due` menos a antecedência da periodicidade.
+ */
+export function rentChargeIssueDate(ratePeriod: string, due: Date): Date {
+  const issue = utcDay(due);
+  issue.setUTCDate(issue.getUTCDate() - effectiveLeadDays(ratePeriod));
+  return issue;
+}
+
+/**
+ * A 1ª cobrança que ficou para "perto do vencimento" já deve sair? Sai no dia
+ * da antecedência (ou depois, se o servidor ficou fora do ar).
+ */
+export function isPendingFirstChargeDue(ratePeriod: string, due: Date, now: Date): boolean {
+  return rentChargeIssueDate(ratePeriod, due).getTime() <= today(now).getTime();
+}
+
 /** Limite de iterações do planejador — série muito antiga não vira laço longo. */
 const MAX_SCHEDULE_STEPS = 400;
 
@@ -218,9 +258,9 @@ const MAX_SCHEDULE_STEPS = 400;
  * vencimento; pré-pago, o que começa nele), no valor e na periodicidade
  * vigentes em cada ciclo. Decisões:
  *
- * 1. **Antecedência limitada a UM CICLO.** A janela em dias adianta a cobrança
- *    sem virar lote: sai uma de cada vez em qualquer periodicidade (na diária,
- *    só a do dia).
+ * 1. **Antecedência por periodicidade, limitada a UM CICLO** (`rentLeadDays`:
+ *    diária no dia, semanal 3 dias antes, mensal 10 dias antes). A janela
+ *    adianta a cobrança sem virar lote: sai uma de cada vez.
  * 2. **Série ATRASADA sempre anda**: se o próximo ciclo já venceu, ele sai
  *    mesmo além da janela. Sem nenhuma cobrança ainda, a primeira sai de
  *    qualquer jeito (início da série).
@@ -237,10 +277,9 @@ export function plannedRentCharges(input: {
   /** A última cobrança de aluguel (vencimento + valor original). */
   last: LastRentCharge | null;
   now: Date;
-  horizonDays: number;
   max: number;
 }): { cycles: RentCycle[]; skippedPast: number } {
-  const { rental, last, now, horizonDays, max } = input;
+  const { rental, last, now, max } = input;
   const todayDate = today(now);
   const timing = rental.rentBillingTiming;
 
@@ -276,12 +315,7 @@ export function plannedRentCharges(input: {
       else skippedPast += 1;
       continue;
     }
-    const horizon = new Date(todayDate);
-    horizon.setUTCDate(
-      horizon.getUTCDate() +
-        Math.max(0, Math.min(horizonDays, cycleDays(cycle.period) - 1)),
-    );
-    const withinHorizon = cycle.due.getTime() <= horizon.getTime();
+    const withinHorizon = rentChargeIssueDate(cycle.period, cycle.due).getTime() <= todayDate.getTime();
     const firstOfLapsedSeries = cycles.length === 0 && behind === true;
     if (!withinHorizon && !firstOfLapsedSeries) break;
     cycles.push(cycle);

@@ -269,12 +269,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "cobranca-automatica",
     area: "Cobrança e financeiro",
     title: "Cobrança automática do aluguel",
-    keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional", "dias de antes", "dias sem cobrança"],
+    keywords: ["cobrança automática", "habilitar cobrança", "automação", "gerar cobranças sozinho", "primeira cobrança", "proporcional", "dias de antes", "dias sem cobrança", "emitir perto do vencimento", "não gerar cobrança agora", "antecedência", "quando a cobrança sai"],
     text: [
       "Na locação, card \"Cobrança automática\" › \"Habilitar\": escolha por onde cobrar (Asaas, com fatura e pix; ou fora do Asaas, no pix da empresa) e a data da 1ª cobrança.",
       "Se a locação começou no meio do ciclo (pós-pago), o diálogo oferece a 1ª cobrança proporcional (só os dias) ou inteira.",
       "Se a 1ª cobrança fica a MAIS de um ciclo do início (começou 13/11, a 1ª semanal vence 23/11), o diálogo oferece cobrar todos os dias (ex.: \"11 dias · R$ 707,14\": a semana e os dias desde o início, numa cobrança só) ou \"Só o ciclo\" — nesse caso avisa quais dias ficam sem cobrança, porque a automação não volta atrás.",
-      "No mensal, o dia do vencimento é o da 1ª cobrança. Depois o sistema emite cada cobrança sozinho, alguns dias antes do vencimento.",
+      "Quando a 1ª cobrança sai: \"Emitir agora\" cria a cobrança na hora (o cliente já recebe a fatura); \"Perto do vencimento\" liga a automação e deixa a 1ª cobrança para sair sozinha na antecedência, como as seguintes. O card mostra o dia em que ela vai sair.",
+      "No mensal, o dia do vencimento é o da 1ª cobrança. Depois o sistema emite cada cobrança sozinho, com antecedência: a diária no próprio dia, a semanal 3 dias antes e a mensal 10 dias antes do vencimento.",
     ].join("\n"),
   },
   {

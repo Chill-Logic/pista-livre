@@ -5,18 +5,16 @@ import {
   matchCautionCharges,
   planCautionCharges,
 } from "@/core/rentals/caution-plan";
-import { plannedRentCharges } from "@/core/rentals/rent-schedule";
+import { isPendingFirstChargeDue, plannedRentCharges } from "@/core/rentals/rent-schedule";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
+import { emitFirstRentCharge } from "@/lib/rentals/first-rent-charge";
 import { weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 
 /**
- * Quantos DIAS à frente manter cobrança já emitida — a antecedência com que a
- * cobrança aparece antes de vencer. O planejador limita essa janela a UM CICLO
- * (ver `plannedRentCharges`), então em qualquer periodicidade sai uma cobrança
- * de cada vez: 3 dias de antecedência no semanal/mensal, e na diária só a do
- * próprio dia.
+ * Caução: quantos DIAS antes de vencer a parcela sai. O aluguel tem antecedência
+ * por periodicidade (`rentLeadDays`: diária no dia, semanal 3, mensal 10).
  */
 const LOOKAHEAD_DAYS = 3;
 
@@ -142,6 +140,21 @@ async function runCautionAutoBilling(now: Date): Promise<number> {
  * virou diária) sair na hora, sem esperar a próxima rodada do job.
  */
 export async function billRental(rental: Rental, now = new Date()): Promise<number> {
+  // 1ª cobrança deixada para "perto do vencimento": até o dia da antecedência
+  // nada sai; nesse dia sai ela (a mesma do "Emitir agora") e a série segue
+  // dela na próxima rodada.
+  const pending = rental.pendingFirstCharge;
+  if (pending) {
+    if (!isPendingFirstChargeDue(rental.ratePeriod, new Date(pending.dueDate), now)) return 0;
+    const paymentId = await emitFirstRentCharge(rental.id, {
+      dueDate: pending.dueDate,
+      amount: pending.amount,
+      channel: rental.billingChannel,
+    });
+    await container.rentals.clearPendingFirstCharge(rental.id);
+    return paymentId ? 1 : 0;
+  }
+
   // A série continua do primeiro dia ainda não coberto pela última cobrança
   // de aluguel; sem nenhuma, começa na periodicidade.
   const last = await container.billing.latestRentCharge(rental.id);
@@ -149,7 +162,6 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
     rental,
     last,
     now,
-    horizonDays: LOOKAHEAD_DAYS,
     max: MAX_CHARGES_PER_RENTAL,
   });
 

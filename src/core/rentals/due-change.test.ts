@@ -106,13 +106,12 @@ describe("dueChangePlan", () => {
     const last = { dueDate: day("2026-11-09"), amount: 400 };
     const plan = dueChangePlan(r, last, today, { ratePeriod: "WEEKLY", weekday: 4, rate: 400 });
     const after = { ...r, rateSegments: [{ from: "2026-09-01", rate: 400, ratePeriod: "WEEKLY" as const, debtShare: 0, debtSharePeriod: "WEEKLY" as const }, plan.segment] };
-    const now = plannedRentCharges({ rental: after, last, now: new Date("2026-11-10T15:00:00Z"), horizonDays: 3, max: 10 });
+    const now = plannedRentCharges({ rental: after, last, now: new Date("2026-11-10T15:00:00Z"), max: 10 });
     assert.deepEqual(now.cycles.map((c) => [c.due.toISOString().slice(0, 10), c.amount]), [["2026-11-12", 171.43]]);
     const later = plannedRentCharges({
       rental: after,
       last: { dueDate: day("2026-11-12"), amount: 171.43 },
       now: new Date("2026-11-16T15:00:00Z"),
-      horizonDays: 3,
       max: 10,
     });
     assert.deepEqual(later.cycles.map((c) => [c.due.toISOString().slice(0, 10), c.amount]), [["2026-11-19", 400]]);

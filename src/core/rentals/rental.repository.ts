@@ -15,6 +15,7 @@ import type {
   AdditionalDriver,
   RentalTerminationReason,
   MaintenanceRule,
+  PendingFirstCharge,
 } from "./rental.entity";
 
 export interface CreateRentalData {
@@ -84,7 +85,11 @@ export interface RentalRepository {
     id: string,
     enabled: boolean,
     channel?: ChargeChannel,
+    /** Só ao ligar: a 1ª cobrança adiada (null limpa). Desligar sempre limpa. */
+    pendingFirstCharge?: PendingFirstCharge | null,
   ): Promise<Rental>;
+  /** A 1ª cobrança adiada saiu (ou deixou de valer): limpa a pendência. */
+  clearPendingFirstCharge(id: string): Promise<void>;
   /** Dias da semana sem cobrança na diária (0=Dom..6=Sáb). */
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
   /** Dias específicos abonados na diária (substitui a lista). */

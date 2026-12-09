@@ -6,7 +6,7 @@ import {
   rentCyclesFrom,
 } from "@/core/rentals/rate-segments";
 import { reconcileRent } from "@/core/rentals/rent-reconciliation";
-import { nextRentDueDate } from "@/core/rentals/rent-schedule";
+import { nextRentDueDate, rentChargeIssueDate, rentLeadDays } from "@/core/rentals/rent-schedule";
 import { maxMonthDay } from "@/core/rentals/due-change";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { isRentVoid } from "@/core/rentals/rent-ledger";
@@ -50,6 +50,12 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
   } else {
     const due = nextRentDueDate(rental, new Date());
     next = due ? { due, amount: rateOn(rental, due) } : null;
+  }
+
+  const pending = rental.pendingFirstCharge;
+  if (pending) {
+    const due = new Date(`${pending.dueDate}T00:00:00.000Z`);
+    next = { due, amount: rateOn(rental, due) };
   }
 
   const reconcileInput = {
@@ -109,6 +115,16 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
       /** Next charge: after the last rent charge, the cycle that follows; none yet, the suggested 1st one (editable). */
       nextDueDate: next ? isoDay(next.due) : null,
       nextAmount: next ? next.amount : null,
+      /** How many days before the due date the job issues a rent charge (daily 0, weekly 3, monthly 10). */
+      leadDays: rentLeadDays(rental.ratePeriod),
+      /** 1st charge left for "near the due date": the job issues it on `issueOn`. */
+      pendingFirstCharge: pending
+        ? {
+            dueDate: pending.dueDate,
+            amount: pending.amount,
+            issueOn: isoDay(rentChargeIssueDate(rental.ratePeriod, new Date(`${pending.dueDate}T00:00:00.000Z`))),
+          }
+        : null,
     },
     rateSegments: {
       items: segments,
