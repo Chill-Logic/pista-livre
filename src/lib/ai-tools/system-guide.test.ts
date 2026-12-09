@@ -116,6 +116,12 @@ describe("manual: novas seções", () => {
     assert.equal(first("registra essa manutenção"), "livrinho-no-whatsapp");
     assert.equal(first("lembrete de vencimento"), "notificacoes");
   });
+  it("acha o atendimento do cliente no WhatsApp", () => {
+    assert.equal(first("assumir atendimento"), "atendimento");
+    assert.equal(first("protocolo"), "atendimento");
+    assert.equal(first("estagiário"), "atendimento");
+    assert.equal(first("cliente pediu atendimento"), "atendimento");
+  });
   it("toda seção tem capítulo", () => {
     for (const s of SYSTEM_GUIDE) assert.ok(s.area, s.id);
   });

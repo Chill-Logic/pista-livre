@@ -207,7 +207,7 @@ const TODAY_CYCLE_LABELS: Record<TodayCycleState, string> = {
 };
 
 /** "Did they pay today's? How many days late?" for one rental, from the server's day ledger. */
-async function rentSituationOf(rental: { id: string; code: string; status: string }) {
+export async function rentSituationOf(rental: { id: string; code: string; status: string }) {
   const base = { locacao_id: rental.id, locacao: rental.code, situacao_da_locacao: label(RENTAL_STATUS_LABELS, rental.status) };
   try {
     const model = await container.rentStatements.buildModel(rental.id, { mode: "OLDEST" }, customerDebtOriginLabel);

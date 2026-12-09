@@ -281,7 +281,7 @@ model Lead {
 // à fraude (LGPD art. 7º IX / 11 II g). Os dados brutos são anonimizados após o
 // prazo de guarda; a nota de qualidade é calculada na leitura.
 model LeadSignal {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   leadId         String
   event          String // LEAD_CREATED | QUALIFICATION | PLAN | REGISTRATION | PRE_REGISTRATION
   channel        String? // SITE | PRE_REGISTRATION | LEGACY_FORM (porta de entrada)
@@ -293,7 +293,7 @@ model LeadSignal {
   visitorId      String? // id próprio do visitante (cookie/localStorage)
   deviceHash     String? // hash do aparelho (impressão digital)
   anonymizedAt   DateTime? // dados brutos apagados pelo prazo de guarda
-  createdAt      DateTime @default(now())
+  createdAt      DateTime  @default(now())
 
   lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
 
@@ -344,6 +344,7 @@ enum DocumentOwnerType {
   PARTNER // documentos do parceiro (RG, comprovante, contrato social...)
   NOTE // anexos de uma nota (Note)
   MAINTENANCE_REQUEST // foto do painel e fotos do pedido de manutenção
+  SUPPORT_TICKET // fotos/PDFs que o cliente mandou no atendimento do WhatsApp (dono = o atendimento)
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -2892,4 +2893,99 @@ model MaintenanceRequest {
   @@index([status])
   @@index([companyId])
   @@map("maintenance_requests")
+}
+
+/// Atendimento do cliente no WhatsApp (o estagiário e a equipe). Um protocolo
+/// por conversa: nasce na 1ª mensagem e fecha quando a equipe encerra ou a
+/// conversa com o estagiário fica parada. Os carimbos de tempo são o SLA.
+model SupportTicket {
+  id                    String               @id @default(cuid())
+  companyId             String?
+  /// "20261209-0001": dia (Brasília) + sequência do dia. O cliente não precisa saber.
+  protocol              String               @unique
+  channel               String               @default("whatsapp")
+  /// O app de serviço (a ponte) por onde a conversa chegou.
+  clientId              String?
+  /// A conversa no WhatsApp (`55…@s.whatsapp.net`).
+  chatId                String
+  /// Só dígitos, como chegou da ponte.
+  phone                 String
+  /// O nome do WhatsApp (apelido; o cadastro manda).
+  contactName           String?
+  /// Null = número sem cadastro de cliente.
+  customerId            String?
+  /// BOT (estagiário atendendo) | WAITING_TEAM (pediu a equipe) | HUMAN (alguém assumiu) | CLOSED
+  status                String               @default("BOT")
+  /// CUSTOMER (o cliente escreveu) | STAFF (a equipe começou a conversa)
+  openedBy              String               @default("CUSTOMER")
+  openedAt              DateTime             @default(now())
+  firstBotReplyAt       DateTime?
+  escalatedAt           DateTime?
+  escalationReason      String?
+  assignedUserId        String?
+  assignedAt            DateTime?
+  firstStaffReplyAt     DateTime?
+  closedAt              DateTime?
+  closedByUserId        String?
+  /// RESOLVED (a equipe encerrou) | BOT_IDLE (conversa com o estagiário parou) | TIMEOUT (ninguém mexeu por 24 h)
+  closeReason           String?
+  closeNote             String?
+  lastMessageAt         DateTime             @default(now())
+  lastCustomerMessageAt DateTime?
+  customerMessages      Int                  @default(0)
+  botMessages           Int                  @default(0)
+  staffMessages         Int                  @default(0)
+  /// Assuntos tratados (reembolso, cobranças, manutenção…), para o relatório.
+  topics                String[]             @default([])
+  /// O pedido que o estagiário montou e espera o "sim" do cliente.
+  pendingAction         Json?
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  messages              SupportMessage[]
+  events                SupportTicketEvent[]
+
+  @@index([chatId, status])
+  @@index([status, lastMessageAt])
+  @@index([customerId])
+  @@index([openedAt])
+  @@map("support_tickets")
+}
+
+/// Uma mensagem do atendimento: do cliente, do estagiário ou da equipe.
+model SupportMessage {
+  id            String        @id @default(cuid())
+  ticketId      String
+  ticket        SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// CUSTOMER | BOT | STAFF | SYSTEM
+  author        String
+  /// Quem da equipe escreveu (null = pelo celular do estagiário, sem saber quem).
+  userId        String?
+  text          String
+  /// Id da mensagem no WhatsApp (dedup do reenvio da ponte).
+  externalId    String?
+  /// Documentos SUPPORT_TICKET que vieram nesta mensagem.
+  attachmentIds String[]      @default([])
+  /// Mensagem da equipe pela tela: SENT | FAILED (com o motivo).
+  delivery      String?
+  error         String?
+  createdAt     DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@index([externalId])
+  @@map("support_messages")
+}
+
+/// O que aconteceu no atendimento, para a linha do tempo e o SLA.
+model SupportTicketEvent {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  /// OPENED | ESCALATED | ASSUMED | RETURNED | CLOSED | REQUESTED | CONFIRMED | CANCELLED | TOOL
+  type      String
+  userId    String?
+  data      Json?
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_ticket_events")
 }

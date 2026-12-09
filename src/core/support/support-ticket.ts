@@ -1,0 +1,276 @@
+/**
+ * Atendimento do cliente no WhatsApp: as regras puras (sem banco, testadas).
+ * Um atendimento = um protocolo. O estagiário atende (BOT); o cliente pode pedir
+ * a equipe (WAITING_TEAM); alguém assume (HUMAN) e encerra (CLOSED). Os
+ * carimbos de cada passo são o SLA.
+ */
+
+export const SUPPORT_STATUSES = ["BOT", "WAITING_TEAM", "HUMAN", "CLOSED"] as const;
+export type SupportStatus = (typeof SUPPORT_STATUSES)[number];
+
+/** RESOLVED = a equipe encerrou; BOT_IDLE = a conversa com o estagiário parou; TIMEOUT = 24 h sem ninguém. */
+export type SupportCloseReason = "RESOLVED" | "BOT_IDLE" | "TIMEOUT";
+
+/** Conversa só com o estagiário parada por 2 h: o atendimento fecha (a próxima mensagem abre outro). */
+export const BOT_IDLE_MS = 2 * 60 * 60 * 1000;
+/** Com a equipe (pedida ou assumida) e parada por 24 h: fecha sozinho, para ninguém ficar preso. */
+export const TEAM_IDLE_MS = 24 * 60 * 60 * 1000;
+
+export const SUPPORT_STATUS_LABEL: Record<SupportStatus, string> = {
+  BOT: "Estagiário atendendo",
+  WAITING_TEAM: "Aguardando a equipe",
+  HUMAN: "Com a equipe",
+  CLOSED: "Encerrado",
+};
+
+export const SUPPORT_CLOSE_REASON_LABEL: Record<SupportCloseReason, string> = {
+  RESOLVED: "Encerrado pela equipe",
+  BOT_IDLE: "Resolvido pelo estagiário",
+  TIMEOUT: "Encerrado por inatividade",
+};
+
+/** O assunto de cada ferramenta do estagiário, para o relatório ("reembolso", "cobranças"…). */
+export const SUPPORT_TOPICS: Record<string, string> = {
+  cobrancas: "Cobranças",
+  pagamento: "Link de pagamento",
+  extrato: "Extrato",
+  reembolso: "Reembolso",
+  manutencao: "Manutenção",
+  oleo: "Troca de óleo",
+  carteira: "Chave pix",
+  notas: "Notas fiscais",
+  locacao: "Locação",
+  equipe: "Falar com a equipe",
+};
+
+/** "20261209-0007": o dia em Brasília (aaaammdd) e a sequência do dia. */
+export function formatProtocol(dayKey: string, sequence: number): string {
+  return `${dayKey}-${String(sequence).padStart(4, "0")}`;
+}
+
+/** "2026-12-09" → "20261209". */
+export function protocolDayKey(isoDay: string): string {
+  return isoDay.replace(/-/g, "");
+}
+
+/** The sequence inside a protocol ("20261209-0007" → 7); 0 when it isn't one. */
+export function protocolSequence(protocol: string): number {
+  const m = /^\d{8}-(\d+)$/.exec(protocol);
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Should this open ticket be closed before the new message (and a new one
+ * opened)? A chat with the bot only closes after 2 h quiet; one with the team
+ * (asked for or assumed) after 24 h — then it's TIMEOUT, so the SLA shows it.
+ */
+export function staleCloseReason(
+  ticket: { status: SupportStatus; lastMessageAt: Date },
+  now: Date,
+): SupportCloseReason | null {
+  if (ticket.status === "CLOSED") return null;
+  const idle = now.getTime() - ticket.lastMessageAt.getTime();
+  if (ticket.status === "BOT") return idle >= BOT_IDLE_MS ? "BOT_IDLE" : null;
+  return idle >= TEAM_IDLE_MS ? "TIMEOUT" : null;
+}
+
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} ]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+const GREETING_WORDS = new Set([
+  "oi", "oii", "oiii", "ola", "opa", "eai", "e ai", "salve", "bom dia", "boa tarde", "boa noite",
+  "tudo bem", "tudo bom", "blz", "beleza", "hello", "alo", "estagiario", "oi estagiario",
+]);
+
+/**
+ * Only a greeting ("Oi", "Bom dia!", "oi, tudo bem?"), nothing asked: the bot
+ * answers with the menu, no AI. Anything else ("oi, quero pagar") goes to the AI.
+ */
+export function isGreeting(text: string): boolean {
+  const t = fold(text);
+  if (!t || t.length > 40) return false;
+  if (GREETING_WORDS.has(t)) return true;
+  // "oi tudo bem", "bom dia estagiario", "ola boa tarde": every piece is a greeting.
+  const parts = t.split(" ");
+  const pieces: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const two = `${parts[i]} ${parts[i + 1] ?? ""}`.trim();
+    if (GREETING_WORDS.has(two)) {
+      pieces.push(two);
+      i++;
+    } else if (GREETING_WORDS.has(parts[i])) {
+      pieces.push(parts[i]);
+    } else {
+      return false;
+    }
+  }
+  return pieces.length > 0;
+}
+
+const YES = new Set([
+  "sim", "s", "pode", "pode sim", "pode enviar", "pode mandar", "confirmo", "confirmar", "isso",
+  "isso mesmo", "ok", "okay", "certo", "beleza", "manda", "envia", "sim pode", "sim por favor", "claro", "correto", "ta certo", "esta certo",
+]);
+const NO = new Set(["nao", "n", "cancela", "cancelar", "nao quero", "deixa", "esquece", "nao pode", "nao envia", "pare"]);
+
+/**
+ * A clear "sim"/"não" to the request waiting for confirmation (short answers
+ * only: "sim, mas o valor é 90" is not a yes — it goes to the AI).
+ */
+export function yesNo(text: string): "yes" | "no" | null {
+  const t = fold(text);
+  if (!t || t.length > 24) return null;
+  if (YES.has(t)) return "yes";
+  if (NO.has(t)) return "no";
+  return null;
+}
+
+export const MENU_OPTIONS = [
+  "Ver minhas cobranças e pegar o link para pagar",
+  "Ver o extrato da minha locação",
+  "Pedir reembolso",
+  "Pedir manutenção",
+  "Ver meus pedidos (reembolso e manutenção)",
+  "Falar com a equipe",
+] as const;
+
+/** The fixed menu (no AI): greeting, vague request, or "menu". */
+export function menuText(firstName: string | null): string {
+  const hello = firstName ? `Oi, ${firstName}! ` : "Oi! ";
+  return [
+    `${hello}Sou o Estagiário da Pista Livre. Posso te ajudar com:`,
+    ...MENU_OPTIONS.map((o, i) => `${i + 1}. ${o}`),
+    "",
+    "É só responder com o número ou me dizer o que precisa.",
+  ].join("\n");
+}
+
+/** "3" (right after the menu) → the option's words, which the AI then handles. */
+export function menuChoice(text: string): string | null {
+  const m = /^\s*([1-9])\s*[.)-]?\s*$/.exec(text);
+  if (!m) return null;
+  return MENU_OPTIONS[Number(m[1]) - 1] ?? null;
+}
+
+/** Is this bot message the menu? (so a bare "3" after it is a choice). */
+export function isMenuMessage(text: string): boolean {
+  return text.includes("Posso te ajudar com:") && text.includes(`1. ${MENU_OPTIONS[0]}`);
+}
+
+export interface TicketForMetrics {
+  status: SupportStatus;
+  openedAt: Date;
+  firstBotReplyAt: Date | null;
+  escalatedAt: Date | null;
+  assignedAt: Date | null;
+  firstStaffReplyAt: Date | null;
+  closedAt: Date | null;
+  closeReason: SupportCloseReason | null;
+  customerId: string | null;
+  topics: string[];
+  assignedUserId: string | null;
+}
+
+export interface SupportMetrics {
+  total: number;
+  open: number;
+  waitingTeam: number;
+  withTeam: number;
+  /** Closed without ever needing the team. */
+  resolvedByBot: number;
+  /** % of the closed ones the bot solved alone (null = none closed). */
+  botResolutionRate: number | null;
+  escalated: number;
+  withoutRegistration: number;
+  /** Median minutes (null = no case in the period). */
+  medianMinutes: {
+    /** Pediu a equipe → alguém assumiu. */
+    waitForTeam: number | null;
+    /** Pediu a equipe → 1ª mensagem da equipe. */
+    firstStaffReply: number | null;
+    /** Aberto → encerrado. */
+    resolution: number | null;
+    /** 1ª mensagem → 1ª resposta do estagiário. */
+    firstBotReply: number | null;
+  };
+  /** Pedidos à equipe que ainda esperam alguém assumir, o mais antigo (minutos). */
+  oldestWaitingMinutes: number | null;
+  topics: { topic: string; label: string; count: number }[];
+  byAgent: { userId: string; assumed: number; medianWaitMinutes: number | null }[];
+}
+
+const minutes = (from: Date | null, to: Date | null) =>
+  from && to ? Math.max(0, (to.getTime() - from.getTime()) / 60_000) : null;
+
+/** Median, rounded to 1 decimal (null for an empty list). */
+export function median(values: number[]): number | null {
+  if (!values.length) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  const m = s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  return Math.round(m * 10) / 10;
+}
+
+/** The numbers of the Atendimento screen for a set of tickets (pure). */
+export function supportMetrics(tickets: TicketForMetrics[], now: Date): SupportMetrics {
+  const numbers = (pick: (t: TicketForMetrics) => number | null) =>
+    tickets.map(pick).filter((v): v is number => v !== null);
+  const closed = tickets.filter((t) => t.status === "CLOSED");
+  const resolvedByBot = closed.filter((t) => !t.escalatedAt && !t.assignedAt).length;
+  const waiting = tickets.filter((t) => t.status === "WAITING_TEAM");
+  const oldest = waiting.reduce<Date | null>(
+    (acc, t) => (t.escalatedAt && (!acc || t.escalatedAt < acc) ? t.escalatedAt : acc),
+    null,
+  );
+  const topicCount = new Map<string, number>();
+  for (const t of tickets) for (const topic of new Set(t.topics)) topicCount.set(topic, (topicCount.get(topic) ?? 0) + 1);
+  const agents = new Map<string, number[]>();
+  for (const t of tickets) {
+    if (!t.assignedUserId || !t.assignedAt) continue;
+    const list = agents.get(t.assignedUserId) ?? [];
+    const wait = minutes(t.escalatedAt, t.assignedAt);
+    if (wait !== null) list.push(wait);
+    agents.set(t.assignedUserId, list);
+  }
+  return {
+    total: tickets.length,
+    open: tickets.length - closed.length,
+    waitingTeam: waiting.length,
+    withTeam: tickets.filter((t) => t.status === "HUMAN").length,
+    resolvedByBot,
+    botResolutionRate: closed.length ? Math.round((resolvedByBot / closed.length) * 1000) / 10 : null,
+    escalated: tickets.filter((t) => t.escalatedAt).length,
+    withoutRegistration: tickets.filter((t) => !t.customerId).length,
+    medianMinutes: {
+      waitForTeam: median(numbers((t) => minutes(t.escalatedAt, t.assignedAt))),
+      firstStaffReply: median(numbers((t) => minutes(t.escalatedAt ?? t.assignedAt, t.firstStaffReplyAt))),
+      resolution: median(numbers((t) => (t.status === "CLOSED" ? minutes(t.openedAt, t.closedAt) : null))),
+      firstBotReply: median(numbers((t) => minutes(t.openedAt, t.firstBotReplyAt))),
+    },
+    oldestWaitingMinutes: oldest ? Math.round(minutes(oldest, now)!) : null,
+    topics: [...topicCount.entries()]
+      .map(([topic, count]) => ({ topic, label: SUPPORT_TOPICS[topic] ?? topic, count }))
+      .sort((a, b) => b.count - a.count),
+    byAgent: [...agents.entries()].map(([userId, waits]) => ({
+      userId,
+      assumed: tickets.filter((t) => t.assignedUserId === userId).length,
+      medianWaitMinutes: median(waits),
+    })),
+  };
+}
+
+/** "4 min", "1 h 20 min", "2 dias" — for the group notices and the screen. */
+export function durationLabel(totalMinutes: number): string {
+  const m = Math.round(totalMinutes);
+  if (m < 1) return "menos de 1 min";
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+  return `${Math.floor(h / 24)} dias`;
+}

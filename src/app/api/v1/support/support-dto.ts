@@ -1,0 +1,183 @@
+import type { Prisma, SupportTicket } from "@prisma/client";
+import {
+  SUPPORT_CLOSE_REASON_LABEL,
+  SUPPORT_STATUS_LABEL,
+  SUPPORT_TOPICS,
+  type SupportCloseReason,
+  type SupportStatus,
+} from "@/core/support/support-ticket";
+import { NotFoundError } from "@/core/shared/errors";
+import { container } from "@/infra/container";
+import { prisma } from "@/infra/db/prisma";
+import { RENTAL_STATUS_LABELS } from "@/lib/labels";
+import { canSee, visibleToWhere } from "@/lib/support/tickets";
+
+/** The event types as the timeline says them. */
+const EVENT_LABEL: Record<string, string> = {
+  OPENED: "Atendimento aberto",
+  ESCALATED: "Pediu para falar com a equipe",
+  ASSUMED: "Atendimento assumido",
+  RETURNED: "Devolvido ao estagiário",
+  CLOSED: "Atendimento encerrado",
+  REQUESTED: "Estagiário montou um pedido",
+  CONFIRMED: "Cliente confirmou o pedido",
+  CANCELLED: "Cliente desistiu do pedido",
+  TOOL: "Estagiário consultou",
+};
+
+export const STATUS_FILTERS: Record<string, Prisma.SupportTicketWhereInput> = {
+  waiting: { status: "WAITING_TEAM" },
+  human: { status: "HUMAN" },
+  bot: { status: "BOT" },
+  closed: { status: "CLOSED" },
+  open: { status: { not: "CLOSED" } },
+  all: {},
+};
+
+const topicsOf = (keys: string[]) => keys.map((topic) => ({ topic, label: SUPPORT_TOPICS[topic] ?? topic }));
+
+async function namesOf(ids: (string | null | undefined)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!unique.length) return new Map();
+  const users = await prisma.user.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } });
+  return new Map(users.map((u) => [u.id, u.name]));
+}
+
+async function customersOf(ids: (string | null)[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))];
+  if (!unique.length) return new Map();
+  const rows = await prisma.customer.findMany({ where: { id: { in: unique } }, select: { id: true, name: true } });
+  return new Map(rows.map((c) => [c.id, c.name]));
+}
+
+const person = (id: string | null, names: Map<string, string>) =>
+  id ? { id, name: names.get(id) ?? "Usuário removido" } : null;
+
+/** Many tickets at once (the list), with their last message. */
+export async function toListItems(tickets: SupportTicket[]) {
+  const lastByTicket = new Map(
+    (
+      await Promise.all(
+        tickets.map((t) =>
+          prisma.supportMessage.findFirst({ where: { ticketId: t.id }, orderBy: { createdAt: "desc" } }),
+        ),
+      )
+    )
+      .filter((m): m is NonNullable<typeof m> => !!m)
+      .map((m) => [m.ticketId, m]),
+  );
+  const users = await namesOf([...tickets.map((t) => t.assignedUserId), ...[...lastByTicket.values()].map((m) => m.userId)]);
+  const customers = await customersOf(tickets.map((t) => t.customerId));
+  return tickets.map((t) => {
+    const last = lastByTicket.get(t.id);
+    return {
+      id: t.id,
+      protocol: t.protocol,
+      status: t.status as SupportStatus,
+      statusLabel: SUPPORT_STATUS_LABEL[t.status as SupportStatus] ?? t.status,
+      phone: t.phone,
+      contactName: t.contactName,
+      customer: t.customerId ? { id: t.customerId, name: customers.get(t.customerId) ?? "Cliente removido" } : null,
+      assignedUser: person(t.assignedUserId, users),
+      openedAt: t.openedAt,
+      lastMessageAt: t.lastMessageAt,
+      escalatedAt: t.escalatedAt,
+      escalationReason: t.escalationReason,
+      lastMessage: last
+        ? {
+            author: last.author,
+            authorName: last.author === "STAFF" ? (last.userId ? (users.get(last.userId) ?? null) : null) : null,
+            text: last.text.slice(0, 200),
+            createdAt: last.createdAt,
+          }
+        : null,
+      topics: topicsOf(t.topics),
+    };
+  });
+}
+
+/** One ticket for whoever is looking: someone else's assumed ticket doesn't exist for them. */
+export async function visibleTicket(id: string, userId: string) {
+  const ticket = await prisma.supportTicket.findUnique({ where: { id } });
+  if (!ticket || !canSee(ticket, userId)) throw new NotFoundError("Atendimento", id);
+  return ticket;
+}
+
+/** The open conversation: messages (with files), timeline, the customer's rentals and earlier tickets. */
+export async function toDetail(ticket: SupportTicket, userId: string) {
+  const [item] = await toListItems([ticket]);
+  const [messages, events, docs] = await Promise.all([
+    prisma.supportMessage.findMany({ where: { ticketId: ticket.id }, orderBy: { createdAt: "asc" }, take: 500 }),
+    prisma.supportTicketEvent.findMany({ where: { ticketId: ticket.id }, orderBy: { createdAt: "asc" }, take: 500 }),
+    container.documents.listByOwnerIds("SUPPORT_TICKET", [ticket.id]),
+  ]);
+  const docById = new Map(docs.map((d) => [d.id, d]));
+  const users = await namesOf([
+    ...messages.map((m) => m.userId),
+    ...events.map((e) => e.userId),
+    ticket.closedByUserId,
+  ]);
+  const rentals = ticket.customerId ? await container.rentals.listByCustomer(ticket.customerId) : [];
+  const previous = await prisma.supportTicket.findMany({
+    where: { AND: [{ chatId: ticket.chatId, id: { not: ticket.id } }, visibleToWhere(userId)] },
+    orderBy: { openedAt: "desc" },
+    take: 10,
+    select: { id: true, protocol: true, status: true, openedAt: true, closedAt: true },
+  });
+  return {
+    ...item,
+    firstBotReplyAt: ticket.firstBotReplyAt,
+    assignedAt: ticket.assignedAt,
+    firstStaffReplyAt: ticket.firstStaffReplyAt,
+    closedAt: ticket.closedAt,
+    closeReason: ticket.closeReason as SupportCloseReason | null,
+    closeReasonLabel: ticket.closeReason ? (SUPPORT_CLOSE_REASON_LABEL[ticket.closeReason as SupportCloseReason] ?? ticket.closeReason) : null,
+    closeNote: ticket.closeNote,
+    closedBy: person(ticket.closedByUserId, users),
+    rentals: rentals.map((r) => ({
+      id: r.id,
+      code: r.code,
+      status: r.status,
+      statusLabel: RENTAL_STATUS_LABELS[r.status] ?? r.status,
+      vehicleLabel: `${r.vehicle.brand} ${r.vehicle.model} ${r.vehicle.year}`,
+      plate: r.vehicle.plate,
+    })),
+    messages: messages.map((m) => ({
+      id: m.id,
+      author: m.author,
+      // STAFF without a user = typed on the bot's phone.
+      authorName:
+        m.author === "STAFF"
+          ? m.userId
+            ? (users.get(m.userId) ?? null)
+            : null
+          : m.author === "BOT"
+            ? "Estagiário"
+            : null,
+      text: m.text,
+      createdAt: m.createdAt,
+      delivery: m.delivery,
+      error: m.error,
+      attachments: m.attachmentIds
+        .map((id) => docById.get(id))
+        .filter((d): d is NonNullable<typeof d> => !!d)
+        .map((d) => ({ id: d.id, fileName: d.filename, contentType: d.contentType, url: d.url })),
+    })),
+    events: events.map((e) => ({
+      id: e.id,
+      type: e.type,
+      label: EVENT_LABEL[e.type] ?? e.type,
+      userName: e.userId ? (users.get(e.userId) ?? null) : null,
+      createdAt: e.createdAt,
+      data: (e.data as Record<string, unknown> | null) ?? null,
+    })),
+    previous: previous.map((p) => ({
+      id: p.id,
+      protocol: p.protocol,
+      status: p.status as SupportStatus,
+      statusLabel: SUPPORT_STATUS_LABEL[p.status as SupportStatus] ?? p.status,
+      openedAt: p.openedAt,
+      closedAt: p.closedAt,
+    })),
+  };
+}

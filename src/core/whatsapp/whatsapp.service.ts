@@ -125,6 +125,12 @@ export class WhatsAppService {
     await this.bridge.sendMessage(chatId, text);
   }
 
+  /** A private message to a customer (the support screen): through the bot's number. */
+  async sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }> {
+    await this.required();
+    return this.bridge.sendDirect(phone.replace(/\D/g, ""), text, chatId);
+  }
+
   /**
    * What was said in the bot's groups, for someone of the team who is in them
    * ("o que o Leo disse nos últimos áudios?"). The bridge checks membership

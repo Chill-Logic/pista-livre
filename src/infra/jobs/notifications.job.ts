@@ -1,6 +1,7 @@
 import { paymentAmounts } from "@/core/payments/payment.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
+import { closeStaleTickets } from "@/lib/support/tickets";
 
 /** The pix check reads the Inter statement: every 30 min is plenty (the webhook covers the rest). */
 const RECONCILIATION_EVERY_TICKS = 3;
@@ -74,6 +75,13 @@ export async function runNotificationsJob(
     );
   } catch (error) {
     console.warn(`[notifications] cobranças em atraso: ${String((error as Error).message ?? error)}`);
+  }
+  // WhatsApp tickets gone quiet (2 h with the Estagiário, 24 h with the team): closed,
+  // so the Atendimento list and its numbers stay true without new messages.
+  try {
+    await closeStaleTickets(now);
+  } catch (error) {
+    console.warn(`[notifications] atendimentos parados: ${String((error as Error).message ?? error)}`);
   }
   return { digest, pix, overdue };
 }

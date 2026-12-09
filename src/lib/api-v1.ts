@@ -321,10 +321,14 @@ function claimSignature(signature: string, now: number): boolean {
  * never travels, a changed phone/body breaks the signature, and a captured
  * request can't be replayed. Only routes that call this accept it.
  */
-export async function requireStaffOrService(req: Request): Promise<ActingStaff> {
+/**
+ * Checks a request signed by a service app (the WhatsApp bridge): app, clock,
+ * signature and replay. Null when the request is not signed at all.
+ * Each signature is accepted once, so call this a single time per request.
+ */
+export async function verifyServiceRequest(req: Request): Promise<{ clientId: string; phone: string } | null> {
   const signature = req.headers.get("x-locari-signature");
-  if (!signature) return { ...(await requireBearerStaff(req)), clientId: null };
-
+  if (!signature) return null;
   const clientId = req.headers.get("x-locari-client") ?? "";
   const phone = req.headers.get("x-acting-phone") ?? "";
   const secret = clientId ? await container.oauth.serviceSecret(clientId) : null;
@@ -345,19 +349,43 @@ export async function requireStaffOrService(req: Request): Promise<ActingStaff> 
   if (check === "expired") throw new UnauthorizedError("Assinatura expirada (confira o relógio do servidor)");
   if (check !== "ok") throw new UnauthorizedError("Assinatura inválida");
   if (!claimSignature(signature, now)) throw new UnauthorizedError("Pedido repetido");
-  const client = { id: clientId };
+  return { clientId, phone };
+}
+
+/** The staff user who owns this phone (main or extra numbers), or null (none, or ambiguous). */
+export async function staffByPhone(phone: string): Promise<StaffSession | null> {
   // Few staff users: compare in the app, where the 9th digit and +55 are handled.
-  // A person may have other numbers (the company mobile they use): any of them is them.
   const users = await prisma.user.findMany({
     select: { id: true, name: true, email: true, role: true, phone: true, extraPhones: true },
   });
   const matches = users.filter((u) => ownsPhone(u, phone));
   // None, or two people with the same phone: nobody (never guess who is talking).
-  // 403, not 401: the app is fine, this person (customer, partner, stranger) may not use it.
-  if (matches.length !== 1) throw new ForbiddenError("Telefone sem usuário da equipe");
+  if (matches.length !== 1) return null;
   const { id, name, email, role } = matches[0];
-  touchLastSeen("user", id);
-  return { id, name, email, role, clientId: client.id, actingPhone: phone };
+  return { id, name, email, role };
+}
+
+/**
+ * Who is calling a route the bridge also uses: the staff behind the Bearer,
+ * the staff behind the phone of a signed request, or — signed, but the phone
+ * is not staff — `{ service }` (a customer or a stranger writing to the bot).
+ */
+export async function resolveStaffOrServiceCaller(
+  req: Request,
+): Promise<{ staff: ActingStaff; service: null } | { staff: null; service: { clientId: string; phone: string } }> {
+  const service = await verifyServiceRequest(req);
+  if (!service) return { staff: { ...(await requireBearerStaff(req)), clientId: null }, service: null };
+  const user = await staffByPhone(service.phone);
+  if (!user) return { staff: null, service };
+  touchLastSeen("user", user.id);
+  return { staff: { ...user, clientId: service.clientId, actingPhone: service.phone }, service: null };
+}
+
+export async function requireStaffOrService(req: Request): Promise<ActingStaff> {
+  const caller = await resolveStaffOrServiceCaller(req);
+  // 403, not 401: the app is fine, this person (customer, partner, stranger) may not use it.
+  if (!caller.staff) throw new ForbiddenError("Telefone sem usuário da equipe");
+  return caller.staff;
 }
 
 /** Bearer equivalent of `assertStaff`: the staff user, or 401. */

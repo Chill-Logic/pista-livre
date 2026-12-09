@@ -124,6 +124,15 @@ export type DomainEvent =
       /** Staff only: a partner contract's terms or calculator changed (screen, chat or MCP). */
       type: "partner_contract.updated";
       payload: { id: string; partnerId: string; via: string };
+    }
+  | {
+      /**
+       * Staff only: a WhatsApp support ticket changed (new message, assumed,
+       * closed…). No customerId on purpose: the customer's portal socket must
+       * not get it.
+       */
+      type: "support.updated";
+      payload: { ticketId: string; status: string };
     };
 
 export type DomainEventType = DomainEvent["type"];

@@ -126,6 +126,15 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
     await this.call("POST", "/messages", { chatId, text });
   }
 
+  async sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }> {
+    const data = await this.call<{ messageId?: unknown }>("POST", "/direct-messages", {
+      phone,
+      text,
+      ...(chatId && /@(s\.whatsapp\.net|lid)$/.test(chatId) ? { chatId } : {}),
+    });
+    return { messageId: typeof data?.messageId === "string" ? data.messageId : null };
+  }
+
   memberGroups(phone: string): Promise<WhatsAppMemberGroup[]> {
     return this.call<WhatsAppMemberGroup[]>("GET", `/conversations?phone=${encodeURIComponent(phone)}`);
   }

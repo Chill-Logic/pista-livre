@@ -73,6 +73,9 @@ export interface WhatsAppBridgePort {
   logout(): Promise<void>;
   /** Sends a text to a group the bot is in (the system's notices). */
   sendMessage(chatId: string, text: string): Promise<void>;
+  /** Sends a text to a person, in private (the support screen's replies) → the WhatsApp message id. */
+  /** A private message to a customer (the team, from the Atendimento screen). `chatId` = the WhatsApp chat when known (may be an @lid). */
+  sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }>;
   /** The groups the bot listens to that this phone is in (the bridge checks WhatsApp). */
   memberGroups(phone: string): Promise<WhatsAppMemberGroup[]>;
   /** A group's last messages, oldest first; refused if the phone isn't in it. */

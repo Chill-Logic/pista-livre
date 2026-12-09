@@ -1255,3 +1255,18 @@ operação — `rental.created`, `rental.status`, `vehicle.status`, `customer.cr
 - `GET /public/pay/:token` (sem login) → `{state OPEN|EXPIRED|PAID, firstName, description, amount, expiresAt, pix{payload, encodedImage}, cardOptions[{installments, total, perInstallment, interest}], cardBlocked, paidMethod, paidAt, company{name, whatsapp}}`; 404 inexistente/cancelado.
 - `POST /public/pay/:token/card {installments, card{holderName, number, expiryMonth, expiryYear, ccv}, holderInfo{name, email, cpfCnpj, postalCode, addressNumber, phone}}` (sem login, 5/min por IP) → o checkout pago, ou 422 (recusa/validação, `fields` por `card.*`/`holderInfo.*`).
 - `GET /settings/card-fees` (staff) → `{bands[{from, to, percent, fixedPerInstallment}], anticipation{single, installments}, asaas{bands, regularBands, promoUntil, anticipation} | null (taxas da conta no Asaas, `GET /myAccount/fees`, cache 10 min), isDefault, example{amount, options[{…, received}]}}` (`received` = o que a empresa recebe depois da taxa real do Asaas, sem antecipação); `PUT` com `{bands[] | null, anticipation?{single, installments} | null}` (antecipação em % a.m., 0–10; ausente = não mexe; 0/null = não embute) → o mesmo corpo. `POST /settings/card-fees/preview {bands?, anticipation?, amount?, passAnticipation?}` → `{amount, options[{…, received, receivedAnticipating}]}` (exemplo sem a antecipação repassada, salvo `passAnticipation`; `receivedAnticipating` = o que sobra se a empresa antecipar, pela taxa real do Asaas): a mesma conta SEM salvar (a tela atualiza enquanto digita; ausente = o salvo; amount padrão 1000; faixa inválida = 422).
+
+## Atendimento do cliente no WhatsApp (estagiário + tela Atendimento) — 1.80.0
+
+O cliente escreve para o mesmo número do bot. A ponte chama `POST /api/v1/ai/chat` assinada (como sempre); quando o telefone não é da equipe e a conversa é privada (`conversation.group === false`), o backend atende como **Estagiário** num atendimento (`SupportTicket`, com protocolo `aaaammdd-nnnn`) em vez de devolver 403. A resposta é `{reply}` ou `{reply: "", silent: true}` (atendimento com a equipe: o bot só guarda a mensagem). O corpo ganhou `messageId` (dedup de reenvio) e `contactName` (nome do perfil). Fotos/PDFs viram documentos `SUPPORT_TICKET` (só equipe) e são copiados para o pedido que geram.
+
+Telas (Bearer da equipe). **Atendimento assumido é privado de quem assumiu**: não aparece para os outros (404) e não pode ser tomado (409).
+
+- `GET /support/tickets?status=open|waiting|human|bot|closed|all&q=&page=&pageSize=` → `{items, total, counts:{waiting,human,bot,closed,open}}`.
+- `GET /support/tickets/:id` → conversa: `messages` (com `attachments`), `events` (com `label`), `rentals`, `previous`.
+- `POST /support/tickets/:id/assume` · `/return` · `/close {note?}` → o atendimento atualizado.
+- `POST /support/tickets/:id/messages {text}` → envia pelo número do bot (`POST /bot/direct-messages` da ponte); falha da ponte = 502 `PROVIDER_ERROR` com a mensagem guardada como `FAILED`. Escrever num atendimento sem dono o assume.
+- `GET /support/metrics?period=today|7d|30d` → números da equipe toda (sem quebra por pessoa).
+- `POST /support/whatsapp/outbound {chatId, messageId, text}` (assinado pela ponte, `x-acting-phone` = telefone do cliente): alguém digitou no celular do bot; o atendimento passa para a equipe.
+
+Socket: `support.updated {ticketId, status}` só na sala da equipe. Avisos: `support.requested`, `support.assumed`, `support.closed` (sininho, push e grupo conforme a configuração; a migration liga os dois primeiros no grupo).

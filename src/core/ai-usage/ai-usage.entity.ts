@@ -14,7 +14,9 @@ export type AiSessionType =
   /** WhatsApp group: is this message (no trigger) still for the bot? */
   | "whatsapp_continuation"
   /** The review by AI before a contract is generated or sent (incoherences + legal). */
-  | "contract_review";
+  | "contract_review"
+  /** The Estagiário answering a customer on WhatsApp. */
+  | "support_chat";
 
 /**
  * Where the cost came from (`AiUsage.originType` + `originId`). A draft that
@@ -33,7 +35,9 @@ export type AiUsageOrigin =
   /** The assistant on any screen (no record behind the conversation). */
   | { type: "ASSISTANT"; id: null }
   /** A customer document read to prefill the form (nothing saved yet). */
-  | { type: "CUSTOMER_DOCUMENT"; id: null };
+  | { type: "CUSTOMER_DOCUMENT"; id: null }
+  /** The Estagiário answering a customer on WhatsApp (the ticket of that conversation). */
+  | { type: "SUPPORT_TICKET"; id: string };
 
 /** Who triggered the call and from where — what the record is attributed to. */
 export interface AiCallTrace {

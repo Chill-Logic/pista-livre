@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AiUsageOrigin } from "@/core/ai-usage/ai-usage.entity";
 import type { AiToolContext, AiToolDocument } from "@/core/ai-tools/ai-tool.entity";
-import { ValidationError, isDomainError } from "@/core/shared/errors";
+import { ForbiddenError, ValidationError, isDomainError } from "@/core/shared/errors";
 import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
 import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter";
@@ -22,7 +22,8 @@ import {
   quotedMessageContext,
   whatsappRules,
 } from "@/lib/ai-tools/whatsapp-surface";
-import { apiErrorResponse, apiRoute, preflight, requireStaffOrService } from "@/lib/api-v1";
+import { apiErrorResponse, apiRoute, preflight, resolveStaffOrServiceCaller } from "@/lib/api-v1";
+import { handleCustomerChat } from "@/lib/support/support-chat";
 import { requestMeta } from "@/lib/oauth/http";
 import { collectUiSources, type UiSource } from "@/lib/ai-tools/ui-sources";
 import { asksWhere, choicesOffered, guideRequested } from "@/lib/ai-tools/tools/gaps";
@@ -219,9 +220,29 @@ async function withAttachments(history: HistoryInput[], current: string[]) {
  */
 export const POST = apiRoute(async (req) => {
   // The person's own Bearer, or a service app (WhatsApp bot) acting as them.
-  const staff = await requireStaffOrService(req);
+  const caller = await resolveStaffOrServiceCaller(req);
   const started = Date.now();
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!caller.staff) {
+    // Not someone of the team: in a private chat with the bot it is a customer
+    // (or a stranger) — the Estagiário serves them on a ticket. Anywhere else, 403.
+    const conversation = body.conversation as { id?: unknown; group?: unknown } | undefined;
+    if (body.surface !== "whatsapp" || conversation?.group !== false || typeof conversation.id !== "string") {
+      throw new ForbiddenError("Telefone sem usuário da equipe");
+    }
+    return NextResponse.json(
+      await handleCustomerChat({
+        clientId: caller.service.clientId,
+        phone: caller.service.phone,
+        chatId: conversation.id,
+        contactName: typeof body.contactName === "string" ? body.contactName.slice(0, 120) : null,
+        messageId: typeof body.messageId === "string" ? body.messageId.slice(0, 200) : null,
+        text: typeof body.message === "string" ? clipMessage(body.message) : "",
+        files: Array.isArray(body.files) ? (body.files as { name: string; base64: string }[]) : [],
+      }),
+    );
+  }
+  const staff = caller.staff;
   const mode: ChatMode =
     body.mode === "general"
       ? "general"

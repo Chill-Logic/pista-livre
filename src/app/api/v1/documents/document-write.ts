@@ -42,6 +42,7 @@ const OWNER_EXISTS: Record<DocumentOwnerType, (id: string) => Promise<unknown>> 
   NOTE: (id) => prisma.note.findUnique({ where: { id }, select: { id: true } }),
   MAINTENANCE_REQUEST: (id) =>
     prisma.maintenanceRequest.findUnique({ where: { id }, select: { id: true } }),
+  SUPPORT_TICKET: (id) => prisma.supportTicket.findUnique({ where: { id }, select: { id: true } }),
 };
 
 /** The gestão doesn't check; an attachment to nothing would be an orphan file. */
