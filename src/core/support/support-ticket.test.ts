@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   durationLabel,
+  farewellText,
+  signedStaffText,
   formatProtocol,
   isGreeting,
   isMenuMessage,
@@ -141,5 +143,18 @@ describe("duração em palavras", () => {
     assert.equal(durationLabel(80), "1 h 20 min");
     assert.equal(durationLabel(120), "2 h");
     assert.equal(durationLabel(60 * 50), "2 dias");
+  });
+});
+
+describe("assinatura da equipe e despedida", () => {
+  it("assina com o primeiro nome em negrito", () => {
+    assert.equal(signedStaffText("Karina Souza", "Já vejo isso"), "*Karina, disse:*\n\nJá vejo isso");
+    assert.equal(signedStaffText(null, "oi"), "oi");
+    assert.equal(signedStaffText("  ", "oi"), "oi");
+  });
+  it("despedida pelo horário de Brasília", () => {
+    assert.match(farewellText(at("2026-12-09T13:00:00Z")), /Um ótimo dia/); // 10h
+    assert.match(farewellText(at("2026-12-09T18:00:00Z")), /Uma ótima tarde/); // 15h
+    assert.match(farewellText(at("2026-12-10T01:00:00Z")), /Uma ótima noite/); // 22h
   });
 });

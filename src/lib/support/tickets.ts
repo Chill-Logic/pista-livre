@@ -1,9 +1,11 @@
 import type { Prisma, SupportTicket } from "@prisma/client";
 import {
   durationLabel,
+  farewellText,
   formatProtocol,
   protocolDayKey,
   protocolSequence,
+  signedStaffText,
   staleCloseReason,
   type SupportCloseReason,
   type SupportStatus,
@@ -290,7 +292,7 @@ export async function returnToBot(ticketId: string, userId: string, now = new Da
 /** Closes the ticket. RESOLVED (by someone) tells the team; the automatic ones are silent. */
 export async function closeTicket(
   ticketId: string,
-  opts: { reason: SupportCloseReason; userId: string | null; note: string | null; notify?: boolean },
+  opts: { reason: SupportCloseReason; userId: string | null; note: string | null; notify?: boolean; farewell?: boolean },
   now = new Date(),
 ) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
@@ -309,6 +311,17 @@ export async function closeTicket(
   });
   await logEvent(ticketId, "CLOSED", { userId: opts.userId, data: { reason: opts.reason, note: opts.note } });
   publish(updated);
+  // The Estagiário says goodbye when the team closes. A failure never undoes the
+  // close: the message stays on the ticket marked FAILED, with the reason.
+  if (opts.farewell && opts.reason === "RESOLVED") {
+    const text = farewellText(now);
+    try {
+      const { messageId } = await container.whatsapp.sendDirect(ticket.phone, text, ticket.chatId);
+      await addMessage(ticketId, { author: "BOT", text, externalId: messageId, delivery: "SENT" }, now);
+    } catch (error) {
+      await addMessage(ticketId, { author: "BOT", text, delivery: "FAILED", error: (error as Error).message?.slice(0, 300) ?? "Falha ao enviar" }, now);
+    }
+  }
   if (opts.notify !== false && opts.reason === "RESOLVED") {
     const name = (await userName(opts.userId)) ?? "A equipe";
     await container.notifications
@@ -352,7 +365,9 @@ export async function sendStaffMessage(ticketId: string, userId: string, text: s
   if (ticket.status === "CLOSED") throw new ConflictError("Este atendimento já foi encerrado.");
   if (ticket.status !== "HUMAN" || ticket.assignedUserId !== userId) await assume(ticketId, userId, now);
   try {
-    const { messageId } = await container.whatsapp.sendDirect(ticket.phone, text, ticket.chatId);
+    // Goes out signed ("*Karina, disse:*"); the ticket keeps the plain text (the screen shows who).
+    const signed = signedStaffText(await userName(userId), text);
+    const { messageId } = await container.whatsapp.sendDirect(ticket.phone, signed, ticket.chatId);
     await addMessage(ticketId, { author: "STAFF", userId, text, externalId: messageId, delivery: "SENT" }, now);
   } catch (error) {
     await addMessage(

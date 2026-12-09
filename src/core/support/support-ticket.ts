@@ -274,3 +274,25 @@ export function durationLabel(totalMinutes: number): string {
   if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
   return `${Math.floor(h / 24)} dias`;
 }
+
+/**
+ * A reply from the team goes out signed, like the operators of a telecom do
+ * on WhatsApp: "*Karina, disse:*" in bold, a blank line, then the text. The
+ * customer knows a person took over (the Estagiário never signs).
+ */
+export function signedStaffText(staffName: string | null, text: string): string {
+  const first = staffName?.trim().split(/\s+/)[0];
+  return first ? `*${first}, disse:*\n\n${text}` : text;
+}
+
+/** Brasília has no daylight saving time since 2019: always UTC−3. */
+function brasiliaHour(now: Date): number {
+  return new Date(now.getTime() - 3 * 60 * 60 * 1000).getUTCHours();
+}
+
+/** The goodbye the Estagiário sends when the team closes the conversation. */
+export function farewellText(now: Date): string {
+  const h = brasiliaHour(now);
+  const wish = h >= 5 && h < 12 ? "Um ótimo dia" : h >= 12 && h < 18 ? "Uma ótima tarde" : "Uma ótima noite";
+  return `Obrigado por conversar com a gente. Qualquer coisa, é só chamar por aqui. ${wish} para você! 😊`;
+}

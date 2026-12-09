@@ -1264,8 +1264,8 @@ Telas (Bearer da equipe). **Atendimento assumido é privado de quem assumiu**: n
 
 - `GET /support/tickets?status=open|waiting|human|bot|closed|all&q=&page=&pageSize=` → `{items, total, counts:{waiting,human,bot,closed,open}}`.
 - `GET /support/tickets/:id` → conversa: `messages` (com `attachments`), `events` (com `label`), `rentals`, `previous`.
-- `POST /support/tickets/:id/assume` · `/return` · `/close {note?}` → o atendimento atualizado.
-- `POST /support/tickets/:id/messages {text}` → envia pelo número do bot (`POST /bot/direct-messages` da ponte); falha da ponte = 502 `PROVIDER_ERROR` com a mensagem guardada como `FAILED`. Escrever num atendimento sem dono o assume.
+- `POST /support/tickets/:id/assume` · `/return` · `/close {note?, farewell?}` → o atendimento atualizado. `farewell` (padrão `true`): o estagiário manda a despedida ao cliente; se ela falhar, o encerramento vale e a mensagem fica `FAILED`.
+- `POST /support/tickets/:id/messages {text}` → envia pelo número do bot assinada com o primeiro nome (`*Karina, disse:*` + linha em branco; o atendimento guarda o texto sem a assinatura) (`POST /bot/direct-messages` da ponte); falha da ponte = 502 `PROVIDER_ERROR` com a mensagem guardada como `FAILED`. Escrever num atendimento sem dono o assume.
 - `GET /support/metrics?period=today|7d|30d` → números da equipe toda (sem quebra por pessoa).
 - `POST /support/whatsapp/outbound {chatId, messageId, text}` (assinado pela ponte, `x-acting-phone` = telefone do cliente): alguém digitou no celular do bot; o atendimento passa para a equipe.
 
