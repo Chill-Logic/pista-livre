@@ -120,6 +120,30 @@ export class ReimbursementService {
     return created;
   }
 
+  /**
+   * "Envio concluído": the request and its receipts are all stored. Publishes
+   * `reimbursement.submitted` once (the team's notice); repeated calls are no-ops.
+   */
+  async submit(id: string): Promise<boolean> {
+    const r = await this.repo.findById(id);
+    if (!r) throw new NotFoundError("Reimbursement", id);
+    if (!(await this.repo.claimSubmitted(id))) return false;
+    this.events.publish({
+      type: "reimbursement.submitted",
+      payload: { id: r.id, customerId: r.customerId, rentalId: r.rentalId },
+    });
+    return true;
+  }
+
+  /** The job: requests nobody marked as sent after `cutoff` are sent now. */
+  async submitStale(cutoff: Date): Promise<number> {
+    let n = 0;
+    for (const id of await this.repo.unsubmittedBefore(cutoff)) {
+      if (await this.submit(id).catch(() => false)) n++;
+    }
+    return n;
+  }
+
   getById(id: string): Promise<ReimbursementRequest | null> {
     return this.repo.findById(id);
   }

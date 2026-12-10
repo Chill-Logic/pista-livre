@@ -80,5 +80,6 @@ export const POST = apiRoute(async (req) => {
     null,
   );
   await attachPhotos(created.id, filesOf(form, "photos"), null);
+  await container.maintenanceRequests.submit(created.id);
   return NextResponse.json(await requestDto(created.id), { status: 201 });
 });

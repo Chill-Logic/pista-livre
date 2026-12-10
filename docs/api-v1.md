@@ -1079,6 +1079,9 @@ documentos: 15 MB; PDF, imagens, office.
   **travado no custo** dela (`amount` ignorado); um pedido vivo por manutenção (senão 422). Recusado → faça um novo.
 - `POST /me/reimbursements/:id/documents` (multipart `file`, `categoryId?` — padrão "Recibo") → 201 Documento. Só
   pedido dele e **PENDING** (depois é registro do staff → 409).
+- `POST /me/reimbursements/:id/submit` → 200 `{ id, submitted, documents }`: "envio concluído", chamado depois do
+  último recibo. Só então a equipe é avisada ("Reembolso pedido", com os anexos contados); sem ele, o job avisa
+  em até ~15 min. Idempotente.
 - `GET /me/document-categories?ownerType=MAINTENANCE|REIMBURSEMENT` → `{ items: [{ id, name, slug }] }`.
 - `GET /me/rentals/:id/inspections/requirements` → `{ photos[{key, label, required}], checks[...] }` do tipo do veículo.
 - `POST /me/rentals/:id/inspections` (multipart: `type` FULL|KM — padrão FULL, `mileage`, `notes?`, um arquivo por

@@ -92,6 +92,30 @@ export class MaintenanceRequestService {
     return created;
   }
 
+  /**
+   * "Envio concluído": the request and its photos are stored. Publishes
+   * `maintenance_request.submitted` once (the team's notice).
+   */
+  async submit(id: string): Promise<boolean> {
+    const r = await this.repo.findById(id);
+    if (!r) return false;
+    if (!(await this.repo.claimSubmitted(id))) return false;
+    this.events.publish({
+      type: "maintenance_request.submitted",
+      payload: { id: r.id, vehicleId: r.vehicleId, rentalId: r.rentalId, customerId: r.customerId },
+    });
+    return true;
+  }
+
+  /** The job: requests left unmarked after `cutoff` (a crash between the photo and the notice). */
+  async submitStale(cutoff: Date): Promise<number> {
+    let n = 0;
+    for (const id of await this.repo.unsubmittedBefore(cutoff)) {
+      if (await this.submit(id).catch(() => false)) n++;
+    }
+    return n;
+  }
+
   async getById(id: string): Promise<MaintenanceRequest> {
     const r = await this.repo.findById(id);
     if (!r) throw new NotFoundError("Pedido de manutenção", id);

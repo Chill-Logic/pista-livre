@@ -1261,6 +1261,10 @@ model ReimbursementRequest {
   paidAt               DateTime?
   paidAmount           Decimal?            @db.Decimal(10, 2)
   paidNote             String?
+  /// "Envio concluído": the portal says the receipts are all up (POST
+  /// …/submit), or the job does it after a few minutes. Only then the team is
+  /// told ("Reembolso pedido" with the files counted).
+  submittedAt          DateTime?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
@@ -2879,6 +2883,9 @@ model MaintenanceRequest {
   resolutionNote        String? // motivo da dispensa
   resolvedByUserId      String?
   resolvedAt            DateTime?
+  /// "Envio concluído" (the photos are stored): only then the team is told.
+  /// Set by the route right after the files, or by the job after a few minutes.
+  submittedAt           DateTime?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 

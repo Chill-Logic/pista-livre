@@ -41,6 +41,10 @@ export interface UpdateReimbursementData {
 export interface ReimbursementRepository {
   /** Undo a request that couldn't be completed (e.g. its photo didn't store). */
   delete(id: string): Promise<void>;
+  /** "Envio concluído": marks it once (true = this call did). */
+  claimSubmitted(id: string): Promise<boolean>;
+  /** Created before `cutoff` and never marked as sent (the client didn't say). */
+  unsubmittedBefore(cutoff: Date): Promise<string[]>;
   create(data: CreateReimbursementData): Promise<ReimbursementRequest>;
   findById(id: string): Promise<ReimbursementRequest | null>;
   findByTransferId(transferId: string): Promise<ReimbursementRequest | null>;

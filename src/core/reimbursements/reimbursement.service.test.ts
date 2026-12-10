@@ -79,3 +79,28 @@ describe("reembolso: aprovar com vínculo, depois marcar como pago", () => {
     await assert.rejects(service.markPaid("r1", "u1", { paidAt: new Date("2026-11-24"), paidAmount: 52 }));
   });
 });
+
+describe("reembolso: aviso só com o envio concluído", () => {
+  function withSubmit(rows: ReimbursementRequest[], staleIds: string[] = []) {
+    const { service, events } = setup(rows);
+    const sent = new Set<string>();
+    const repo = (service as unknown as { repo: Record<string, unknown> }).repo;
+    repo.claimSubmitted = async (id: string) => (sent.has(id) ? false : (sent.add(id), true));
+    repo.unsubmittedBefore = async () => staleIds.filter((id) => !sent.has(id));
+    return { service, events };
+  }
+
+  it("criar não avisa; o envio concluído avisa uma vez só", async () => {
+    const { service, events } = withSubmit([request()]);
+    assert.equal(await service.submit("r1"), true);
+    assert.equal(await service.submit("r1"), false);
+    assert.deepEqual(events, ["reimbursement.submitted"]);
+  });
+
+  it("sem envio concluído, o job avisa depois", async () => {
+    const { service, events } = withSubmit([request(), request({ id: "r2" })], ["r1", "r2"]);
+    await service.submit("r1");
+    assert.equal(await service.submitStale(new Date()), 1);
+    assert.deepEqual(events, ["reimbursement.submitted", "reimbursement.submitted"]);
+  });
+});

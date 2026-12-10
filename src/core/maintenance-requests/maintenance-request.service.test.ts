@@ -98,3 +98,20 @@ describe("pedido de manutenção", () => {
     await assert.rejects(service.delete(r.id), /em aberto/);
   });
 });
+
+describe("pedido de manutenção: aviso depois das fotos", () => {
+  it("criar não avisa; o envio concluído avisa uma vez, e o job cobre o que ficou", async () => {
+    const { service, events } = setup();
+    const sent = new Set<string>();
+    const repo = (service as unknown as { repo: Record<string, unknown> }).repo;
+    repo.claimSubmitted = async (id: string) => (sent.has(id) ? false : (sent.add(id), true));
+    const a = await service.create(base);
+    const b = await service.create(base);
+    repo.unsubmittedBefore = async () => [a.id, b.id].filter((id) => !sent.has(id));
+    assert.deepEqual(events, ["maintenance_request.created", "maintenance_request.created"]);
+    assert.equal(await service.submit(a.id), true);
+    assert.equal(await service.submit(a.id), false);
+    assert.equal(await service.submitStale(new Date()), 1);
+    assert.deepEqual(events.filter((e) => e.endsWith("submitted")).length, 2);
+  });
+});

@@ -60,11 +60,21 @@ export type DomainEvent =
       payload: { id: string; vehicleId: string; rentalId: string | null; customerId: string | null; origin: string };
     }
   | {
+      /** The request and its photos are stored: the team is told now. */
+      type: "maintenance_request.submitted";
+      payload: { id: string; vehicleId: string; rentalId: string | null; customerId: string | null };
+    }
+  | {
       type: "maintenance_request.updated";
       payload: { id: string; vehicleId: string; rentalId: string | null; customerId: string | null; status: string };
     }
   | {
       type: "reimbursement.created";
+      payload: { id: string; customerId: string; rentalId: string | null };
+    }
+  | {
+      /** The customer finished sending the receipts (or the job gave up waiting): the team is told now. */
+      type: "reimbursement.submitted";
       payload: { id: string; customerId: string; rentalId: string | null };
     }
   | {

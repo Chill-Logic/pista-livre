@@ -8,6 +8,8 @@ import { tickOfClock } from "./job-lock";
 /** The pix check reads the Inter statement: every 30 min is plenty (the webhook covers the rest). */
 const RECONCILIATION_EVERY_TICKS = 3;
 const TICK_MS = 10 * 60 * 1000;
+/** How long a request may wait for its "envio concluído" before the job sends the notice itself. */
+export const SUBMIT_GRACE_MS = 5 * 60 * 1000;
 /** How long after the digest hour it may still go out (a deploy or restart at 8h). */
 const DIGEST_WINDOW_HOURS = 4;
 
@@ -85,6 +87,15 @@ export async function runNotificationsJob(
     await closeStaleTickets(now);
   } catch (error) {
     console.warn(`[notifications] atendimentos parados: ${String((error as Error).message ?? error)}`);
+  }
+  // "Envio concluído" that never came (old app, closed tab, crash between the
+  // files and the notice): the request is told to the team anyway.
+  try {
+    const cutoff = new Date(now.getTime() - SUBMIT_GRACE_MS);
+    await container.reimbursements.submitStale(cutoff);
+    await container.maintenanceRequests.submitStale(cutoff);
+  } catch (error) {
+    console.warn(`[notifications] pedidos sem envio concluído: ${String((error as Error).message ?? error)}`);
   }
   // Expired idempotency keys and used signatures.
   try {

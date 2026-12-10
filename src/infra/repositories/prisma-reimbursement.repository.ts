@@ -56,6 +56,23 @@ export class PrismaReimbursementRepository implements ReimbursementRepository {
     await this.db.reimbursementRequest.delete({ where: { id } });
   }
 
+  async claimSubmitted(id: string): Promise<boolean> {
+    const { count } = await this.db.reimbursementRequest.updateMany({
+      where: { id, submittedAt: null },
+      data: { submittedAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  async unsubmittedBefore(cutoff: Date): Promise<string[]> {
+    const rows = await this.db.reimbursementRequest.findMany({
+      where: { submittedAt: null, createdAt: { lt: cutoff } },
+      select: { id: true },
+      take: 50,
+    });
+    return rows.map((r) => r.id);
+  }
+
   async create(data: CreateReimbursementData): Promise<ReimbursementRequest> {
     const row = await this.db.reimbursementRequest.create({
       data: {
