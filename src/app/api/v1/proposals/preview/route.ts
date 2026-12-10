@@ -1,4 +1,5 @@
 import { container } from "@/infra/container";
+import { readJsonBody } from "@/lib/read-json-body";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
 export const OPTIONS = preflight;
@@ -9,7 +10,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const pdf = await container.proposals.renderPreview(String(body.html ?? ""));
   return new Response(new Uint8Array(pdf), {
     status: 200,

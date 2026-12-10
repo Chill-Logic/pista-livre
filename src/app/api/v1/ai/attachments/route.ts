@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { listRecentAiAttachments, saveAiAttachment } from "@/lib/ai-tools/attachments";
 import type { Document } from "@/core/documents/document.entity";
@@ -15,7 +16,7 @@ async function readFile(req: Request): Promise<{ filename: string; body: Buffer 
   const type = req.headers.get("content-type") ?? "";
   if (type.includes("application/json")) {
     // A chatbot or script: {filename, data (base64)} — what's checked is the bytes.
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const data = typeof body.data === "string" ? body.data.replace(/^data:[^,]*,/, "") : "";
     if (!data) throw new ValidationError("Envie o arquivo em `data` (base64)", { file: "Envie um arquivo" });
     return { filename: String(body.filename ?? "anexo"), body: Buffer.from(data, "base64") };

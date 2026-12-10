@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { contractsDto, requirePartnerStaff } from "../../partner-admin";
@@ -18,8 +19,8 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-  const contract = await container.partners.createContract(id, { ...body, status: "DRAFT" });
+  const body = await readJsonBody(req); // the service validates it (zod)
+  const contract = await container.partners.createContract(id, { ...body, status: "DRAFT" } as never);
   const [dto] = await contractsDto([contract]);
   return NextResponse.json(dto, { status: 201 });
 });

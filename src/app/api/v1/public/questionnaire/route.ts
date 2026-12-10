@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { guardPublicRate, parseClientSignals, requestSignals, startSchema, toTouch } from "../public-dto";
@@ -15,7 +16,7 @@ export const OPTIONS = preflight;
  * answered 201 with no token and nothing created.
  */
 export const POST = apiRoute(async (req) => {
-  const body = startSchema.parse(await req.json().catch(() => ({})));
+  const body = startSchema.parse(await readJsonBody(req));
   if (body.website?.trim()) return NextResponse.json({ token: null }, { status: 201 });
   guardPublicRate(req, "public:start", 6);
 

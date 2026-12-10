@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { canTransition, RENTAL_STATUSES } from "@/core/rentals/rental.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -18,7 +19,7 @@ export const PATCH = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const current = await container.rentals.getById(id); // 404
     const next = body.status as (typeof RENTAL_STATUSES)[number];
     // The core says it with the codes; the SPA shows it as is, so in PT here.

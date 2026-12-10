@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { z } from "zod";
 import { container } from "@/infra/container";
 import {
@@ -64,7 +65,7 @@ export const GET = apiRoute(async (req) => {
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
   return idempotent(req, staff.id, async () => {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const target = readTarget(body);
     const proposal = await container.proposals.finalize({
       target,

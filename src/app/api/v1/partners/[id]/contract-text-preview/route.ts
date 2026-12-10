@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { partnerContractSchema } from "@/core/partners/partner.dto";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
@@ -31,7 +32,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   const parsed = partnerContractSchema.safeParse({ ...body, status: "DRAFT" });
   if (!parsed.success) {
     return NextResponse.json({ html: null, missing: [

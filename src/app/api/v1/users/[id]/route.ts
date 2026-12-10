@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { withSignatures } from "@/app/api/v1/document-dto";
@@ -29,7 +30,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     const me = await requireBearerStaff(req);
     const { id } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const str = (k: string) => (body[k] == null ? "" : String(body[k]));
     const current = await container.users.getById(id); // 404
     // Who may change what (self/admin, role, extra numbers, last admin) is the service's.

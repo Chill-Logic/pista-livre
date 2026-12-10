@@ -16,7 +16,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
   Cabeçalhos aceitos: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Client-Mode`.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
-  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `BAD_REQUEST` 400 (corpo que não é JSON válido; corpo vazio vale `{}`) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
   Escritas de dinheiro: `PROVIDER_ERROR` **502** (o Asaas recusou ou está fora — a mensagem é a DELE; nada foi
   gravado, pode repetir) · `NOT_RECORDED` **500** (o Asaas criou, o nosso banco falhou — "Sincronizar do Asaas"
   traz de volta; NÃO repita) · `DUPLICATE_RENT` 409 · `PARTIAL` 207 (lote com parte criada). Em lotes os

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { companyView } from "./company-view";
@@ -22,7 +23,7 @@ const nullable = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() :
  */
 export const PUT = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const b = (await readJsonBody(req)) as Record<string, unknown>;
   const a = (b.address ?? {}) as Record<string, unknown>;
   const current = await container.company.getCurrent();
   await container.company.update(current.id, {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { paymentAmortization } from "@/core/debts/debt.entity";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -20,7 +21,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     await requireBearerStaff(req);
     const { id } = await params;
     const debt = await container.debts.getById(id); // 404
-    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const b = (await readJsonBody(req)) as Record<string, unknown>;
     const amortized = paymentAmortization({
       amount: Number(b.amount) || 0,
       surcharge: Number(b.surcharge) || 0,

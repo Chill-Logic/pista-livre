@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import type { AiUsageOrigin } from "@/core/ai-usage/ai-usage.entity";
 import type { AiToolContext, AiToolDocument } from "@/core/ai-tools/ai-tool.entity";
 import { ForbiddenError, ValidationError, isDomainError } from "@/core/shared/errors";
@@ -234,7 +235,7 @@ export const POST = apiRoute(async (req) => {
   // The person's own Bearer, or a service app (WhatsApp bot) acting as them.
   const caller = await resolveStaffOrServiceCaller(req);
   const started = Date.now();
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   if (!caller.staff) {
     // Not someone of the team: in a private chat with the bot it is a customer
     // (or a stranger) — the Estagiário serves them on a ticket. Anywhere else, 403.

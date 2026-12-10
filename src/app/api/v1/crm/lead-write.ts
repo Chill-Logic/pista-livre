@@ -1,4 +1,5 @@
 import { isTerminalLeadStatus, type Lead } from "@/core/crm/lead.entity";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 
@@ -14,7 +15,7 @@ export async function openLeadOrFail(id: string): Promise<Lead> {
 }
 
 export async function readJson(req: Request): Promise<Record<string, unknown>> {
-  return (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  return (await readJsonBody(req)) as Record<string, unknown>;
 }
 
 export function fieldError(field: string, message: string): never {

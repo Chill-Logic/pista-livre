@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
@@ -17,7 +18,7 @@ export const GET = apiRoute(async (req) => {
 /** PUT /api/v1/notifications/settings {types: {<type>: {enabled?, push?}}} → the settings. */
 export const PUT = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as { types?: unknown };
+  const body = (await readJsonBody(req)) as { types?: unknown };
   const raw = body.types && typeof body.types === "object" ? (body.types as Record<string, unknown>) : {};
   const types: Record<string, { enabled?: boolean; push?: boolean }> = {};
   for (const [type, value] of Object.entries(raw)) {

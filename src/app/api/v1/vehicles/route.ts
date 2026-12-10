@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { listVehiclesSchema } from "@/core/vehicles/vehicle.dto";
 import { container } from "@/infra/container";
 import { withOwnership } from "./vehicle-ownership";
@@ -73,7 +74,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody<never>(req); // the service validates it (zod)
   const vehicle = await container.vehicles.create(await withOwnership(body));
   return NextResponse.json(toVehicleDto(vehicle), { status: 201 });
 });

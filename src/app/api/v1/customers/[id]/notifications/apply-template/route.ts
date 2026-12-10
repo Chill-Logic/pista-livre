@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { TEMPLATE_PERIODS, type TemplatePeriod } from "@/core/payments/notification-template";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -16,7 +17,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
   await requireBearerStaff(req);
   const { id } = await params;
   await container.customers.getById(id); // 404
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const period = (TEMPLATE_PERIODS as readonly string[]).includes(String(body.period))
     ? (body.period as TemplatePeriod)
     : null;

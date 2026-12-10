@@ -1,4 +1,5 @@
 import { container } from "@/infra/container";
+import { readJsonBody } from "@/lib/read-json-body";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requirePartnerStaff } from "../../partner-admin";
 
@@ -13,7 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { password?: unknown };
+  const body = (await readJsonBody(req)) as { password?: unknown };
   await container.partners.setPassword(id, { password: typeof body.password === "string" ? body.password : "" });
   return new Response(null, { status: 204 });
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -17,7 +18,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
   const staff = await requireBearerStaff(req);
   const { id } = await params;
   await visibleTicket(id, staff.id);
-  const body = (await req.json().catch(() => ({}))) as { text?: unknown };
+  const body = (await readJsonBody(req)) as { text?: unknown };
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text) throw new ValidationError("Escreva a mensagem", { text: "Escreva a mensagem" });
   if (text.length > 4000) throw new ValidationError("Mensagem longa demais", { text: "Até 4.000 caracteres" });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { listCustomersSchema } from "@/core/customers/customer.dto";
 import { container } from "@/infra/container";
 import {
@@ -52,7 +53,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const leadId = typeof body.leadId === "string" ? body.leadId.trim() : "";
   if (leadId) await container.crm.getLead(leadId); // 404 before creating anything
   const customer = await container.customers.create(readCustomerBody(body));

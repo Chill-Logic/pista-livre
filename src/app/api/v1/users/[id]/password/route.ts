@@ -1,4 +1,5 @@
 import { ForbiddenError, isDomainError, ValidationError } from "@/core/shared/errors";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { NextResponse } from "next/server";
 import { apiRoute, issueApiToken, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -20,7 +21,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
     if (me.id !== id && me.role !== "ADMIN") {
       throw new ForbiddenError("Você só pode alterar a própria senha");
     }
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     try {
       await container.users.updatePassword({
         actorId: me.id,

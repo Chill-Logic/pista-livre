@@ -1,4 +1,5 @@
 import { container } from "@/infra/container";
+import { readJsonBody } from "@/lib/read-json-body";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requirePartnerStaff } from "../../../../partners/partner-admin";
 
@@ -9,7 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const pdf = await container.partnerDocuments.preview(id, String(body.html ?? ""));
   return new Response(new Uint8Array(pdf), {
     status: 200,

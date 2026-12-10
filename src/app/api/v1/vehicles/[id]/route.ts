@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { toBrl } from "@/core/exchange-rates/fx";
 import { container } from "@/infra/container";
 import { withOwnership } from "../vehicle-ownership";
@@ -56,7 +57,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    const body = await req.json().catch(() => ({}));
+    const body = await readJsonBody<never>(req); // the service validates it (zod)
     const current = await container.vehicles.getById(id); // 404
     const vehicle = await container.vehicles.update(id, await withOwnership(body, current));
     return NextResponse.json(toVehicleDto(vehicle));

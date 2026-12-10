@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { MCP_SCOPE } from "@/core/oauth/oauth.entity";
 import { isOAuthError } from "@/core/oauth/oauth.service";
 import { env } from "@/infra/config/env";
@@ -53,7 +54,7 @@ export function requestMeta(req: Request) {
 export async function readParams(req: Request): Promise<Record<string, string>> {
   const type = req.headers.get("content-type") ?? "";
   if (type.includes("application/json")) {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     return Object.fromEntries(Object.entries(body).map(([k, v]) => [k, typeof v === "string" ? v : String(v ?? "")]));
   }
   const text = await req.text().catch(() => "");

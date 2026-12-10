@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import {
   debtInterest,
   elapsedPeriods,
@@ -22,7 +23,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const b = (await readJsonBody(req)) as Record<string, unknown>;
   const principal = Number(b.principal);
   if (!Number.isFinite(principal) || principal < 0) {
     throw new ValidationError("Dados inválidos", { principal: "Informe quanto foi emprestado" });

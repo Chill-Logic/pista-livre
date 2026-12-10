@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { fulfillAction } from "@/lib/ai-tools/actions";
@@ -17,7 +18,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const recordId = typeof body.recordId === "string" ? body.recordId.trim() : "";
   if (!recordId) throw new ValidationError("Informe o registro criado", { recordId: "Obrigatório" });
   const tools = await container.aiPermissions.effectiveTools(staff.id, staff.role, "chat");

@@ -35,6 +35,12 @@ export class ValidationError extends DomainError {
   }
 }
 
+/** The request itself is malformed (e.g. a body that is not JSON): 400, not a field error. */
+export class BadRequestError extends DomainError {
+  readonly code = "BAD_REQUEST";
+  readonly httpStatus = 400;
+}
+
 export class ConflictError extends DomainError {
   readonly code = "CONFLICT";
   readonly httpStatus = 409;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ApiError, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { ValidationError, isDomainError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -14,7 +15,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const instructions = String(body.instructions ?? "").trim();
   if (!instructions) throw new ValidationError("Diga o que mudar", { instructions: "Diga o que mudar" });
   try {

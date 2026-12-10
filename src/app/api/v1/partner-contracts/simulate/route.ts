@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { z } from "zod";
 import {
   PARTNER_CONTRACT_TYPES,
@@ -57,7 +58,7 @@ const schema = z.object({
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const parsed = schema.safeParse(await req.json().catch(() => ({})));
+  const parsed = schema.safeParse(await readJsonBody(req));
   if (!parsed.success) {
     throw new ValidationError(
       `Simulação inválida: ${parsed.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join("; ")}`,

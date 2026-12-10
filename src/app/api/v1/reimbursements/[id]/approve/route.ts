@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { approveReimbursement, parseApproveLink } from "@/lib/reimbursements/approve";
 
@@ -21,7 +22,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const link = parseApproveLink(body.link);
   const maintenanceRequestId =
     typeof body.maintenanceRequestId === "string" && body.maintenanceRequestId ? body.maintenanceRequestId : null;

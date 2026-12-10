@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { idempotent } from "@/lib/api-idempotency";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -26,7 +27,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
   return idempotent(req, staff.id, async () => {
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const expense = await container.expenses.create(readExpenseBody(body), staff.id);
     return NextResponse.json(await expenseDetailDto(expense), { status: 201 });
   }, apiErrorResponse);

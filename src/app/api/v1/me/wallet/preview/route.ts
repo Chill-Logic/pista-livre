@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -14,7 +15,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   const customer = await requireBearerCustomer(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   assertDictBudget(customer.id);
   const owner = await container.wallet.previewPixKey(
     String(body.pixKeyType ?? "") as PixKeyType,

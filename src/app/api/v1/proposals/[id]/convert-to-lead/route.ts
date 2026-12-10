@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
@@ -14,7 +15,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     const staff = await requireBearerStaff(req);
     const { id } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const lead = await container.proposals.convertToLead({
       proposalId: id,
       name: String(body.name ?? ""),

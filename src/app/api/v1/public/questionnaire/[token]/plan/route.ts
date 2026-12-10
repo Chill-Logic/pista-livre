@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { guardPublicRate } from "../../../public-dto";
@@ -15,7 +16,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   guardPublicRate(req, "public:questionnaire:step");
   const { token } = await params;
   await loadSession(token);
-  const { planId } = bodySchema.parse(await req.json().catch(() => ({})));
+  const { planId } = bodySchema.parse(await readJsonBody(req));
   await container.questionnaire.choosePlan(token, planId);
   return new Response(null, { status: 204 });
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ConflictError, isDomainError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { idempotent } from "@/lib/api-idempotency";
@@ -25,7 +26,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     const staff = await requireBearerStaff(req);
     const { id } = await params;
     return idempotent(req, staff.id, async () => {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
       await container.debts.getById(id); // 404
       const paidAt = optString(body.paidAt);
       let payment;

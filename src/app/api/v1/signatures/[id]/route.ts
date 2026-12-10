@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -28,7 +29,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const deadline = typeof body.deadlineAt === "string" ? body.deadlineAt.trim() : "";
   if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
     throw new ValidationError("Dados inválidos", { deadlineAt: "Data inválida (use AAAA-MM-DD)" });

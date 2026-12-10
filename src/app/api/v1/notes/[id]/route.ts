@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { notesDto } from "../note-dto";
@@ -17,7 +18,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { p
 export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   const note = await container.notes.update(staff, id, {
     title: typeof body.title === "string" ? body.title : null,
     body: typeof body.body === "string" ? body.body : "",

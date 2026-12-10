@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requirePartnerStaff } from "../../../partners/partner-admin";
@@ -20,7 +21,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const staff = await requirePartnerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const html = await contractBodyHtml(id, body);
   const { version, signatureRequestId } = await container.partnerProposals.sendToSignature(id, html, staff.id);
   const [dto] = await versionsDto([version]);

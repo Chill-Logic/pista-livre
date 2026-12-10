@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { idempotent } from "@/lib/api-idempotency";
 import { apiErrorResponse, apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -42,7 +43,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     const staff = await requireBearerStaff(req);
     const { id } = await params;
     return idempotent(req, staff.id, async () => {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
       // The review is part of the flow, not a good intention: no "revisei os
       // termos", no contract (LOC-C59FGOHL went out monthly-as-weekly).
       if (body.reviewed !== true) {

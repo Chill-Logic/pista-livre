@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import {
   cardInstallmentOptions,
   NO_ANTICIPATION,
@@ -55,7 +56,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const PUT = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = (await readJsonBody(req)) as {
     bands?: unknown;
     anticipation?: unknown;
   };

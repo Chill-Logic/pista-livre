@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requireNotificationAdmin } from "../../notification-dto";
@@ -21,6 +22,6 @@ export const GET = apiRoute(async (req) => {
 
 export const PUT = apiRoute(async (req) => {
   await requireNotificationAdmin(req);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   return NextResponse.json({ settings: await container.notifications.saveGroupSettings(body) });
 });

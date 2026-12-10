@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, matchesSearch, pageOf, preflight } from "@/lib/api-v1";
 import { partnerDto, requirePartnerStaff } from "./partner-admin";
@@ -44,7 +45,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requirePartnerStaff(req);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody<never>(req); // the service validates it (zod)
   const partner = await container.partners.create(body);
   return NextResponse.json(partnerDto(partner), { status: 201 });
 });

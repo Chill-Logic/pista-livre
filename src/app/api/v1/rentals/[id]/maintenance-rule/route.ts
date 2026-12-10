@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { MAINTENANCE_RULES, type MaintenanceRule } from "@/core/rentals/rental.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -16,7 +17,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const rule = String(body.rule ?? "");
     if (!(MAINTENANCE_RULES as readonly string[]).includes(rule)) {
       throw new ValidationError("Dados inválidos", { rule: "Escolha uma das regras" });

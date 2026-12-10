@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { loadFx } from "@/app/api/v1/payment-cards/payment-card-dto";
 import { toBrl } from "@/core/exchange-rates/fx";
@@ -79,7 +80,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const s = await container.suppliers.create(readSupplierBody(body));
   return NextResponse.json(await supplierDetail(s.id), { status: 201 });
 });

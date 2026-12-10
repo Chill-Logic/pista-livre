@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { NotFoundError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
@@ -42,7 +43,7 @@ export const PATCH = apiRoute<{ params: Promise<{ id: string }> }>(
       if (form.has("filename")) filename = String(form.get("filename"));
       file = fileFrom(form.get("file"));
     } else {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
       if ("categoryId" in body) categoryId = body.categoryId ? String(body.categoryId) : null;
       if (typeof body.filename === "string") filename = body.filename;
     }
