@@ -745,7 +745,9 @@ export const FINANCE_TOOLS: AiTool[] = [
     channels: ["chat", "mcp"],
     defaultOff: true,
     inputSchema: { type: "object", properties: MONTH_PROPS },
-    async run(input) {
+    async run(input, ctx) {
+      // Same rule as GET /api/v1/ai-usage: what everyone spent is the admin's.
+      await container.users.requireAdmin(ctx.userId, "Só administradores veem o uso da IA");
       const { mes } = parse(monthInput, input);
       const s = await container.aiUsage.summary(mes ?? currentMonthKey());
       return {

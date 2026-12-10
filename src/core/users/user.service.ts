@@ -10,6 +10,7 @@ import {
   type UpdateUserInput,
 } from "./user.dto";
 import type { User } from "./user.entity";
+import { type Actor, assertAdmin, assertKeepsAnAdmin, assertSelfOrAdmin, isAdmin } from "./user-policy";
 import type { UserRepository } from "./user.repository";
 
 /** User management use cases. Password hashing is an injected port. */
@@ -85,9 +86,21 @@ export class UserService {
     });
   }
 
-  async update(id: string, input: UpdateUserInput): Promise<User> {
-    const data = updateUserSchema.parse(input);
+  /**
+   * ADMIN edits anyone; AGENT only themselves and never their own role (the
+   * stored one is kept, whatever is sent) nor the extra numbers (they answer
+   * the WhatsApp bot AS this person). The last admin can't stop being one.
+   */
+  async update(id: string, input: UpdateUserInput, actor: Actor): Promise<User> {
+    assertSelfOrAdmin(actor, id, "Você só pode editar a própria conta");
     const current = await this.getById(id); // 404 if missing
+    const admin = isAdmin(actor);
+    const data = updateUserSchema.parse({
+      ...input,
+      role: admin ? input.role : current.role,
+      extraPhones: admin ? input.extraPhones : undefined,
+    });
+    assertKeepsAnAdmin(current, data.role, await this.repo.countAdmins());
     // Left out = the stored ones (still checked against the new main phone).
     const extraPhones = await this.phonesFor(id, data.phone, data.extraPhones ?? current.extraPhones);
     return this.repo.update(id, { ...data, extraPhones });
@@ -121,8 +134,18 @@ export class UserService {
     return key ? this.repo.findByPhoneKey(key) : null;
   }
 
-  async delete(id: string): Promise<void> {
-    await this.getById(id); // 404 if missing
+  /** ADMIN deletes anyone; AGENT only themselves. Never the last admin (422). */
+  async delete(id: string, actor: Actor): Promise<void> {
+    assertSelfOrAdmin(actor, id, "Você só pode excluir a própria conta");
+    const target = await this.getById(id); // 404 if missing
+    assertKeepsAnAdmin(target, null, await this.repo.countAdmins());
     await this.repo.delete(id);
+  }
+
+  /** The acting user, checked to be an ADMIN (403 otherwise) — for AI tools that only have the id. */
+  async requireAdmin(actorId: string, message?: string): Promise<User> {
+    const actor = await this.repo.findById(actorId);
+    assertAdmin(actor, message);
+    return actor as User;
   }
 }

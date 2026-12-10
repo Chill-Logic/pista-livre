@@ -187,4 +187,8 @@ export class PrismaUserRepository implements UserRepository {
   async delete(id: string): Promise<void> {
     await this.db.user.delete({ where: { id } });
   }
+
+  countAdmins(): Promise<number> {
+    return this.db.user.count({ where: { role: "ADMIN" } });
+  }
 }

@@ -748,7 +748,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     title: "Usuários, permissões da IA e uso da IA",
     keywords: ["usuário", "senha", "permissão", "telefone do usuário", "outros telefones", "telefone extra", "celular da empresa", "segundo telefone", "liberar número no whatsapp", "documentos do usuário", "anexar documento do usuário", "permissões da ia", "liberar ferramenta", "uso da ia", "custo da ia", "agente"],
     text: [
-      "Configurações › Usuários: equipe (admin × agente), com telefone opcional. \"Outros telefones\" (só o administrador preenche) são números da mesma pessoa, como o celular da empresa que ela usa: por eles o Livrinho no WhatsApp atende como se fosse ela, com o nome e as permissões dela. Um telefone só pode estar no cadastro de uma pessoa.",
+      "Configurações › Usuários: equipe (admin × agente), com telefone opcional. \"Outros telefones\" (só o administrador preenche) são números da mesma pessoa, como o celular da empresa que ela usa: por eles o Livrinho no WhatsApp atende como se fosse ela, com o nome e as permissões dela. Um telefone só pode estar no cadastro de uma pessoa. A empresa nunca fica sem administrador: o único administrador não pode ser excluído nem deixar de ser administrador (promova outra pessoa antes).",
       "Na tela do usuário, a seção Documentos guarda os papéis dele (identidade, comprovante de residência, contrato de trabalho): clique, arraste ou cole o arquivo.",
       "Permissões da IA (o que cada um pode pedir ao assistente): Configurações › Integrações › Permissões.",
       "Quanto a IA custou: Configurações › Empresa › Uso da IA.",

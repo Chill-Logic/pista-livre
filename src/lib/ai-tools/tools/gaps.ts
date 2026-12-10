@@ -137,8 +137,7 @@ const resolveInput = z.object({
 });
 
 async function assertAdminPrivate(ctx: { userId: string; surface?: string; privateChat?: boolean }) {
-  const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { role: true } });
-  if (user?.role !== "ADMIN") throw new ForbiddenError("Só o administrador vê as lacunas.");
+  await container.users.requireAdmin(ctx.userId, "Só o administrador vê as lacunas.");
   // In a WhatsApp group everyone reads the answer: what the whole team asked stays out of it.
   if (ctx.surface === "whatsapp" && ctx.privateChat !== true) {
     throw new ForbiddenError("As lacunas não aparecem no grupo: peça na conversa privada com o bot, no sistema ou pelo MCP.");

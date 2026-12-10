@@ -44,6 +44,12 @@ function setup(initial: User[]) {
           .map((phoneKey) => ({ phoneKey, userId: u.id, name: u.name })),
       );
     },
+    async countAdmins() {
+      return [...rows.values()].filter((u) => u.role === "ADMIN").length;
+    },
+    async delete(id: string) {
+      rows.delete(id);
+    },
     async create(data: CreateUserData) {
       const created = user({ id: `u${rows.size + 1}`, ...data, phone: data.phone ?? null, extraPhones: data.extraPhones ?? [] });
       rows.set(created.id, created);
@@ -60,6 +66,8 @@ function setup(initial: User[]) {
   return new UserService(repo, hasher);
 }
 
+const ADMIN = { id: "admin", role: "ADMIN" };
+
 const base = { name: "Karina", email: "karina@x.com", cpf: CPF, birthDate: "", role: "ADMIN" as const };
 
 describe("UserService — outros telefones", () => {
@@ -69,19 +77,19 @@ describe("UserService — outros telefones", () => {
       ...base,
       phone: "(21) 99371-0218",
       extraPhones: ["(21) 98273-6694", "5521982736694", "21 99371-0218", ""],
-    });
+    }, ADMIN);
     assert.deepEqual(saved.extraPhones, ["21982736694"]);
   });
 
   it("sem o campo no pedido, mantém os que já estavam", async () => {
     const service = setup([user({ id: "u1", phone: "21993710218", extraPhones: ["21982736694"] })]);
-    const saved = await service.update("u1", { ...base, phone: "21993710218" });
+    const saved = await service.update("u1", { ...base, phone: "21993710218" }, ADMIN);
     assert.deepEqual(saved.extraPhones, ["21982736694"]);
   });
 
   it("lista vazia apaga os outros telefones", async () => {
     const service = setup([user({ id: "u1", phone: "21993710218", extraPhones: ["21982736694"] })]);
-    const saved = await service.update("u1", { ...base, phone: "21993710218", extraPhones: [] });
+    const saved = await service.update("u1", { ...base, phone: "21993710218", extraPhones: [] }, ADMIN);
     assert.deepEqual(saved.extraPhones, []);
   });
 
@@ -91,12 +99,12 @@ describe("UserService — outros telefones", () => {
       user({ id: "u2", name: "Leo", email: "leo@x.com", phone: "21988887777", extraPhones: ["21982736694"] }),
     ]);
     await assert.rejects(
-      service.update("u1", { ...base, phone: "21993710218", extraPhones: ["21982736694"] }),
+      service.update("u1", { ...base, phone: "21993710218", extraPhones: ["21982736694"] }, ADMIN),
       (e: { code?: string; details?: Record<string, string> }) =>
         e.code === "CONFLICT" && /Leo/.test(e.details?.extraPhones ?? ""),
     );
     await assert.rejects(
-      service.update("u1", { ...base, phone: "21993710218", extraPhones: ["552188887777"] }),
+      service.update("u1", { ...base, phone: "21993710218", extraPhones: ["552188887777"] }, ADMIN),
       (e: { code?: string }) => e.code === "CONFLICT",
     );
   });
@@ -112,6 +120,47 @@ describe("UserService — outros telefones", () => {
 
   it("telefone extra inválido não passa", async () => {
     const service = setup([user({ id: "u1" })]);
-    await assert.rejects(service.update("u1", { ...base, phone: "", extraPhones: ["2199"] }));
+    await assert.rejects(service.update("u1", { ...base, phone: "", extraPhones: ["2199"] }, ADMIN));
+  });
+});
+
+describe("UserService — quem pode o quê", () => {
+  it("o único administrador não tira o próprio perfil de administrador", async () => {
+    const service = setup([user({ id: "u1", role: "ADMIN" }), user({ id: "u2", name: "Leo", email: "leo@x.com", role: "AGENT" })]);
+    await assert.rejects(
+      service.update("u1", { ...base, role: "AGENT" }, { id: "u1", role: "ADMIN" }),
+      (e: { code?: string }) => e.code === "VALIDATION_ERROR",
+    );
+  });
+
+  it("com outro administrador, pode deixar de ser", async () => {
+    const service = setup([user({ id: "u1", role: "ADMIN" }), user({ id: "u2", name: "Leo", email: "leo@x.com", role: "ADMIN" })]);
+    const saved = await service.update("u1", { ...base, role: "AGENT" }, { id: "u1", role: "ADMIN" });
+    assert.equal(saved.role, "AGENT");
+  });
+
+  it("o único administrador não pode ser excluído; agente não exclui outra pessoa", async () => {
+    const service = setup([user({ id: "u1", role: "ADMIN" }), user({ id: "u2", name: "Leo", email: "leo@x.com", role: "AGENT" })]);
+    await assert.rejects(service.delete("u1", { id: "u1", role: "ADMIN" }), (e: { code?: string }) => e.code === "VALIDATION_ERROR");
+    await assert.rejects(service.delete("u1", { id: "u2", role: "AGENT" }), (e: { code?: string }) => e.code === "FORBIDDEN");
+    await service.delete("u2", { id: "u2", role: "AGENT" });
+  });
+
+  it("agente edita só a si mesmo, sem trocar o perfil nem os outros telefones", async () => {
+    const service = setup([
+      user({ id: "u1", role: "ADMIN" }),
+      user({ id: "u2", name: "Leo", email: "leo@x.com", role: "AGENT", extraPhones: ["21982736694"] }),
+    ]);
+    const leo = { id: "u2", role: "AGENT" };
+    await assert.rejects(service.update("u1", { ...base }, leo), (e: { code?: string }) => e.code === "FORBIDDEN");
+    const saved = await service.update("u2", { ...base, name: "Leo", email: "leo@x.com", role: "ADMIN", extraPhones: [] }, leo);
+    assert.equal(saved.role, "AGENT");
+    assert.deepEqual(saved.extraPhones, ["21982736694"]);
+  });
+
+  it("requireAdmin barra agente", async () => {
+    const service = setup([user({ id: "u1", role: "ADMIN" }), user({ id: "u2", name: "Leo", email: "leo@x.com", role: "AGENT" })]);
+    await service.requireAdmin("u1");
+    await assert.rejects(service.requireAdmin("u2"), (e: { code?: string }) => e.code === "FORBIDDEN");
   });
 });

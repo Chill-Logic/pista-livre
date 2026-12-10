@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ForbiddenError } from "@/core/shared/errors";
+import { assertAdmin } from "@/core/users/user-policy";
 import { container } from "@/infra/container";
 import {
   apiRoute,
@@ -37,7 +37,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   const me = await requireBearerStaff(req);
-  if (me.role !== "ADMIN") throw new ForbiddenError("Apenas administradores criam usuários");
+  assertAdmin(me, "Apenas administradores criam usuários");
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const str = (k: string) => (body[k] == null ? "" : String(body[k]));
   const user = await container.users.create({
