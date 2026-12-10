@@ -5,12 +5,22 @@
  * `encrypt` skips already-encrypted values, so re-running is safe.
  *
  * Fields (must match the repositories):
- *   Customer.rg, Customer.driverLicense
+ *   Customer.document (+ its blind index documentHash) and CUSTOMER_PII_FIELDS
  *   WalletMethod.pixKey
  *   ReimbursementRequest.pixKey
  *   User.cpf
  *
- * Run: npm run db:backfill:encrypt  (no-op when the key isn't configured).
+ * NOT run on boot anymore (removed from railway.json/Dockerfile in 2026-12):
+ * every write path in the repositories already encrypts these columns and
+ * writes documentHash, and the boot runs since 2026-08-30 filled the old rows.
+ * Run it by hand when:
+ *   - FIELD_ENCRYPTION_KEY is set for the first time (encrypts the plaintext);
+ *   - AUTH_SECRET changes (the blind index is keyed on it: every documentHash
+ *     must be recomputed, or login/lookup by CPF stops finding customers);
+ *   - after prisma/rotate-encryption-key.ts (its own header asks for it).
+ *
+ * Run: npm run db:backfill:encrypt  (encryption is a no-op without the key; the
+ * blind index is always filled).
  */
 import { prisma } from "../src/infra/db/prisma";
 import { fieldCipher } from "../src/infra/crypto/field-cipher";
