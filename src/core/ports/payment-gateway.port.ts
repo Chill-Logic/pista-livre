@@ -1,3 +1,5 @@
+import type { ProviderChargeSnapshot } from "../payments/asaas-charge-patch";
+
 export type PaymentMethod = "PIX" | "BOLETO" | "CREDIT_CARD";
 
 export interface CreateChargeInput {
@@ -84,6 +86,8 @@ export interface PaymentWebhookEvent {
   paidValue?: number | null;
   /** Net value credited after Asaas fees (paidValue − fees). */
   netValue?: number | null;
+  /** The charge as reported, for `asaasChargeToPaymentPatch` (same rule as the backfill). */
+  charge: ProviderChargeSnapshot;
 }
 
 /**

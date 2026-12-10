@@ -1107,7 +1107,8 @@ model Payment {
   // inadimplência sem join). null em cobranças antigas.
   customerId             String?
   // Multa (%) e juros (% ao mês) enviados ao provedor na criação. Default
-  // 10% / 1% (aplicados a TODO fluxo de geração; editável no form).
+  // 2% / 1% (aplicados a TODO fluxo de geração; editável no form). Importada
+  // do Asaas: os percentuais de lá. NULL = desconhecido (lido sem multa/juros).
   finePercent            Decimal?       @db.Decimal(5, 2)
   interestPercent        Decimal?       @db.Decimal(5, 2)
   // Liquidação (preenchido pelo webhook de pagamento): quanto e quando pagou.

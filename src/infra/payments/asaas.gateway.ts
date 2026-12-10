@@ -225,6 +225,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        clientPaymentDate?: string;
+        confirmedDate?: string;
         netValue?: number;
         originalValue?: number | null;
       }>;
@@ -246,6 +248,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      clientPaymentDate: p.clientPaymentDate ?? null,
+      confirmedDate: p.confirmedDate ?? null,
       netValue: p.netValue ?? null,
       originalValue: p.originalValue ?? null,
     }));
@@ -271,6 +275,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        clientPaymentDate?: string;
+        confirmedDate?: string;
         netValue?: number;
         originalValue?: number | null;
         customer?: string;
@@ -297,6 +303,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      clientPaymentDate: p.clientPaymentDate ?? null,
+      confirmedDate: p.confirmedDate ?? null,
       netValue: p.netValue ?? null,
       originalValue: p.originalValue ?? null,
       asaasCustomerId: p.customer ?? null,
@@ -813,6 +821,11 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         dueDate?: string;
         paymentDate?: string;
         clientPaymentDate?: string;
+        confirmedDate?: string;
+        interestValue?: number;
+        invoiceUrl?: string;
+        fine?: { value?: number; type?: string };
+        interest?: { value?: number };
       };
       transfer?: {
         id: string;
@@ -851,6 +864,20 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
             body.payment.paymentDate ?? body.payment.clientPaymentDate ?? null,
           paidValue: body.payment.value ?? null,
           netValue: body.payment.netValue ?? null,
+          charge: {
+            status: body.payment.status,
+            value: body.payment.value ?? null,
+            originalValue: body.payment.originalValue ?? null,
+            interestValue: body.payment.interestValue ?? null,
+            dueDate: body.payment.dueDate ?? null,
+            netValue: body.payment.netValue ?? null,
+            paymentDate: body.payment.paymentDate ?? null,
+            clientPaymentDate: body.payment.clientPaymentDate ?? null,
+            confirmedDate: body.payment.confirmedDate ?? null,
+            invoiceUrl: body.payment.invoiceUrl ?? null,
+            finePercent: body.payment.fine ? normalizeFinePercent(body.payment.fine, body.payment.originalValue ?? body.payment.value ?? 0) : null,
+            interestPercent: body.payment.interest?.value ?? null,
+          },
         },
       };
     }

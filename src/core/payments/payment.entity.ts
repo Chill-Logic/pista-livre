@@ -68,7 +68,8 @@ export function isSurchargeFreeCharge(
  * A cobrança foi emitida SEM multa/juros (ex.: diária). Lido da própria
  * cobrança, não da locação: uma locação que já foi semanal tem cobranças
  * antigas com multa de verdade, e a periodicidade de hoje não diz nada delas.
- * Ausente (null) = default da casa, que tem multa.
+ * Ausente (null) = desconhecida (importada sem os percentuais): não é tratada
+ * como livre de multa.
  */
 export function isSurchargeFreePayment(p: {
   finePercent: number | null;
@@ -281,11 +282,14 @@ export function paymentAmounts(
       isPaid: true,
     };
   }
+  // The charge's own percents. Unknown (null: imported from the provider
+  // without them) = none — the house default is for what WE emit, never
+  // invented on read.
   const surcharge = accruedSurcharge(
     p.amount,
     p.dueDate,
-    p.finePercent ?? DEFAULT_FINE_PERCENT,
-    p.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+    p.finePercent ?? 0,
+    p.interestPercent ?? 0,
     now,
   );
   return {

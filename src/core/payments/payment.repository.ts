@@ -6,6 +6,7 @@ export interface PaymentSummary {
   rentalId: string | null;
   customerId: string | null;
   status: PaymentStatus;
+  purpose: PaymentPurpose;
 }
 
 /** Delinquency (inadimplência) metrics computed from our own charges. */
@@ -136,6 +137,7 @@ export interface PaymentRepository {
       cardInstallments?: boolean;
       cardPassFees?: boolean;
       finePercent?: number;
+      interestPercent?: number;
       cardPassInstallmentFee?: boolean;
       cardPassAnticipation?: boolean;
       method?: PaymentMethod;

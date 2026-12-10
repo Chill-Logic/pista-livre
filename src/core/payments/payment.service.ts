@@ -1,17 +1,28 @@
 import type { EventBus } from "../ports/event-bus.port";
 import type { PaymentWebhookEvent } from "../ports/payment-gateway.port";
-import { mapAsaasStatus } from "./payment.entity";
+import { asaasChargeToPaymentPatch } from "./asaas-charge-patch";
 import type { PaymentRepository } from "./payment.repository";
+
+/** What else must happen, in the same request, when a charge changes. */
+export interface PaymentSyncHooks {
+  /** A rent charge changed or went away: redo the pix allocation of the rental. */
+  rentChargesChanged?: (rentalId: string) => Promise<void>;
+  /** A charge is now paid: e.g. its payment link becomes PAID. */
+  chargeSettled?: (paymentId: string) => Promise<void>;
+}
 
 /**
  * Reconciles our payment records with provider webhook notifications. Unknown
  * payments are ignored (the provider may notify about charges we did not track)
- * rather than treated as errors.
+ * rather than treated as errors. Everything that depends on the change runs
+ * here, synchronously: a failure fails the webhook, which the provider retries
+ * (and the webhook log re-claims).
  */
 export class PaymentService {
   constructor(
     private readonly repo: PaymentRepository,
     private readonly events: EventBus,
+    private readonly hooks: PaymentSyncHooks = {},
   ) {}
 
   async syncFromWebhook(
@@ -24,11 +35,16 @@ export class PaymentService {
     );
     if (!payment) return;
 
-    // Deleted at the provider → remove locally and notify live screens. Salvo
-    // a cobrança já PAGA aqui: é a que foi paga no cartão pelo link de
-    // pagamento e removida no Asaas por nós (cobrança paga lá não se remove).
+    // Deleted at the provider → remove locally and notify live screens. A
+    // charge already PAID here is kept: the provider never deletes a paid
+    // charge, so this is a charge paid on card through a payment link before
+    // those were settled at the provider (they used to be removed there) — our
+    // row is the only record of that money.
     if (event.eventType.includes("DELETED")) {
-      if (payment.status === "RECEIVED" || payment.status === "CONFIRMED") return;
+      if (payment.status === "RECEIVED" || payment.status === "CONFIRMED") {
+        console.warn("[payments] provider deleted a charge paid here; kept", payment.id);
+        return;
+      }
       await this.repo.deleteById(payment.id);
       this.events.publish({
         type: "payment.deleted",
@@ -38,29 +54,22 @@ export class PaymentService {
           customerId: payment.customerId,
         },
       });
+      if (payment.purpose === "RENT" && payment.rentalId) {
+        await this.hooks.rentChargesChanged?.(payment.rentalId);
+      }
       return;
     }
 
-    const status = mapAsaasStatus(event.status);
-    // On settlement (paid) we RECORD what/when was paid and keep the ORIGINAL
-    // amount/dueDate intact (they feed inadimplência: paidValue vs amount,
-    // paidAt vs dueDate). Other events (edited at the provider) patch the charge.
-    const settled = status === "RECEIVED" || status === "CONFIRMED";
-    const updated = await this.repo.updateDetails(
-      payment.id,
-      settled
-        ? {
-            status,
-            paidValue: event.paidValue ?? event.value ?? undefined,
-            netValue: event.netValue ?? undefined,
-            paidAt: event.paidDate ? new Date(event.paidDate) : new Date(),
-          }
-        : {
-            status,
-            amount: event.value,
-            dueDate: event.dueDate ? new Date(event.dueDate) : undefined,
-          },
-    );
+    // Same rule as the backfill (`asaasChargeToPaymentPatch`).
+    const patch = asaasChargeToPaymentPatch(event.charge);
+    const updated = await this.repo.updateDetails(payment.id, patch);
+
+    if (payment.purpose === "RENT" && updated.rentalId) {
+      await this.hooks.rentChargesChanged?.(updated.rentalId);
+    }
+    if (updated.status === "RECEIVED" || updated.status === "CONFIRMED") {
+      await this.hooks.chargeSettled?.(updated.id);
+    }
 
     this.events.publish({
       type: "payment.updated",

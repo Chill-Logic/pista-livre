@@ -24,7 +24,6 @@ import {
   DEFAULT_FINE_PERCENT,
   DEFAULT_INTEREST_PERCENT,
   MANUAL_PROVIDER,
-  chargePrincipal,
   isManualPayment,
   isSurchargeFreeCharge,
   mapAsaasStatus,
@@ -34,6 +33,11 @@ import {
   type PaymentStatus,
 } from "./payment.entity";
 import type { PaymentRepository } from "./payment.repository";
+import {
+  asaasChargeToPaymentPatch,
+  importedChargePrincipal,
+  snapshotOfChargeRef,
+} from "./asaas-charge-patch";
 
 /** A local customer that matches an Asaas one by CPF but isn't linked yet. */
 export interface ReconcilableMatch {
@@ -885,30 +889,13 @@ export class BillingService {
       });
 
       for (const c of items) {
-        const status = mapAsaasStatus(c.status);
-        const settled = status === "RECEIVED" || status === "CONFIRMED";
-        const paidPatch = settled
-          ? {
-              paidValue: c.value,
-              netValue: c.netValue ?? undefined,
-              paidAt: c.paidDate ? new Date(c.paidDate) : new Date(),
-            }
-          : {};
+        // Same rule as the webhook: one function maps a provider charge.
+        const snapshot = snapshotOfChargeRef(c);
+        const patch = asaasChargeToPaymentPatch(snapshot);
 
         const existing = await this.payments.findByExternalId("asaas", c.id);
         if (existing) {
-          await this.payments.updateDetails(existing.id, {
-            status,
-            // PRINCIPAL, não `c.value`: numa cobrança recebida em dinheiro por
-            // menos, o Asaas sobrescreve `value` com o valor recebido. Gravar
-            // isso em `amount` apagaria o valor original — e com ele a
-            // diferença que o cliente ainda deve, que é o que a inadimplência
-            // mede.
-            amount: chargePrincipal(c),
-            dueDate: c.dueDate ? new Date(c.dueDate) : undefined,
-            invoiceUrl: c.invoiceUrl ?? undefined,
-            ...paidPatch,
-          });
+          await this.payments.updateDetails(existing.id, patch);
           updated++;
           continue;
         }
@@ -922,7 +909,7 @@ export class BillingService {
           continue;
         }
 
-        const created = await this.payments.create({
+        await this.payments.create({
           rentalId: rental.id,
           customerId: rental.customer.id,
           provider: "asaas",
@@ -931,16 +918,18 @@ export class BillingService {
           purpose: "OTHER", // unknown for backfilled charges
           label: null,
           method: billingTypeToMethod(c.billingType),
-          status,
-          amount: chargePrincipal(c), // idem: nunca o `value` mutado
+          status: patch.status,
+          // Never the mutated `value` (received for less / settled late).
+          amount: importedChargePrincipal(snapshot),
           dueDate: c.dueDate ? new Date(c.dueDate) : null,
           invoiceUrl: c.invoiceUrl ?? null,
-          finePercent: null,
-          interestPercent: null,
+          // What the provider will charge — no house default invented on read.
+          finePercent: patch.finePercent ?? null,
+          interestPercent: patch.interestPercent ?? null,
+          paidValue: patch.paidValue ?? null,
+          netValue: patch.netValue ?? null,
+          paidAt: patch.paidAt ?? null,
         });
-        if (settled) {
-          await this.payments.updateDetails(created.id, paidPatch);
-        }
         imported++;
       }
 

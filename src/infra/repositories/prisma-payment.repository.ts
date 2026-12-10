@@ -50,6 +50,13 @@ export function toEntity(row: PaymentRow): Payment {
   };
 }
 
+const SUMMARY = { id: true, rentalId: true, customerId: true, status: true, purpose: true } as const;
+const summary = (row: { id: string; rentalId: string | null; customerId: string | null; status: string; purpose: string }): PaymentSummary => ({
+  ...row,
+  status: row.status as PaymentStatus,
+  purpose: row.purpose as PaymentPurpose,
+});
+
 export class PrismaPaymentRepository implements PaymentRepository {
   constructor(private readonly db: PrismaClient) {}
 
@@ -346,9 +353,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
   ): Promise<PaymentSummary | null> {
     const row = await this.db.payment.findFirst({
       where: { provider, externalId },
-      select: { id: true, rentalId: true, customerId: true, status: true },
+      select: SUMMARY,
     });
-    return row ? { ...row, status: row.status as PaymentStatus } : null;
+    return row ? summary(row) : null;
   }
 
   async updateStatus(
@@ -358,9 +365,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const row = await this.db.payment.update({
       where: { id },
       data: { status },
-      select: { id: true, rentalId: true, customerId: true, status: true },
+      select: SUMMARY,
     });
-    return { ...row, status: row.status as PaymentStatus };
+    return summary(row);
   }
 
   async updateDetails(
@@ -382,6 +389,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       cardPassAnticipation?: boolean;
       method?: PaymentMethod;
       finePercent?: number;
+      interestPercent?: number;
     },
   ): Promise<PaymentSummary> {
     const row = await this.db.payment.update({
@@ -399,6 +407,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
           : {}),
         ...(data.referenceDate !== undefined ? { referenceDate: data.referenceDate } : {}),
         ...(data.finePercent !== undefined ? { finePercent: data.finePercent } : {}),
+        ...(data.interestPercent !== undefined ? { interestPercent: data.interestPercent } : {}),
         ...(data.acceptsCard !== undefined ? { acceptsCard: data.acceptsCard } : {}),
         ...(data.cardInstallments !== undefined
           ? { cardInstallments: data.cardInstallments }
@@ -412,8 +421,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
           : {}),
         ...(data.method !== undefined ? { method: data.method } : {}),
       },
-      select: { id: true, rentalId: true, customerId: true, status: true },
+      select: SUMMARY,
     });
-    return { ...row, status: row.status as PaymentStatus };
+    return summary(row);
   }
 }
