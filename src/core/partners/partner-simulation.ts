@@ -1,3 +1,4 @@
+import { CONTRACT_PERIODS_PER_MONTH, CONTRACT_WEEKS_PER_MONTH } from "../shared/period-conversions";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import {
   PARTNER_COSTS,
@@ -11,20 +12,16 @@ import {
 } from "./partner.entity";
 
 /**
- * Months of rent a period is worth: a week is 52/12 of a month; a day counts
- * 26 days (Sunday doesn't charge, the house rule for daily rentals).
+ * Months of rent a period is worth (contract convention, see
+ * core/shared/period-conversions.ts): a week is 52/12 of a month; a day
+ * counts 26 days (Sunday doesn't charge).
  */
-export const PERIODS_PER_MONTH: Record<RatePeriod, number> = {
-  DAILY: 26,
-  WEEKLY: 52 / 12,
-  MONTHLY: 1,
-  YEARLY: 1 / 12,
-};
+export const PERIODS_PER_MONTH: Record<RatePeriod, number> = CONTRACT_PERIODS_PER_MONTH;
 
-/** Repasses in a month by frequency. */
+/** Repasses in a month by frequency (contract convention). */
 const PAYOUTS_PER_MONTH: Record<PartnerPayoutFrequency, number> = {
-  WEEKLY: 52 / 12,
-  BIWEEKLY: 26 / 12,
+  WEEKLY: CONTRACT_WEEKS_PER_MONTH,
+  BIWEEKLY: CONTRACT_WEEKS_PER_MONTH / 2,
   MONTHLY: 1,
 };
 

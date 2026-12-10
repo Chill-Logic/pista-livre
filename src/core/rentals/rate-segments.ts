@@ -2,6 +2,7 @@ import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental, RentBillingTiming } from "./rental.entity";
 import { billingStartOf } from "./rental.entity";
 import { dueDayFor } from "../shared/business-day";
+import { CONTRACT_WEEKS_PER_PERIOD } from "../shared/period-conversions";
 
 /**
  * Trecho da linha do tempo de valores da locação: a partir de `from`, vale
@@ -36,13 +37,8 @@ const utcDay = (d: Date) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
 
-/** Quantas semanas cabem num período (para comparar unidades diferentes). */
-const WEEKS_PER: Record<RatePeriod, number> = {
-  DAILY: 1 / 7,
-  WEEKLY: 1,
-  MONTHLY: 52 / 12,
-  YEARLY: 52,
-};
+/** Quantas semanas cabem num período (convenção do contrato: mês = 52/12 semanas). */
+const WEEKS_PER = CONTRACT_WEEKS_PER_PERIOD;
 
 /** Os trechos da locação, em ordem; sem nenhum, um só com o valor atual. */
 export function rateSegmentsOf(rental: Rental): RateSegment[] {
