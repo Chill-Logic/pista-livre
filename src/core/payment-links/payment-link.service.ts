@@ -431,8 +431,7 @@ export class PaymentLinkService {
     }
     if (isPaidCharge(charge)) throw new ConflictError("Esta cobrança já foi paga.");
     if (!isOpenCharge(charge)) throw new ConflictError("Esta cobrança não está em aberto.");
-    let customerId = charge.customerId;
-    if (!customerId && charge.rentalId) customerId = (await this.rentals.getById(charge.rentalId)).customer.id;
+    const customerId = charge.customerId;
     if (!customerId) throw new ValidationError("Cobrança sem cliente: vincule a um cliente antes.");
     return this.repo.create({
       kind: "CHARGE",
@@ -553,7 +552,7 @@ export class PaymentLinkService {
       throw new ValidationError("Número de parcelas inválido.");
     }
 
-    const customerId = charge.customerId ?? rental?.customer.id ?? link.customerId;
+    const customerId = charge.customerId ?? link.customerId;
     const asaasCustomerId = await this.billing.resolveAsaasCustomerId(customerId);
     const today = isoDay(todayCalendarInBrasilia(this.now()));
     let result;

@@ -1103,8 +1103,9 @@ model Payment {
   // null = o próprio vencimento. Só local: o Asaas não conhece.
   referenceDate          DateTime?
   invoiceUrl             String?
-  // Elo direto com o cliente (deriva da rental, mas guardamos p/ métricas de
-  // inadimplência sem join). null em cobranças antigas.
+  // Elo direto com o cliente: a ÚNICA fonte do dono da cobrança (gravado em
+  // toda criação; as antigas foram preenchidas a partir da locação em
+  // 20261209100200). Segue nullable no banco só por segurança do legado.
   customerId             String?
   // Multa (%) e juros (% ao mês) enviados ao provedor na criação. Default
   // 2% / 1% (aplicados a TODO fluxo de geração; editável no form). Importada

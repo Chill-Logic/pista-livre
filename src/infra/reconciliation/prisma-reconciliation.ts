@@ -40,7 +40,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
           purpose: true,
           label: true,
           provider: true,
-          rental: { select: { code: true, customerId: true } },
+          rental: { select: { code: true } },
         },
       }),
       this.prisma.rentReceipt.findMany({
@@ -49,7 +49,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
       }),
       this.prisma.payment.findMany({
         where: { paidAt: { gte: from }, paidValue: { not: null } },
-        select: { paidValue: true, paidAt: true, customerId: true, rental: { select: { customerId: true } } },
+        select: { paidValue: true, paidAt: true, customerId: true },
       }),
     ]);
 
@@ -64,7 +64,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
         plate: r.vehicle?.plate ?? null,
       })),
       openCharges: open.flatMap((p) => {
-        const customerId = p.customerId ?? p.rental?.customerId;
+        const customerId = p.customerId;
         if (!customerId) return [];
         return [
           {
@@ -82,7 +82,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
       recorded: [
         ...receipts.map((r) => ({ customerId: r.rental.customerId, date: day(r.receivedAt) as string, amount: num(r.amount) })),
         ...settled.flatMap((p) => {
-          const customerId = p.customerId ?? p.rental?.customerId;
+          const customerId = p.customerId;
           return customerId && p.paidAt
             ? [{ customerId, date: day(p.paidAt) as string, amount: num(p.paidValue) }]
             : [];

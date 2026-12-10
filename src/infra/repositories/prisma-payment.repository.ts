@@ -80,9 +80,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const rows = await this.db.payment.findMany({
       where: {
         ...(filter?.provider ? { provider: filter.provider } : {}),
-        // Cobranças antigas podem não ter customerId preenchido — a locação
-        // responde por elas.
-        OR: [{ customerId }, { rental: { customerId } }],
+        customerId,
       },
       orderBy: { createdAt: "desc" },
     });
@@ -173,14 +171,12 @@ export class PrismaPaymentRepository implements PaymentRepository {
       },
       // `Payment.customerId` é escalar (não há relação com Customer), então o
       // dono vem numa segunda consulta, por id — e não um findUnique por linha.
-      include: { rental: { select: { code: true, customerId: true } } },
+      include: { rental: { select: { code: true } } },
       // Mais recente primeiro (hoje no topo, o atraso mais antigo no fim).
       orderBy: [{ dueDate: "desc" }, { createdAt: "asc" }],
     });
 
-    // Cobrança antiga pode não ter `customerId`: o dono vem da locação.
-    const ownerOf = (row: (typeof rows)[number]) =>
-      row.customerId ?? row.rental?.customerId ?? null;
+    const ownerOf = (row: (typeof rows)[number]) => row.customerId;
 
     const ownerIds = [
       ...new Set(rows.map(ownerOf).filter((id): id is string => Boolean(id))),
@@ -220,8 +216,6 @@ export class PrismaPaymentRepository implements PaymentRepository {
     // (pagas no nosso pix, sem externalId): o cliente que paga por fora também
     // atrasa, e a inadimplência tem que enxergá-lo. Fica de fora só o rascunho
     // de cobrança do gateway que nunca saiu.
-    // Pull the rental's customer too, so exclusion still works on older charges
-    // whose customerId column was never filled.
     const rows = await this.db.payment.findMany({
       where: {
         OR: [{ externalId: { not: null } }, { provider: MANUAL_PROVIDER }],
@@ -233,7 +227,6 @@ export class PrismaPaymentRepository implements PaymentRepository {
         dueDate: true,
         paidAt: true,
         customerId: true,
-        rental: { select: { customerId: true } },
       },
     });
 
@@ -253,7 +246,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     // hoje. Quem vence hoje só está atrasado a partir de amanhã.
     const today = todayCalendarInBrasilia().getTime();
     for (const r of rows) {
-      const owner = r.customerId ?? r.rental?.customerId ?? null;
+      const owner = r.customerId;
       if (owner && excluded.has(owner)) continue;
       const amount = r.amount.toNumber();
       const purpose = r.purpose as PaymentPurpose;

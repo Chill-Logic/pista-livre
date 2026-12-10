@@ -34,7 +34,8 @@ export interface DelinquencyStats {
 
 export interface CreatePaymentData {
   rentalId: string | null;
-  customerId: string | null;
+  /** Always set (the rental's customer, or the avulsa's). */
+  customerId: string;
   provider: string;
   externalId: string | null;
   externalReference: string | null;
