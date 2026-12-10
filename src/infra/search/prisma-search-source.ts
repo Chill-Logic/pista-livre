@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { isLiveRental, isPreHandoverRental } from "@/core/rentals/rental-status-sets";
 import { isChargeOverdue, isPaymentOpen } from "@/core/payments/overdue";
 import type { SearchDetail, SearchEntry } from "@/core/search/search-entry";
 import type { SearchSource } from "@/core/search/search.ports";
@@ -56,7 +57,6 @@ const details = (pairs: [string, string | null | undefined][]): SearchDetail[] =
 const dates = (...ds: (string | null)[]) => [...new Set(ds.filter((d): d is string => Boolean(d)))];
 const amounts = (...vs: (number | null)[]) => [...new Set(vs.filter((v): v is number => v != null && v > 0))];
 
-const LIVE_RENTAL = new Set(["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY"]);
 /** Kinds whose PDFs may carry customer PII (CNH, address, contract): never extracted. */
 const SKIP_OWNERS = new Set(["AI_ATTACHMENT"]);
 
@@ -98,7 +98,7 @@ export class PrismaSearchSource implements SearchSource {
     const activeRentalByVehicle = new Map<string, (typeof rentals)[number]>();
     const activeCustomers = new Set<string>();
     for (const r of rentals) {
-      if (r.status === "ACTIVE" || LIVE_RENTAL.has(r.status)) {
+      if (isLiveRental(r.status)) {
         activeRentalByVehicle.set(r.vehicleId, r);
         activeCustomers.add(r.customerId);
       }
@@ -123,7 +123,7 @@ export class PrismaSearchSource implements SearchSource {
         targetId: r.id,
         dates: dates(start, calDay(r.endDate)),
         amounts: amounts(rate),
-        boost: r.status === "ACTIVE" ? 3 : LIVE_RENTAL.has(r.status) ? 2 : 0,
+        boost: r.status === "ACTIVE" ? 3 : isPreHandoverRental(r.status) ? 2 : 0,
         occurredAt: r.startDate,
         details: details([
           ["Situação", rentalStatusLabel(r.status)],

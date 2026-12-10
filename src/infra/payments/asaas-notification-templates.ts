@@ -1,4 +1,5 @@
 import type { PrismaClient, Prisma } from "@prisma/client";
+import { LIVE_RENTAL_STATUSES } from "@/core/rentals/rental-status-sets";
 import {
   normalizeTemplate,
   templateFromAsaas,
@@ -14,7 +15,7 @@ import type { PaymentReadPort } from "@/core/ports/payment-read.port";
 import { ValidationError } from "@/core/shared/errors";
 
 /** Rentals that decide which template a customer gets (the live ones). */
-const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"];
+const LIVE = LIVE_RENTAL_STATUSES;
 
 /**
  * The Asaas notification templates (one per rental periodicity) and applying

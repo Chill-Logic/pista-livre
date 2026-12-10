@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { COMMITTED_RENTAL_STATUSES } from "@/core/rentals/rental-status-sets";
 import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { paginate, type Page } from "@/core/shared/pagination";
@@ -428,7 +429,7 @@ export class PrismaRentalRepository implements RentalRepository {
     const rows = await this.db.rental.findMany({
       where: {
         cautionAutoBilling: true,
-        status: { in: ["SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] },
+        status: { in: [...COMMITTED_RENTAL_STATUSES] },
       },
       include: rentalInclude,
     });

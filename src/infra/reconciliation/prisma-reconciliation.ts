@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { ENDED_RENTAL_STATUSES, LIVE_RENTAL_STATUSES } from "@/core/rentals/rental-status-sets";
 import { openPaymentWhere } from "@/infra/db/payment-where";
 import type {
   ReconciliationDataPort,
@@ -7,10 +8,9 @@ import type {
 import { dismissKey } from "@/core/reconciliation/reconciliation";
 import { paymentPurposeLabel } from "@/lib/labels";
 
-/** Rentals that can still receive a pix (active or being contracted). */
-const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] as const;
-/** Ended recently still receive the last payments (a debt being paid off). */
-const ENDED = ["RETURNED"] as const;
+/** Rentals that can still receive a pix: live, or returned (the last payments of a debt). */
+const LIVE = LIVE_RENTAL_STATUSES;
+const ENDED = ENDED_RENTAL_STATUSES;
 
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 const num = (v: { toNumber(): number } | null | undefined) => (v ? v.toNumber() : 0);
