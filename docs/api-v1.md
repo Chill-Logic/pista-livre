@@ -49,7 +49,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 |---|---|
 | `POST /auth/login` `{ email, password }` | `{ token, user: { kind: "user", id, name, email, role } }` |
 | `POST /auth/customer/login` `{ identifier (e-mail ou CPF), password }` | `{ token, user: { kind: "customer", id, name, email, role: "CUSTOMER" } }` |
-| `GET /auth/me` | `{ user: { kind, id, name, email, role, pwa } }` |
+| `GET /auth/me` | `{ user: { kind, id, name, email, role, pwa } }`; equipe (`kind: "user"`) também `roleLabel` e `can: { manageUsers, manageAi, viewAiUsage, manageIntegrations, manageNotifications, manageAsaasTemplates }` (calculado no servidor, `staffCapabilities`) |
 | `POST /auth/me/pwa-invite/dismiss` (sem corpo) | `pwa` — "Agora não": grava `inviteDismissedAt = agora` |
 | `POST /auth/me/pwa-invite/install` (sem corpo) | `pwa` — clicou em "Instalar": grava `installedAt` (o 1º clique vale) |
 

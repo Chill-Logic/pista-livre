@@ -39,3 +39,30 @@ export function assertKeepsAnAdmin(current: { role: UserRole }, nextRole: UserRo
       : "Não é possível tirar o perfil de administrador do único administrador",
   );
 }
+
+/**
+ * What a staff member may do in the system, computed HERE — `/auth/me` sends
+ * it as `can`, so the SPA hides what would answer 403 without copying rules.
+ * Per-target rules (an agent edits only their own account) stay
+ * `assertSelfOrAdmin`; `manageUsers` is "anyone's".
+ */
+export const STAFF_CAPABILITIES = [
+  /** Create users, edit/delete anyone, change roles and the extra phones. */
+  "manageUsers",
+  /** AI permissions, connected apps and the AI audit (incl. Lacunas). */
+  "manageAi",
+  /** Uso da IA (cost per month/person). */
+  "viewAiUsage",
+  /** Company integrations (Asaas, Inter, Clicksign… keys) and the WhatsApp bridge. */
+  "manageIntegrations",
+  /** Notification groups (who may receive what), the group notices and the digest hour. */
+  "manageNotifications",
+  /** Asaas notice templates per periodicity. */
+  "manageAsaasTemplates",
+] as const;
+export type StaffCapability = (typeof STAFF_CAPABILITIES)[number];
+
+export function staffCapabilities(actor: Pick<Actor, "role">): Record<StaffCapability, boolean> {
+  const admin = isAdmin(actor);
+  return Object.fromEntries(STAFF_CAPABILITIES.map((c) => [c, admin])) as Record<StaffCapability, boolean>;
+}
