@@ -163,7 +163,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Financeiro › Visão geral › card \"Pix para conciliar\" (só aparece quando há sugestão): o sistema lê os pix que caíram no Inter nos últimos 15 dias e, pelo nome de quem pagou, sugere o que cada um paga.",
       "Locação diária → \"Registrar pix\" (vira pix recebido da locação e abate as diárias mais antigas). Semanal/mensal → \"Dar baixa\" na cobrança em aberto (de mesmo valor quando existe; \"valor diferente\" quando não). Os dois já vêm com o valor e o dia do pix; você confere e confirma — nada é baixado sozinho.",
       "\"Não é este\" descarta aquela sugestão (ela não volta, e aparece a próxima opção se houver). \"Ignorar pix\" tira o pix da lista para sempre (ex.: não é pagamento de aluguel).",
-      "Pix entre as nossas contas e de quem não é cliente ficam de fora. Pix que já foi registrado (pix recebido ou baixa no mesmo dia e valor) some sozinho.",
+      "Pix entre as nossas contas e de quem não é cliente ficam de fora. Ao confirmar, o registro (pix recebido ou baixa) guarda qual pix do extrato foi usado: aquele pix some da lista e não pode ser usado de novo — se alguém tentar (outra pessoa, outra aba ou o Livrinho), o sistema avisa que ele já foi conciliado. Pix registrados à mão, sem passar pelo card, ainda somem quando há registro do mesmo cliente no mesmo dia e valor.",
+      "Se o extrato do Inter vier incompleto (sem quem pagou), o card avisa: sem o nome do pagador não há como sugerir, então espere o banco voltar.",
     ].join("\n"),
   },
   {
@@ -701,6 +702,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Transferência interna é dinheiro passando de uma conta nossa para outra (ex.: Asaas → Inter). Ela continua no extrato, mas sai das entradas e saídas, porque não é faturamento nem gasto.",
       "O sistema marca sozinho quando o banco informa que quem pagou E quem recebeu têm o CNPJ da empresa. Quando só o nome parece ser o nosso, ele apenas sugere, e alguém marca na linha. Dá para desmarcar, e essa decisão fica gravada.",
       "No Asaas o extrato não traz CNPJ: o saque para a nossa conta é marcado quando o Inter mostra a entrada do mesmo valor, no mesmo dia (ou no seguinte), vinda do nosso CNPJ. Se a entrada do Inter for desmarcada, o saque do Asaas também deixa de contar como interno.",
+      "A marcação automática fica gravada na primeira vez que o sistema a faz: o total do período não muda depois só porque o Inter ficou fora do ar num dia. Desmarcar continua valendo.",
+      "Quando algo vem incompleto (o extrato completo do Inter não respondeu e veio o simples, sem pagador; o Inter não confirmou os saques do Asaas; o saldo não veio), a tela mostra um aviso na aba daquela conta e a planilha exportada leva o mesmo aviso no fechamento — os totais podem não estar completos.",
     ].join("\n"),
   },
   {
