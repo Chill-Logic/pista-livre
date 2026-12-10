@@ -93,10 +93,10 @@ describe("devolver a multa acima da regra", () => {
     const taken = await t.service.takeForNewRentCharge("r1", 1600);
     assert.equal(taken?.amount, 1472);
     assert.deepEqual(taken?.lines, ["Desconto referente ao ajuste da multa de 05/11 (2%): R$ 128,00"]);
-    await taken!.commit(charge({ id: "p9", status: "PENDING", dueDate: d("2026-12-05"), paidValue: null, paidAt: null, amount: 1472 }));
-    assert.deepEqual(t.credits, [{ rentalId: "r1", date: "2026-12-05", amount: 128, reason: "Ajuste da multa de 05/11 (2%)", showInReport: true }]);
-    assert.equal(t.rows[0].status, "APPLIED");
-    assert.equal(t.rows[0].appliedPaymentId, "p9");
+    // Read only: the charge reservation takes it (applied + rent discount, one transaction).
+    assert.deepEqual(taken?.items, [{ id: t.rows[0].id, amount: 128, reason: "Ajuste da multa de 05/11 (2%)" }]);
+    assert.equal(t.rows[0].status, "PENDING");
+    t.rows[0].status = "APPLIED";
     assert.equal(await t.service.takeForNewRentCharge("r1", 1600), null);
   });
 

@@ -11,6 +11,7 @@ import { buildChargeDescription } from "@/lib/charge-description";
 import { emitFirstRentCharge } from "@/lib/rentals/first-rent-charge";
 import { weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
+import { isDuplicateRentCharge } from "@/core/shared/errors";
 
 /**
  * Caução: quantos DIAS antes de vencer a parcela sai. O aluguel tem antecedência
@@ -170,7 +171,7 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
     // Dedup pela vigência: a cobrança empurrada de domingo/feriado guarda o
     // vencimento nominal como "referente a".
     if (await container.billing.hasRentChargeOn(rental.id, cycle.nominalDue)) continue;
-    await container.billing.createCharge({
+    const created = await container.billing.createCharge({
       // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
       // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
       channel: rental.billingChannel,
@@ -190,8 +191,16 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
         vehicle: rental.vehicle,
         code: rental.code,
       }),
-    });
-    issued++;
+    }).then(
+      () => true,
+      (error: unknown) => {
+        // A concurrent run (or a click) took the day first: the database holds
+        // one series charge per day, so this one is simply not needed.
+        if (isDuplicateRentCharge(error)) return false;
+        throw error;
+      },
+    );
+    if (created) issued++;
   }
 
   if (skippedPast > 0) {

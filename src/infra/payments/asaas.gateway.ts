@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import {
   ProviderError,
+  ProviderUncertainError,
   UnauthorizedError,
   ValidationError,
 } from "@/core/shared/errors";
@@ -256,7 +257,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
   }
 
   async listAllCharges(
-    params: { offset?: number; limit?: number } = {},
+    params: { offset?: number; limit?: number; externalReference?: string } = {},
   ): Promise<{
     items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
     hasMore: boolean;
@@ -287,6 +288,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       query: {
         offset: String(params.offset ?? 0),
         limit: String(params.limit ?? 100),
+        ...(params.externalReference ? { externalReference: params.externalReference } : {}),
       },
     });
 
@@ -930,8 +932,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       url.searchParams.set(key, value);
     }
 
+    const method = options.method ?? "POST";
+    const writes = method !== "GET";
     const res = await fetch(url, {
-      method: options.method ?? "POST",
+      method,
       signal: AbortSignal.timeout(30_000),
       headers: {
         "Content-Type": "application/json",
@@ -943,8 +947,15 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // Next's Data Cache (it would replay stale results, incl. old errors).
       cache: "no-store",
     }).catch((error: unknown) => {
-      // Network down / timeout: nothing reached Asaas — safe to retry.
       console.error("[asaas] request failed", path, error);
+      // A timeout or a cut connection does NOT mean nothing reached Asaas: a
+      // write may have taken effect there. The caller must find out before
+      // retrying (a charge: by its externalReference).
+      if (writes) {
+        throw new ProviderUncertainError(
+          "O Asaas não respondeu a tempo: não dá para saber se a operação foi feita. Confira antes de repetir.",
+        );
+      }
       throw new ProviderError("Asaas indisponível no momento. Tente de novo.");
     });
 
@@ -954,6 +965,12 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // description (e.g. "A chave informada não foi encontrada.") so staff sees
       // a clean message instead of raw JSON; fall back to the raw body.
       const description = parseAsaasErrors(detail);
+      // 5xx on a write: Asaas may have done it anyway.
+      if (writes && res.status >= 500) {
+        throw new ProviderUncertainError(
+          description ?? `O Asaas falhou (${res.status}) e não dá para saber se a operação foi feita. Confira antes de repetir.`,
+        );
+      }
       throw new ProviderError(
         description ?? `Falha na comunicação com o Asaas (${res.status})`,
       );

@@ -790,16 +790,20 @@ function build(): Container {
   // billing (it lowers charges through it; billing asks it for pending ones).
   // eslint-disable-next-line prefer-const
   let chargeDiscounts: ChargeDiscountService;
-  const billing = new BillingService(
+  const billing: BillingService = new BillingService(
     paymentGateway,
     customerRepo,
     paymentRepo,
     paymentReader,
     eventBus,
     rentalRepo,
-    (rentalId) => rentReceipts.reallocate(rentalId),
-    (rentalId, amount) => chargeDiscounts.takeForNewRentCharge(rentalId, amount),
-    (rentalId) => additionalDrivers.takeForNewRentCharge(rentalId),
+    {
+      onRentChargesChanged: (rentalId) => rentReceipts.reallocate(rentalId),
+      // Declared below; only called on settlement, after the container exists.
+      onChargeSettled: (paymentId): Promise<void> => paymentLinks.onPaymentUpdated(paymentId),
+      rentDiscounts: (rentalId, amount) => chargeDiscounts.takeForNewRentCharge(rentalId, amount),
+      rentFees: (rentalId) => additionalDrivers.takeForNewRentCharge(rentalId),
+    },
   );
   const chargeDiscountRepo = new PrismaChargeDiscountRepository(prisma);
   chargeDiscounts = new ChargeDiscountService({
@@ -858,7 +862,7 @@ function build(): Container {
     customerDebts,
     htmlPdf,
   );
-  const paymentLinks = new PaymentLinkService(
+  const paymentLinks: PaymentLinkService = new PaymentLinkService(
     new PrismaPaymentLinkRepository(prisma),
     rentals,
     billing,

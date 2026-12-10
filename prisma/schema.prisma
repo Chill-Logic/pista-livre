@@ -1140,6 +1140,19 @@ model Payment {
   /// Multa/juros EMBUTIDOS no valor (link do saldo devedor: o valor já leva os
   /// das cobranças vencidas que agrupou). Não abatem aluguel ao serem pagos.
   surchargeIncluded      Decimal?       @db.Decimal(12, 2)
+  /// Taxas avulsas SOMADAS ao valor (ex.: condutor adicional): não são
+  /// aluguel — saem do que abate aluguel antes da regra de adiantamento.
+  feesIncluded           Decimal?       @db.Decimal(12, 2)
+  /// Reservada aqui e ainda sem confirmação do provedor (timeout/queda ao
+  /// emitir): o "Sincronizar do Asaas" casa pela externalReference
+  /// (`<rentalId>|pay:<id>`) ou libera se nunca chegou lá.
+  sendPending            Boolean        @default(false)
+  /// Aluguel da SÉRIE: o dia de vigência (referenceDate ?? dueDate). Único por
+  /// locação (índice parcial `payments_rental_rent_day_key`, só no SQL da
+  /// migration 20261209100600): é o que impede duas cobranças do mesmo dia.
+  /// NULL = fora da deduplicação (avulsa, outra finalidade ou "Emitir mesmo
+  /// assim").
+  rentDay                DateTime?      @db.Date
   createdAt              DateTime       @default(now())
   updatedAt              DateTime       @updatedAt
 

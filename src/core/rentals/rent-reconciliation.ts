@@ -62,12 +62,16 @@ export interface RentReconciliation {
  * multa/juros e fica fora (a pergunta é quanto do aluguel está quitado, não
  * quanto entrou no caixa); pago em dia, o excedente é adiantamento.
  */
-function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number {
-  // Multa/juros embutidos (link do saldo devedor) não são aluguel: sem tirar,
-  // pagar o link viraria adiantamento da semana seguinte.
+export function paidTowardRent(rental: Rental, p: Payment & { dueDate: Date }): number {
+  // A composição do valor: taxas avulsas somadas (condutor adicional,
+  // `feesIncluded`) e multa/juros embutidos (link do saldo devedor,
+  // `surchargeIncluded`) não são aluguel — saem primeiro, e a regra de
+  // adiantamento vale só sobre a parte de aluguel.
+  const fees = p.feesIncluded ?? 0;
   const embedded = p.surchargeIncluded ?? 0;
-  const paid = Math.max(0, (p.paidValue ?? p.amount) - embedded);
-  const principal = p.amount - embedded;
+  const paid = Math.max(0, (p.paidValue ?? p.amount) - fees - embedded);
+  const principal = p.amount - fees - embedded;
+  // Link do saldo: o valor fecha o saldo; nada do que entrou é adiantamento.
   if (embedded > 0) return Math.min(paid, principal);
   if (periodOn(rental, utcDay(new Date(p.referenceDate ?? p.dueDate))) === "DAILY" || !p.paidAt) {
     return paid;

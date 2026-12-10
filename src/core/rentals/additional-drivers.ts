@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
 import { todayCalendarInBrasilia } from "../shared/date";
 import { isCnhValid, type Customer } from "../customers/customer.entity";
-import type { Payment } from "../payments/payment.entity";
 import type { AdditionalDriver, Rental } from "./rental.entity";
 import type { RentalRepository } from "./rental.repository";
 
@@ -16,7 +15,7 @@ import type { RentalRepository } from "./rental.repository";
  * - Não se remove (por enquanto, como na Localiza).
  * - Taxa única por inclusão (padrão R$ 50), cobrada UMA vez, na próxima cobrança
  *   de aluguel emitida, discriminada na descrição — semanal ou mensal, tanto faz.
- *   Fica fora do aluguel no razão (vai em `surchargeIncluded`).
+ *   Fica fora do aluguel no razão (vai em `feesIncluded`).
  * - Para nós só importa a CNH válida (pontos/multas não entram).
  */
 export const DEFAULT_ADDITIONAL_DRIVER_FEE = 50;
@@ -145,13 +144,14 @@ export class AdditionalDriverService {
 
   /**
    * Uma cobrança de aluguel vai nascer: as taxas pendentes entram nela (somam no
-   * valor, uma linha cada na descrição, e ficam fora do aluguel). `commit` marca
-   * como cobradas depois que a cobrança existe.
+   * valor, uma linha cada na descrição, e ficam fora do aluguel — `feesIncluded`).
+   * Só leitura: a cobrança as marca como cobradas na MESMA transação em que
+   * nasce (e as devolve se a emissão falhar).
    */
   async takeForNewRentCharge(rentalId: string): Promise<{
     amount: number;
     lines: string[];
-    commit: (payment: Payment) => Promise<void>;
+    driverIds: string[];
   } | null> {
     const rental = await this.deps.rentals.findById(rentalId);
     if (!rental) return null;
@@ -162,22 +162,10 @@ export class AdditionalDriverService {
       const customer = await this.deps.findCustomer(d.customerId);
       lines.push(additionalDriverFeeLine(customer?.name ?? "condutor adicional", d.feeAmount));
     }
-    const ids = new Set(pending.map((d) => d.id));
     return {
       amount: round2(pending.reduce((s, d) => s + d.feeAmount, 0)),
       lines,
-      commit: async (payment) => {
-        // Relê: outra inclusão pode ter entrado entre a leitura e a cobrança.
-        const fresh = await this.deps.rentals.findById(rentalId);
-        if (!fresh) return;
-        const at = (this.deps.now?.() ?? new Date()).toISOString();
-        await this.deps.rentals.setAdditionalDrivers(
-          rentalId,
-          fresh.additionalDrivers.map((d) =>
-            ids.has(d.id) ? { ...d, feeStatus: "APPLIED", feePaymentId: payment.id, feeAppliedAt: at } : d,
-          ),
-        );
-      },
+      driverIds: pending.map((d) => d.id),
     };
   }
 }

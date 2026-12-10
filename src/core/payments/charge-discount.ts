@@ -179,13 +179,14 @@ export class ChargeDiscountService {
 
   /**
    * The rent robot (or a manual emission) is about to create a rent charge:
-   * the pending discounts of the rental come off its amount. `commit` runs once
-   * the charge exists (records the rent discount and marks them applied).
+   * the pending discounts of the rental that fit come off its amount. Read
+   * only — billing TAKES them (marks applied + the rent discount) in the same
+   * transaction that creates the charge, and gives them back if it fails.
    */
   async takeForNewRentCharge(
     rentalId: string,
     amount: number,
-  ): Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null> {
+  ): Promise<{ amount: number; lines: string[]; items: { id: string; amount: number; reason: string }[] } | null> {
     const pending = await this.deps.store.listPending(rentalId);
     if (pending.length === 0) return null;
     let left = amount;
@@ -199,9 +200,7 @@ export class ChargeDiscountService {
     return {
       amount: left,
       lines: taken.map(discountLine),
-      commit: async (payment) => {
-        for (const d of taken) await this.commit(d, payment);
-      },
+      items: taken.map((d) => ({ id: d.id, amount: d.amount, reason: d.reason })),
     };
   }
 

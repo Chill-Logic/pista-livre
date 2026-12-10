@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { mapAsaasStatus } from "@/core/payments/payment.entity";
+import { rentalIdOfReference } from "@/core/payments/charge-reference";
 import { container } from "@/infra/container";
 import { asaasChargeRow } from "@/lib/charge-view";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -46,7 +47,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
           billingType: c.billingType,
           invoiceUrl: c.invoiceUrl,
           paidDate: c.paidDate,
-          rentalId: c.externalReference,
+          rentalId: rentalIdOfReference(c.externalReference),
           paymentId: local?.id ?? null,
           amounts: asaasChargeRow(c, null, local, local ? discounts.get(local.id) : 0).amounts,
         };

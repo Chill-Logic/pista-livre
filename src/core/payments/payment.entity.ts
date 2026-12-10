@@ -155,6 +155,13 @@ export interface Payment {
   cardPassAnticipation: boolean;
   /** Multa/juros embutidos no valor (link do saldo): não abatem aluguel. */
   surchargeIncluded?: number | null;
+  /** Taxas avulsas somadas ao valor (condutor adicional): não são aluguel. */
+  feesIncluded?: number | null;
+  /**
+   * Reservada aqui e ainda sem resposta do provedor (timeout ao emitir): não
+   * tem externalId; o "Sincronizar do Asaas" confirma ou libera.
+   */
+  sendPending?: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;

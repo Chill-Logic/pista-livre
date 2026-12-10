@@ -1,4 +1,7 @@
-import type { Payment as PaymentRow, PrismaClient } from "@prisma/client";
+import { randomUUID } from "node:crypto";
+import { Prisma, type Payment as PaymentRow, type PrismaClient } from "@prisma/client";
+import type { AdditionalDriver, RentCredit } from "@/core/rentals/rental.entity";
+import { ConflictError, duplicateRentChargeError } from "@/core/shared/errors";
 import {
   MANUAL_PROVIDER,
   type Payment,
@@ -8,6 +11,7 @@ import {
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import type {
+  ChargeReservation,
   CreatePaymentData,
   DelinquencyStats,
   OpenCharge,
@@ -46,6 +50,8 @@ export function toEntity(row: PaymentRow): Payment {
     cardPassInstallmentFee: row.cardPassInstallmentFee,
     cardPassAnticipation: row.cardPassAnticipation,
     surchargeIncluded: row.surchargeIncluded ? row.surchargeIncluded.toNumber() : null,
+    feesIncluded: row.feesIncluded ? row.feesIncluded.toNumber() : null,
+    sendPending: row.sendPending,
     createdAt: row.createdAt,
   };
 }
@@ -57,12 +63,141 @@ const summary = (row: { id: string; rentalId: string | null; customerId: string 
   purpose: row.purpose as PaymentPurpose,
 });
 
+/** The series' unique (rental, day) fired → the domain's "already exists". */
+function rentDayConflict(rentDay: Date | null | undefined) {
+  return (error: unknown): never => {
+    if (rentDay && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw duplicateRentChargeError(rentDay.toISOString().slice(0, 10));
+    }
+    throw error;
+  };
+}
+
 export class PrismaPaymentRepository implements PaymentRepository {
   constructor(private readonly db: PrismaClient) {}
 
   async create(data: CreatePaymentData): Promise<Payment> {
-    const row = await this.db.payment.create({ data });
+    const row = await this.db.payment.create({ data }).catch(rentDayConflict(data.rentDay));
     return toEntity(row);
+  }
+
+  async reserve(data: CreatePaymentData, reservation: ChargeReservation | null): Promise<Payment> {
+    const row = await this.db
+      .$transaction(async (tx) => {
+        const created = await tx.payment.create({ data });
+        const takes = reservation && (reservation.discounts.length > 0 || reservation.driverFeeIds.length > 0);
+        if (!takes || !data.rentalId) return created;
+
+        // The rental's JSON lists (credits, drivers) are read-modify-write:
+        // lock the row so a concurrent emission waits for this one.
+        await tx.$queryRaw`SELECT "id" FROM "rentals" WHERE "id" = ${data.rentalId} FOR UPDATE`;
+        const rental = await tx.rental.findUniqueOrThrow({
+          where: { id: data.rentalId },
+          select: { rentCredits: true, additionalDrivers: true },
+        });
+        const credits = [...((rental.rentCredits as unknown as RentCredit[] | null) ?? [])];
+        const now = new Date();
+        for (const d of reservation.discounts) {
+          const creditId = randomUUID();
+          const { count } = await tx.chargeDiscount.updateMany({
+            where: { id: d.id, status: "PENDING", appliedPaymentId: null },
+            data: { status: "APPLIED", appliedPaymentId: created.id, rentCreditId: creditId, appliedAt: now },
+          });
+          if (count !== 1) {
+            throw new ConflictError("Um desconto desta locação acabou de entrar em outra cobrança. Tente de novo.");
+          }
+          credits.push({
+            id: creditId,
+            date: reservation.creditDate,
+            amount: d.amount,
+            reason: d.reason,
+            showInReport: true,
+          });
+        }
+        const feeIds = new Set(reservation.driverFeeIds);
+        const drivers = ((rental.additionalDrivers as unknown as AdditionalDriver[] | null) ?? []).map((d) => {
+          if (!feeIds.has(d.id)) return d;
+          feeIds.delete(d.id);
+          if (d.feeStatus !== "PENDING") {
+            throw new ConflictError("A taxa de um condutor adicional acabou de entrar em outra cobrança. Tente de novo.");
+          }
+          return { ...d, feeStatus: "APPLIED" as const, feePaymentId: created.id, feeAppliedAt: now.toISOString() };
+        });
+        if (feeIds.size > 0) throw new ConflictError("Condutor adicional não encontrado na locação.");
+        credits.sort((a, b) => a.date.localeCompare(b.date));
+        await tx.rental.update({
+          where: { id: data.rentalId },
+          data: {
+            rentCredits: credits as unknown as Prisma.InputJsonValue,
+            additionalDrivers: drivers as unknown as Prisma.InputJsonValue,
+          },
+        });
+        return created;
+      })
+      .catch(rentDayConflict(data.rentDay));
+    return toEntity(row);
+  }
+
+  async confirmSent(
+    id: string,
+    data: { externalId: string; externalReference: string; status: PaymentStatus; invoiceUrl: string | null },
+  ): Promise<Payment> {
+    const row = await this.db.payment.update({
+      where: { id },
+      data: { ...data, sendPending: false },
+    });
+    return toEntity(row);
+  }
+
+  async releaseReservation(id: string): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      const row = await tx.payment.findUnique({ where: { id }, select: { id: true, rentalId: true } });
+      if (!row) return;
+      const discounts = await tx.chargeDiscount.findMany({
+        where: { appliedPaymentId: id },
+        select: { id: true, rentCreditId: true },
+      });
+      if (discounts.length) {
+        await tx.chargeDiscount.updateMany({
+          where: { appliedPaymentId: id },
+          data: { status: "PENDING", appliedPaymentId: null, rentCreditId: null, appliedAt: null },
+        });
+      }
+      if (row.rentalId) {
+        await tx.$queryRaw`SELECT "id" FROM "rentals" WHERE "id" = ${row.rentalId} FOR UPDATE`;
+        const rental = await tx.rental.findUnique({
+          where: { id: row.rentalId },
+          select: { rentCredits: true, additionalDrivers: true },
+        });
+        if (rental) {
+          const creditIds = new Set(discounts.map((d) => d.rentCreditId).filter(Boolean));
+          const credits = ((rental.rentCredits as unknown as RentCredit[] | null) ?? []).filter(
+            (c) => !creditIds.has(c.id),
+          );
+          const drivers = ((rental.additionalDrivers as unknown as AdditionalDriver[] | null) ?? []).map((d) =>
+            d.feePaymentId === id && d.feeStatus === "APPLIED"
+              ? { ...d, feeStatus: "PENDING" as const, feePaymentId: null, feeAppliedAt: null }
+              : d,
+          );
+          await tx.rental.update({
+            where: { id: row.rentalId },
+            data: {
+              rentCredits: credits as unknown as Prisma.InputJsonValue,
+              additionalDrivers: drivers as unknown as Prisma.InputJsonValue,
+            },
+          });
+        }
+      }
+      await tx.payment.delete({ where: { id } });
+    });
+  }
+
+  async listSendPending(): Promise<Payment[]> {
+    const rows = await this.db.payment.findMany({
+      where: { sendPending: true },
+      orderBy: { createdAt: "asc" },
+    });
+    return rows.map(toEntity);
   }
 
   async listByRental(rentalId: string): Promise<Payment[]> {
@@ -385,9 +520,25 @@ export class PrismaPaymentRepository implements PaymentRepository {
       interestPercent?: number;
     },
   ): Promise<PaymentSummary> {
+    // A series rent charge whose vigência moves takes its dedup day along
+    // (and may collide with the charge that already holds the new day).
+    let rentDay: Date | undefined;
+    if (data.dueDate !== undefined || data.referenceDate !== undefined) {
+      const current = await this.db.payment.findUnique({
+        where: { id },
+        select: { rentDay: true, dueDate: true, referenceDate: true },
+      });
+      if (current?.rentDay) {
+        const ref = data.referenceDate !== undefined ? data.referenceDate : current.referenceDate;
+        const due = data.dueDate !== undefined ? data.dueDate : current.dueDate;
+        const day = ref ?? due;
+        if (day) rentDay = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
+      }
+    }
     const row = await this.db.payment.update({
       where: { id },
       data: {
+        ...(rentDay ? { rentDay } : {}),
         ...(data.amount !== undefined ? { amount: data.amount } : {}),
         ...(data.dueDate !== undefined ? { dueDate: data.dueDate } : {}),
         ...(data.status !== undefined ? { status: data.status } : {}),
@@ -415,7 +566,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.method !== undefined ? { method: data.method } : {}),
       },
       select: SUMMARY,
-    });
+    }).catch(rentDayConflict(rentDay));
     return summary(row);
   }
 }

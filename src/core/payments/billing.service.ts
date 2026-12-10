@@ -1,4 +1,10 @@
-import { NotFoundError, NotRecordedError, ValidationError } from "../shared/errors";
+import {
+  NotFoundError,
+  NotRecordedError,
+  ValidationError,
+  isProviderUncertain,
+} from "../shared/errors";
+import { chargeReference, parseChargeReference, rentalIdOfReference } from "./charge-reference";
 import { periodOn } from "../rentals/rate-segments";
 import { onlyDigits } from "../shared/cpf";
 import { todayCalendarInBrasilia } from "../shared/date";
@@ -33,7 +39,7 @@ import {
   type PaymentPurpose,
   type PaymentStatus,
 } from "./payment.entity";
-import type { PaymentRepository } from "./payment.repository";
+import type { ChargeReservation, PaymentRepository } from "./payment.repository";
 import {
   asaasChargeToPaymentPatch,
   importedChargePrincipal,
@@ -115,6 +121,11 @@ export interface CreateChargeCommand {
   cardPassAnticipation?: boolean;
   /** Multa/juros embutidos no valor (link do saldo devedor): não abatem aluguel. */
   surchargeIncluded?: number | null;
+  /**
+   * Aluguel: "Emitir mesmo assim" — uma segunda cobrança para um dia que já
+   * tem a sua. Fica fora da deduplicação da série.
+   */
+  allowSameDay?: boolean;
   /** Só no canal manual: quanto já foi pago (ausente = segue em aberto). */
   paidValue?: number | null;
   /** Só no canal manual: quando foi pago — ISO date. */
@@ -143,6 +154,44 @@ export function withLines(description: string | undefined | null, lines: string[
   return all.length ? all.join("\n").slice(0, DESCRIPTION_MAX) : undefined;
 }
 
+/** A discount owed on the next rent charge (late fee above the rule, etc.). */
+export interface PendingRentDiscounts {
+  /** The charge amount once they come off. */
+  amount: number;
+  lines: string[];
+  items: { id: string; amount: number; reason: string }[];
+}
+
+/** One-off fees owed on the next rent charge (additional driver). */
+export interface PendingRentFees {
+  amount: number;
+  lines: string[];
+  driverIds: string[];
+}
+
+/** What else billing needs from the rest of the system (wired in the container). */
+export interface BillingHooks {
+  /**
+   * A rent charge was born, changed or went away: redo the distribution of
+   * the registered pix (that is how credit pays the next charge, and how a
+   * changed charge gets re-settled). The ONE hook for every rent change.
+   */
+  onRentChargesChanged?: (rentalId: string) => Promise<void>;
+  /** A charge became paid (e.g. its payment link becomes PAID). */
+  onChargeSettled?: (paymentId: string) => Promise<void>;
+  /** The rental's pending discounts, to come off a new rent charge. */
+  rentDiscounts?: (rentalId: string, amount: number) => Promise<PendingRentDiscounts | null>;
+  /** The rental's pending one-off fees, to be added to a new rent charge. */
+  rentFees?: (rentalId: string) => Promise<PendingRentFees | null>;
+  now?: () => Date;
+}
+
+/** A reserved charge older than this, not found at the provider, never got there. */
+const SEND_PENDING_GRACE_MS = 15 * 60_000;
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const isSettledStatus = (s: PaymentStatus) => s === "RECEIVED" || s === "CONFIRMED";
+
 export class BillingService {
   constructor(
     private readonly gateway: PaymentGateway,
@@ -151,53 +200,25 @@ export class BillingService {
     private readonly reader: PaymentReadPort,
     private readonly events: EventBus,
     private readonly rentals: RentalRepository,
-    /**
-     * Uma cobrança de aluguel nasceu ou sumiu: refaz a distribuição dos pix
-     * registrados (é assim que o crédito quita a próxima cobrança gerada).
-     */
-    private readonly onRentChargesChanged?: (rentalId: string) => Promise<void>,
-    /**
-     * Discounts owed on the next rent charge (e.g. a late fee charged above the
-     * rule): they come off a new rent charge's amount before it is created.
-     */
-    private readonly rentDiscounts?: (
-      rentalId: string,
-      amount: number,
-    ) => Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null>,
-    /**
-     * One-off fees owed on the next rent charge (e.g. an additional driver was
-     * added): added to the amount, one line each, and kept out of the rent.
-     */
-    private readonly rentFees?: (
-      rentalId: string,
-    ) => Promise<{ amount: number; lines: string[]; commit: (payment: Payment) => Promise<void> } | null>,
+    private readonly hooks: BillingHooks = {},
   ) {}
 
-  /** The pending one-off fees of the rental, added to a rent charge about to be created. */
-  private async takeRentFees(command: CreateChargeCommand) {
-    if (command.purpose !== "RENT" || !command.rentalId || !this.rentFees) return null;
-    return this.rentFees(command.rentalId).catch((error: unknown) => {
-      console.warn("[billing] taxa pendente não aplicada", command.rentalId, error);
-      return null;
-    });
+  private now(): Date {
+    return this.hooks.now?.() ?? new Date();
   }
 
-  /** The pending discounts of the rental, taken off a rent charge about to be created. */
-  private async takeRentDiscounts(command: CreateChargeCommand) {
-    if (command.purpose !== "RENT" || !command.rentalId || !this.rentDiscounts) return null;
-    return this.rentDiscounts(command.rentalId, command.amount).catch((error: unknown) => {
-      console.warn("[billing] desconto pendente não aplicado", command.rentalId, error);
-      return null;
-    });
-  }
-
+  /** Every rent charge change goes through here (pix allocation is redone). */
   private async rentChargesChanged(payment: {
     purpose: string;
     rentalId: string | null;
   }): Promise<void> {
     if (isRentLike(payment.purpose) && payment.rentalId) {
-      await this.onRentChargesChanged?.(payment.rentalId);
+      await this.hooks.onRentChargesChanged?.(payment.rentalId);
     }
+  }
+
+  private async chargeSettled(paymentId: string, status: PaymentStatus): Promise<void> {
+    if (status === "RECEIVED" || status === "CONFIRMED") await this.hooks.onChargeSettled?.(paymentId);
   }
 
   /**
@@ -277,93 +298,22 @@ export class BillingService {
   }
 
   /**
-   * Create a charge at the provider and persist the local link (elo fino). We
-   * tag it with `externalReference = rentalId` + `purpose` so an inbound webhook
-   * can attribute the payment back to the right rental/obligation.
+   * Create a charge — at the provider, or only here (manual channel). The local
+   * row is RESERVED first, in one transaction with the discounts/fees it takes
+   * (so a failure never loses them nor takes them twice), and carries our id to
+   * the provider in `externalReference` (`charge-reference.ts`): if the
+   * provider's answer is lost, the row stays `sendPending` and the sync finds
+   * the charge by that reference instead of billing again.
    */
   async createCharge(input: CreateChargeCommand): Promise<Payment> {
-    const discount = await this.takeRentDiscounts(input);
-    // "Desconto referente ao …: R$ x", one line per discount, under the description.
-    let command = discount
-      ? { ...input, amount: discount.amount, description: withLines(input.description, discount.lines) ?? input.description }
-      : input;
-    // "Condutor adicional — FULANO: R$ 50,00": added once, out of the rent in the ledger.
-    const fees = await this.takeRentFees(command);
-    if (fees) {
-      command = {
-        ...command,
-        amount: Math.round((command.amount + fees.amount) * 100) / 100,
-        description: withLines(command.description, fees.lines) ?? command.description,
-        surchargeIncluded: Math.round(((command.surchargeIncluded ?? 0) + fees.amount) * 100) / 100,
-      };
+    const { command, reservation, feesIncluded } = await this.withRentExtras(input);
+    if (!(command.amount > 0)) {
+      throw new ValidationError("Informe quanto o cliente deveria pagar");
     }
-    const created = await this.createChargeRaw(command);
-    await discount?.commit(created).catch((error: unknown) =>
-      console.error("[billing] desconto aplicado no valor mas não registrado", created.id, error),
-    );
-    await fees?.commit(created).catch((error: unknown) =>
-      console.error("[billing] taxa somada no valor mas não registrada", created.id, error),
-    );
-    return created;
-  }
-
-  private async createChargeRaw(command: CreateChargeCommand): Promise<Payment> {
-    // Canal manual: não há gateway envolvido — a cobrança nasce (e pode já
-    // nascer liquidada) só no nosso banco.
-    if (command.channel === MANUAL_PROVIDER) {
-      return this.createManualCharge(command);
-    }
-
-    const asaasCustomerId = await this.resolveAsaasCustomerId(command.customerId);
-    const rentalId = command.rentalId ?? null;
-    const externalReference = rentalId;
-
-    const { finePercent, interestPercent, dailyRent } =
-      await this.surchargePercents(command);
-
-    const result = await this.gateway.createCharge({
-      asaasCustomerId,
-      method: command.method,
-      // PIX como boleto no Asaas (o boleto traz o Pix junto), menos a diária.
-      withBoleto: BOLETO_WITH_PIX && command.method === "PIX" && !dailyRent,
-      amount: command.amount,
-      dueDate: command.dueDate,
-      description: command.description,
-      externalReference: externalReference ?? undefined,
-      finePercent,
-      interestPercent,
-    });
-
-    // Asaas already has it: failing here must say so (retrying would bill
-    // twice) — the backfill imports it by externalReference.
-    const payment = await this.payments.create({
-      rentalId,
-      customerId: command.customerId,
-      provider: "asaas",
-      externalId: result.externalId,
-      externalReference,
-      purpose: command.purpose,
-      label: command.label ?? null,
-      method: command.method,
-      status: mapAsaasStatus(result.status),
-      amount: command.amount,
-      dueDate: command.dueDate ? new Date(command.dueDate) : null,
-      referenceDate: referenceDateOf(command),
-      invoiceUrl: result.invoiceUrl ?? null,
-      finePercent,
-      interestPercent,
-      acceptsCard: command.acceptsCard ?? false,
-      cardInstallments: (command.acceptsCard ?? false) && (command.cardInstallments ?? false),
-      cardPassFees: command.cardPassFees ?? true,
-      cardPassInstallmentFee: command.cardPassInstallmentFee ?? true,
-      cardPassAnticipation: command.cardPassAnticipation ?? false,
-      ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
-    }).catch((error: unknown) => {
-      console.error("[billing] charge created in Asaas but not recorded", result.externalId, error);
-      throw new NotRecordedError(
-        "Cobrança criada no Asaas mas não registrada aqui — sincronize",
-      );
-    });
+    const payment =
+      command.channel === MANUAL_PROVIDER
+        ? await this.createManualCharge(command, reservation, feesIncluded)
+        : await this.createGatewayCharge(command, reservation, feesIncluded);
 
     this.events.publish({
       type: "payment.created",
@@ -375,6 +325,144 @@ export class BillingService {
     });
     await this.rentChargesChanged(payment);
     return payment;
+  }
+
+  /**
+   * A rent charge of a rental takes its pending discounts ("Desconto referente
+   * ao ...", one line each) and one-off fees ("Condutor adicional - FULANO"),
+   * kept out of the rent in the ledger (`feesIncluded`). Read only: the taking
+   * happens in the reservation. Errors are NOT swallowed - a charge without
+   * the discount it owed would be worse than no charge (the job retries).
+   */
+  private async withRentExtras(input: CreateChargeCommand): Promise<{
+    command: CreateChargeCommand;
+    reservation: ChargeReservation | null;
+    feesIncluded: number | null;
+  }> {
+    if (input.purpose !== "RENT" || !input.rentalId) {
+      return { command: input, reservation: null, feesIncluded: null };
+    }
+    const discount = this.hooks.rentDiscounts ? await this.hooks.rentDiscounts(input.rentalId, input.amount) : null;
+    const fees = this.hooks.rentFees ? await this.hooks.rentFees(input.rentalId) : null;
+    if (!discount && !fees) return { command: input, reservation: null, feesIncluded: null };
+    const amount = round2((discount?.amount ?? input.amount) + (fees?.amount ?? 0));
+    const description =
+      withLines(input.description, [...(discount?.lines ?? []), ...(fees?.lines ?? [])]) ?? input.description;
+    return {
+      command: { ...input, amount, description },
+      reservation: {
+        discounts: discount?.items ?? [],
+        driverFeeIds: fees?.driverIds ?? [],
+        creditDate: (input.referenceDate || input.dueDate).slice(0, 10),
+      },
+      feesIncluded: fees && fees.amount > 0 ? fees.amount : null,
+    };
+  }
+
+  /**
+   * Aluguel da SERIE ocupa o dia de vigencia (indice unico). "Emitir mesmo
+   * assim" (`allowSameDay`) e as demais finalidades ficam fora.
+   */
+  private rentDayOf(command: CreateChargeCommand): Date | null {
+    if (command.purpose !== "RENT" || !command.rentalId || command.allowSameDay) return null;
+    const day = (command.referenceDate || command.dueDate).slice(0, 10);
+    return new Date(`${day}T00:00:00Z`);
+  }
+
+  private async createGatewayCharge(
+    command: CreateChargeCommand,
+    reservation: ChargeReservation | null,
+    feesIncluded: number | null,
+  ): Promise<Payment> {
+    const asaasCustomerId = await this.resolveAsaasCustomerId(command.customerId);
+    const rentalId = command.rentalId ?? null;
+    const { finePercent, interestPercent, dailyRent } =
+      await this.surchargePercents(command);
+
+    const reserved = await this.payments.reserve(
+      {
+        rentalId,
+        customerId: command.customerId,
+        provider: "asaas",
+        externalId: null,
+        externalReference: null,
+        purpose: command.purpose,
+        label: command.label ?? null,
+        method: command.method,
+        status: "PENDING",
+        amount: command.amount,
+        dueDate: new Date(command.dueDate),
+        referenceDate: referenceDateOf(command),
+        invoiceUrl: null,
+        finePercent,
+        interestPercent,
+        acceptsCard: command.acceptsCard ?? false,
+        cardInstallments: (command.acceptsCard ?? false) && (command.cardInstallments ?? false),
+        cardPassFees: command.cardPassFees ?? true,
+        cardPassInstallmentFee: command.cardPassInstallmentFee ?? true,
+        cardPassAnticipation: command.cardPassAnticipation ?? false,
+        ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
+        ...(feesIncluded ? { feesIncluded } : {}),
+        rentDay: this.rentDayOf(command),
+        sendPending: true,
+      },
+      reservation,
+    );
+    const externalReference = chargeReference(rentalId, reserved.id);
+
+    let result: { externalId: string; status: string; invoiceUrl?: string | null };
+    try {
+      result = await this.gateway.createCharge({
+        asaasCustomerId,
+        method: command.method,
+        // PIX como boleto no Asaas (o boleto traz o Pix junto), menos a diaria.
+        withBoleto: BOLETO_WITH_PIX && command.method === "PIX" && !dailyRent,
+        amount: command.amount,
+        dueDate: command.dueDate,
+        description: command.description,
+        externalReference,
+        finePercent,
+        interestPercent,
+      });
+    } catch (error) {
+      if (!isProviderUncertain(error)) {
+        // Refused: nothing exists at the provider - the reservation goes and
+        // its discounts/fees return to pending.
+        await this.payments.releaseReservation(reserved.id);
+        throw error;
+      }
+      // Maybe created: ask the provider right away by our reference.
+      const found = await this.findAtProvider(externalReference).catch(() => null);
+      if (!found) {
+        throw new NotRecordedError(
+          'O Asaas não respondeu a tempo e a cobrança pode ter sido criada lá. Ela ficou reservada aqui: use "Sincronizar do Asaas" antes de emitir de novo.',
+        );
+      }
+      result = { externalId: found.id, status: found.status, invoiceUrl: found.invoiceUrl };
+    }
+
+    // Asaas has it: if our write fails the row stays `sendPending` with the
+    // reference, and the sync links it (never billed twice).
+    const sent = result;
+    return this.payments
+      .confirmSent(reserved.id, {
+        externalId: sent.externalId,
+        externalReference,
+        status: mapAsaasStatus(sent.status),
+        invoiceUrl: sent.invoiceUrl ?? null,
+      })
+      .catch((error: unknown) => {
+        console.error("[billing] charge created in Asaas but not confirmed here", sent.externalId, error);
+        throw new NotRecordedError(
+          "Cobrança criada no Asaas mas não registrada aqui — sincronize",
+        );
+      });
+  }
+
+  /** The provider charge carrying this exact externalReference (null = none). */
+  private async findAtProvider(externalReference: string): Promise<AsaasChargeRef | null> {
+    const { items } = await this.reader.listAllCharges({ externalReference, limit: 10 });
+    return items.find((c) => c.externalReference === externalReference) ?? null;
   }
 
   /**
@@ -417,10 +505,9 @@ export class BillingService {
    */
   private async createManualCharge(
     command: CreateChargeCommand,
+    reservation: ChargeReservation | null,
+    feesIncluded: number | null,
   ): Promise<Payment> {
-    if (!(command.amount > 0)) {
-      throw new ValidationError("Informe quanto o cliente deveria pagar");
-    }
     if (!command.dueDate) {
       throw new ValidationError("Informe quando o cliente deveria pagar");
     }
@@ -436,7 +523,7 @@ export class BillingService {
     if (!customer) throw new NotFoundError("Cliente", command.customerId);
 
     const rentalId = command.rentalId ?? null;
-    const payment = await this.payments.create({
+    return this.payments.reserve({
       rentalId,
       customerId: command.customerId,
       provider: MANUAL_PROVIDER,
@@ -451,6 +538,8 @@ export class BillingService {
       referenceDate: referenceDateOf(command),
       invoiceUrl: null,
       ...(command.surchargeIncluded ? { surchargeIncluded: command.surchargeIncluded } : {}),
+      ...(feesIncluded ? { feesIncluded } : {}),
+      rentDay: this.rentDayOf(command),
       // Mesma multa/juros das demais cobranças: o atraso de quem paga por fora
       // acumula igual ao de quem paga pelo Asaas. Só os dois percentuais — o
       // resto do retorno (ex.: `dailyRent`) não é coluna da tabela.
@@ -466,18 +555,7 @@ export class BillingService {
             paidAt: new Date(command.paidAt as string),
           }
         : {}),
-    });
-
-    this.events.publish({
-      type: "payment.created",
-      payload: {
-        rentalId: payment.rentalId,
-        paymentId: payment.id,
-        customerId: payment.customerId,
-      },
-    });
-    await this.rentChargesChanged(payment);
-    return payment;
+    }, reservation);
   }
 
   /**
@@ -867,21 +945,32 @@ export class BillingService {
 
   /**
    * Reconcile local charges with the provider: page through ALL Asaas charges
-   * and upsert our Payment rows (status + settlement), so charges created in the
-   * Asaas panel (or before we tracked them, or whose webhook we missed) show up
-   * in the metrics. New charges are only imported when their externalReference
-   * resolves to one of our rentals (Payment requires a rental); the rest are
-   * reported as skipped.
+   * and upsert our Payment rows (status + settlement, by the same rule as the
+   * webhook), so charges created in the Asaas panel (or before we tracked
+   * them, or whose webhook we missed) show up in the metrics.
+   *
+   * - A charge born HERE whose answer was lost (`sendPending`) is found by our
+   *   id in its externalReference and linked — it keeps the purpose, rental,
+   *   discounts and fees it was reserved with (`recovered`). A reservation the
+   *   provider never got (not listed, older than the grace period) is released
+   *   and its discounts/fees return (`released`).
+   * - Any other unknown charge is imported only when its externalReference
+   *   points to one of our rentals; the rest is reported as skipped.
    */
   async backfillCharges(): Promise<{
     imported: number;
     updated: number;
     skipped: number;
+    recovered: number;
+    released: number;
   }> {
     let imported = 0;
     let updated = 0;
     let skipped = 0;
+    let recovered = 0;
     const PAGE = 100;
+    const pending = new Map((await this.payments.listSendPending()).map((p) => [p.id, p]));
+    const rentChanged = new Set<string>();
 
     for (let offset = 0; ; offset += PAGE) {
       const { items, hasMore } = await this.reader.listAllCharges({
@@ -896,15 +985,34 @@ export class BillingService {
 
         const existing = await this.payments.findByExternalId("asaas", c.id);
         if (existing) {
-          await this.payments.updateDetails(existing.id, patch);
+          const updatedRow = await this.payments.updateDetails(existing.id, patch);
           updated++;
+          if (isRentLike(existing.purpose) && existing.rentalId) rentChanged.add(existing.rentalId);
+          if (!isSettledStatus(existing.status)) await this.chargeSettled(updatedRow.id, updatedRow.status);
+          continue;
+        }
+
+        // Born here, answer lost: link the reserved row (never a second one).
+        const ref = parseChargeReference(c.externalReference);
+        const reserved = ref.paymentId ? pending.get(ref.paymentId) : undefined;
+        if (reserved && c.externalReference) {
+          await this.payments.confirmSent(reserved.id, {
+            externalId: c.id,
+            externalReference: c.externalReference,
+            status: patch.status,
+            invoiceUrl: c.invoiceUrl ?? null,
+          });
+          await this.payments.updateDetails(reserved.id, patch);
+          pending.delete(reserved.id);
+          recovered++;
+          if (isRentLike(reserved.purpose) && reserved.rentalId) rentChanged.add(reserved.rentalId);
+          await this.chargeSettled(reserved.id, patch.status);
           continue;
         }
 
         // New charge → needs a rental (Payment.rentalId is required).
-        const rental = c.externalReference
-          ? await this.rentals.findById(c.externalReference)
-          : null;
+        const rentalId = rentalIdOfReference(c.externalReference);
+        const rental = rentalId ? await this.rentals.findById(rentalId) : null;
         if (!rental) {
           skipped++;
           continue;
@@ -916,7 +1024,7 @@ export class BillingService {
           provider: "asaas",
           externalId: c.id,
           externalReference: c.externalReference,
-          purpose: "OTHER", // unknown for backfilled charges
+          purpose: "OTHER", // unknown for charges born outside the system
           label: null,
           method: billingTypeToMethod(c.billingType),
           status: patch.status,
@@ -937,7 +1045,23 @@ export class BillingService {
       if (!hasMore) break;
     }
 
-    return { imported, updated, skipped };
+    // The whole listing came back and these were not in it: the provider
+    // never got them (past the grace period, a slow create had time to show).
+    let released = 0;
+    const cutoff = this.now().getTime() - SEND_PENDING_GRACE_MS;
+    for (const p of pending.values()) {
+      if (p.createdAt.getTime() > cutoff) continue;
+      await this.payments.releaseReservation(p.id);
+      released++;
+      this.events.publish({
+        type: "payment.deleted",
+        payload: { rentalId: p.rentalId, paymentId: p.id, customerId: p.customerId },
+      });
+      if (isRentLike(p.purpose) && p.rentalId) rentChanged.add(p.rentalId);
+    }
+
+    for (const rentalId of rentChanged) await this.hooks.onRentChargesChanged?.(rentalId);
+    return { imported, updated, skipped, recovered, released };
   }
 
   /**

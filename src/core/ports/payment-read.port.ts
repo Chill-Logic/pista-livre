@@ -137,6 +137,8 @@ export interface PaymentReadPort {
   listAllCharges(params?: {
     offset?: number;
     limit?: number;
+    /** Only the charges with this exact externalReference (ours: `charge-reference.ts`). */
+    externalReference?: string;
   }): Promise<{
     items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
     hasMore: boolean;
