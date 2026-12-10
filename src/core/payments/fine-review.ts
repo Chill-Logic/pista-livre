@@ -75,3 +75,21 @@ export function fineAdjustmentReason(p: Pick<Payment, "dueDate">, ruleFinePercen
     : "";
   return `Ajuste da multa${day ? ` de ${day}` : ""} (${String(ruleFinePercent).replace(".", ",")}%)`;
 }
+
+/**
+ * What a row can still give back NOW as a discount on the next rent charge:
+ * nothing once a discount exists for it; a paid one, its excess; an open one,
+ * its excess only once overdue (before that, the fee itself is lowered at
+ * Asaas — "Ajustar a multa"). The card and the "Dar todos" sum read this, so
+ * the front never redoes the rule.
+ */
+export function givableAmount(review: FineReview, hasDiscount: boolean): number {
+  if (hasDiscount) return 0;
+  if (review.kind === "paid") return review.excess;
+  return review.overdue ? review.excess : 0;
+}
+
+/** Sum of what can be given back (cents rounded). */
+export function totalGivable(items: { givable: number }[]): number {
+  return round2(items.reduce((s, i) => s + i.givable, 0));
+}

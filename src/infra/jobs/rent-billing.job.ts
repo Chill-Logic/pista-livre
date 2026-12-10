@@ -3,8 +3,7 @@ import {
   cautionChargeLabels,
   cautionParcelsToEmit,
   matchCautionCharges,
-  planCautionCharges,
-} from "@/core/rentals/caution-plan";
+  planCautionCharges, CAUTION_LOOKAHEAD_DAYS } from "@/core/rentals/caution-plan";
 import { isPendingFirstChargeDue, plannedRentCharges } from "@/core/rentals/rent-schedule";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -17,7 +16,6 @@ import { isDuplicateRentCharge } from "@/core/shared/errors";
  * Caução: quantos DIAS antes de vencer a parcela sai. O aluguel tem antecedência
  * por periodicidade (`rentLeadDays`: diária no dia, semanal 3, mensal 10).
  */
-const LOOKAHEAD_DAYS = 3;
 
 /**
  * Teto por locação por execução. Segura os dois cenários ruins: um horizonte mal
@@ -72,7 +70,7 @@ export async function runRentBillingJob(
 
 /**
  * Caução on automatic: each rental emits the parcels due in the next
- * LOOKAHEAD_DAYS that were not charged yet (same match as "Emitir cobrança":
+ * CAUTION_LOOKAHEAD_DAYS that were not charged yet (same match as "Emitir cobrança":
  * same day or same amount). Through the rental's channel (Asaas or manual).
  * A rental failing does not stop the others; the team gets a notice.
  */
@@ -95,7 +93,7 @@ async function runCautionAutoBilling(now: Date): Promise<number> {
       // Numbered as the button numbers them ("Parcela 2/4", "Entrada").
       const labels = cautionChargeLabels(plan, charges);
       const rows = plan.map((item, n) => ({ ...item, label: labels[n] }));
-      const due = cautionParcelsToEmit(rows, matchCautionCharges(plan, charges), today, LOOKAHEAD_DAYS);
+      const due = cautionParcelsToEmit(rows, matchCautionCharges(plan, charges), today, CAUTION_LOOKAHEAD_DAYS);
       for (const item of due) {
         const label = item.label ?? undefined;
         await container.billing.createCharge({

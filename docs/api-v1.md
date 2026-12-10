@@ -126,7 +126,7 @@ recebe eventos; cai na expiração do token).
   gestão) — encerre/cancele antes se ela estava ativa.
 - `GET /rentals/:id/charges` → `{ items: [Cobrança] }`, Cobrança = `{ id, rentalId, customerId, purpose, label,
   method, status, channel, amount, dueDate, referenceDate, finePercent, interestPercent, surchargeFree, paidValue,
-  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,discount,isPaid}, invoiceUrl,
+  paidAt, settledByReceipt, amounts{amount,principal,surcharge,shortfall,discount,isPaid}, situation (paid|partial|overdue|open, "hoje" em Brasília), sendPending, invoiceUrl,
   pix{encodedImage,payload,expirationDate}|null, attachments[], createdAt }`. **Toda escrita de cobrança responde
   neste formato.** `amounts.discount` (number, 0 quando não há): do que faltou numa cobrança de aluguel paga a menos,
   quanto um **desconto** da locação (`rentCredits`) cobriu — já descontado de `shortfall`. A regra é a do extrato
@@ -150,7 +150,7 @@ recebe eventos; cai na expiração do token).
   paga** (a do Asaas tem a baixa lá → 409; não paga → 409).
 - `PUT /charges/:paymentId/reference-date` `{ referenceDate: YYYY-MM-DD|null }` → Cobrança. "Referente a" (só RENT,
   senão 422); vale mesmo paga; igual ao vencimento vira null.
-- `GET /rentals/:id/charges/caution-plan` → `{ items[{label, amount, dueDate, emitted}] }`: a caução que a config
+- `GET /rentals/:id/charges/caution-plan` → `{ items[{label, amount, dueDate, emitted, emitOn}] }` (`emitOn` = dia em que a caução automática emite; null = não emite): a caução que a config
   da locação implica (FIXED uma; WEEKLY no dia da semana; INSTALLMENTS entrada + saldos) — a prévia do diálogo.
   `emitted` = já há cobrança de caução nesse vencimento (a emissão pula). Vazio = sem caução configurada.
 - `POST /rentals/:id/charges/caution` **IK** `{ method, finePercent?, interestPercent?, items?[{amount, dueDate,
@@ -415,7 +415,7 @@ recebe eventos; cai na expiração do token).
   retroativo), senão PENDING (dá baixa depois). Conta na inadimplência. 422 `fields.amount|dueDate|paidValue|paidAt|
   customerId|rentalId`.
 - `GET /customers/:id/asaas-charges` → `{ items[{ id (pay_…), description, value, dueDate, status, billingType,
-  invoiceUrl, paidDate, rentalId|null, paymentId|null, amounts }], error }` — TODAS as cobranças do cliente no Asaas
+  invoiceUrl, paidDate, rentalId|null, paymentId|null, amounts, situation }], error }` — TODAS as cobranças do cliente no Asaas
   (read-through), inclusive as criadas fora do sistema, como a ficha do cliente da gestão. `rentalId: null` = sem
   locação (vinculável abaixo); `paymentId` = a nossa linha por trás (null = só no Asaas). Cliente fora do Asaas →
   `items: []`; Asaas fora → `items: []` + `error`.
@@ -1050,8 +1050,8 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   `documents`, `inspections`, `maintenances`, `reimbursements`; sempre `personalDocuments` ("Meus documentos",
   os do cliente); flags `closed`, `financialVisible`,
   `operationalVisible`)
-- `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, paidAt, meta,
-  invoiceUrl, pix, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, discount, isPaid}` é **o mesmo número
+- `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, situation, paidAt, meta,
+  invoiceUrl, pix{encodedImage,payload,expirationDate,expired}, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, discount, isPaid}` é **o mesmo número
   da gestão** (`/rentals/:id/charges`): com cobrança nossa por trás, multa/juros pela config gravada nela (10%/1% por
   padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
   antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o

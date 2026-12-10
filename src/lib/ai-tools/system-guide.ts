@@ -315,6 +315,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "\"Repassar taxas\" (ligado por padrão, aparece com o cartão): as taxas e os juros do cartão vão para o cliente. Desligado, ele paga só o valor da cobrança, mesmo parcelando, e a taxa fica com a empresa. Ligado, aparecem duas caixas: \"Parcelamento\" (repassa o que o parcelado cobra a mais que o à vista, vem marcada) e \"Antecipação\" (repassa a taxa de antecipação de Configurações; vem DESMARCADA — marque só na venda que vocês forem antecipar). Em Juros do cartão, o exemplo mostra quanto vocês recebem sem antecipar e antecipando.",
       "Não existe mais \"Parcelar em várias vezes\": quem quiser parcelar paga no cartão. A caução parcelada continua pelo card Caução.",
       "No portal, cada cobrança em aberto tem o botão \"Pagar\", que abre o checkout (PIX, ou cartão se a cobrança aceitar).",
+      "Se o Asaas não responder na hora de emitir, a cobrança fica reservada aqui (não some nem duplica): \"Sincronizar do Asaas\" acha a que chegou lá e liga as duas; a que não chegou é desfeita, e os descontos e taxas de condutor que ela levava voltam a ficar pendentes.",
+      "Uma cobrança de aluguel por dia de vigência: dois cliques ou o robô ao mesmo tempo não criam duas. Para emitir outra do mesmo dia de propósito, use \"Emitir mesmo assim\".",
     ].join("\n"),
   },
   {
@@ -679,6 +681,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     text: [
       "Na locação, \"Cobrar o saldo devedor\": mostra o saldo do sistema (o mesmo do extrato) e as cobranças de aluguel em aberto que serão agrupadas. Confirme e o sistema gera um link de pagamento que vale 7 dias.",
       "As cobranças agrupadas são removidas no Asaas (dá para restaurar lá, e os avisos de WhatsApp delas param) e ficam listadas no link, para o histórico. O saldo não muda: ele é contado pelos dias.",
+      "Se o Asaas não deixar remover uma cobrança agrupada, ela continua cobrando sozinha: o link sai SEM o valor dela e a equipe recebe um aviso. Se sem ela não sobrar valor para o link, nada é gerado (aviso também) — remova a cobrança no Asaas e gere de novo.",
+      "Se a página do link não conseguir carregar o PIX (Asaas fora do ar), ela avisa o cliente para atualizar em instantes, em vez de ficar sem o QR.",
       "Mande o link ao cliente (o botão já monta a mensagem do WhatsApp). Ele abre sem login e paga por PIX (copia e cola). Cartão só se você marcar \"Aceita cartão\" ao gerar: aí ele também pode pagar no cartão, com os juros do parcelamento por conta dele (as taxas ficam em Configurações › Juros do cartão; o padrão é 2 a 6×: 3,49%; 7 a 12×: 3,99%; mais R$ 0,49 por parcela; à vista sem acréscimo).",
       "Antecipação (Configurações › Juros do cartão): se vocês antecipam o cartão no Asaas, informe a taxa ao mês do à vista e a do parcelado. Ela entra nos juros do cliente (em média (parcelas + 1) ÷ 2 meses; 1 mês no à vista). Em 0%, nada é embutido.",
       "Em Configurações › Juros do cartão, o quadro \"Taxas da conta no Asaas\" mostra as taxas reais da conta (e até quando vale uma promoção); \"Usar as taxas do Asaas\" copia faixas e antecipação para a tabela (depois, Salvar). O exemplo tem um valor editável e a coluna \"Você recebe\" (o total menos a taxa real do Asaas; em vermelho, vocês absorvem parte dela) e acompanha o que é digitado, antes de salvar.",
@@ -686,7 +690,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Pago, o saldo abate sozinho e o link fica \"Pago\" na locação. No cartão, o que abate é o saldo; os juros do cartão não viram adiantamento.",
       "Venceu sem pagar? \"Renovar\" dá mais 7 dias com o mesmo link. \"Cancelar\" desfaz o link (o saldo continua devido). Uma locação tem um link aberto por vez.",
       "Toda cobrança do Asaas também tem o seu link: na linha da cobrança, Opções › \"Link de pagamento\" (copiar ou WhatsApp). Ele não vence: vale enquanto a cobrança estiver em aberto. Em Opções › \"Aceitar cartão\" você liga o cartão naquela cobrança (vem desligado), venha ela de onde vier (avulsa, caução, cobrança automática).",
-      "Pago no cartão, a cobrança fica paga no cartão aqui (pelo valor dela; os juros são do cliente) e a original sai do Asaas, para não continuar cobrando.",
+      "Pago no cartão, a cobrança fica paga no cartão aqui (pelo valor dela; os juros são do cliente) e, no Asaas, recebe baixa como \"recebida\" (como a baixa manual), para não continuar cobrando — ela não é apagada. Se essa baixa no Asaas falhar, a equipe recebe um aviso para dar a baixa lá.",
+      "O cartão trava enquanto está sendo cobrado: um segundo clique em \"Pagar\" espera. Se a operadora não responder, o cliente vê que não deve tentar de novo e a equipe recebe um aviso para conferir no Asaas se a cobrança passou.",
       "Pelo Livrinho: \"cobra o saldo do Daniel\" — ele mostra a prévia e gera o link depois do seu \"sim\".",
     ].join("\n"),
   },

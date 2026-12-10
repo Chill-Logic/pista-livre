@@ -1,6 +1,6 @@
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { todayCalendarInBrasilia } from "../shared/date";
-import { fineAdjustmentReason, fineReview, type FineReview } from "./fine-review";
+import { fineAdjustmentReason, fineReview, type FineReview, givableAmount } from "./fine-review";
 import type { Payment } from "./payment.entity";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -81,6 +81,8 @@ export interface FineReviewItem {
   review: FineReview;
   /** Paid ones: the discount already given (or waiting for the next charge). */
   discount: { status: ChargeDiscountStatus; amount: number; appliedPaymentId: string | null } | null;
+  /** What can be given back now (`givableAmount`); 0 = nothing to act on. */
+  givable: number;
 }
 
 const isOpenRent = (p: Payment) => p.purpose === "RENT" && (p.status === "PENDING" || p.status === "OVERDUE");
@@ -120,6 +122,7 @@ export class ChargeDiscountService {
         amount: c.payment.amount,
         review,
         discount: d ? { status: d.status, amount: d.amount, appliedPaymentId: d.appliedPaymentId } : null,
+        givable: givableAmount(review, Boolean(d)),
       };
     });
   }

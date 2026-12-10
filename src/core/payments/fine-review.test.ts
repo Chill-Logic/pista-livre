@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fineAdjustmentReason, fineReview } from "./fine-review";
+import { fineAdjustmentReason, fineReview, givableAmount, totalGivable } from "./fine-review";
 import type { Payment } from "./payment.entity";
 
 const d = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -60,5 +60,25 @@ describe("multa acima da regra", () => {
 
   it("o motivo leva o dia do vencimento e a regra", () => {
     assert.equal(fineAdjustmentReason(charge({}), 2), "Ajuste da multa de 05/11 (2%)");
+  });
+});
+
+describe("o que dá para devolver agora (givable)", () => {
+  const paid = { kind: "paid", finePercent: 10, ruleFinePercent: 2, charged: 60, allowed: 12, excess: 48 } as const;
+  const openOnTime = { kind: "open", finePercent: 10, ruleFinePercent: 2, overdue: false, excess: 48 } as const;
+  const openLate = { ...openOnTime, overdue: true };
+
+  it("paga: o excesso; já com desconto: nada", () => {
+    assert.equal(givableAmount(paid, false), 48);
+    assert.equal(givableAmount(paid, true), 0);
+  });
+
+  it("em aberto: só depois de vencida (antes, ajusta a multa no Asaas)", () => {
+    assert.equal(givableAmount(openOnTime, false), 0);
+    assert.equal(givableAmount(openLate, false), 48);
+  });
+
+  it("total arredondado em centavos", () => {
+    assert.equal(totalGivable([{ givable: 0.1 }, { givable: 0.2 }]), 0.3);
   });
 });
