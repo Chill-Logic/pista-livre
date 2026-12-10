@@ -9,6 +9,9 @@ import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 import { runNotificationsJob } from "./src/infra/jobs/notifications.job";
 import { withJobLock } from "./src/infra/jobs/job-lock";
 import { container } from "./src/infra/container";
+import { claimRequestKey } from "./src/infra/http/request-keys";
+import { FULL_SWEEP_HOUR, hourInBrasilia } from "./src/core/search/search-index.service";
+import { todayISOInBrasilia } from "./src/core/shared/date";
 
 const dev = env.NODE_ENV !== "production";
 const app = next({ dev });
@@ -94,13 +97,19 @@ async function main() {
   // re-synced after every write (api/v1 + domain events). This timer catches
   // what changed elsewhere (webhooks, jobs, MCP, the clock turning a charge
   // overdue) and pulls the text of new PDF receipts/invoices first.
+  // Incremental (only what changed); the full pass runs at boot (first pass of
+  // the process) and once a day in the early morning in Brasília (one instance).
   const runSearch = async () => {
     try {
       await withJobLock("search", async () => {
         const pdfs = await container.documentTexts.run();
-        const r = await container.searchIndex.sync();
-        if (r.written || r.removed || pdfs) {
-          console.log(`[search] pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
+        const now = new Date();
+        const fullToday =
+          hourInBrasilia(now) >= FULL_SWEEP_HOUR &&
+          (await claimRequestKey(`job:search-full:${todayISOInBrasilia(now)}`, "JOB", new Date(now.getTime() + 2 * 86_400_000)));
+        const r = fullToday ? await container.searchIndex.sync() : await container.searchIndex.syncChanged();
+        if (r.written || r.removed || pdfs || r.mode === "full") {
+          console.log(`[search] ${r.mode} pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
         }
       });
     } catch (error) {

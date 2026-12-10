@@ -1235,6 +1235,8 @@ model RentReceipt {
   notes           String?
   createdByUserId String?
   createdAt       DateTime @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
 
@@ -1369,6 +1371,8 @@ model Document {
   uploadedByCustomerId String?
   signedAt             DateTime?
   createdAt            DateTime          @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   category   DocumentCategory? @relation(fields: [categoryId], references: [id])
   /// Text extracted from the PDF for the universal search (receipts/NF only).
@@ -1438,6 +1442,8 @@ model Inspection {
   mileage               Int? // km lido nesta vistoria
   notes                 String?
   createdAt             DateTime        @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   vehicle Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental  Rental?          @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1494,6 +1500,8 @@ model Maintenance {
   // reembolso). null = registro do staff. NÃO unifica com performedByUserId.
   performedByCustomerId String?
   createdAt             DateTime        @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
