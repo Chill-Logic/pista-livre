@@ -82,12 +82,13 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "atendimento", "atendimentos", "estagiário", "estagiario", "whatsapp do cliente", "cliente no whatsapp", "chat do cliente",
       "protocolo", "número de atendimento", "assumir atendimento", "assumir", "encerrar atendimento", "devolver ao estagiário",
-      "cliente pediu atendimento", "falar com a equipe", "responder cliente", "assinatura", "despedida", "modo cliente", "testar estagiário", "digitando", "visto", "lido", "tracinhos azuis", "mensagem lida", "avaliar estagiário", "conversas do estagiário", "sla", "tempo de espera", "chatwoot", "inbox",
+      "cliente pediu atendimento", "falar com a equipe", "falar com humano", "humano", "menu do estagiário", "opções do estagiário", "responder cliente", "assinatura", "despedida", "modo cliente", "testar estagiário", "digitando", "visto", "lido", "tracinhos azuis", "mensagem lida", "avaliar estagiário", "conversas do estagiário", "sla", "tempo de espera", "chatwoot", "inbox",
     ],
     text: [
       "O cliente escreve para o mesmo número do bot (o estagiário). Ele se apresenta como \"Estagiário\" e faz o que o portal faz, só da conta da pessoa: cobranças e link para pagar, extrato do aluguel, reembolso, pedido de manutenção, troca de óleo (quando é por conta dele), notas fiscais e chave pix. Pedido que grava algo (reembolso, manutenção, óleo, chave pix) só sai depois do \"sim\" do cliente, com km e foto do painel como no portal.",
       "Toda conversa nova gera um protocolo (ex.: 20261209-0007), guardado no sistema; o cliente não precisa saber. Conversa só com o estagiário parada por 2 h fecha sozinha; com a equipe, depois de 24 h sem mensagem.",
       "Quando o cliente pede uma pessoa (ou o assunto não é do estagiário: negociar dívida, devolução, acidente, multa, contrato), vai o aviso \"Atendimento solicitado\" no sininho e no grupo. Número sem cadastro também chama a equipe.",
+      "Pedir uma pessoa de qualquer jeito (\"quero falar com um humano\", \"me passa pra um atendente\", \"chega de robô\") vale o mesmo que a opção 6 do menu: chama a equipe na hora, sem passar pela IA. Se a equipe já foi chamada, ele só avisa que já chamou. O menu que o estagiário mostra é sempre o numerado, para o cliente responder só com o número.",
       "Operação › Atendimento (link: {gestao}/atendimento): a lista com o que está com o estagiário, aguardando a equipe e os seus. Abra a conversa e toque em \"Assumir\": a partir daí o estagiário fica quieto nessa conversa, e o grupo recebe \"Fulano assumiu\".",
       "Atendimento assumido é só de quem assumiu: some da lista dos outros (inclusive dos administradores) e ninguém toma o atendimento de outra pessoa.",
       "Responda pela caixa de texto: a mensagem sai pelo número do estagiário. Escrever num atendimento que não é de ninguém já o assume. Se a ponte falhar, a mensagem fica marcada com erro na conversa.",
