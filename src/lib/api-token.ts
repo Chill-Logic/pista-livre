@@ -19,14 +19,22 @@ export interface ApiTokenPayload {
   kind: string; // "user" (staff) | "customer"
   /** Row's `tokenVersion` at signing; a password change bumps it (revocation). */
   ver: number;
+  /**
+   * Partner token minted by an ADMIN to see the partner area as the partner
+   * ("Ver como o parceiro"): the admin's user id. Read only, short-lived.
+   */
+  viewAs?: string;
 }
 
-export function signApiToken(payload: ApiTokenPayload): Promise<string> {
+/** Lifetime of a "Ver como o parceiro" token. */
+export const VIEW_AS_MAX_AGE = 2 * 60 * 60;
+
+export function signApiToken(payload: ApiTokenPayload, maxAge = API_TOKEN_MAX_AGE): Promise<string> {
   return encode({
     token: { ...payload, sub: payload.id },
     secret: env.AUTH_SECRET,
     salt: API_TOKEN_SALT,
-    maxAge: API_TOKEN_MAX_AGE,
+    maxAge,
   });
 }
 
@@ -50,7 +58,8 @@ export async function verifyApiToken(
     }
     // Tokens signed before versioning carry no `ver`: they were version 0.
     const ver = typeof payload.ver === "number" ? payload.ver : 0;
-    return { id, role: payload.role, kind: payload.kind, ver };
+    const viewAs = typeof payload.viewAs === "string" ? payload.viewAs : undefined;
+    return { id, role: payload.role, kind: payload.kind, ver, ...(viewAs ? { viewAs } : {}) };
   } catch {
     return null; // wrong secret/salt, malformed or expired
   }

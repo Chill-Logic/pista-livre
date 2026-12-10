@@ -14,7 +14,7 @@ import { SIGNATURE_MAX_AGE_MS, verifyServiceSignature } from "@/core/oauth/servi
 import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
-import { bearerFrom, signApiToken, verifyApiToken } from "@/lib/api-token";
+import { bearerFrom, signApiToken, verifyApiToken, VIEW_AS_MAX_AGE } from "@/lib/api-token";
 import type { CustomerSession } from "@/lib/customer-auth";
 import { isPwaRequest, touchPwaUsage } from "@/lib/pwa-usage";
 import type { StaffSession } from "@/lib/staff-auth";
@@ -169,6 +169,10 @@ export interface PartnerSession {
   id: string;
   name: string;
   email: string;
+  /** An ADMIN seeing the area as the partner ("Ver como o parceiro"): their user id. Read only. */
+  viewedBy: string | null;
+  /** Previewing: drafts show too (the admin validates before the partner signs). */
+  preview: boolean;
 }
 
 /**
@@ -229,6 +233,16 @@ async function resolveBearer(req: Request): Promise<BearerIdentity | null> {
       email: customer.email,
     };
   }
+  if (payload.kind === "partner" && payload.viewAs) {
+    // "Ver como o parceiro": the admin who minted it must still be an admin;
+    // the partner may have no access of their own yet (validated before signing).
+    const [admin, partner] = await Promise.all([
+      prisma.user.findUnique({ where: { id: payload.viewAs }, select: { role: true, tokenVersion: true } }),
+      prisma.partner.findUnique({ where: { id: payload.id }, select: { id: true, name: true, email: true, tokenVersion: true } }),
+    ]);
+    if (!admin || admin.role !== "ADMIN" || !partner) return null;
+    return { kind: "partner", role: "PARTNER", id: partner.id, name: partner.name, email: partner.email, viewedBy: payload.viewAs, preview: true };
+  }
   if (payload.kind === "partner") {
     const partner = await prisma.partner.findUnique({
       where: { id: payload.id },
@@ -236,7 +250,7 @@ async function resolveBearer(req: Request): Promise<BearerIdentity | null> {
     });
     // Deactivated or access removed: out at once, whatever the token says.
     if (!partner || !partner.active || !partner.passwordHash || partner.tokenVersion !== payload.ver) return null;
-    return { kind: "partner", role: "PARTNER", id: partner.id, name: partner.name, email: partner.email };
+    return { kind: "partner", role: "PARTNER", id: partner.id, name: partner.name, email: partner.email, viewedBy: null, preview: false };
   }
   return null;
 }
@@ -379,13 +393,21 @@ export async function requireBearerCustomer(
 }
 
 /** app.parceiro counterpart: the partner behind the Bearer, or 401. */
-export async function requireBearerPartner(req: Request): Promise<PartnerSession> {
+export async function requireBearerPartner(req: Request, opts: { write?: boolean } = {}): Promise<PartnerSession> {
   const identity = await getBearer(req);
   if (identity?.kind !== "partner") {
     throw new UnauthorizedError("Apenas parceiros");
   }
-  touchLastSeen("partner", identity.id);
-  return { id: identity.id, name: identity.name, email: identity.email };
+  if (opts.write && identity.viewedBy) {
+    throw new ForbiddenError("Você está vendo a área como o parceiro: nada pode ser alterado daqui.");
+  }
+  if (!identity.viewedBy) touchLastSeen("partner", identity.id);
+  return { id: identity.id, name: identity.name, email: identity.email, viewedBy: identity.viewedBy, preview: identity.preview };
+}
+
+/** "Ver como o parceiro" (ADMIN): a short-lived, read-only partner token. */
+export async function issueViewAsPartnerToken(partnerId: string, adminId: string): Promise<string> {
+  return signApiToken({ id: partnerId, role: "PARTNER", kind: "partner", ver: 0, viewAs: adminId }, VIEW_AS_MAX_AGE);
 }
 
 /**

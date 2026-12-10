@@ -654,12 +654,12 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     area: "Parceiros",
     title: "Calcular o repasse do parceiro (extrato do mês)",
     keywords: [
-      "calcular repasse", "quanto o parceiro recebe no mês", "repasse do mês", "extrato do parceiro", "extrato do contrato", "demonstrativo do repasse",
+      "calcular repasse", "quanto o parceiro recebe no mês", "repasse do mês", "extrato do contrato", "demonstrativo do repasse",
       "dias pagos do parceiro", "repasse de novembro", "fechar o repasse", "quanto pagar ao parceiro", "resumo do repasse", "copiar resumo",
       "saldo para o próximo mês", "dia pago em atraso", "mês civil",
     ],
     text: [
-      "Operação › Parceiros › o contrato › \"Calcular repasse\" (em qualquer situação: no rascunho é uma simulação com os dados reais). Escolha o mês e o ano.",
+      "Operação › Parceiros › o contrato › \"Extrato\" (em qualquer situação: no rascunho é uma simulação com os dados reais). Escolha o mês. Para registrar o repasse pago e ver os meses em aberto, veja \"Extrato do parceiro\".",
       "O cálculo é do servidor, com as regras do contrato, sobre o que de fato aconteceu: os veículos do contrato, as locações de cada um e os dias pagos (o mesmo extrato de dias do aluguel do cliente).",
       "Repasse fixo: cada dia alugado e pago vale o valor fixo ÷ os dias do mês (28 a 31), então um mês inteiro alugado e pago dá o valor cheio. Sai a taxa da empresa e, se o contrato disser, a parte do parceiro na manutenção que a empresa pagou no mês. Repasse por percentual: vale o aluguel RECEBIDO no mês (sem caução, sem multa e juros, sem desconto).",
       "Dia pago em atraso entra no mês em que o dinheiro chegou (aparece como \"de meses anteriores\"); dia de um mês pago só no mês seguinte aparece como \"pago depois\" e entra lá. Dia pago só com desconto, abonado ou em aberto não gera repasse.",
@@ -667,6 +667,26 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Cada veículo abre com as locações (cliente, dias pagos, em aberto, ainda não vencidos, aluguel recebido) e, embaixo de cada uma, os períodos — de que dia a que dia (ex.: \"Pagos: 14/11 a 27/11 (14 dias)\", \"Ainda não vencidos: 28/11 a 30/11\") —, e as manutenções do mês (com quem pagou). \"Copiar resumo\" copia o texto pronto para mandar ao parceiro, com os períodos.",
       "Seguro e rastreador marcados como do parceiro não entram no cálculo (aparece o aviso): desconte à mão. O sistema não paga o repasse: isso é sempre por fora.",
       "No Livrinho: \"calcula o repasse do Italo de novembro\" (ferramenta \"calcular repasse\", liberada em Configurações › Integrações › Permissões).",
+    ].join("\n"),
+  },
+  {
+    id: "conta-do-parceiro",
+    area: "Parceiros",
+    title: "Extrato do parceiro: repasses em aberto, repasse pago e mês fechado",
+    keywords: [
+      "extrato do parceiro", "conta do parceiro", "conta corrente do parceiro", "repasse em aberto", "repasse pago", "registrar repasse",
+      "registrar repasse pago", "comprovante do repasse", "quanto devemos ao parceiro", "saldo do parceiro", "demonstrativo do parceiro",
+      "pdf do repasse", "fechar o mês do parceiro", "ajuste de mês", "ver como o parceiro", "personificar parceiro", "área do parceiro",
+    ],
+    text: [
+      "Operação › Parceiros › o contrato › \"Extrato\": todos os meses desde o início do contrato, cada um com a situação — Repasse em aberto, Pago em parte, Pago, Sem repasse ou Mês em andamento —, o valor, o que já foi pago, o que falta e o vencimento (o dia do repasse no mês seguinte; passou dele, fica \"Venceu\").",
+      "Clique no mês para o extrato completo, no formato de demonstrativo: por veículo, os dias locados e pagos × o valor por dia, os dias pagos depois, os ainda não vencidos, os em aberto, a taxa e a manutenção descontada; no fim, o total a repassar, o que foi pago e o saldo. \"PDF\" baixa o mesmo extrato para mandar ao parceiro.",
+      "\"Registrar repasse pago\": informe o mês de referência, o valor e o dia em que você pagou (o sistema nunca paga nada, só registra) e anexe o comprovante. O valor abate os meses em aberto do mais antigo para o mais novo; o que passar vira crédito.",
+      "Ao registrar o pagamento, os meses terminados até o de referência FECHAM: o extrato deles fica como foi pago e não muda mais. Se depois algo mudar num mês fechado (uma baixa corrigida, um pix lançado atrasado), a diferença entra como \"Ajuste de <mês>\" no próximo mês em aberto.",
+      "Repasse registrado por engano: exclua (os meses que ele fechou reabrem). Só dá para excluir o último; se um mês depois já foi fechado por outro pagamento, exclua esse antes.",
+      "O parceiro vê o mesmo extrato na área dele (aluguel do cliente sem multa e juros; todas as manutenções dos veículos dele, sem nada sobre reembolso) e baixa o PDF e os comprovantes.",
+      "\"Ver como o parceiro\" (só administrador, na ficha do parceiro): abre a área do parceiro exatamente como ele vê, só para olhar — nada pode ser alterado dali — e mostra também os contratos ainda em rascunho, para conferir antes de ele assinar. Vale por 2 horas.",
+      "No Livrinho: \"quanto devemos ao Italo?\" (ferramenta \"conta do parceiro\") e \"registra o repasse de novembro do Italo, R$ 466,67 pago hoje\" (\"registrar repasse pago\", com confirmação). As duas são liberadas em Configurações › Integrações › Permissões.",
     ].join("\n"),
   },
   {

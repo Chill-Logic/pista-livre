@@ -8,7 +8,7 @@ type Ctx = { params: Promise<{ contractId: string; versionId: string }> };
 
 /** POST /api/v1/partner/contracts/:contractId/proposals/:versionId/reject {note} → 204. The partner refuses, saying why. */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
-  const session = await requireBearerPartner(req);
+  const session = await requireBearerPartner(req, { write: true });
   const { contractId, versionId } = await params;
   const body = (await readJsonBody(req)) as Record<string, unknown>;
   const meta = requestMeta(req);

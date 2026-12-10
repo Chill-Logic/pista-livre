@@ -11,8 +11,9 @@ import { vehicleBriefs } from "../partners/partner-admin";
  * (partner-visibility). Everything else is out — another motorcycle, a rental
  * before the motorcycle joined, the customer's data beyond the name.
  */
-export async function partnerScope(partnerId: string) {
-  const contracts = (await container.partners.listContracts(partnerId)).filter((c) => c.status !== "DRAFT");
+export async function partnerScope(partnerId: string, preview = false) {
+  // Preview ("Ver como o parceiro", admin): drafts show too, to validate before signing.
+  const contracts = (await container.partners.listContracts(partnerId)).filter((c) => preview || c.status !== "DRAFT");
   const windows: PartnerWindow[] = contracts.flatMap((c) =>
     c.vehicles.map((v) => ({
       vehicleId: v.vehicleId,
@@ -137,8 +138,8 @@ export async function partnerProposals(partnerId: string) {
 }
 
 /** The rental's visible window, if it touched the partner's vehicle in their contract (else 404). */
-export async function partnerRentalWindow(partnerId: string, rentalId: string) {
-  const scope = await partnerScope(partnerId);
+export async function partnerRentalWindow(partnerId: string, rentalId: string, preview = false) {
+  const scope = await partnerScope(partnerId, preview);
   const rental = (await visibleRentals(scope.windows, [...scope.vehicles.keys()])).find((r) => r.id === rentalId);
   if (!rental) throw new NotFoundError("Rental", rentalId);
   return { from: rental.visibleFrom, to: rental.visibleTo };

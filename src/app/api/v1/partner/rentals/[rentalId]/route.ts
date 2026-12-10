@@ -26,7 +26,7 @@ const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   const session = await requireBearerPartner(req);
   const { rentalId } = await params;
-  const scope = await partnerScope(session.id);
+  const scope = await partnerScope(session.id, session.preview);
   const rental = (await visibleRentals(scope.windows, [...scope.vehicles.keys()])).find((r) => r.id === rentalId);
   if (!rental) throw new NotFoundError("Rental", rentalId);
   const vehicle = scope.vehicles.get(rental.vehicleId);

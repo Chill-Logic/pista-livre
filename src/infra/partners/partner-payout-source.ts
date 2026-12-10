@@ -19,6 +19,7 @@ import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 import {
   partnerPayoutStatement,
   type PartnerPayoutStatement,
+  type PayoutInput,
   type PayoutMaintenance,
   type PayoutRental,
   type PayoutVehicle,
@@ -32,6 +33,11 @@ export async function loadPartnerPayout(
   year: number,
   month: number,
 ): Promise<PartnerPayoutStatement> {
+  return partnerPayoutStatement({ ...(await loadPayoutFacts(contract)), year, month });
+}
+
+/** The facts of the contract (vehicles, rentals' days, maintenance) — every month. */
+export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<PayoutInput, "year" | "month">> {
   const vehicleIds = contract.vehicles.map((v) => v.vehicleId);
   const rentalRepo = new PrismaRentalRepository(prisma);
   const paymentRepo = new PrismaPaymentRepository(prisma);
@@ -110,5 +116,5 @@ export async function loadPartnerPayout(
     description: m.description ?? (m.services.length ? m.services.map(maintenanceServiceLabel).join(", ") : null),
   }));
 
-  return partnerPayoutStatement({ terms: contract, vehicles, rentals, maintenances, year, month, today });
+  return { terms: contract, vehicles, rentals, maintenances, today };
 }

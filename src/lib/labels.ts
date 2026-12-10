@@ -551,6 +551,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   NOTE: "Notas",
   MAINTENANCE_REQUEST: "Pedidos de manutenção",
   SUPPORT_TICKET: "Atendimentos (WhatsApp)",
+  PARTNER_PAYOUT_PAYMENT: "Repasses a parceiros",
 };
 
 export const MAINTENANCE_REQUEST_STATUS_LABELS: Record<string, string> = {

@@ -28,6 +28,8 @@ export const DOCUMENT_OWNER_TYPES = [
   "MAINTENANCE_REQUEST",
   /** Photos/PDFs a customer sent the Estagiário on WhatsApp (staff only; copied to the request they become). */
   "SUPPORT_TICKET",
+  /** Receipt of a payout paid to a partner (staff uploads; the partner sees it). */
+  "PARTNER_PAYOUT_PAYMENT",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

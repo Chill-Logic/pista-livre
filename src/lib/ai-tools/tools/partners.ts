@@ -8,6 +8,9 @@ import { env } from "@/infra/config/env";
 import { calendarPartsInBrasilia } from "@/core/shared/date";
 import { loadPartnerPayout } from "@/infra/partners/partner-payout-source";
 import { partnerPayoutDto } from "@/lib/partner-payout-dto";
+import { accountView, parseMonthParam } from "@/lib/partner-statement/account-view";
+import { loadPartnerAccount, registerPartnerPayout } from "@/infra/partners/partner-account-source";
+import { monthLabelOf } from "@/core/partners/partner-payout";
 import {
   PARTNER_COST_LABELS,
   PARTNER_COST_PAYER_LABELS,
@@ -260,6 +263,119 @@ export const PARTNER_TOOLS: AiTool[] = [
         resumo: dto.summaryText,
         link: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/parceiros/contratos/${c.id}/repasse?mes=${year}-${String(month).padStart(2, "0")}`,
       };
+    },
+  },
+  {
+    name: "conta_do_parceiro",
+    title: "Conta do parceiro (repasses em aberto e pagos)",
+    description:
+      "Use para \"quanto devemos ao Italo?\", \"o repasse de novembro já foi pago?\", \"quais repasses estão em aberto?\". A conta corrente de um contrato de parceiro (id ou código PAR-…): cada mês desde o início com a situação (Repasse em aberto, Pago em parte, Pago, Sem repasse, Mês em andamento), o valor do repasse, o pago, o que falta, o vencimento (dia do repasse do mês seguinte) e se venceu; os repasses pagos registrados (dia, valor, a que meses foram); e os totais (a repassar, pago, saldo em aberto, crédito). Mês pago fica FECHADO: o valor não muda, e uma correção posterior entra como ajuste no mês seguinte. Para o detalhe de um mês, use calcular_repasse. Não some nem recalcule: repasse os números. Mande o link da tela.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id ou código (PAR-…) do contrato" } },
+      required: ["id"],
+    },
+    async run(input) {
+      const { id } = parse(byId, input);
+      const all = await container.partners.listContracts();
+      const c = all.find((x) => x.id === id || x.code === id.toUpperCase());
+      if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
+      const [partner, view] = await Promise.all([container.partners.getById(c.partnerId), accountView(c)]);
+      return {
+        contrato: c.code,
+        parceiro: partner.name,
+        dia_do_repasse: c.payoutDay,
+        totais: {
+          a_repassar_meses_encerrados: view.totals.payout,
+          pago: view.totals.paid,
+          saldo_em_aberto: view.totals.balance,
+          credito: view.totals.credit,
+          meses_em_aberto: view.totals.openMonths,
+          meses_vencidos: view.totals.overdueMonths,
+        },
+        meses: view.months.map((m) => ({
+          mes: m.label,
+          situacao: m.statusLabel,
+          repasse: m.payout,
+          parcial_ate_hoje: m.runningPayout,
+          pago: m.paid,
+          falta: m.missing,
+          vencimento: m.dueDate,
+          vencido: m.overdue,
+          fechado: m.closed,
+        })),
+        repasses_pagos: view.payments.map((p) => ({
+          dia: p.paidAt,
+          valor: p.amount,
+          referente_a: p.referenceLabel,
+          abateu: p.allocations.map((a) => `${a.monthLabel}: ${a.amount}`),
+          credito: p.credit,
+          observacao: p.notes,
+          comprovantes: p.documents.length,
+        })),
+        link: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/parceiros/contratos/${c.id}/repasse`,
+      };
+    },
+  },
+  {
+    name: "registrar_repasse_pago",
+    title: "Registrar repasse pago ao parceiro",
+    description:
+      "Registra um repasse que JÁ FOI PAGO por fora ao parceiro (o sistema nunca paga nada): contrato (id ou PAR-…), mês de referência (AAAA-MM, mês já terminado), valor e dia do pagamento. Abate os meses em aberto do mais antigo para o mais novo e FECHA os meses terminados até o de referência (os valores deles não mudam mais). Veja antes conta_do_parceiro. O comprovante a equipe anexa na tela. Não grava na hora: devolve uma prévia, e a ação só acontece depois que a pessoa confirmar.",
+    kind: "write",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Id ou código (PAR-…) do contrato" },
+        mes: { type: "string", description: "Mês de referência, AAAA-MM (ex.: 2026-11)" },
+        valor: { type: "number", description: "Valor pago, em reais" },
+        dia: { type: "string", description: "Dia do pagamento, AAAA-MM-DD" },
+        observacao: { type: "string", description: "Ex.: pix para a chave do parceiro" },
+      },
+      required: ["id", "mes", "valor", "dia"],
+    },
+    async prepare(raw) {
+      const data = parse(
+        byId.extend({
+          mes: z.string(),
+          valor: z.number().positive(),
+          dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          observacao: z.string().max(500).optional(),
+        }),
+        raw,
+      );
+      const ref = parseMonthParam(data.mes)!;
+      const all = await container.partners.listContracts();
+      const c = all.find((x) => x.id === data.id || x.code === data.id.toUpperCase());
+      if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
+      const [partner, account] = await Promise.all([container.partners.getById(c.partnerId), loadPartnerAccount(c)]);
+      const refIdx = ref.year * 12 + ref.month - 1;
+      const closing = account.months.filter((m) => !m.closed && m.status !== "RUNNING" && m.year * 12 + m.month - 1 <= refIdx);
+      const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      return {
+        summary: `Registrar repasse de ${money(data.valor)} pago a ${partner.name} em ${data.dia.split("-").reverse().join("/")} (${monthLabelOf(ref.year, ref.month)})`,
+        details: {
+          Contrato: c.code,
+          Parceiro: partner.name,
+          "Referente a": monthLabelOf(ref.year, ref.month),
+          Valor: money(data.valor),
+          "Saldo em aberto antes": money(account.totals.balance),
+          "Meses que fecham": closing.length ? closing.map((m) => `${m.monthLabel} (${money(m.payout)})`).join(", ") : "nenhum (já fechados)",
+          Observação: data.observacao || "—",
+        },
+        payload: { contractId: c.id, ...ref, amount: data.valor, paidAt: data.dia, notes: data.observacao ?? null },
+      };
+    },
+    async execute(payload, ctx) {
+      const p = payload as { contractId: string; year: number; month: number; amount: number; paidAt: string; notes: string | null };
+      const contract = await container.partners.getContract(p.contractId);
+      const result = await registerPartnerPayout(contract, p, ctx.userId ?? null);
+      return { ok: true, id: result.id, meses_fechados: result.closedMonths.map((m) => monthLabelOf(m.year, m.month)) };
     },
   },
 ];

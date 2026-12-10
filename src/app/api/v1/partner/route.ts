@@ -27,11 +27,13 @@ export const GET = apiRoute(async (req) => {
   const session = await requireBearerPartner(req);
   const [partner, scope] = await Promise.all([
     container.partners.getById(session.id),
-    partnerScope(session.id),
+    partnerScope(session.id, session.preview),
   ]);
   const rentals = await visibleRentals(scope.windows, [...scope.vehicles.keys()]);
   const proposals = await partnerProposals(session.id);
   return NextResponse.json({
+    // "Ver como o parceiro" (admin, read only): the webapp shows a banner.
+    viewAs: session.viewedBy ? { readOnly: true, includesDrafts: true } : null,
     proposals,
     partner: {
       name: partner.name,
@@ -68,7 +70,7 @@ export const GET = apiRoute(async (req) => {
       hasDocument: c.documentId !== null,
       vehicles: c.vehicles.map((v) => {
         const brief = scope.vehicles.get(v.vehicleId);
-        const open = !v.leftAt && c.status === "ACTIVE";
+        const open = !v.leftAt && (c.status === "ACTIVE" || (session.preview && c.status === "DRAFT"));
         const current = open
           ? rentals.find((r) => r.vehicleId === v.vehicleId && r.status === "ACTIVE" && r.visibleTo === null)
           : undefined;

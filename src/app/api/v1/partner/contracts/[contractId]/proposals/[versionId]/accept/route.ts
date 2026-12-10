@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ contractId: string; versionId: string }> };
  * (recorded with date, IP and browser). Changed since it was sent → 422.
  */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
-  const session = await requireBearerPartner(req);
+  const session = await requireBearerPartner(req, { write: true });
   const { contractId, versionId } = await params;
   const meta = requestMeta(req);
   const v = await container.partnerProposals.accept(session.id, contractId, versionId, {

@@ -9,6 +9,6 @@ type Ctx = { params: Promise<{ rentalId: string }> };
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   const session = await requireBearerPartner(req);
   const { rentalId } = await params;
-  const window = await partnerRentalWindow(session.id, rentalId);
+  const window = await partnerRentalWindow(session.id, rentalId, session.preview);
   return statementPdfResponse(rentalId, new URL(req.url), false, window);
 });

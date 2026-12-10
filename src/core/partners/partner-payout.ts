@@ -136,6 +136,8 @@ export interface PayoutRentalLine {
   received: number;
   /** FIXED: what the counted days are worth (before the fee). */
   value: number;
+  /** FIXED: of `value`, what the days of EARLIER months (paid late, now) are worth. */
+  lateValue: number;
   /** The days above as runs of consecutive days, oldest first. */
   periods: PayoutPeriod[];
 }
@@ -203,14 +205,31 @@ export interface PartnerPayoutStatement {
     subtotal: number;
     /** Balance carried from earlier months (deductions above the payout). */
     carryIn: number;
+    /** Sum of `adjustments` (closed months that changed after closing; + or −). */
+    adjustment: number;
     /** What the partner receives for the month (never below 0). */
     payout: number;
     /** Carried to the next month. */
     carryOut: number;
   };
+  /**
+   * Closed (already paid) months whose numbers changed after closing — e.g. a
+   * settlement corrected later. The closed month never changes; the difference
+   * comes here, in the first open month.
+   */
+  adjustments: PayoutAdjustment[];
   /** The rule in plain words (for the screen and the summary). */
   rule: string;
   warnings: string[];
+}
+
+export interface PayoutAdjustment {
+  year: number;
+  month: number;
+  /** "novembro de 2026". */
+  monthLabel: string;
+  /** + = the partner has more to receive; − = less. */
+  amount: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -253,13 +272,13 @@ function toPeriods(days: { date: Date; kind: PayoutPeriodKind }[]): PayoutPeriod
 /** Company-paid maintenance (its cost reaches the partner's part). */
 const companyPaid = (p: MaintenancePayer) => p === "COMPANY" || p === "CUSTOMER_REIMBURSED";
 
-interface MonthResult {
+export interface MonthResult {
   vehicles: PayoutVehicleLine[];
   subtotal: number;
 }
 
 /** The first month the contract measures (its start). */
-function firstMonthIndex(terms: PayoutTerms): number {
+export function firstMonthIndex(terms: PayoutTerms): number {
   return monthIndex(isoDay(terms.startDate));
 }
 
@@ -267,7 +286,7 @@ function firstMonthIndex(terms: PayoutTerms): number {
  * One month of the contract, before the carried balance. `idx` is
  * year × 12 + month (0-based) — the chain runs month by month.
  */
-function computeMonth(input: PayoutInput, idx: number): MonthResult {
+export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: number): MonthResult {
   const { terms } = input;
   const year = Math.floor(idx / 12);
   const monthZero = idx % 12;
@@ -307,6 +326,7 @@ function computeMonth(input: PayoutInput, idx: number): MonthResult {
         upcomingDays: 0,
         received: 0,
         value: 0,
+        lateValue: 0,
         periods: [],
       };
       const tagged: { date: Date; kind: PayoutPeriodKind }[] = [];
@@ -320,6 +340,7 @@ function computeMonth(input: PayoutInput, idx: number): MonthResult {
             if (own === idx) line.paidDays += 1;
             else line.latePaidDays += 1;
             line.value += fixed / daysInMonthOf(d.date);
+            if (own !== idx) line.lateValue += fixed / daysInMonthOf(d.date);
             tagged.push({ date: d.date, kind: own === idx ? "PAID" : "LATE" });
           } else if (own === idx) {
             line.paidLaterDays += 1;
@@ -347,7 +368,7 @@ function computeMonth(input: PayoutInput, idx: number): MonthResult {
         .filter((p) => monthIndex(p.paidAt) === idx && inContract(p.paidAt))
         .reduce((s, p) => s + p.amount, 0);
       if (line.rentedDays + line.latePaidDays + line.received > 0) {
-        rentals.push({ ...line, received: cents(line.received), value: cents(line.value) });
+        rentals.push({ ...line, received: cents(line.received), value: cents(line.value), lateValue: cents(line.lateValue) });
       }
     }
 
@@ -437,28 +458,33 @@ function ruleOf(terms: PayoutTerms): string {
   return `O proprietário recebe o aluguel recebido no mês menos a taxa da empresa${parts.length ? ` (${parts.join(" + ")})` : ""}.`;
 }
 
+/** Index of a month: year × 12 + month (0-based). */
+export const payoutMonthIndex = (year: number, month: number) => year * 12 + (month - 1);
+export const monthOfIndex = (idx: number) => ({ year: Math.floor(idx / 12), month: (idx % 12) + 1 });
+
 /**
- * The statement of one month, with the balance carried from the months
- * before it (from the contract's start). Throws nothing: an out-of-range
- * month comes back empty with a warning.
+ * The statement of one month given what comes in from before it: the balance
+ * carried (`carryIn`, deductions above earlier payouts) and the adjustments of
+ * closed months. The partner account (partner-account.ts) runs the chain with
+ * the closed months frozen; `partnerPayoutStatement` runs it all live.
  */
-export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStatement {
+export function monthStatement(
+  input: Omit<PayoutInput, "year" | "month">,
+  year: number,
+  month: number,
+  carry: { carryIn: number; adjustments: PayoutAdjustment[] },
+  computed?: MonthResult,
+): PartnerPayoutStatement {
   const { terms } = input;
-  const idx = input.year * 12 + (input.month - 1);
+  const idx = payoutMonthIndex(year, month);
   const first = firstMonthIndex(terms);
   const todayIdx = monthIndex(input.today);
-  const from = new Date(Date.UTC(input.year, input.month - 1, 1));
-  const through = new Date(Date.UTC(input.year, input.month, 0));
+  const from = new Date(Date.UTC(year, month - 1, 1));
+  const through = new Date(Date.UTC(year, month, 0));
   const warnings: string[] = [];
-
-  let carryIn = 0;
-  for (let m = first; m < idx; m++) {
-    const r = computeMonth(input, m);
-    const due = r.subtotal - carryIn;
-    carryIn = due < 0 ? cents(-due) : 0;
-  }
-  const current = idx >= first ? computeMonth(input, idx) : { vehicles: [], subtotal: 0 };
-  const due = cents(current.subtotal - carryIn);
+  const current = idx >= first ? (computed ?? computeMonth(input, idx)) : { vehicles: [], subtotal: 0 };
+  const adjustment = cents(carry.adjustments.reduce((s, a) => s + a.amount, 0));
+  const due = cents(current.subtotal + adjustment - carry.carryIn);
 
   if (idx < first) warnings.push(`O contrato começa em ${isoDay(terms.startDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })}: este mês é anterior a ele.`);
   if (idx > todayIdx) warnings.push("Este mês ainda não começou.");
@@ -478,9 +504,9 @@ export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStateme
 
   const sum = (f: (v: PayoutVehicleLine) => number) => cents(current.vehicles.reduce((s, v) => s + f(v), 0));
   return {
-    year: input.year,
-    month: input.month,
-    monthLabel: monthLabelOf(input.year, input.month),
+    year,
+    month,
+    monthLabel: monthLabelOf(year, month),
     from,
     through,
     daysInMonth: through.getUTCDate(),
@@ -499,13 +525,30 @@ export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStateme
       maintenanceCost: sum((v) => v.maintenanceCost),
       maintenanceShare: sum((v) => v.maintenanceShare),
       subtotal: current.subtotal,
-      carryIn,
+      carryIn: carry.carryIn,
+      adjustment,
       payout: Math.max(0, due),
       carryOut: due < 0 ? cents(-due) : 0,
     },
+    adjustments: carry.adjustments,
     rule: ruleOf(terms),
     warnings,
   };
+}
+
+/**
+ * The statement of one month, with the balance carried from the months
+ * before it (from the contract's start), everything live (no closed months).
+ * Throws nothing: an out-of-range month comes back empty with a warning.
+ */
+export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStatement {
+  const idx = payoutMonthIndex(input.year, input.month);
+  let carryIn = 0;
+  for (let m = firstMonthIndex(input.terms); m < idx; m++) {
+    const due = computeMonth(input, m).subtotal - carryIn;
+    carryIn = due < 0 ? cents(-due) : 0;
+  }
+  return monthStatement(input, input.year, input.month, { carryIn, adjustments: [] });
 }
 
 export const PAYOUT_PERIOD_LABELS: Record<PayoutPeriodKind, string> = {
@@ -554,6 +597,7 @@ export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: 
   }
   if (!s.vehicles.length) lines.push("Nenhum veículo com movimento no mês.");
   lines.push("");
+  for (const a of s.adjustments) lines.push(`Ajuste de ${a.monthLabel} (mês já pago, recalculado): ${a.amount > 0 ? "+" : "−"}${money(Math.abs(a.amount))}`);
   if (s.totals.carryIn) lines.push(`Saldo a descontar de meses anteriores: ${money(s.totals.carryIn)}`);
   lines.push(`Total do repasse: ${money(s.totals.payout)}`);
   if (s.totals.carryOut) lines.push(`Fica para o próximo mês: ${money(s.totals.carryOut)}`);

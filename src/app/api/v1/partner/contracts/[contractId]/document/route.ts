@@ -14,7 +14,7 @@ type Ctx = { params: Promise<{ contractId: string }> };
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   const session = await requireBearerPartner(req);
   const { contractId } = await params;
-  const { contracts } = await partnerScope(session.id);
+  const { contracts } = await partnerScope(session.id, session.preview);
   const contract = contracts.find((c) => c.id === contractId);
   if (!contract?.documentId) throw new NotFoundError("PartnerContract", contractId);
   const doc = await container.documents.findById(contract.documentId);

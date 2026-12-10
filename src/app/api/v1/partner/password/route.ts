@@ -9,7 +9,7 @@ export const OPTIONS = preflight;
  * Every session ends (log in again with the new password).
  */
 export const PUT = apiRoute(async (req) => {
-  const session = await requireBearerPartner(req);
+  const session = await requireBearerPartner(req, { write: true });
   const body = (await readJsonBody(req)) as Record<string, unknown>;
   await container.partners.changePassword(session.id, {
     currentPassword: typeof body.currentPassword === "string" ? body.currentPassword : "",

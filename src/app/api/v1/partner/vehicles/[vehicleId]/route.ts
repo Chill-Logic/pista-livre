@@ -20,7 +20,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 export const GET = apiRoute<Ctx>(async (req, { params }) => {
   const session = await requireBearerPartner(req);
   const { vehicleId } = await params;
-  const scope = await partnerScope(session.id);
+  const scope = await partnerScope(session.id, session.preview);
   ownVehicle(scope, vehicleId);
   const windows = scope.windows.filter((w) => w.vehicleId === vehicleId);
   const [vehicle, rentals, maintenances, inspections] = await Promise.all([

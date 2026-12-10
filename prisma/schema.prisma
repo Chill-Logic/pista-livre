@@ -353,6 +353,7 @@ enum DocumentOwnerType {
   NOTE // anexos de uma nota (Note)
   MAINTENANCE_REQUEST // foto do painel e fotos do pedido de manutenção
   SUPPORT_TICKET // fotos/PDFs que o cliente mandou no atendimento do WhatsApp (dono = o atendimento)
+  PARTNER_PAYOUT_PAYMENT // comprovante do repasse pago ao parceiro (dono = o pagamento)
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -2471,10 +2472,61 @@ model PartnerContract {
   updatedAt             DateTime                    @updatedAt
   partner               Partner                     @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   vehicles              PartnerContractVehicle[]
+  payoutPayments        PartnerPayoutPayment[]
+  payoutClosings        PartnerPayoutClosing[]
 
   @@index([partnerId])
   @@index([companyId])
   @@map("partner_contracts")
+}
+
+// Repasse PAGO ao parceiro (10/12/2026, pedido do dono): o sistema só REGISTRA
+// o que foi pago por fora (dia, valor, comprovante). Abate os meses em aberto do
+// mais antigo para o mais novo e FECHA (congela) os meses terminados até o
+// mês de referência — ver PartnerPayoutClosing.
+model PartnerPayoutPayment {
+  id              String          @id @default(cuid())
+  contractId      String
+  /// Dia em que o dinheiro saiu (data de calendário).
+  paidAt          DateTime        @db.Date
+  amount          Decimal         @db.Decimal(12, 2)
+  /// O mês a que o pagamento se refere (fecha os meses terminados até ele).
+  referenceYear   Int
+  referenceMonth  Int
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  contract        PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+  @@map("partner_payout_payments")
+}
+
+// Mês do repasse FECHADO (congelado) quando um repasse pago o alcançou: o
+// número que o parceiro viu nunca muda. Se depois o mês recalculado der outro
+// valor (baixa corrigida), a diferença entra como "Ajuste" no 1º mês aberto.
+model PartnerPayoutClosing {
+  id          String          @id @default(cuid())
+  contractId  String
+  year        Int
+  month       Int
+  /// O extrato do mês como estava ao fechar (PartnerPayoutStatement em JSON).
+  snapshot    Json
+  /// Soma líquida dos veículos ao fechar (antes de ajuste e saldo).
+  base        Decimal         @db.Decimal(12, 2)
+  /// Ajustes de meses fechados antes, absorvidos neste: [{year, month, amount}].
+  adjustments Json            @default("[]")
+  carryIn     Decimal         @db.Decimal(12, 2)
+  payout      Decimal         @db.Decimal(12, 2)
+  carryOut    Decimal         @db.Decimal(12, 2)
+  /// O pagamento que o fechou (excluir o pagamento reabre o mês).
+  paymentId   String
+  closedAt    DateTime        @default(now())
+  contract    PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, year, month])
+  @@index([paymentId])
+  @@map("partner_payout_closings")
 }
 
 // Uma moto no contrato, com a janela em que é dele: o parceiro só vê o que

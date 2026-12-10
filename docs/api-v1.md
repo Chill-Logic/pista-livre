@@ -1014,6 +1014,43 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   com desconto não conta; saldo negativo vai para o mês seguinte (cadeia desde o início do contrato). Seguro e
   rastreador a cargo do parceiro não entram (aviso). Fatos carregados em `infra/partners/partner-payout-source.ts`.
   Ferramenta `calcular_repasse` (chat e MCP, `defaultOff`).
+- **Extrato do parceiro + repasse pago** (2026-12-10, backend 1.86.0; sem split, o sistema só REGISTRA o repasse
+  feito por fora). Conta pura em `core/partners/partner-account.ts` (testada): todo mês desde o início do contrato
+  até o atual; mês terminado sem pagamento = `OPEN` ("Repasse em aberto"), vence no `payoutDay` do mês seguinte;
+  pagamentos abatem do mais antigo (FIFO), sobra = crédito. **Congela ao pagar**: registrar um repasse FECHA os meses
+  terminados até o de referência (`partner_payout_closings`, retrato do extrato); mudança posterior num mês fechado
+  vira `adjustments[{year, month, monthLabel, amount}]` ("Ajuste de <mês>") no primeiro mês em aberto.
+  - `GET /partner-contracts/:id/account` → `{contract{id, code, status, type, typeLabel, payoutDay, startDate},
+    totals{payout, paid, balance, credit, openMonths, overdueMonths}, firstOpenMonth, months[{key "AAAA-MM", year,
+    month, label, status (RUNNING|NO_PAYOUT|OPEN|PARTIAL|PAID), statusLabel, tone (neutral|success|warning|danger),
+    payout, runningPayout (só RUNNING: parcial até hoje), paid, missing, dueDate, overdue, closed, closedAt, paidDays,
+    vehicles}] (mais novo primeiro), payments[{id, paidAt, amount, reference, referenceLabel, notes, allocations[],
+    credit, closedMonths[], documents[]}]}`.
+  - `GET /partner-contracts/:id/statement?month=AAAA-MM` (sem `month`: o mês em aberto mais antigo, senão o último
+    terminado) → `{key, previous{key,label}|null, next|null, document, receipts[{paymentId, paidAt, documents[]}],
+    summaryText}`. `document` é o extrato pronto para desenhar (o MESMO do PDF; `lib/partner-statement/document.ts`):
+    `{audience, company{name, document}, partner{name, document}, contract{code, typeLabel, ruleText}, month{year,
+    month, label, periodLabel}, status{code, label, tone, detail}, closed{at}|null, draft, vehicles[{title, plate,
+    contractLabel, lines[{kind EARN|DEDUCT|INFO, description, detail, quantity, unitLabel, unitValue, amount (com
+    sinal; null em INFO)}], subtotal}], summary[{label, detail, amount, strong}], payments[{paidAt, amount, total,
+    notes}], maintenances[{date, vehicle, description, payerLabel|null, amount|null, counted}], notes[], issuedAt}`.
+  - `GET /partner-contracts/:id/statement/pdf?month=AAAA-MM` → PDF (inline).
+  - `POST /partner-contracts/:id/payouts {month "AAAA-MM", amount, paidAt "AAAA-MM-DD", notes?}` → 201 `{id,
+    closedMonths[{year, month}]}`. 422 com valor ≤ 0, data futura, mês antes do contrato ou ainda não terminado.
+    Comprovante: `POST /documents` com `ownerType=PARTNER_PAYOUT_PAYMENT`, `ownerId` = id do pagamento.
+  - `DELETE /partner-contracts/:id/payouts/:paymentId` → 204 (apaga os comprovantes; os meses que ele fechou
+    reabrem). 409 se um mês depois já foi fechado por outro pagamento.
+  - **Área do parceiro** (Bearer `partner`, só o próprio contrato não rascunho): `GET /partner/contracts/:id/account`,
+    `GET /partner/contracts/:id/statement?month=` (+ `/pdf`) e o comprovante
+    `GET /partner/contracts/:id/payouts/:paymentId/documents/:documentId` (arquivo). Mesmo formato, com
+    `audience: "partner"`: todas as manutenções, sem `payerLabel` (null), valor só quando saiu do repasse, nada de
+    reembolso (nem pedido, nem aviso). Aluguel do cliente sem multa/juros (`paidTowardRent`, teste
+    `partner-fine-cap.test.ts`).
+  - **Ver como o parceiro** (só ADMIN): `POST /partners/:id/view-as` → `{token, expiresIn (7200), partner{id,
+    name}}`. Token `partner` de 2 h, SÓ LEITURA (accept/reject de proposta, senha e perfil → 403 FORBIDDEN) e que
+    mostra também contratos DRAFT (prévia, antes da assinatura); vale mesmo se o parceiro ainda não tem acesso.
+    `GET /partner` devolve `viewAs: {readOnly, includesDrafts} | null` para o webapp mostrar a faixa.
+  - Ferramentas: `conta_do_parceiro` (leitura) e `registrar_repasse_pago` (escrita, com prévia) — `defaultOff`.
 - **Repasse fixo no investimento + taxa sobre o repasse** (2026-11-22, backend 1.56.0): `payoutMode: "FIXED"` vale
   também em `type: "INVESTMENT"` (aí `shareBase`/`sharePercent` ficam null); em FIXED, `adminFeePercent` é a taxa da
   empresa SOBRE o repasse (R$ 1.000 com 5% → até R$ 950) e `adminFeeFixed` é sempre null. A simulação devolve

@@ -57,6 +57,7 @@ const OWNER_CONFIG: Record<DocumentOwnerType, OwnerConfig> = {
   NOTE: { seg: "notas" },
   MAINTENANCE_REQUEST: { seg: "pedidos-de-manutencao", parent: "VEHICLE" },
   SUPPORT_TICKET: { seg: "atendimentos" },
+  PARTNER_PAYOUT_PAYMENT: { seg: "repasses-a-parceiros" },
 };
 
 const OWNERS = DOCUMENT_OWNER_TYPES.map((ownerType) => ({

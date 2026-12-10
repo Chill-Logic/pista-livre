@@ -50,7 +50,13 @@ describe("manual: novas seções", () => {
   });
   it("acha o cálculo do repasse do parceiro", () => {
     assert.equal(first("calcular repasse"), "repasse-do-parceiro");
-    assert.equal(first("extrato do parceiro"), "repasse-do-parceiro");
+    assert.equal(first("extrato do mês do contrato"), "repasse-do-parceiro");
+  });
+
+  it("acha o extrato e o repasse pago do parceiro", () => {
+    assert.equal(first("extrato do parceiro"), "conta-do-parceiro");
+    assert.equal(first("registrar repasse pago"), "conta-do-parceiro");
+    assert.equal(first("ver como o parceiro"), "conta-do-parceiro");
   });
   it("acha as notificações", () => {
     assert.equal(first("ativar notificações"), "notificacoes");
