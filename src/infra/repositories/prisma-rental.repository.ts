@@ -209,6 +209,14 @@ export class PrismaRentalRepository implements RentalRepository {
     return rows.map(toEntity);
   }
 
+  async listOpenSystem(statuses: readonly RentalStatus[]): Promise<Rental[]> {
+    const rows = await this.db.rental.findMany({
+      where: { source: "SYSTEM", status: { in: [...statuses] } },
+      include: rentalInclude,
+    });
+    return rows.map(toEntity);
+  }
+
   async findOpenByVehicle(vehicleId: string, statuses: readonly RentalStatus[], exceptId?: string): Promise<Rental[]> {
     const rows = await this.db.rental.findMany({
       where: {

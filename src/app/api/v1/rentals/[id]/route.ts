@@ -54,7 +54,7 @@ export const PUT = apiRoute<{ params: Promise<{ id: string }> }>(
 /**
  * DELETE /api/v1/rentals/:id → 204 (+ its documents). With payments → 409.
  * Row first, files after (polymorphic, no FK): a refused delete loses nothing.
- * Like the gestão, it doesn't touch the vehicle's status.
+ * The vehicle it held is released (free, or follows another open rental).
  */
 export const DELETE = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {

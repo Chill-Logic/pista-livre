@@ -39,6 +39,10 @@ export async function runRentBillingJob(
     await container.rentals.syncCurrentRate(active);
   }
 
+  // The vehicle follows its rental; a sync that failed when a payment moved
+  // (fire-and-forget on the event bus) is redone here.
+  await container.rentals.resyncOpenRentalVehicles();
+
   const rentals = await container.rentals.listAutoBillingActive();
   let created = 0;
   let skipped = 0;

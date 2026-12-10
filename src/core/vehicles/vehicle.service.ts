@@ -13,7 +13,7 @@ import {
   type ListVehiclesInput,
   type UpdateVehicleStatusInput,
 } from "./vehicle.dto";
-import { canTransition, type Vehicle } from "./vehicle.entity";
+import { canTransition, type Vehicle, type VehicleStatus } from "./vehicle.entity";
 import type { VehicleRepository } from "./vehicle.repository";
 
 /**
@@ -28,6 +28,11 @@ export class VehicleService {
     private readonly models: ModelRepository,
     private readonly events: EventBus,
     private readonly catalog: CatalogRepository,
+    /**
+     * The status the vehicle's open rental implies (null = none holds it).
+     * Leaving maintenance goes back to it instead of "disponível".
+     */
+    private readonly statusHeldByRental: (vehicleId: string) => Promise<VehicleStatus | null> = async () => null,
   ) {}
 
   /**
@@ -138,7 +143,13 @@ export class VehicleService {
       );
     }
 
-    const updated = await this.repo.updateStatus(id, status);
+    // Out of maintenance with a rental still holding the vehicle (rented,
+    // reserved…): back to what the rental says, never "disponível" by force.
+    const target =
+      vehicle.status === "MAINTENANCE" && status === "AVAILABLE"
+        ? ((await this.statusHeldByRental(id)) ?? status)
+        : status;
+    const updated = await this.repo.updateStatus(id, target);
 
     this.events.publish({
       type: "vehicle.status_changed",

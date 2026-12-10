@@ -591,8 +591,11 @@ function build(): Container {
         },
       })) > 0 || (await prisma.rentReceipt.count({ where: { rentalId } })) > 0,
   );
+  // Fired from the event bus (publish is synchronous, so it can't be awaited
+  // there). A failure is logged and HEALED by the daily job
+  // (`resyncOpenRentalVehicles`), which re-syncs every open rental's vehicle.
   onRentalMoney = (rentalId) => {
-    void rentals.syncVehicle(rentalId).catch((error) => console.error("[rentals] sync vehicle", error));
+    void rentals.syncVehicle(rentalId).catch((error) => console.error("[rentals] sync vehicle", rentalId, error));
   };
   // Assinatura de contrato = negócio fechado (locação → SIGNED, cadastro →
   // cliente, lead → ganho). Um lugar só, usado pelo webhook e pela confirmação
@@ -904,6 +907,7 @@ function build(): Container {
       modelRepo,
       eventBus,
       catalogRepo,
+      (vehicleId) => rentals.statusHeldByRental(vehicleId),
     ),
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),

@@ -98,6 +98,34 @@ export class RentalService {
     await this.setVehicleStatus(vehicle.id, target);
   }
 
+  /**
+   * The status a vehicle's open (system) rental implies, or null when no open
+   * rental holds it. Used when the vehicle leaves maintenance: it goes back to
+   * what its rental says (alugado/reservado…), not blindly to "disponível".
+   */
+  async statusHeldByRental(vehicleId: string): Promise<VehicleStatus | null> {
+    const [open] = await this.repo.findOpenByVehicle(vehicleId, OPEN_RENTAL_STATUSES);
+    if (!open) return null;
+    return vehicleStatusForRental(open.status, await this.hasPayment(open.id));
+  }
+
+  /**
+   * Re-syncs the vehicle of every open system rental (the daily job): a sync
+   * fired by a payment event that failed heals here. Returns how many failed.
+   */
+  async resyncOpenRentalVehicles(): Promise<number> {
+    let failed = 0;
+    for (const rental of await this.repo.listOpenSystem(OPEN_RENTAL_STATUSES)) {
+      try {
+        await this.syncVehicle(rental);
+      } catch (error) {
+        failed++;
+        console.error(`[rentals] sync vehicle ${rental.code}:`, error);
+      }
+    }
+    return failed;
+  }
+
   /** A vehicle left by a rental: free, or in the status of another rental that still holds it. */
   private async releaseVehicle(vehicleId: string, exceptRentalId: string): Promise<void> {
     const [other] = await this.repo.findOpenByVehicle(vehicleId, OPEN_RENTAL_STATUSES, exceptRentalId);
@@ -306,8 +334,10 @@ export class RentalService {
   }
 
   async delete(id: string): Promise<void> {
-    await this.getById(id); // 404 if missing
+    const rental = await this.getById(id); // 404 if missing
     await this.repo.delete(id);
+    // The vehicle it held is free again (or follows another open rental).
+    if (rental.source === "SYSTEM") await this.releaseVehicle(rental.vehicle.id, id);
   }
 
   /**
