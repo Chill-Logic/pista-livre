@@ -105,6 +105,7 @@ export const PAYMENT_PURPOSE_LABELS: Record<string, string> = {
   SETTLEMENT: "Acerto de contas",
   CLAIM: "Sinistro",
   OTHER: "Outro",
+  BALANCE: "Saldo devedor",
 };
 
 export function paymentPurposeLabel(purpose: string): string {

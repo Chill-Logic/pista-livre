@@ -22,9 +22,26 @@ export const PAYMENT_PURPOSES = [
   "SETTLEMENT",
   "CLAIM",
   "OTHER",
+  "BALANCE",
 ] as const;
 
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+
+/**
+ * Finalidades que a equipe emite à mão. `BALANCE` (a cobrança do link do saldo
+ * devedor) só nasce pelo link.
+ */
+export const ISSUABLE_PAYMENT_PURPOSES = PAYMENT_PURPOSES.filter((p) => p !== "BALANCE");
+
+/**
+ * Cobrança que PAGA aluguel: a da série (`RENT`) e a do link do saldo devedor
+ * (`BALANCE`, que paga aluguel em atraso). Use onde se conta dinheiro de
+ * aluguel (pago, cobrado, NF do mês); a SÉRIE (última cobrança, dedup por dia,
+ * próxima a vencer na automação) olha só `RENT`.
+ */
+export function isRentLike(purpose: string): boolean {
+  return purpose === "RENT" || purpose === "BALANCE";
+}
 
 /**
  * Default late fee (multa, % of the charge) and monthly interest (juros, % ao

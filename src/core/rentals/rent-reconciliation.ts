@@ -1,6 +1,6 @@
 import { periodOn, segmentOn } from "./rate-segments";
 import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
-import type { Payment } from "../payments/payment.entity";
+import { isRentLike, type Payment } from "../payments/payment.entity";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental } from "./rental.entity";
 
@@ -94,7 +94,8 @@ export function rentChargesInPeriod(
 ): (Payment & { dueDate: Date })[] {
   return (
     charges.filter(
-      (c) => c.purpose === "RENT" && c.dueDate != null,
+      // A cobrança do saldo devedor também paga aluguel.
+      (c) => isRentLike(c.purpose) && c.dueDate != null,
     ) as (Payment & { dueDate: Date })[]
   ).filter((c) => {
     const d = utcDay(new Date(c.referenceDate ?? c.dueDate));

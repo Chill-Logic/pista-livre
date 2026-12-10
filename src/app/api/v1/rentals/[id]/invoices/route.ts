@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isRentLike } from "@/core/payments/payment.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -40,7 +41,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       });
     const byMonth = new Map<string, number>();
     for (const c of charges) {
-      if (c.purpose === "RENT" && c.dueDate) {
+      if (isRentLike(c.purpose) && c.dueDate) {
         const key = new Date(c.dueDate).toISOString().slice(0, 7);
         byMonth.set(key, (byMonth.get(key) ?? 0) + c.amount);
       }

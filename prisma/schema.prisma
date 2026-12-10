@@ -102,6 +102,7 @@ enum PaymentPurpose {
   SETTLEMENT // acerto de contas (débitos finais/reconciliação)
   CLAIM // sinistro
   OTHER // outro
+  BALANCE // saldo devedor (a cobrança do link de pagamento do saldo: paga aluguel, fora da série)
 }
 
 // Tipos de atividade do SDR na trilha do lead.

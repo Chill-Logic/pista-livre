@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isRentLike } from "@/core/payments/payment.entity";
 import { rateOn } from "@/core/rentals/rate-segments";
 import { firstChargeProration } from "@/core/rentals/first-charge-proration";
 import { dueDayFor } from "@/core/shared/business-day";
@@ -26,7 +27,7 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const due = optIsoDate(new URL(req.url).searchParams.get("firstDueDate"), "firstDueDate");
     if (!due) throw new ValidationError("Dados inválidos", { firstDueDate: "Informe a data" });
     const rental = await container.rentals.getById(id);
-    const fresh = !(await container.billing.listStoredChargesByRental(id)).some((c) => c.purpose === "RENT");
+    const fresh = !(await container.billing.listStoredChargesByRental(id)).some((c) => isRentLike(c.purpose));
     const p = firstChargeProration(rental, new Date(due), { fresh });
     // Where it actually falls: Sunday/holiday → the previous business day.
     const dueDate =

@@ -334,7 +334,9 @@ export class PaymentLinkService {
       method: "PIX",
       amount,
       dueDate: isoDay(expiresAt),
-      purpose: "RENT",
+      // Própria finalidade: paga aluguel, mas não é da série (não conta como
+      // a última cobrança de aluguel nem ocupa um dia da automação).
+      purpose: "BALANCE",
       label: "Saldo devedor",
       description,
       referenceDate,

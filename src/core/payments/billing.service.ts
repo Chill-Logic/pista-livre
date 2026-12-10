@@ -25,6 +25,7 @@ import {
   DEFAULT_INTEREST_PERCENT,
   MANUAL_PROVIDER,
   isManualPayment,
+  isRentLike,
   isSurchargeFreeCharge,
   mapAsaasStatus,
   type ChargeChannel,
@@ -194,7 +195,7 @@ export class BillingService {
     purpose: string;
     rentalId: string | null;
   }): Promise<void> {
-    if (payment.purpose === "RENT" && payment.rentalId) {
+    if (isRentLike(payment.purpose) && payment.rentalId) {
       await this.onRentChargesChanged?.(payment.rentalId);
     }
   }
@@ -581,7 +582,7 @@ export class BillingService {
   async setChargeReferenceDate(paymentId: string, referenceDate: string | null): Promise<void> {
     const payment = await this.payments.findById(paymentId);
     if (!payment) throw new NotFoundError("Cobrança", paymentId);
-    if (payment.purpose !== "RENT") {
+    if (!isRentLike(payment.purpose)) {
       throw new ValidationError("Só cobrança de aluguel tem vigência");
     }
     const ref = referenceDate?.slice(0, 10) || null;

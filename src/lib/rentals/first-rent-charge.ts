@@ -1,7 +1,7 @@
 import { firstChargeProration } from "@/core/rentals/first-charge-proration";
 import { rateOn } from "@/core/rentals/rate-segments";
 import type { FirstChargeAmount } from "@/core/rentals/rental.entity";
-import type { ChargeChannel } from "@/core/payments/payment.entity";
+import { isRentLike, type ChargeChannel } from "@/core/payments/payment.entity";
 import { dueDayFor } from "@/core/shared/business-day";
 import { container } from "@/infra/container";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -30,7 +30,7 @@ export async function emitFirstRentCharge(
   const { dueDate, channel } = input;
   const rental = await container.rentals.getById(rentalId);
   if (await container.billing.hasRentChargeOn(rentalId, new Date(dueDate))) return null;
-  const fresh = !(await container.billing.listStoredChargesByRental(rentalId)).some((c) => c.purpose === "RENT");
+  const fresh = !(await container.billing.listStoredChargesByRental(rentalId)).some((c) => isRentLike(c.purpose));
   const proration = input.amount === "PRORATED" ? firstChargeProration(rental, new Date(dueDate), { fresh }) : null;
   // Full first charge on a rental without rent charges: drop old cuts too.
   if (fresh && !proration) await container.rentals.clearStaleRestarts(rentalId);

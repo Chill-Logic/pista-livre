@@ -1,4 +1,4 @@
-import type { Payment } from "@/core/payments/payment.entity";
+import { isRentLike, type Payment } from "@/core/payments/payment.entity";
 import { rentChargeDiscounts } from "@/core/rentals/rent-charge-discounts";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -16,7 +16,7 @@ export async function rentDiscountsFor(charges: Payment[]): Promise<Map<string, 
     charges
       .filter(
         (c) =>
-          c.purpose === "RENT" &&
+          isRentLike(c.purpose) &&
           c.rentalId &&
           (c.status === "RECEIVED" || c.status === "CONFIRMED") &&
           (c.paidValue ?? c.amount) < c.amount - CENT,
