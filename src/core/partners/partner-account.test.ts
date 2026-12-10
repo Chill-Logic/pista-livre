@@ -49,7 +49,10 @@ function input(over: Partial<AccountInput> = {}): AccountInput {
         customerName: "Cliente",
         vehicleId: "v1",
         days: [...days("2026-11-01", "2026-11-30", "PAID", "2026-11-30"), ...days("2026-12-01", "2026-12-10", "PAID", "2026-12-10")],
-        receipts: [],
+        receipts: [
+          { paidAt: d("2026-11-30"), amount: 3000 },
+          { paidAt: d("2026-12-10"), amount: 967.74 },
+        ],
       },
     ],
     maintenances: [],
@@ -108,7 +111,7 @@ describe("partnerAccount", () => {
   it("a closed month keeps its numbers; the change shows as an adjustment in the first open month", () => {
     const before = partnerAccount(input());
     const closing = closingFrom(before, 2026, 11, "p1");
-    // Later, 5 November days turn out unpaid (settlement corrected).
+    // Later, part of November's rent turns out not received.
     const changed = input({
       closings: [closing],
       rentals: [
@@ -122,7 +125,11 @@ describe("partnerAccount", () => {
             ...days("2026-11-26", "2026-11-30", "OPEN"),
             ...days("2026-12-01", "2026-12-10", "PAID", "2026-12-10"),
           ],
-          receipts: [],
+          // R$ 500 of November's rent turned out not received (settlement corrected).
+          receipts: [
+            { paidAt: d("2026-11-30"), amount: 2500 },
+            { paidAt: d("2026-12-10"), amount: 967.74 },
+          ],
         },
       ],
     });
@@ -151,7 +158,7 @@ describe("partnerAccount", () => {
           {
             id: "r1", code: "LOC-1", customerName: "C", vehicleId: "v1",
             days: [...days("2026-11-01", "2026-11-30", "OPEN"), ...days("2026-12-01", "2026-12-10", "PAID", "2026-12-10")],
-            receipts: [],
+            receipts: [{ paidAt: d("2026-12-10"), amount: 967.74 }],
           },
         ],
       }),

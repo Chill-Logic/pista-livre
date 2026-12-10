@@ -107,7 +107,7 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   <div class="headline">${esc(doc.headline)}</div>
   <div class="grid">${head.map(([k, v]) => `<div><b>${k}</b><span>${k === "Situação" ? v : esc(v)}</span></div>`).join("")}</div>
   <h2>Demonstrativo por veículo</h2>
-  <table><thead><tr><th>Cobrança</th><th>Vence</th><th class="n">Valor</th><th>Situação</th><th class="n">Repasse</th></tr></thead>
+  <table><thead><tr><th>Cobrança</th><th>Vence</th><th class="n">Valor</th><th>Situação</th><th class="n">Recebido</th></tr></thead>
   ${vehicles || '<tbody><tr class="info"><td colspan="5">Nenhum veículo no contrato neste mês.</td></tr></tbody>'}</table>
   ${doc.adjustments
     .map(

@@ -252,7 +252,8 @@ export function partnerAccount(input: AccountInput): PartnerAccount {
     if (closing) {
       statement = closing.statement;
       drift.set(idx, cents(live.subtotal - closing.base));
-      if (feeFactor > 0) driftItems.set(idx, adjustmentItems(live, closing.statement, closing.closedAt, feeFactor, absorbedItems.get(idx) ?? new Map()));
+      // Per charge only on the day-by-day rule (statements before the cash rule).
+      if (feeFactor > 0 && !live.vehicles.some((v) => v.cash)) driftItems.set(idx, adjustmentItems(live, closing.statement, closing.closedAt, feeFactor, absorbedItems.get(idx) ?? new Map()));
       carry = closing.carryOut;
     } else {
       const adjustments: PayoutAdjustment[] = [];

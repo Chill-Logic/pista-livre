@@ -198,8 +198,11 @@ const INFO_PERIODS: Partial<Record<PayoutPeriodKind, (p: PayoutPeriod) => string
 
 const plDays = (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`;
 
-/** A charge → a row; the money comes from the day-by-day count. */
-function chargeRow(c: PayoutChargeLine, feeFactor: number, fixedMode: boolean): StatementChargeRow & { key: string; raw: number } {
+/**
+ * A charge → a row. Cash rule: the last column is the rent it brought into
+ * this payout (or what it will bring); before it, the day-by-day count.
+ */
+function chargeRow(c: PayoutChargeLine, feeFactor: number, fixedMode: boolean, cashMode = false): StatementChargeRow & { key: string; raw: number } {
   const situation =
     c.state === "PAID"
       ? { text: c.paidAt ? `Paga em ${ddmm(c.paidAt)}` : "Paga", tone: "success" as const }
@@ -210,6 +213,22 @@ function chargeRow(c: PayoutChargeLine, feeFactor: number, fixedMode: boolean): 
           : c.state === "WAIVED"
             ? { text: "Abonada", tone: "neutral" as const }
             : { text: "A vencer", tone: "neutral" as const };
+  if (cashMode) {
+    const got = c.value > 0 ? cents(c.value) : null;
+    const expected = got == null && c.forecastValue > 0 ? cents(c.forecastValue) : null;
+    return {
+      key: `${c.state}|${expected != null}`,
+      raw: got ?? expected ?? 0,
+      period: c.daily ? ddmm(c.start) : `${ddmm(c.start)} a ${ddmm(c.end)}`,
+      due: ddmm(c.due),
+      amount: c.amount,
+      situation: situation.text,
+      tone: situation.tone,
+      payout: got ?? expected,
+      forecast: expected != null,
+      note: null,
+    };
+  }
   const countedRaw = fixedMode && c.value > 0 ? c.value * feeFactor : null;
   const forecastRaw = fixedMode && countedRaw == null && c.forecastValue > 0 ? c.forecastValue * feeFactor : null;
   const counted = countedRaw == null ? null : cents(countedRaw);
@@ -239,10 +258,10 @@ function chargeRow(c: PayoutChargeLine, feeFactor: number, fixedMode: boolean): 
 }
 
 /** Daily charges: one row per run of days in the same situation (not 30 rows). */
-function chargeRows(charges: PayoutChargeLine[], feeFactor: number, fixedMode: boolean): StatementChargeRow[] {
+function chargeRows(charges: PayoutChargeLine[], feeFactor: number, fixedMode: boolean, cashMode = false): StatementChargeRow[] {
   const out: (StatementChargeRow & { key: string; raw: number; first: Date; last: Date; count: number })[] = [];
   for (const c of charges) {
-    const row = chargeRow(c, feeFactor, fixedMode);
+    const row = chargeRow(c, feeFactor, fixedMode, cashMode);
     const prev = out.at(-1);
     if (c.daily && prev && prev.count > 0 && prev.key === row.key && prev.due !== null) {
       prev.last = c.start;
@@ -299,7 +318,7 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
   for (const r of v.rentals) {
     const who = audience === "partner" ? r.customerName : `${r.code} · ${r.customerName}`;
     if (r.charges) {
-      if (r.charges.length) groups.push({ customer: who, charges: chargeRows(r.charges, feeFactor, s.mode === "FIXED") });
+      if (r.charges.length) groups.push({ customer: who, charges: chargeRows(r.charges, feeFactor, s.mode === "FIXED", Boolean(v.cash)) });
       for (const p of r.periods.filter((x) => x.kind === "WAIVED" || x.kind === "DISCOUNT")) {
         lines.push({
           kind: "INFO",
@@ -316,6 +335,8 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
       }
       continue;
     }
+    // Cash rule without the charges (never in real data): the vehicle's lines say it all.
+    if (v.cash) continue;
     const paidPeriods = r.periods.filter((p) => p.kind === "PAID").map((p) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`));
     if (s.mode === "FIXED") {
       if (r.paidDays > 0) {
@@ -412,6 +433,31 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
       unitValue: null,
       amount: null,
     });
+  }
+  if (v.cash) {
+    // Cash rule, in the order of the math: cap (+ what earlier months miss) − what didn't come in.
+    const c = v.cash;
+    const running = s.partial;
+    const window = `de ${ddmm(c.from)} a ${ddmm(c.through)}`;
+    lines.push({ kind: "EARN", description: `Teto de ${monthName}`, detail: null, quantity: c.capDays, unitLabel: c.capDays === 1 ? "dia" : "dias", unitValue: unit, amount: c.cap });
+    if (c.pendingIn > 0) {
+      lines.push({ kind: "EARN", description: "Falta de meses anteriores", detail: null, quantity: null, unitLabel: null, unitValue: null, amount: c.pendingIn });
+    }
+    if (c.shortfall > 0) {
+      lines.push({
+        kind: "DEDUCT",
+        description: running ? "Ainda não recebido" : "Aluguel não recebido",
+        detail: running
+          ? `Recebido até hoje: ${money(c.cash)}${c.cashForecast ? ` · a vencer até ${ddmm(c.through)}: ${money(c.cashForecast)}` : ""}`
+          : `Recebido ${window}: ${money(c.cash)} · entra quando o locatário pagar`,
+        quantity: null,
+        unitLabel: null,
+        unitValue: null,
+        amount: -c.shortfall,
+      });
+    } else {
+      lines.push({ kind: "INFO", description: `Aluguel recebido ${window}: ${money(c.cash)}`, detail: null, quantity: null, unitLabel: null, unitValue: null, amount: null });
+    }
   }
   if (s.mode !== "FIXED" && v.gross) {
     lines.push({ kind: "EARN", description: "Parte do parceiro", detail: null, quantity: null, unitLabel: null, unitValue: null, amount: v.gross });
@@ -552,9 +598,11 @@ export function partnerStatementDocument(
   const monthName = s.monthLabel.split(" de ")[0];
   const notes = [
     // FIXED: the sum that lets anyone check a row.
-    s.mode === "FIXED" && fixed > 0
-      ? `Repasse de cada cobrança = dias pagos × ${money(cents(fixed / s.daysInMonth))} (${money(fixed)} ÷ ${s.daysInMonth} dias de ${monthName})${header.contract.adminFeePercent ? `, menos ${header.contract.adminFeePercent.toLocaleString("pt-BR")}% da empresa` : ""}.`
-      : s.rule,
+    s.mode === "FIXED" && fixed > 0 && s.vehicles.some((v) => v.cash)
+      ? `Teto = dias alugados × ${money(cents(fixed / s.daysInMonth))} (${money(fixed)} ÷ ${s.daysInMonth} dias de ${monthName}). O repasse é o aluguel recebido até o dia do repasse, limitado ao teto${header.contract.adminFeePercent ? `, menos ${header.contract.adminFeePercent.toLocaleString("pt-BR")}% da empresa` : ""}; o que faltar entra quando o locatário pagar.`
+      : s.mode === "FIXED" && fixed > 0
+        ? `Repasse de cada cobrança = dias pagos × ${money(cents(fixed / s.daysInMonth))} (${money(fixed)} ÷ ${s.daysInMonth} dias de ${monthName})${header.contract.adminFeePercent ? `, menos ${header.contract.adminFeePercent.toLocaleString("pt-BR")}% da empresa` : ""}.`
+        : s.rule,
     ...(maintenances.length && !s.vehicles.some((v) => v.maintenanceShare) ? ["As manutenções não saem do repasse."] : []),
     ...(month.closed ? ["Mês fechado: correções entram como ajuste no mês seguinte."] : []),
     // The running month and the draft already show at the top.

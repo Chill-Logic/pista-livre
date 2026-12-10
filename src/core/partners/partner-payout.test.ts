@@ -46,7 +46,7 @@ const base: PayoutInput = {
 };
 
 describe("partnerPayoutStatement — FIXED", () => {
-  it("the Daniel case: 15 paid days of November = 1000 ÷ 30 × 15, minus 5%", () => {
+  it("the Daniel case: 18 rented days of November cap 1000 ÷ 30 × 18; R$ 900 received covers it; minus 5%", () => {
     const s = partnerPayoutStatement({
       ...base,
       rentals: [
@@ -69,17 +69,22 @@ describe("partnerPayoutStatement — FIXED", () => {
     });
     const v = s.vehicles[0];
     assert.equal(v.paidDays, 15);
-    assert.equal(v.gross, 500);
-    assert.equal(v.fee, 25);
-    assert.equal(v.net, 475);
+    assert.equal(v.cash?.cap, 600);
+    assert.equal(v.cash?.capDays, 18);
+    assert.equal(v.cash?.cash, 900);
+    assert.equal(v.cash?.from.toISOString().slice(0, 10), "2026-11-13");
+    assert.equal(v.cash?.through.toISOString().slice(0, 10), "2026-12-05");
+    assert.equal(v.gross, 600);
+    assert.equal(v.fee, 30);
+    assert.equal(v.net, 570);
     assert.equal(v.received, 900);
     assert.equal(v.rentals[0].upcomingDays, 3);
-    assert.equal(s.totals.payout, 475);
+    assert.equal(s.totals.payout, 570);
     assert.equal(s.partial, true);
     assert.equal(s.monthLabel, "novembro de 2026");
   });
 
-  it("a whole month rented and paid is the fixed amount, whatever the month's length", () => {
+  it("a whole month rented, R$ 1.800 received on 15/12 (the Cleiton case): the fixed amount", () => {
     const s = partnerPayoutStatement({
       ...base,
       terms: { ...fixedTerms, adminFeePercent: 0, startDate: "2026-12-01" },
@@ -88,36 +93,49 @@ describe("partnerPayoutStatement — FIXED", () => {
       month: 12,
       today: d("2027-01-05"),
       rentals: [
-        { id: "r", code: "LOC", customerName: "X", vehicleId: "v1", days: days("2026-12-01", "2026-12-31", "PAID", "2026-12-01"), receipts: [] },
+        {
+          id: "r",
+          code: "LOC",
+          customerName: "X",
+          vehicleId: "v1",
+          days: [...days("2026-12-01", "2026-12-15", "PAID", "2026-12-15"), ...days("2026-12-16", "2026-12-31", "OPEN")],
+          receipts: [{ paidAt: d("2026-12-15"), amount: 1800 }],
+        },
       ],
     });
     assert.equal(s.totals.payout, 1000);
+    assert.equal(s.vehicles[0].cash?.shortfall, 0);
     assert.equal(s.daysInMonth, 31);
     assert.equal(s.partial, false);
   });
 
-  it("a day counts in its own month, paid late or in advance (competence, 10/12/2026)", () => {
+  it("rent short of the cap waits; the next payout pays it first, then its own cap", () => {
     const rentals = [
       {
         id: "r",
         code: "LOC",
         customerName: "X",
         vehicleId: "v1",
-        days: [
-          ...days("2026-11-20", "2026-11-29", "PAID", "2026-12-03"), // November, paid in December
-          ...days("2026-11-30", "2026-12-05", "PAID", "2026-11-25"), // paid in advance
+        days: days("2026-11-13", "2027-01-31", "PAID", "2026-12-01"),
+        receipts: [
+          { paidAt: d("2026-11-20"), amount: 200 }, // November's window: 13/11 to 05/12
+          { paidAt: d("2026-12-20"), amount: 1800 }, // December's: 06/12 to 05/01
         ],
-        receipts: [],
       },
     ];
-    const nov = partnerPayoutStatement({ ...base, rentals, today: d("2026-12-10") });
-    assert.equal(nov.vehicles[0].paidDays, 11); // 20–29/11 paid in December + 30/11 paid in advance
-    assert.equal(nov.vehicles[0].rentals[0].paidLaterDays, 0);
-    const dec = partnerPayoutStatement({ ...base, rentals, month: 12, today: d("2026-12-10") });
-    assert.equal(dec.vehicles[0].paidDays, 5);
-    assert.equal(dec.vehicles[0].latePaidDays, 0);
-    // Only the 5 December days (÷31).
-    assert.equal(dec.vehicles[0].gross, Math.round((1000 / 31 * 5) * 100) / 100);
+    const terms = { ...fixedTerms, adminFeePercent: 0 };
+    const nov = partnerPayoutStatement({ ...base, terms, rentals, today: d("2027-01-10") });
+    assert.equal(nov.vehicles[0].cash?.cap, 600); // 13–30/11
+    assert.equal(nov.vehicles[0].gross, 200);
+    assert.equal(nov.vehicles[0].cash?.shortfall, 400);
+    const dec = partnerPayoutStatement({ ...base, terms, rentals, month: 12, today: d("2027-01-10") });
+    assert.equal(dec.vehicles[0].cash?.pendingIn, 400);
+    assert.equal(dec.vehicles[0].gross, 1400); // 400 of November + December's 1000
+    assert.equal(dec.vehicles[0].cash?.shortfall, 0);
+    // Nothing more came in: January waits.
+    const jan = partnerPayoutStatement({ ...base, terms, rentals, year: 2027, month: 1, today: d("2027-02-10") });
+    assert.equal(jan.vehicles[0].gross, 0);
+    assert.equal(jan.vehicles[0].cash?.shortfall, 1000);
   });
 
   it("discount-only, unpaid and waived days don't count; days outside the vehicle's window neither", () => {
@@ -146,6 +164,8 @@ describe("partnerPayoutStatement — FIXED", () => {
     assert.equal(r.waivedDays, 2);
     assert.equal(r.unpaidDays, 3);
     assert.equal(s.vehicles[0].contractDays, 16);
+    // Cap: 15, 16 and 21–23/11 (not before joining, not discount-only, not waived).
+    assert.equal(s.vehicles[0].cash?.capDays, 5);
   });
 
   it("maintenance off the payout; above it, pays 0 and carries to the next month", () => {
@@ -157,7 +177,10 @@ describe("partnerPayoutStatement — FIXED", () => {
         customerName: "X",
         vehicleId: "v1",
         days: [...days("2026-11-13", "2026-11-15", "PAID", "2026-11-15"), ...days("2026-12-01", "2026-12-31", "PAID", "2026-12-01")],
-        receipts: [],
+        receipts: [
+          { paidAt: d("2026-11-15"), amount: 100 },
+          { paidAt: d("2026-12-10"), amount: 1000 },
+        ],
       },
     ];
     const maintenances = [
@@ -248,14 +271,18 @@ describe("períodos de cada locação", () => {
             ...days("2026-11-21", "2026-11-27", "PAID", "2026-11-28"),
             ...days("2026-11-28", "2026-11-30", "UPCOMING").map((x) => ({ ...x, due: d("2026-12-02") })),
           ],
-          receipts: [],
+          receipts: [
+            { paidAt: d("2026-11-19"), amount: 450 },
+            { paidAt: d("2026-11-28"), amount: 450 },
+          ],
         },
       ],
     });
     const r = s.vehicles[0].rentals[0];
     assert.equal(r.forecastDays, 3);
     assert.equal(r.paidDays, 14);
-    assert.equal(s.totals.payout, 443.34);
+    // 17 rented days (14–30/11) = 566,67, covered by the R$ 900 received; minus 5%.
+    assert.equal(s.totals.payout, 538.33);
     assert.deepEqual(
       r.periods.map((p) => [p.kind, p.from.toISOString().slice(0, 10), p.through.toISOString().slice(0, 10), p.days]),
       [
@@ -309,9 +336,8 @@ describe("períodos de cada locação", () => {
     assert.equal(r.forecastDays, 20);
     // Projected days are not "rented" yet.
     assert.equal(r.rentedDays, 11);
-    // Paid: the 4 December days (1000/31), minus the 5% fee (the November ones count in November); forecast: 20 days.
-    assert.equal(s.totals.payout, 122.58);
-    assert.equal(s.totals.forecast, 612.9);
+    // The 02/12 payment is November's (paid before its payout day): nothing came in for December yet.
+    assert.equal(s.totals.payout, 0);
   });
 
   it("separa os dias de outro mês pagos agora, os pagos depois e os em aberto, e um dia só diz \"1 dia\"", () => {
@@ -344,7 +370,7 @@ describe("partnerPayoutSummary", () => {
     const s = partnerPayoutStatement({
       ...base,
       rentals: [
-        { id: "r", code: "LOC-1", customerName: "Daniel", vehicleId: "v1", days: days("2026-11-13", "2026-11-27", "PAID", "2026-11-19"), receipts: [] },
+        { id: "r", code: "LOC-1", customerName: "Daniel", vehicleId: "v1", days: days("2026-11-13", "2026-11-27", "PAID", "2026-11-19"), receipts: [{ paidAt: d("2026-11-19"), amount: 900 }] },
       ],
     });
     const text = partnerPayoutSummary(s, { code: "PAR-1", partnerName: "Italo" });
