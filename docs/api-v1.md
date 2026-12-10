@@ -1014,7 +1014,7 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   com desconto não conta; saldo negativo vai para o mês seguinte (cadeia desde o início do contrato). Seguro e
   rastreador a cargo do parceiro não entram (aviso). Fatos carregados em `infra/partners/partner-payout-source.ts`.
   Ferramenta `calcular_repasse` (chat e MCP, `defaultOff`).
-- **Extrato do parceiro + repasse pago** (2026-12-10, backend 1.86.0; sem split, o sistema só REGISTRA o repasse
+- **Extrato do parceiro + repasse pago** (2026-12-10, backend 1.87.0; sem split, o sistema só REGISTRA o repasse
   feito por fora). Conta pura em `core/partners/partner-account.ts` (testada): todo mês desde o início do contrato
   até o atual; mês terminado sem pagamento = `OPEN` ("Repasse em aberto"), vence no `payoutDay` do mês seguinte;
   pagamentos abatem do mais antigo (FIFO), sobra = crédito. **Congela ao pagar**: registrar um repasse FECHA os meses
