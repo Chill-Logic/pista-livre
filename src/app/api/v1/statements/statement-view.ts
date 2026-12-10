@@ -1,4 +1,5 @@
 import { paymentAmounts } from "@/core/payments/payment.entity";
+import { isPaymentOpen } from "@/core/payments/overdue";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import {
   closingLegend,
@@ -101,7 +102,7 @@ async function nextOpenRentCharge(rentalId: string) {
     .filter(
       (c) =>
         c.purpose === "RENT" &&
-        (c.status === "PENDING" || c.status === "OVERDUE") &&
+        isPaymentOpen(c) &&
         c.dueDate != null &&
         new Date(c.dueDate) >= today,
     )

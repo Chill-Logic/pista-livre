@@ -1,4 +1,5 @@
 import { isPaidStatus } from "@/app/api/v1/charges/charge-write";
+import { isPaymentOpen } from "@/core/payments/overdue";
 import { isManualPayment, type Payment } from "@/core/payments/payment.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { container } from "@/infra/container";
@@ -29,7 +30,7 @@ export async function chargesToCancel(rentalId: string, day: string): Promise<Pa
   return charges.filter(
     (c) =>
       !isPaidStatus(c.status) &&
-      (c.status === "PENDING" || c.status === "OVERDUE") &&
+      isPaymentOpen(c) &&
       c.dueDate != null &&
       c.dueDate.getTime() > limit,
   );

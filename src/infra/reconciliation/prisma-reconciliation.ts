@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { openPaymentWhere } from "@/infra/db/payment-where";
 import type {
   ReconciliationDataPort,
   ReconciliationDismissalRepository,
@@ -28,7 +29,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
       }),
       this.prisma.payment.findMany({
         where: {
-          status: { in: ["PENDING", "OVERDUE"] },
+          ...openPaymentWhere(),
           OR: [{ externalId: { not: null } }, { provider: "manual" }],
         },
         select: {

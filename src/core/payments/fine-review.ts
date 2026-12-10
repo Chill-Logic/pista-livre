@@ -1,10 +1,10 @@
 import { todayCalendarInBrasilia } from "../shared/date";
+import { calendarDateOf, isChargeOverdue, isPaymentOpen } from "./overdue";
 import { accruedSurcharge, type Payment } from "./payment.entity";
 
 const CENT = 0.005;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const isSettled = (p: Pick<Payment, "status">) => p.status === "RECEIVED" || p.status === "CONFIRMED";
-const isOpen = (p: Pick<Payment, "status">) => p.status === "PENDING" || p.status === "OVERDUE";
 
 /** A charge whose late fee is above the house rule, and what to do about it. */
 export type FineReview =
@@ -49,8 +49,8 @@ export function fineReview(
 ): FineReview | null {
   const fine = p.finePercent;
   if (fine == null || fine <= ruleFinePercent + CENT) return null;
-  if (isOpen(p)) {
-    const overdue = p.status === "OVERDUE" || (!!p.dueDate && new Date(p.dueDate).getTime() < today.getTime());
+  if (isPaymentOpen(p)) {
+    const overdue = isChargeOverdue(p, calendarDateOf(today));
     const excess = round2((p.amount * (fine - ruleFinePercent)) / 100);
     return { kind: "open", finePercent: fine, ruleFinePercent, overdue, excess };
   }

@@ -1,4 +1,5 @@
 import type { EventBus } from "../ports/event-bus.port";
+import { isPaymentOpen } from "../payments/overdue";
 import {
   MANUAL_PROVIDER,
   type Payment,
@@ -10,7 +11,7 @@ import type { RentReceiptRepository } from "./rent-receipt.repository";
 import type { RentalRepository } from "./rental.repository";
 
 const CENT = 0.005;
-const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
+const isOpen = (p: Payment) => isPaymentOpen(p);
 
 /**
  * Pix recebidos fora do gateway por locação. O staff lança só o pix (valor e

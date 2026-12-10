@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { isChargeOverdue, isPaymentOpen } from "@/core/payments/overdue";
 import type { SearchDetail, SearchEntry } from "@/core/search/search-entry";
 import type { SearchSource } from "@/core/search/search.ports";
 import { phoneKeywords, plateKeywords } from "@/core/search/search-text";
@@ -56,7 +57,6 @@ const dates = (...ds: (string | null)[]) => [...new Set(ds.filter((d): d is stri
 const amounts = (...vs: (number | null)[]) => [...new Set(vs.filter((v): v is number => v != null && v > 0))];
 
 const LIVE_RENTAL = new Set(["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY"]);
-const OPEN_PAYMENT = new Set(["PENDING", "OVERDUE"]);
 /** Kinds whose PDFs may carry customer PII (CNH, address, contract): never extracted. */
 const SKIP_OWNERS = new Set(["AI_ATTACHMENT"]);
 
@@ -66,7 +66,6 @@ export class PrismaSearchSource implements SearchSource {
   async loadAll(): Promise<SearchEntry[]> {
     const db = this.prisma;
     const todayParts = calendarPartsInBrasilia();
-    const today = `${todayParts.year}-${String(todayParts.month).padStart(2, "0")}-${String(todayParts.day).padStart(2, "0")}`;
 
     const [
       customers, vehicles, rentals, payments, maintenances, customerDebts, receipts,
@@ -145,7 +144,7 @@ export class PrismaSearchSource implements SearchSource {
       const amount = num(p.amount);
       const paid = num(p.paidValue);
       const due = calDay(p.dueDate);
-      const overdue = OPEN_PAYMENT.has(p.status) && due != null && due < today;
+      const overdue = isChargeOverdue(p, todayParts);
       const status = overdue ? "Vencida" : paymentStatusLabel(p.status);
       const kind = p.label || paymentPurposeLabel(p.purpose);
       out.push({
@@ -160,7 +159,7 @@ export class PrismaSearchSource implements SearchSource {
         targetId: rental?.id ?? c?.id ?? p.id,
         dates: dates(due, calDay(p.referenceDate), calDay(p.paidAt)),
         amounts: amounts(amount, paid),
-        boost: overdue ? 2 : OPEN_PAYMENT.has(p.status) ? 1 : 0,
+        boost: overdue ? 2 : isPaymentOpen(p) ? 1 : 0,
         occurredAt: p.paidAt ?? p.dueDate,
         details: details([
           ["Situação", status],

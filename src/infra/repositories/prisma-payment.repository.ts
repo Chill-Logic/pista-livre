@@ -1,4 +1,6 @@
 import type { Payment as PaymentRow, PrismaClient } from "@prisma/client";
+import { openPaymentWhere } from "@/infra/db/payment-where";
+import { calendarDateOf, isChargeOverdue, isPaymentOpen } from "@/core/payments/overdue";
 import {
   MANUAL_PROVIDER,
   type Payment,
@@ -159,7 +161,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const rows = await this.db.payment.findMany({
       where: {
         dueDate: { lt: end },
-        status: { in: ["PENDING", "OVERDUE"] },
+        ...openPaymentWhere(),
         // Mesmo recorte da inadimplência: o que chegou ao provedor mais o que
         // nasceu manual. Fica de fora o rascunho que nunca saiu.
         OR: [{ externalId: { not: null } }, { provider: MANUAL_PROVIDER }],
@@ -244,7 +246,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     // `dueDate`). Comparar com o relógio (`Date.now()`) virava inadimplente a
     // cobrança que vence HOJE já a partir das 21h de ONTEM — e o dia todo de
     // hoje. Quem vence hoje só está atrasado a partir de amanhã.
-    const today = todayCalendarInBrasilia().getTime();
+    const todayDay = calendarDateOf(todayCalendarInBrasilia());
     for (const r of rows) {
       const owner = r.customerId ?? r.rental?.customerId ?? null;
       if (owner && excluded.has(owner)) continue;
@@ -253,9 +255,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       // A PENDING charge past its due date is effectively overdue (the provider
       // only flips to OVERDUE a bit later) — count it as inadimplência now.
       // "Past due" = due date BEFORE today; the due day itself is still on time.
-      const isOpen = r.status === "OVERDUE" || r.status === "PENDING";
-      const pastDue = r.dueDate ? r.dueDate.getTime() < today : false;
-      if (isOpen && (r.status === "OVERDUE" || pastDue)) {
+      if (isChargeOverdue(r, todayDay)) {
         overdue.count++;
         overdue.amount += amount;
         const acc = overdueByPurpose.get(purpose) ?? { count: 0, amount: 0 };
@@ -268,7 +268,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
           c.count++;
           overdueByCustomer.set(owner, c);
         }
-      } else if (isOpen) {
+      } else if (isPaymentOpen(r)) {
         pending.count++;
         pending.amount += amount;
       } else if (r.status === "RECEIVED" || r.status === "CONFIRMED") {

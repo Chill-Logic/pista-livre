@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { calendarDateOf } from "@/core/payments/overdue";
+import { overduePaymentWhere } from "@/infra/db/payment-where";
 import { z } from "zod";
 import { debtPlanDto, toDebtListDto } from "@/app/api/v1/debts/debt-dto";
 import { loadBalances } from "@/app/api/v1/finance/balances-dto";
@@ -369,7 +371,7 @@ export const FINANCE_TOOLS: AiTool[] = [
         where.push({ OR: [{ customerId: { in: ids } }, { rental: { customerId: { in: ids } } }] });
       }
       if (q.situacao === "OVERDUE") {
-        where.push({ OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: today } }] });
+        where.push(overduePaymentWhere(calendarDateOf(today)));
       } else if (q.situacao) {
         where.push({ status: q.situacao });
       }
