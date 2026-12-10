@@ -140,6 +140,8 @@ export interface PayoutInput {
   month: number;
   /** Today in Brasília (calendar day, midnight UTC). */
   today: Date;
+  /** Day of the next month the payout is due (monthly); 5 when not set. */
+  payoutDay?: number | null;
 }
 
 /**
@@ -306,6 +308,26 @@ export interface PayoutAdjustment {
   monthLabel: string;
   /** + = the partner has more to receive; − = less. */
   amount: number;
+  /**
+   * What makes it up, charge by charge, so nobody has to do the math (owner,
+   * 10/12/2026: "só ler, pagar, dar baixa"). Absent on old snapshots.
+   */
+  items?: PayoutAdjustmentItem[];
+}
+
+/** One charge of a closed month that changed after the payout (paid later, usually). */
+export interface PayoutAdjustmentItem {
+  /** rentalId|YYYY-MM-DD of the charge's start; "other" for the rest. */
+  key: string;
+  vehicle: string | null;
+  code: string | null;
+  customerName: string | null;
+  start: Date | null;
+  end: Date | null;
+  paidAt: Date | null;
+  /** Days of the closed month that entered (− = left). */
+  days: number;
+  amount: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -350,8 +372,6 @@ function toPeriods(days: { date: Date; kind: PayoutPeriodKind; ref?: Date | null
   return out;
 }
 
-const firstOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
-
 /** Company-paid maintenance (its cost reaches the partner's part). */
 const companyPaid = (p: MaintenancePayer) => p === "COMPANY" || p === "CUSTOMER_REIMBURSED";
 
@@ -382,6 +402,9 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
   const feePct = Math.max(0, terms.adminFeePercent ?? 0) / 100;
   const maintPct = Math.max(0, terms.maintenanceFeePercent ?? 0) / 100;
   const sharePct = Math.max(0, terms.sharePercent ?? 0) / 100;
+  // When the month's payout is due (the contract's day of the next month; 5 when not set).
+  const nextMonthDays = new Date(Date.UTC(year, monthZero + 2, 0)).getUTCDate();
+  const payoutDue = new Date(Date.UTC(year, monthZero + 1, Math.min(input.payoutDay ?? 5, nextMonthDays)));
 
   const vehicles: PayoutVehicleLine[] = [];
   for (const v of input.vehicles) {
@@ -433,45 +456,39 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         const c = d.state === "WAIVED" || d.state === "OFF" ? null : charge(d);
         if (c) c.days += 1;
         const dayValue = fixed / daysInMonthOf(d.date);
+        // Competence (owner, 10/12/2026): a day counts in ITS month, once
+        // paid. Paid after the month's payout was registered, it comes as an
+        // "Ajuste de <mês>" in the next one (partner-account.ts).
+        if (own !== idx) {
+          if (c && own < idx) c.earlierDays += 1;
+          continue;
+        }
         if (d.state === "PAID" && !d.discountOnly) {
-          const paid = d.paidOn ? monthIndex(d.paidOn) : own;
-          const counted = Math.max(own, paid);
-          if (c && counted === idx) {
+          if (c) {
             c.countedDays += 1;
             c.value += dayValue;
-          } else if (c && counted < idx) c.earlierDays += 1;
-          else if (c && own === idx) {
-            c.laterDays += 1;
-            c.laterMonth = d.paidOn ? firstOfMonth(d.paidOn) : null;
           }
-          if (counted === idx) {
-            if (own === idx) line.paidDays += 1;
-            else line.latePaidDays += 1;
-            line.value += fixed / daysInMonthOf(d.date);
-            if (own !== idx) line.lateValue += fixed / daysInMonthOf(d.date);
-            tagged.push({ date: d.date, kind: own === idx ? "PAID" : "LATE" });
-          } else if (own === idx) {
-            line.paidLaterDays += 1;
-            tagged.push({ date: d.date, kind: "PAID_LATER", ref: d.paidOn ? firstOfMonth(d.paidOn) : null });
-          }
+          line.paidDays += 1;
+          line.value += dayValue;
+          tagged.push({ date: d.date, kind: "PAID" });
         }
         if (d.state === "UPCOMING") {
-          // Not due yet: expected in the month its charge is due (never
-          // before the day's own month). Forecast only, outside the payout.
-          const expected = Math.max(own, d.due ? monthIndex(d.due) : own);
-          if (c && expected === idx) {
-            c.forecastDays += 1;
-            c.forecastValue += dayValue;
-          } else if (c && expected > idx && own === idx) {
-            c.laterDays += 1;
-            c.laterMonth = new Date(Date.UTC(Math.floor(expected / 12), expected % 12, 1));
-          }
-          if (expected === idx) {
+          // Not due yet: expected in this payout when its charge is due by the
+          // payout's due day; due later, it comes as an adjustment.
+          if (!d.due || d.due <= payoutDue) {
+            if (c) {
+              c.forecastDays += 1;
+              c.forecastValue += dayValue;
+            }
             line.forecastDays += 1;
-            line.forecastValue += fixed / daysInMonthOf(d.date);
-            tagged.push({ date: d.date, kind: own === idx ? "FORECAST" : "FORECAST_LATE", ref: d.due ?? null });
-          } else if (own === idx) {
-            tagged.push({ date: d.date, kind: "FORECAST_LATER", ref: d.due ?? null });
+            line.forecastValue += dayValue;
+            tagged.push({ date: d.date, kind: "FORECAST", ref: d.due ?? null });
+          } else {
+            if (c) {
+              c.laterDays += 1;
+              c.laterMonth = new Date(Date.UTC(year, monthZero + 1, 1));
+            }
+            tagged.push({ date: d.date, kind: "FORECAST_LATER", ref: d.due });
           }
         }
         if (own !== idx) continue;
@@ -586,7 +603,7 @@ function ruleOf(terms: PayoutTerms): string {
         : ` Desconta ${pct(terms.maintenanceFeePercent)} da manutenção do mês.`;
     return (
       `${money(terms.fixedPayout ?? 0)} por veículo no mês${fee}, proporcional aos dias alugados e pagos. ` +
-      `Dia pago em atraso entra no mês do pagamento.${maint}`
+      `Cada dia vale para o mês dele; pago depois do repasse, entra como ajuste no mês seguinte.${maint}`
     );
   }
   if (terms.type === "INVESTMENT") {

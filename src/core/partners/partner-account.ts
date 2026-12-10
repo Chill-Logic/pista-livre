@@ -7,8 +7,77 @@ import {
   payoutMonthIndex,
   type PartnerPayoutStatement,
   type PayoutAdjustment,
+  type PayoutAdjustmentItem,
   type PayoutInput,
 } from "./partner-payout";
+
+type ChargeFacts = Omit<PayoutAdjustmentItem, "amount" | "days"> & { value: number; days: number };
+
+/** Every charge of a month's statement by key, with its gross value (FIXED) and counted days. */
+function chargesOf(s: Pick<PartnerPayoutStatement, "vehicles">): Map<string, ChargeFacts> | null {
+  const out = new Map<string, ChargeFacts>();
+  let any = false;
+  for (const v of s.vehicles) {
+    for (const r of v.rentals) {
+      if (!r.charges) continue;
+      any = true;
+      for (const c of r.charges) {
+        const start = new Date(c.start);
+        const key = `${r.rentalId}|${start.toISOString().slice(0, 10)}`;
+        out.set(key, {
+          key,
+          vehicle: `${v.label} · ${v.plate}`,
+          code: r.code,
+          customerName: r.customerName,
+          start,
+          end: new Date(c.end),
+          paidAt: c.paidAt ? new Date(c.paidAt) : null,
+          value: c.value,
+          days: c.countedDays,
+        });
+      }
+    }
+  }
+  return any ? out : null;
+}
+
+/**
+ * The charges behind a closed month's change: today's charges against the
+ * frozen ones (or, on a snapshot from before 1.91.0, the charges paid after
+ * the closing), minus what earlier adjustments already brought.
+ */
+function adjustmentItems(
+  live: Pick<PartnerPayoutStatement, "vehicles">,
+  frozen: PartnerPayoutStatement,
+  closedAt: Date,
+  feeFactor: number,
+  absorbed: Map<string, number>,
+): PayoutAdjustmentItem[] {
+  const now = chargesOf(live);
+  if (!now) return [];
+  const before = chargesOf(frozen);
+  const keys = new Set([...now.keys(), ...(before?.keys() ?? [])]);
+  const items: PayoutAdjustmentItem[] = [];
+  for (const key of keys) {
+    const a = now.get(key);
+    const b = before?.get(key);
+    let value: number;
+    let days: number;
+    if (before) {
+      value = (a?.value ?? 0) - (b?.value ?? 0);
+      days = (a?.days ?? 0) - (b?.days ?? 0);
+    } else {
+      if (!a?.paidAt || a.paidAt <= closedAt) continue;
+      value = a.value;
+      days = a.days;
+    }
+    const amount = cents(value * feeFactor - (absorbed.get(key) ?? 0));
+    if (Math.abs(amount) <= CENT) continue;
+    const facts = (a ?? b)!;
+    items.push({ key, vehicle: facts.vehicle, code: facts.code, customerName: facts.customerName, start: facts.start, end: facts.end, paidAt: a?.paidAt ?? null, days, amount });
+  }
+  return items.sort((x, y) => (x.start?.getTime() ?? 0) - (y.start?.getTime() ?? 0));
+}
 
 /**
  * The partner's ACCOUNT on a contract (10/12/2026, asked by the owner: "eu
@@ -153,14 +222,23 @@ export function partnerAccount(input: AccountInput): PartnerAccount {
   const todayIdx = monthIndex(input.today);
   const closings = new Map(input.closings.map((c) => [payoutMonthIndex(c.year, c.month), c]));
 
-  // What each closed month's adjustments already absorbed, per month.
+  // What each closed month's adjustments already absorbed, per month (and per charge).
   const absorbed = new Map<number, number>();
+  const absorbedItems = new Map<number, Map<string, number>>();
   for (const c of input.closings) {
     for (const a of c.adjustments) {
       const k = payoutMonthIndex(a.year, a.month);
       absorbed.set(k, (absorbed.get(k) ?? 0) + a.amount);
     }
+    for (const a of c.statement.adjustments ?? []) {
+      const k = payoutMonthIndex(a.year, a.month);
+      const byKey = absorbedItems.get(k) ?? new Map<string, number>();
+      for (const it of a.items ?? []) byKey.set(it.key, (byKey.get(it.key) ?? 0) + it.amount);
+      absorbedItems.set(k, byKey);
+    }
   }
+  const feeFactor = input.terms.payoutMode === "FIXED" ? 1 - Math.max(0, input.terms.adminFeePercent ?? 0) / 100 : 0;
+  const driftItems = new Map<number, PayoutAdjustmentItem[]>();
 
   const months: AccountMonth[] = [];
   const drift = new Map<number, number>(); // closed month → live − frozen base
@@ -174,13 +252,20 @@ export function partnerAccount(input: AccountInput): PartnerAccount {
     if (closing) {
       statement = closing.statement;
       drift.set(idx, cents(live.subtotal - closing.base));
+      if (feeFactor > 0) driftItems.set(idx, adjustmentItems(live, closing.statement, closing.closedAt, feeFactor, absorbedItems.get(idx) ?? new Map()));
       carry = closing.carryOut;
     } else {
       const adjustments: PayoutAdjustment[] = [];
       if (!firstOpenSeen) {
         for (const [m, d] of [...drift.entries()].sort((a, b) => a[0] - b[0])) {
           const amount = cents(d - (absorbed.get(m) ?? 0));
-          if (Math.abs(amount) > CENT) adjustments.push({ ...monthOfIndex(m), monthLabel: monthLabelOf(monthOfIndex(m).year, monthOfIndex(m).month), amount });
+          if (Math.abs(amount) <= CENT) continue;
+          const items = [...(driftItems.get(m) ?? [])];
+          const rest = cents(amount - items.reduce((s, it) => s + it.amount, 0));
+          if (items.length && Math.abs(rest) > CENT) {
+            items.push({ key: "other", vehicle: null, code: null, customerName: null, start: null, end: null, paidAt: null, days: 0, amount: rest });
+          }
+          adjustments.push({ ...monthOfIndex(m), monthLabel: monthLabelOf(monthOfIndex(m).year, monthOfIndex(m).month), amount, ...(items.length ? { items } : {}) });
         }
       }
       firstOpenSeen = true;
@@ -331,7 +416,7 @@ export function serializeStatement(s: PartnerPayoutStatement): unknown {
   return JSON.parse(JSON.stringify(s, (_k, v) => v));
 }
 
-const DATE_KEYS = new Set(["from", "through", "performedAt", "ref"]);
+const DATE_KEYS = new Set(["from", "through", "performedAt", "ref", "start", "end", "due", "paidAt", "laterMonth"]);
 
 /** Back from JSON: the date fields become Dates again. */
 export function reviveStatement(json: unknown): PartnerPayoutStatement {

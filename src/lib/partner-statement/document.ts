@@ -12,6 +12,7 @@
 import type { AccountMonth, PartnerAccount } from "@/core/partners/partner-account";
 import type {
   PartnerPayoutStatement,
+  PayoutAdjustment,
   PayoutChargeLine,
   PayoutMaintenanceLine,
   PayoutPeriod,
@@ -92,6 +93,25 @@ export interface StatementSummaryLine {
 
 export type StatementStatusTone = "neutral" | "success" | "warning" | "danger";
 
+export interface StatementAdjustmentRow {
+  /** Staff: "LOC-… · Name"; partner: the name. "Outras correções" for the rest. */
+  customer: string;
+  /** "26/12 a 01/01"; null for the rest. */
+  period: string | null;
+  /** "Honda CG · ABC1D23". */
+  vehicle: string | null;
+  /** "Paga em 02/01 · 6 dias de dezembro". */
+  detail: string | null;
+  amount: number;
+}
+
+export interface StatementAdjustmentBlock {
+  /** "Ajuste de dezembro de 2026". */
+  title: string;
+  rows: StatementAdjustmentRow[];
+  total: number;
+}
+
 export interface PartnerStatementDocument {
   audience: StatementAudience;
   company: { name: string; document: string | null };
@@ -112,6 +132,8 @@ export interface PartnerStatementDocument {
   closingLabel: string | null;
   draft: boolean;
   vehicles: StatementVehicleBlock[];
+  /** Closed months that changed (a charge paid after the payout): each charge, ready to read. */
+  adjustments: StatementAdjustmentBlock[];
   summary: StatementSummaryLine[];
   payments: { paidAt: string; amount: number; total: number; notes: string | null }[];
   /** All maintenance of the month. For the partner: no payer, and the amount only when it came off his payout. */
@@ -193,11 +215,13 @@ function chargeRow(c: PayoutChargeLine, feeFactor: number, fixedMode: boolean): 
   const counted = countedRaw == null ? null : cents(countedRaw);
   const forecast = forecastRaw == null ? null : cents(forecastRaw);
   const notes: string[] = [];
-  if (counted != null && c.countedDays < c.days) notes.push(`${c.countedDays} de ${plDays(c.days)}`);
-  if (forecast != null) notes.push(c.forecastDays < c.days ? `previsto · ${c.forecastDays} de ${plDays(c.days)}` : "previsto");
+  // The charge's whole length (its days in other months included).
+  const total = c.daily ? 1 : Math.round((c.end.getTime() - c.start.getTime()) / 86_400_000) + 1;
+  if (counted != null && c.countedDays < total) notes.push(`${c.countedDays} de ${plDays(total)}`);
+  if (forecast != null) notes.push(c.forecastDays < total ? `previsto · ${c.forecastDays} de ${plDays(total)}` : "previsto");
   if (c.laterDays > 0) {
     const when = c.laterMonth ? monthNameOf(c.laterMonth) : "o mês seguinte";
-    notes.push(c.laterDays === c.days ? `entra em ${when}` : `${plDays(c.laterDays)} entram em ${when}`);
+    notes.push(`vence depois do repasse · entra como ajuste em ${when}`);
   }
   if (c.overdueDays > 0) notes.push("entra quando pagar");
   return {
@@ -246,6 +270,24 @@ function chargeRows(charges: PayoutChargeLine[], feeFactor: number, fixedMode: b
       ? { ...row, period: `${ddmm(r.first)} a ${ddmm(r.last)} · ${r.count} diárias`, due: null, note: row.note?.replace(/\d+ de \d+ dias?( · )?/, "") || null }
       : row;
   });
+}
+
+function adjustmentBlock(a: PayoutAdjustment, audience: StatementAudience): StatementAdjustmentBlock {
+  const monthName = a.monthLabel.split(" de ")[0];
+  const rows: StatementAdjustmentRow[] = (a.items ?? []).map((it) => {
+    if (it.key === "other") return { customer: "Outras correções", period: null, vehicle: null, detail: "manutenção, abono ou desconto", amount: it.amount };
+    const days = Math.abs(it.days);
+    const what = `${days} ${days === 1 ? "dia" : "dias"} de ${monthName}`;
+    return {
+      customer: audience === "partner" || !it.code ? (it.customerName ?? "") : `${it.code} · ${it.customerName}`,
+      period: it.start && it.end ? (it.start.getTime() === it.end.getTime() ? ddmm(it.start) : `${ddmm(it.start)} a ${ddmm(it.end)}`) : null,
+      vehicle: it.vehicle,
+      detail: it.amount > 0 ? [it.paidAt ? `Paga em ${ddmm(it.paidAt)}` : null, what].filter(Boolean).join(" · ") : `Saiu: ${what}`,
+      amount: it.amount,
+    };
+  });
+  if (!rows.length) rows.push({ customer: `Recalculado depois do repasse`, period: null, vehicle: null, detail: null, amount: a.amount });
+  return { title: `Ajuste de ${a.monthLabel}`, rows, total: a.amount };
 }
 
 function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience: StatementAudience, fixedPayout: number, adminFeePercent: number): StatementVehicleBlock {
@@ -443,9 +485,10 @@ export function partnerStatementDocument(
     summary.push({ label: "Repasse dos veículos", detail: plural(s.vehicles.length, "veículo", "veículos"), amount: s.totals.subtotal, strong: false });
   }
   for (const a of s.adjustments) {
+    const n = a.items?.filter((it) => it.key !== "other").length ?? 0;
     summary.push({
       label: `Ajuste de ${a.monthLabel}`,
-      detail: null,
+      detail: n ? `${n} ${n === 1 ? "cobrança paga" : "cobranças pagas"} depois do repasse` : null,
       amount: a.amount,
       strong: false,
     });
@@ -510,11 +553,8 @@ export function partnerStatementDocument(
   const notes = [
     // FIXED: the sum that lets anyone check a row.
     s.mode === "FIXED" && fixed > 0
-      ? `Repasse de cada cobrança = dias pagos × ${money(cents(fixed / s.daysInMonth))} (${money(fixed)} ÷ ${s.daysInMonth} dias de ${monthName})${header.contract.adminFeePercent ? `, menos ${header.contract.adminFeePercent.toLocaleString("pt-BR")}% da empresa` : ""}. Dia pago em atraso entra no mês do pagamento.`
+      ? `Repasse de cada cobrança = dias pagos × ${money(cents(fixed / s.daysInMonth))} (${money(fixed)} ÷ ${s.daysInMonth} dias de ${monthName})${header.contract.adminFeePercent ? `, menos ${header.contract.adminFeePercent.toLocaleString("pt-BR")}% da empresa` : ""}.`
       : s.rule,
-    ...(vehicles.some((v) => v.forecast > 0 || v.rentals.some((g) => g.charges.some((c) => c.forecast || c.note?.includes("entra"))) || v.lines.some((l) => l.kind === "FORECAST"))
-      ? ["Previsto: entra no repasse quando o locatário pagar. Valor da cobrança: só o aluguel, sem multa e juros."]
-      : []),
     ...(maintenances.length && !s.vehicles.some((v) => v.maintenanceShare) ? ["As manutenções não saem do repasse."] : []),
     ...(month.closed ? ["Mês fechado: correções entram como ajuste no mês seguinte."] : []),
     // The running month and the draft already show at the top.
@@ -533,6 +573,7 @@ export function partnerStatementDocument(
     closingLabel: month.closedAt ? `Fechado em ${br(month.closedAt)}` : month.status === "RUNNING" ? null : "Em aberto",
     draft: s.draft,
     vehicles,
+    adjustments: s.adjustments.map((a) => adjustmentBlock(a, audience)),
     summary,
     payments,
     maintenances,

@@ -109,6 +109,14 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   <h2>Demonstrativo por veículo</h2>
   <table><thead><tr><th>Cobrança</th><th>Vence</th><th class="n">Valor</th><th>Situação</th><th class="n">Repasse</th></tr></thead>
   ${vehicles || '<tbody><tr class="info"><td colspan="5">Nenhum veículo no contrato neste mês.</td></tr></tbody>'}</table>
+  ${doc.adjustments
+    .map(
+      (a) => `<div class="keep"><h2>${esc(a.title)}</h2>
+  <table><thead><tr><th>Cobrança</th><th>Veículo</th><th class="n">Valor</th></tr></thead><tbody>
+  ${a.rows.map((r) => `<tr><td>${esc(r.customer)}${r.period ? ` · ${esc(r.period)}` : ""}${r.detail ? `<span class="detail">${esc(r.detail)}</span>` : ""}</td><td>${esc(r.vehicle ?? "")}</td><td class="n">${signed(r.amount)}</td></tr>`).join("")}
+  <tr class="sub"><td colspan="2">Total do ajuste</td><td class="n">${signed(a.total)}</td></tr></tbody></table></div>`,
+    )
+    .join("")}
   <div class="keep"><h2>Resumo do mês</h2>
   <table class="sum"><tbody>${summary}</tbody></table></div>
   ${maint}
