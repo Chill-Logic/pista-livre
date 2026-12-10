@@ -11,6 +11,7 @@ import type {
 import type {
   CreateStatementExportData,
   DescribedNote,
+  MarkAutoInternalData,
   SaveStatementNoteData,
   SetStatementInternalData,
   StatementRepository,
@@ -26,8 +27,10 @@ function toNote(row: StatementNoteRow): StatementNote {
     id: row.id,
     source: row.source as StatementSourceKind,
     transactionKey: row.transactionKey,
+    legacyKey: row.legacyKey,
     note: row.note,
     internal: row.internal,
+    internalAuto: row.internalAuto,
     createdByUserId: row.createdByUserId,
     updatedAt: row.updatedAt,
   };
@@ -73,9 +76,58 @@ export class PrismaStatementRepository implements StatementRepository {
   ): Promise<StatementNote[]> {
     if (keys.length === 0) return [];
     const rows = await this.prisma.statementNote.findMany({
-      where: { source, transactionKey: { in: keys } },
+      where: {
+        source,
+        OR: [{ transactionKey: { in: keys } }, { legacyKey: { in: keys } }],
+      },
     });
     return rows.map(toNote);
+  }
+
+  /**
+   * A nota gravada sob a chave ANTIGA da linha passa para a chave nova (e
+   * guarda a antiga em `legacyKey`), antes de qualquer escrita pela chave nova.
+   * Sem isso, gravar pela nova criaria uma segunda nota e apagar o texto
+   * deixaria a antiga reaparecer. Só quando ainda não há nota sob a nova.
+   */
+  private async adoptLegacy(data: {
+    source: StatementSourceKind;
+    transactionKey: string;
+    legacyKey: string | null;
+  }): Promise<void> {
+    if (!data.legacyKey || data.legacyKey === data.transactionKey) return;
+    if (await this.find(data)) return;
+    await this.prisma.statementNote.updateMany({
+      where: { source: data.source, transactionKey: data.legacyKey },
+      data: { transactionKey: data.transactionKey, legacyKey: data.legacyKey },
+    });
+  }
+
+  async markAutoInternal(data: MarkAutoInternalData): Promise<void> {
+    if (data.noteIds.length > 0) {
+      await this.prisma.statementNote.updateMany({
+        where: { id: { in: data.noteIds }, internal: null },
+        data: { internal: true, internalAuto: true },
+      });
+    }
+    if (data.create.length > 0) {
+      // skipDuplicates: two readings at once must not fail one another.
+      await this.prisma.statementNote.createMany({
+        data: data.create.map((line) => ({
+          source: line.source,
+          transactionKey: line.transactionKey,
+          legacyKey: line.legacyKey,
+          note: "",
+          internal: true,
+          internalAuto: true,
+          transactionDate: line.transactionDate,
+          amount: line.amount,
+          originalDescription: line.originalDescription,
+          createdByUserId: null,
+        })),
+        skipDuplicates: true,
+      });
+    }
   }
 
   /**
@@ -85,6 +137,7 @@ export class PrismaStatementRepository implements StatementRepository {
    * levar o outro junto.
    */
   async saveNote(data: SaveStatementNoteData): Promise<void> {
+    await this.adoptLegacy(data);
     if (!data.note) {
       const existing = await this.find(data);
       if (!existing) return;
@@ -106,6 +159,7 @@ export class PrismaStatementRepository implements StatementRepository {
       create: {
         source: data.source,
         transactionKey: data.transactionKey,
+        legacyKey: data.legacyKey,
         note: data.note,
         transactionDate: data.transactionDate,
         amount: data.amount,
@@ -127,11 +181,13 @@ export class PrismaStatementRepository implements StatementRepository {
    * a marca voltaria na próxima consulta, desfazendo a decisão do operador.
    */
   async setInternal(data: SetStatementInternalData): Promise<void> {
+    await this.adoptLegacy(data);
     await this.prisma.statementNote.upsert({
       where: this.key(data),
       create: {
         source: data.source,
         transactionKey: data.transactionKey,
+        legacyKey: data.legacyKey,
         note: "",
         internal: data.internal,
         transactionDate: data.transactionDate,
@@ -141,6 +197,8 @@ export class PrismaStatementRepository implements StatementRepository {
       },
       update: {
         internal: data.internal,
+        // A person decided: the mark is theirs now, not the system's.
+        internalAuto: false,
         transactionDate: data.transactionDate,
         amount: data.amount,
         originalDescription: data.originalDescription,

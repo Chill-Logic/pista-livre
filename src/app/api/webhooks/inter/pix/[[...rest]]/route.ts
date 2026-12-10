@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const rawBody = await req.text();
 
   try {
-    const { received } =
+    const { received, endToEndIds } =
       await container.bankProvider.parsePixReceivedWebhook(rawBody);
     console.log("[inter] pix recebido (webhook):", received, "pix");
 
@@ -43,8 +43,9 @@ export async function POST(req: Request) {
           type: "bank.updated",
           payload: { account: "INTER" },
         });
-        // "Transação recebida" and "Pix para conciliar" in seconds, not 30 min.
-        container.notificationRouter.scheduleBankCheck();
+        // "Transação recebida" and "Pix para conciliar" in seconds, not 30 min:
+        // the statement is read until these pix (by endToEndId) show up there.
+        container.notificationRouter.scheduleBankCheck(endToEndIds);
         return "processed";
       },
     );

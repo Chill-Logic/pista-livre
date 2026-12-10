@@ -20,7 +20,10 @@ export interface NotificationRepository {
   settingsForType(type: string): Promise<Map<string, NotificationPreference>>;
   setUserSettings(userId: string, settings: Record<string, NotificationPreference>): Promise<void>;
 
-  /** Creates it unless the person already has one with the same dedup key (then null). */
+  /**
+   * Creates it unless the person already has one with the same dedup key —
+   * or with one of `dedupAliases` (older keys of the same event) — then null.
+   */
   create(input: {
     userId: string;
     type: string;
@@ -28,6 +31,7 @@ export interface NotificationRepository {
     body: string | null;
     url: string | null;
     dedupKey: string | null;
+    dedupAliases?: string[];
   }): Promise<NotificationRecord | null>;
   list(userId: string, limit: number, before: Date | null): Promise<NotificationRecord[]>;
   unreadCount(userId: string): Promise<number>;

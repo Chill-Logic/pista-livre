@@ -42,6 +42,8 @@ export interface GroupNoticeDraft {
   type: string;
   title: string;
   text: string;
+  /** Older keys of the same event: one of them already there = already told. */
+  aliasKeys?: string[];
 }
 
 /** A notice the group never got (the admin may send it again). */

@@ -21,6 +21,7 @@ export const RECONCILIATION_TOOLS: AiTool[] = [
       return {
         periodo: view.period,
         erro: view.error ?? undefined,
+        avisos: view.warnings.length ? view.warnings : undefined,
         sugestoes: view.suggestions.map((s) => {
           const t = s.targets[0];
           return {
@@ -77,11 +78,14 @@ export const RECONCILIATION_WRITE_TOOLS: AiTool[] = [
       const t = s.targets[choice - 1];
       if (!t) throw new ValidationError(`Esse pix tem ${s.targets.length} opção(ões).`);
       const pix = `pix de ${brl(s.credit.amount)} de ${s.credit.payerName} em ${brDay(s.credit.date)}`;
+      // The payload only names the line and the option: the execute re-reads the
+      // suggestion and takes value/day from the bank, never from the proposal.
+      const payload = { bankKey: s.credit.key, targetKey: t.key };
       return t.kind === "receipt"
         ? {
             summary: `Registrar o ${pix} na diária da ${t.rentalCode} (${s.customer.name})`,
             details: { Cliente: s.customer.name, Locação: t.rentalCode, Pix: pix, Efeito: "Abate as diárias mais antigas em aberto." },
-            payload: { kind: "receipt", rentalId: t.rentalId, amount: s.credit.amount, date: s.credit.date, payer: s.credit.payerName },
+            payload,
           }
         : {
             summary: `Dar baixa na cobrança ${t.label} (${brl(t.chargeAmount)}) de ${s.customer.name} com o ${pix}`,
@@ -91,25 +95,19 @@ export const RECONCILIATION_WRITE_TOOLS: AiTool[] = [
               Pix: pix,
               ...(t.exact ? {} : { Atenção: "O valor do pix é diferente do da cobrança." }),
             },
-            payload: { kind: "settle", paymentId: t.paymentId, amount: s.credit.amount, date: s.credit.date },
+            payload,
           };
     },
     async execute(payload, ctx) {
-      const p = payload as
-        | { kind: "receipt"; rentalId: string; amount: number; date: string; payer: string }
-        | { kind: "settle"; paymentId: string; amount: number; date: string };
-      if (p.kind === "receipt") {
-        await container.rentReceipts.register({
-          rentalId: p.rentalId,
-          amount: p.amount,
-          receivedAt: p.date,
-          notes: `Pix de ${p.payer} (conciliado pelo Livrinho)`,
-          createdByUserId: ctx.userId,
-        });
-        return { registrado: true, efeito: "pix registrado na diária" };
-      }
-      await container.billing.settleCharge(p.paymentId, { paidValue: p.amount, paidAt: p.date });
-      return { baixa: true };
+      const p = payload as { bankKey: string; targetKey: string };
+      // Checks again now (someone may have reconciled it on screen since the
+      // proposal) and records the bank line: the same pix twice is refused.
+      const { kind } = await container.reconciliation.acceptSuggestion({
+        bankKey: p.bankKey,
+        targetKey: p.targetKey,
+        userId: ctx.userId,
+      });
+      return kind === "receipt" ? { registrado: true, efeito: "pix registrado na diária" } : { baixa: true };
     },
   },
 ];

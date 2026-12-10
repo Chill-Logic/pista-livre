@@ -121,6 +121,7 @@ export class NotificationService {
       const draft: GroupNoticeDraft = {
         // Without a dedup key every call is its own event (kept only to retry it).
         key: `${settings.groupId}:${input.dedupKey ?? `once:${randomUUID()}`}`,
+        aliasKeys: (input.dedupAliases ?? []).map((k) => `${settings.groupId}:${k}`),
         chatId: settings.groupId,
         type: input.type,
         title: input.title,
@@ -212,6 +213,7 @@ export class NotificationService {
         body: input.body ?? null,
         url: input.url ?? null,
         dedupKey: input.dedupKey ?? null,
+        ...(input.dedupAliases?.length ? { dedupAliases: input.dedupAliases } : {}),
       });
       if (!record) continue; // already told (same dedup key)
       delivered += 1;

@@ -48,11 +48,16 @@ export interface BankReadPort {
   getBalance(opts?: {
     date?: string;
   }): Promise<{ available: number; total: number } | null>;
-  /** Statement entries in a date range (inclusive), oldest→newest as returned. */
+  /**
+   * Statement entries in a date range (inclusive), oldest→newest as returned.
+   * `warnings`: the answer is usable but degraded (e.g. the detailed statement
+   * failed and the simple one came, without counterparties nor transaction
+   * ids) — the screen must say so instead of looking complete.
+   */
   getStatement(range: {
     start: string; // YYYY-MM-DD
     end: string; // YYYY-MM-DD
-  }): Promise<{ items: BankTransaction[] }>;
+  }): Promise<{ items: BankTransaction[]; warnings?: string[] }>;
   /**
    * The bank's OFFICIAL statement as a PDF (for the accountant — reconciles with
    * the bank per account). Returns the PDF bytes.

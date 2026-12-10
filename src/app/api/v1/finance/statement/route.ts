@@ -30,7 +30,11 @@ const querySchema = z.object({
  * (`StatementService.load`) — counterparty, our note, internal-transfer flag —
  * merged newest first and paged. Default period: the last 30 days (Brasília).
  * Each source is independent: one bank down comes back in `sources[].error`
- * without voiding the other. Read-only.
+ * without voiding the other; a source that came INCOMPLETE says what in
+ * `sources[].warnings`. Each line carries `key` (stable: Asaas id /
+ * `inter:<idTransacao>`) and `legacyKey` (the old composite key of an Inter
+ * line, or null) — send both back on PATCH …/annotation. Read-only (except the
+ * automatic internal-transfer mark, recorded on first sight).
  */
 export const GET = apiRoute(async (req) => {
   await requireBearerStaff(req);
@@ -69,6 +73,8 @@ export const GET = apiRoute(async (req) => {
       totals: v.totals,
       truncated: v.truncated,
       error: v.error,
+      // Usable but incomplete (no payer, internal transfers not checked, no balance…).
+      warnings: v.warnings,
     })),
   });
 });

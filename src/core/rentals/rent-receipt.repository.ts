@@ -6,6 +6,8 @@ export interface CreateRentReceiptData {
   receivedAt: Date;
   notes: string | null;
   createdByUserId: string | null;
+  /** The bank statement line this pix is (reconciliation). Unique. */
+  bankKey?: string | null;
 }
 
 export interface RentReceiptRepository {

@@ -7,6 +7,12 @@ import type {
 export interface StatementLineRef {
   source: StatementSourceKind;
   transactionKey: string;
+  /**
+   * A chave composta antiga da linha, quando `transactionKey` é a estável. Uma
+   * nota gravada sob ela é passada para a chave nova (guardando a antiga) antes
+   * da escrita — senão ficariam duas notas para a mesma linha.
+   */
+  legacyKey: string | null;
   /** Snapshot da linha (auditoria) — a chave sozinha não conta o que era. */
   transactionDate: Date | null;
   amount: number | null;
@@ -44,8 +50,20 @@ export interface DescribedNote {
   originalDescription: string | null;
 }
 
+/** A marcação automática de transferência interna, gravada na primeira leitura. */
+export interface MarkAutoInternalData {
+  source: StatementSourceKind;
+  /** Notas que já existem (sem classificação): ganham `internal = true`. */
+  noteIds: string[];
+  /** Linhas sem nota nenhuma: nasce a nota só com a marca. */
+  create: StatementLineRef[];
+}
+
 export interface StatementRepository {
-  /** Notas de uma origem pelas chaves das linhas exibidas (uma query só). */
+  /**
+   * Notas de uma origem pelas chaves das linhas exibidas (uma query só) —
+   * casando tanto `transactionKey` quanto `legacyKey`.
+   */
   notesByKeys(
     source: StatementSourceKind,
     keys: string[],
@@ -58,6 +76,12 @@ export interface StatementRepository {
   saveNote(data: SaveStatementNoteData): Promise<void>;
   /** Marca/desmarca a linha como transferência entre as nossas contas. */
   setInternal(data: SetStatementInternalData): Promise<void>;
+  /**
+   * Grava a marca automática (`internal = true`, `internalAuto`) — só onde
+   * ninguém classificou ainda (`internal` null); a decisão de uma pessoa nunca
+   * é sobrescrita.
+   */
+  markAutoInternal(data: MarkAutoInternalData): Promise<void>;
   /**
    * As descrições já escritas (texto não vazio), mais recentes primeiro, com o
    * snapshot da linha — o histórico de onde a IA tira o "como já descrevemos

@@ -51,6 +51,8 @@ export class RentReceiptService {
     receivedAt: string;
     notes?: string | null;
     createdByUserId?: string | null;
+    /** The bank statement line (reconciliation): the same line twice is refused. */
+    bankKey?: string | null;
   }): Promise<RentReceipt> {
     const rental = await this.rentals.findById(input.rentalId);
     if (!rental) throw new NotFoundError("Locação", input.rentalId);
@@ -63,6 +65,7 @@ export class RentReceiptService {
       receivedAt: new Date(input.receivedAt),
       notes: input.notes?.trim() || null,
       createdByUserId: input.createdByUserId ?? null,
+      bankKey: input.bankKey ?? null,
     });
     await this.reallocate(rental.id);
     return receipt;

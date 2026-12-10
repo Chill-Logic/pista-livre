@@ -198,6 +198,12 @@ export interface NotificationInput {
   url?: string | null;
   /** Same key = the same person is not told twice. */
   dedupKey?: string | null;
+  /**
+   * Older keys of the SAME event (e.g. a bank line told under its old
+   * composite key before it got a stable one): already told under any of
+   * them = not told again, on the bell and in the group.
+   */
+  dedupAliases?: string[];
   /** Only these people (still filtered by the two layers). */
   userIds?: string[];
   /** Never these (e.g. who did it: no need to tell them what they just did). */

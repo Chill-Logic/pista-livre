@@ -9,13 +9,18 @@ export const OPTIONS = preflight;
 
 const optString = (v: unknown): string | null =>
   typeof v === "string" && v.trim() ? v.trim() : null;
+/** Absent/empty = not sent (the server decides the fee); otherwise the number. */
+const optNumber = (v: unknown): number | null =>
+  v === undefined || v === null || v === "" ? null : Number(v);
 
 /**
- * POST /api/v1/debts/:id/payments {amount, paidAt, surcharge?, discount?,
- * barcode?, notes?} → 201 {paymentId, debt (detail)}. IK. A ledger entry — what
- * left the cashier (`amount`), with the part that was fine/interest
- * (`surcharge`, doesn't pay the debt down) and a discount (`discount`, pays down
- * without leaving). Abating more than what's left → 422 `fields.amount`; debt
+ * POST /api/v1/debts/:id/payments {amount, paidAt, installment?, surcharge?,
+ * discount?, barcode?, notes?} → 201 {paymentId, debt (detail)}. IK. A ledger
+ * entry — what left the cashier (`amount`), with the part that was
+ * fine/interest (`surcharge`, doesn't pay the debt down) and a discount
+ * (`discount`, pays down without leaving). Without `surcharge`, paying
+ * `installment` with more than it asks makes the excess the fee (server rule,
+ * same as the preview). Abating more than what's left → 422 `fields.amount`; debt
  * already settled → 409; boleto (linha digitável/código de barras) already paid
  * in ANY debt → 409 `fields.barcode`. Receipts: POST /documents
  * ownerType=DEBT_PAYMENT with `paymentId`. No gateway is touched.
@@ -34,7 +39,8 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
           {
             debtId: id,
             amount: Number(body.amount),
-            surcharge: Number(body.surcharge || 0),
+            surcharge: optNumber(body.surcharge),
+            installment: optNumber(body.installment),
             discount: Number(body.discount || 0),
             barcode: optString(body.barcode),
             paidAt: paidAt ? new Date(paidAt) : new Date(NaN),

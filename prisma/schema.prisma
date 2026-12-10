@@ -1124,6 +1124,10 @@ model Payment {
   // não de uma baixa manual nesta cobrança. Essas são refeitas a cada pix
   // lançado/excluído; as manuais e as do Asaas nunca são tocadas.
   settledByReceipt       Boolean        @default(false)
+  /// A linha do extrato do banco usada para dar esta baixa (conciliação do
+  /// pix). Única: o mesmo pix não quita duas cobranças. null = baixa sem
+  /// vínculo com o extrato (manual, Asaas, ou anterior a 12/2026).
+  bankKey                String?        @unique
   /// O link de pagamento desta cobrança oferece CARTÃO (juros por conta do
   /// pagador). Desligado por padrão; qualquer cobrança pode ligar (dono, 16/11).
   acceptsCard            Boolean        @default(false)
@@ -1229,6 +1233,10 @@ model RentReceipt {
   amount          Decimal  @db.Decimal(10, 2)
   receivedAt      DateTime // dia em que o pix caiu (data de calendário, UTC)
   notes           String?
+  /// A linha do extrato do banco que este pix é (conciliação). Única: a mesma
+  /// linha não vira dois pix registrados. null = lançado à mão ou antes do
+  /// vínculo existir (12/2026).
+  bankKey         String?  @unique
   createdByUserId String?
   createdAt       DateTime @default(now())
 
@@ -2199,11 +2207,20 @@ model StatementNote {
   // Nullable de propósito: null = ninguém classificou, false = o operador disse
   // que NÃO é interna (a distinção importa se um dia a heurística auto-marcar).
   internal            Boolean?
+  /// A marca `internal` foi gravada pelo sistema (transferência com o nosso
+  /// CNPJ dos dois lados), não por uma pessoa. A pessoa pode desmarcar.
+  internalAuto        Boolean             @default(false)
+  /// A chave composta antiga (dia|sentido|centavos|tipo|textos#n) desta linha,
+  /// quando ela passou a ter a chave estável do banco (`inter:<idTransacao>`).
+  /// Serve para achar a nota se o extrato completo cair e só a chave antiga
+  /// puder ser montada.
+  legacyKey           String?
   createdByUserId     String?
   createdAt           DateTime            @default(now())
   updatedAt           DateTime            @updatedAt
 
   @@unique([source, transactionKey])
+  @@index([source, legacyKey])
   @@index([companyId])
   @@map("statement_notes")
 }
