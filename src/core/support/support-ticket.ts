@@ -140,15 +140,80 @@ export const MENU_OPTIONS = [
   "Falar com a equipe",
 ] as const;
 
+const menuLines = () => MENU_OPTIONS.map((o, i) => `${i + 1}. ${o}`);
+const MENU_FOOTER = "É só responder com o número ou me dizer o que precisa.";
+
 /** The fixed menu (no AI): greeting, vague request, or "menu". */
 export function menuText(firstName: string | null): string {
   const hello = firstName ? `Oi, ${firstName}! ` : "Oi! ";
-  return [
-    `${hello}Sou o Estagiário da Pista Livre. Posso te ajudar com:`,
-    ...MENU_OPTIONS.map((o, i) => `${i + 1}. ${o}`),
-    "",
-    "É só responder com o número ou me dizer o que precisa.",
-  ].join("\n");
+  return [`${hello}Sou o Estagiário da Pista Livre. Posso te ajudar com:`, ...menuLines(), "", MENU_FOOTER].join("\n");
+}
+
+/** Where the AI wants the options shown: the system puts the numbered menu there. */
+export const MENU_MARKER = "[MENU]";
+
+/** A list line that is one of the menu's options, in the AI's own words. */
+const OPTION_HINTS = [/cobranc|pagar|boleto/, /extrato/, /reembolso/, /manutenc/, /pedidos/, /equipe|atendente|pessoa/];
+const LIST_LINE = /^\s*(?:[-*•·▪◦]|\d+[.)])\s+(.+)$/;
+
+/**
+ * The menu is ALWAYS the numbered one (a bare "6" then works). `[MENU]` in
+ * the AI's answer becomes the menu; a list the AI wrote with the options
+ * itself (bullets, its own wording) is swapped for the numbered one.
+ */
+export function withNumberedMenu(reply: string): string {
+  if (reply.includes(MENU_MARKER)) {
+    const block = ["Posso te ajudar com:", ...menuLines(), "", MENU_FOOTER].join("\n");
+    return reply
+      .replace(/\n*\s*\[MENU\]\s*\n*/, `\n\n${block}\n\n`)
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+  const lines = reply.split("\n");
+  for (let start = 0; start < lines.length; start++) {
+    if (!LIST_LINE.test(lines[start])) continue;
+    let end = start;
+    while (end + 1 < lines.length && LIST_LINE.test(lines[end + 1])) end++;
+    const items = lines.slice(start, end + 1).map((l) => fold(LIST_LINE.exec(l)?.[1] ?? ""));
+    const hits = OPTION_HINTS.filter((hint) => items.some((item) => hint.test(item))).length;
+    // The customer's own items (a charge, a request) carry values and dates: never the menu.
+    const plain = items.every((item) => !/\d/.test(item) && item.length <= 80);
+    if (hits >= 4 && plain) {
+      lines.splice(start, end - start + 1, ...menuLines());
+      return lines.join("\n");
+    }
+    start = end;
+  }
+  return reply;
+}
+
+const TEAM_WHO =
+  "(humano|humana|atendente|equipe|gerente|responsavel|operador|operadora|funcionario|funcionaria|suporte|dono|alguem da equipe|alguem de verdade|alguem real|pessoa de verdade|pessoa real|gente de verdade|uma pessoa|outra pessoa|alguem)";
+const TEAM_ASK_PATTERNS = [
+  // "equipe", "atendente", "humano" — alone
+  /^(equipe|atendente|atendimento|humano|pessoa|suporte|atendimento humano|falar com a equipe)$/,
+  // "quero falar com um humano", "posso conversar com alguém da equipe?"
+  new RegExp(`\\b(falar|fala|falo|conversar|converso|papo) com (o |a |um |uma |algum |alguma )?${TEAM_WHO}\\b`),
+  // "me passa pra um atendente", "chama alguém da equipe", "quero um humano"
+  new RegExp(
+    `\\b(chama|chamar|chame|passa|passar|transfere|transferir|encaminha|encaminhar|quero|queria|gostaria de|preciso de|cade|tem) (me )?(pra |para |com )?(o |a |um |uma |algum |alguma )?(humano|humana|atendente|equipe|gerente|responsavel|operador|operadora|alguem da equipe|alguem de verdade|pessoa de verdade|gente de verdade)\\b`,
+  ),
+  /\batendimento (humano|com (uma )?pessoa)\b/,
+  /\b(nao quero|chega de|cansei de|para de|nao aguento|nao gosto de) (falar com |conversar com )?(um |uma |o |a |esse |essa )?(robo|bot|maquina|ia|inteligencia artificial)\b/,
+];
+
+/**
+ * The customer wants a person, said any way ("quero falar com um humano",
+ * "me passa pra um atendente", "chega de robô"): the same as menu option 6,
+ * decided here and never left to the AI. "Não quero falar com atendente" is not.
+ */
+export function asksForTeam(text: string): boolean {
+  const t = fold(text);
+  if (!t || t.length > 200) return false;
+  if (/\bnao (quero|preciso|precisa|precisamos)( de)? (falar|conversar|chamar|um|uma|a|o)\b(?!.*\b(robo|bot|maquina)\b)/.test(t)) {
+    return false;
+  }
+  return TEAM_ASK_PATTERNS.some((p) => p.test(t));
 }
 
 /** "3" (right after the menu) → the option's words, which the AI then handles. */

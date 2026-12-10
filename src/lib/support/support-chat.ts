@@ -1,9 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import {
+  MENU_MARKER,
   MENU_OPTIONS,
+  asksForTeam,
   isGreeting,
   menuChoice,
   menuText,
+  withNumberedMenu,
   yesNo,
 } from "@/core/support/support-ticket";
 import { canonicalPhone } from "@/core/shared/phone";
@@ -54,8 +57,9 @@ const MANY_REPLY =
   "Oi! Sou o Estagiário da Pista Livre. Este número está em mais de um cadastro, então chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
 const TEAM_REPLY =
   "Pronto, chamei alguém da equipe. A pessoa continua com você por aqui assim que puder. Enquanto isso, se quiser, eu sigo ajudando com o que estiver ao meu alcance.";
-/** "equipe", "atendente", "quero falar com uma pessoa": straight to the team, no AI. */
-const ASKS_TEAM = /^\s*(equipe|atendente|atendimento|humano|pessoa|falar com (a equipe|algu[eé]m|uma pessoa|um atendente|atendente|humano))\s*[.!]*\s*$/i;
+/** Asked again while the team was already called. */
+const ALREADY_CALLED_REPLY =
+  "Já avisei a equipe, e alguém continua com você por aqui assim que puder. Enquanto isso, se quiser, eu sigo ajudando com o que estiver ao meu alcance.";
 const FAILED_REPLY = "Não consegui responder agora. Tente de novo em instantes.";
 
 /** The customer behind this phone: one exact match, or why not. */
@@ -242,8 +246,12 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
 
   // "3" after the menu = that option, said in words.
   const choice = !pending ? menuChoice(text) : null;
-  if (choice === MENU_OPTIONS[MENU_OPTIONS.length - 1] || ASKS_TEAM.test(text)) {
-    await escalate(ticket.id, "Pediu pelo menu para falar com a equipe");
+  // Option 6, or a person asked for in any words ("quero falar com um humano"):
+  // the same thing, decided here — never left to the AI.
+  const byMenu = choice === MENU_OPTIONS[MENU_OPTIONS.length - 1];
+  if (byMenu || (files.ids.length === 0 && asksForTeam(text))) {
+    if (ticket.status === "WAITING_TEAM") return answer(ticket.id, ALREADY_CALLED_REPLY);
+    await escalate(ticket.id, byMenu ? "Pediu pelo menu para falar com a equipe" : `Pediu para falar com a equipe: "${text.slice(0, 200)}"`);
     return answer(ticket.id, TEAM_REPLY);
   }
   return runCustomerAgent(ticket, customer, choice ?? text, files);
@@ -285,7 +293,9 @@ function customerPrompt(): string {
     "PEDIDOS (reembolso, manutenção, troca de óleo, chave pix): junte os dados conversando. Reembolso, manutenção e óleo EXIGEM o km do painel e a FOTO DO PAINEL (hodômetro) mandada aqui; peça se faltar. Os anexos da conversa vêm listados com anexo_id: use a foto em que se vê o painel como foto_painel_anexo_id e os recibos/notas como comprovantes. Quando tiver tudo, chame a ferramenta: ela NÃO grava, só monta o resumo; termine dizendo para ele responder \"sim\" para enviar ou dizer o que mudar. Nunca diga que já foi enviado antes do sim.",
     "Troca de óleo: se a locação é com óleo por conta do cliente, registrar_troca_de_oleo; senão, é pedido de manutenção preventiva para a equipe.",
     "EQUIPE: chame falar_com_a_equipe quando o cliente pedir uma pessoa, quando o assunto não estiver nas suas ferramentas (negociar dívida, contestar valor, devolução do veículo, acidente, multa de trânsito, contrato, documento, outro assunto da locadora), quando ele estiver insatisfeito ou quando você não conseguir resolver. Depois de chamar, diga que alguém da equipe continua por aqui.",
-    "FORA DO ESCOPO (assuntos que não são da locadora): diga em uma frase que só ajuda com a conta dele na Pista Livre.",
+    "Pedir uma pessoa, de QUALQUER jeito (humano, atendente, alguém da equipe, gerente, \"não quero falar com robô\"), é falar_com_a_equipe. NUNCA diga que não pode passar para uma pessoa nem que não fala com outras pessoas.",
+    "FORA DO ESCOPO (assuntos que não são da locadora): diga em uma frase que só ajuda com a conta dele na Pista Livre. Pedir a equipe nunca é fora do escopo.",
+    `MENU: nunca escreva você mesmo a lista do que pode fazer. Quando for mostrar as opções, ponha ${MENU_MARKER} sozinho numa linha: o sistema troca pelo menu numerado (o cliente responde com o número).`,
     "Diga \"veículo\", nunca \"moto\" (a não ser que o cliente fale assim).",
     "FORMATAÇÃO: mensagem curta de WhatsApp; no máximo *negrito* e listas com \"- \". Sem títulos, tabelas ou blocos de código. Datas em dd/mm/aaaa.",
   ].join("\n");
@@ -423,7 +433,7 @@ async function runCustomerAgent(
         }),
     });
     if (state.pending) await setPending(ticket.id, state.pending);
-    const reply = result.reply.trim() || (state.escalated ? TEAM_REPLY : FAILED_REPLY);
+    const reply = withNumberedMenu(result.reply.trim()) || (state.escalated ? TEAM_REPLY : FAILED_REPLY);
     // The team may have taken it while the AI thought: then the bot doesn't talk over them.
     const now = await prisma.supportTicket.findUnique({ where: { id: ticket.id }, select: { status: true } });
     if (now?.status === "HUMAN" || now?.status === "CLOSED") return SILENT;

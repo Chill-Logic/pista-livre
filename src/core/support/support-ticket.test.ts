@@ -9,6 +9,8 @@ import {
   isGreeting,
   isMenuMessage,
   menuChoice,
+  asksForTeam,
+  withNumberedMenu,
   menuText,
   protocolSequence,
   staleCloseReason,
@@ -78,6 +80,66 @@ describe("menu", () => {
     assert.equal(menuChoice(" 6. "), "Falar com a equipe");
     assert.equal(menuChoice("9"), null);
     assert.equal(menuChoice("3 reais"), null);
+  });
+});
+
+describe("pedido de pessoa, de qualquer jeito", () => {
+  it("vale como a opção 6", () => {
+    for (const text of [
+      "Quero falar com um humano",
+      "quero falar com uma pessoa",
+      "Posso conversar com alguém da equipe?",
+      "me passa pra um atendente",
+      "chama alguém da equipe",
+      "atendente",
+      "EQUIPE!",
+      "chega de robô",
+      "não quero falar com robô, quero gente",
+      "tem algum atendente?",
+      "atendimento humano por favor",
+      "quero falar com o gerente",
+    ]) {
+      assert.equal(asksForTeam(text), true, text);
+    }
+  });
+
+  it("o que não é pedido de pessoa fica com o estagiário", () => {
+    for (const text of [
+      "não preciso falar com atendente",
+      "quero pagar minha cobrança",
+      "a pessoa da oficina disse que tá pronto",
+      "quero falar com o estagiário",
+      "Quero falar sobre o veículo",
+    ]) {
+      assert.equal(asksForTeam(text), false, text);
+    }
+  });
+});
+
+describe("menu sempre numerado", () => {
+  it("[MENU] vira o menu numerado", () => {
+    const out = withNumberedMenu("Não entendi direito.\n[MENU]");
+    assert.match(out, /^Não entendi direito\.\n\nPosso te ajudar com:\n1\. Ver minhas cobranças/);
+    assert.match(out, /6\. Falar com a equipe\n\nÉ só responder com o número/);
+    assert.equal(isMenuMessage(out), true);
+  });
+
+  it("lista de opções escrita pela IA com marcadores vira a numerada", () => {
+    const out = withNumberedMenu(
+      "Se precisar, é só dizer:\n• Ver cobranças e pegar o link para pagar\n• Ver o extrato da locação\n• Pedir reembolso\n• Pedir manutenção\n• Ver seus pedidos\n• Falar com a equipe\n\nLembrando da foto.",
+    );
+    assert.equal(
+      out,
+      "Se precisar, é só dizer:\n1. Ver minhas cobranças e pegar o link para pagar\n2. Ver o extrato da minha locação\n3. Pedir reembolso\n4. Pedir manutenção\n5. Ver meus pedidos (reembolso e manutenção)\n6. Falar com a equipe\n\nLembrando da foto.",
+    );
+  });
+
+  it("outra lista (ex.: cobranças, os pedidos dele) fica como está", () => {
+    const charges = "Suas cobranças:\n- 10/12: R$ 450,00\n- 17/12: R$ 450,00";
+    assert.equal(withNumberedMenu(charges), charges);
+    const requests =
+      "Seus pedidos:\n- Reembolso do pneu, R$ 80 (pendente)\n- Manutenção do freio em 02/12 (aprovada)\n- Reembolso de óleo, R$ 45\n- Cobrança extra de 05/12";
+    assert.equal(withNumberedMenu(requests), requests);
   });
 });
 
