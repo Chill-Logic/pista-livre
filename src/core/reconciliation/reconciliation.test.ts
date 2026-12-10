@@ -4,6 +4,7 @@ import {
   dismissKey,
   LINE_TARGET,
   nameScore,
+  paymentDay,
   suggestReconciliations,
   type ReconInput,
 } from "./reconciliation";
@@ -27,10 +28,17 @@ const base = (): ReconInput => ({
     { id: "p-ruan", customerId: "ruan", rentalId: "r-ruan", rentalCode: "LOC-RUAN", amount: 85, dueDate: "2026-11-10", label: "Aluguel", channel: "manual" as const },
   ],
   recorded: [],
+  linked: new Set(),
   dismissed: new Set(),
 });
 
-const credit = (key: string, payerName: string, amount: number, date = "2026-11-10") => ({ key, payerName, amount, date });
+const credit = (key: string, payerName: string, amount: number, date = "2026-11-10", legacyKey: string | null = null) => ({
+  key,
+  legacyKey,
+  payerName,
+  amount,
+  date,
+});
 
 describe("nameScore", () => {
   it("nome do banco sem acento casa com o cadastro", () => {
@@ -76,7 +84,34 @@ describe("suggestReconciliations", () => {
     assert.equal(suggestReconciliations(input).length, 0);
   });
 
-  it("já registrado no dia e valor some sozinho — um por pix", () => {
+  it("linha ligada a um registro (bankKey) some — pela chave nova ou pela antiga", () => {
+    const input = {
+      ...base(),
+      credits: [credit("inter:1", "Ruan Soares Guimaraes", 100), credit("inter:2", "Ruan Soares Guimaraes", 100, "2026-11-10", "L2")],
+      linked: new Set(["inter:1", "L2"]),
+    };
+    assert.equal(suggestReconciliations(input).length, 0);
+  });
+
+  it("dois pix iguais no dia, um já conciliado pela ligação: o outro continua sugerido", () => {
+    const input = {
+      ...base(),
+      credits: [credit("inter:a", "Ruan Soares Guimaraes", 100), credit("inter:b", "Ruan Soares Guimaraes", 100)],
+      linked: new Set(["inter:a"]),
+      // The linked receipt is NOT in `recorded` (only unlinked records feed the fallback).
+      recorded: [],
+    };
+    const out = suggestReconciliations(input);
+    assert.deepEqual(out.map((s) => s.credit.key), ["inter:b"]);
+  });
+
+  it("dispensa gravada pela chave antiga continua valendo", () => {
+    const dismissed = new Set([dismissKey("L1", LINE_TARGET)]);
+    const input = { ...base(), credits: [credit("inter:1", "Ruan Soares Guimaraes", 100, "2026-11-10", "L1")], dismissed };
+    assert.equal(suggestReconciliations(input).length, 0);
+  });
+
+  it("recuo legado (registro sem ligação): já registrado no dia e valor some sozinho — um por pix", () => {
     const input = {
       ...base(),
       credits: [credit("a", "Ruan Soares Guimaraes", 100), credit("b", "Ruan Soares Guimaraes", 100)],
@@ -105,5 +140,15 @@ describe("suggestReconciliations", () => {
       credits: [credit("old", "Ruan Soares Guimaraes", 100, "2026-11-07"), credit("new", "Ruan Soares Guimaraes", 76, "2026-11-11")],
     };
     assert.deepEqual(suggestReconciliations(input).map((s) => s.credit.key), ["new", "old"]);
+  });
+});
+
+describe("paymentDay", () => {
+  it("data de calendário (meia-noite UTC) é o próprio dia", () => {
+    assert.equal(paymentDay(new Date("2026-11-10T00:00:00.000Z")), "2026-11-10");
+  });
+  it("instante é lido em Brasília (22h do dia 10 não vira dia 11)", () => {
+    assert.equal(paymentDay(new Date("2026-11-11T01:00:00.000Z")), "2026-11-10");
+    assert.equal(paymentDay(new Date("2026-11-10T15:00:00.000Z")), "2026-11-10");
   });
 });

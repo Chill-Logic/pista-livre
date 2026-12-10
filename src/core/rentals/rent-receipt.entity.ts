@@ -11,6 +11,8 @@ export interface RentReceipt {
   receivedAt: Date;
   notes: string | null;
   createdByUserId: string | null;
+  /** A linha do extrato do banco que este pix é (conciliação); null = lançado à mão. */
+  bankKey: string | null;
   createdAt: Date;
 }
 

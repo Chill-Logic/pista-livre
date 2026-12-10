@@ -199,7 +199,11 @@ import { SocketEventBus } from "./events/socket-event-bus.adapter";
 import { fieldCipher } from "./crypto/field-cipher";
 import { ReconciliationService } from "@/core/reconciliation/reconciliation.service";
 import { SearchIndexService } from "@/core/search/search-index.service";
-import { PrismaReconciliationData, PrismaReconciliationDismissals } from "./reconciliation/prisma-reconciliation";
+import {
+  PrismaBankLinks,
+  PrismaReconciliationData,
+  PrismaReconciliationDismissals,
+} from "./reconciliation/prisma-reconciliation";
 import { SearchService } from "@/core/search/search.service";
 import { findGuideSections, renderGuide } from "@/lib/ai-tools/system-guide";
 import { DocumentTextExtractor } from "./search/document-text-extractor";
@@ -821,6 +825,13 @@ function build(): Container {
     statements,
     new PrismaReconciliationData(prisma),
     new PrismaReconciliationDismissals(prisma),
+    new PrismaBankLinks(prisma),
+    {
+      registerReceipt: async (input) => {
+        await rentReceipts.register(input);
+      },
+      settleCharge: (paymentId, input) => billing.settleCharge(paymentId, input),
+    },
   );
   // Bell + push. No VAPID keys = push off, the bell still works.
   const notificationRepo = new PrismaNotificationRepository(prisma);

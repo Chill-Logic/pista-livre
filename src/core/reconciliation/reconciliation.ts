@@ -1,3 +1,4 @@
+import { calendarPartsInBrasilia } from "@/core/shared/date";
 import { similarity } from "@/core/shared/fuzzy";
 
 /**
@@ -6,14 +7,17 @@ import { similarity } from "@/core/shared/fuzzy";
  * the open charge of the same value, or the "pix recebido" of a daily rental —
  * and a person confirms. Nothing is settled here. A pair the person dismissed
  * ("não é este") never comes back; a line they ignored ("ignorar este pix")
- * neither. A suggestion already done (receipt or settlement on that day and
- * value) disappears by itself. Pure: no database, no clock.
+ * neither. A line already reconciled — a receipt or a settlement that RECORDS
+ * that bank line (`bankKey`) — disappears by itself. Pure: no database, no
+ * clock.
  */
 
 /** A credit of the bank statement (only incoming money is reconciled). */
 export interface BankCredit {
   /** Stable key of the line in the bank (the same the statement notes use). */
   key: string;
+  /** The old composite key of the same line (dismissals saved before Dec/2026). */
+  legacyKey: string | null;
   date: string; // YYYY-MM-DD
   amount: number;
   /** Who paid, as the bank says (the Inter masks the CPF, the name comes). */
@@ -47,7 +51,11 @@ export interface ReconOpenCharge {
   channel: "asaas" | "manual";
 }
 
-/** Money already recorded (a receipt, a settled charge): the "done" check. */
+/**
+ * Money recorded WITHOUT a link to a bank line (a receipt typed by hand, a
+ * settlement from before Dec/2026). Only the legacy fallback reads these — see
+ * `legacyAlreadyRecorded`.
+ */
 export interface ReconRecorded {
   customerId: string;
   date: string; // YYYY-MM-DD
@@ -90,7 +98,10 @@ export interface ReconInput {
   customers: ReconCustomer[];
   rentals: ReconRental[];
   openCharges: ReconOpenCharge[];
+  /** Records with no bank line (legacy fallback only). */
   recorded: ReconRecorded[];
+  /** Bank keys already tied to a receipt/settlement: those lines are done. */
+  linked: Set<string>;
   /** `${bankKey}|${targetKey}` pairs dismissed, and `${bankKey}|line` for ignored lines. */
   dismissed: Set<string>;
 }
@@ -108,6 +119,50 @@ export function nameScore(payer: string, customer: string): number {
 
 const sameMoney = (a: number, b: number) => Math.abs(a - b) < CENT;
 
+/** Dismissed under the line's key or under its old composite key (saved before Dec/2026). */
+const isDismissed = (dismissed: Set<string>, credit: BankCredit, targetKey: string) =>
+  dismissed.has(dismissKey(credit.key, targetKey)) ||
+  (credit.legacyKey !== null && dismissed.has(dismissKey(credit.legacyKey, targetKey)));
+
+/**
+ * The calendar day of a payment/receipt date, as the operation sees it.
+ * Calendar dates are stored at midnight UTC (a typed "paid on" day, the
+ * Asaas `paymentDate`): their UTC day IS the day. Anything else is an instant
+ * (a settlement stamped `new Date()`, a card payment) and its day is the one
+ * in Brasília — read in UTC, a payment at 22h would land on the next day and
+ * miss the pix of that night.
+ */
+export function paymentDay(date: Date): string {
+  const iso = date.toISOString();
+  if (iso.endsWith("T00:00:00.000Z")) return iso.slice(0, 10);
+  const { year, month, day } = calendarPartsInBrasilia(date);
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * LEGACY FALLBACK — only for lines with no bank link. Before Dec/2026 a
+ * reconciliation did not record which bank line it used, so "already done"
+ * was guessed: a receipt/settlement of the same customer, day and value
+ * (each one used once — two pix of R$ 100 and one receipt = one still open).
+ * Linked records never get here (`recorded` only has the unlinked ones), so
+ * this guess shrinks to old records and to receipts typed by hand. Do not
+ * extend it: the link (`bankKey`) is the rule.
+ */
+function legacyAlreadyRecorded(
+  recorded: ReconRecorded[],
+  used: Set<number>,
+  customerId: string,
+  credit: BankCredit,
+): boolean {
+  const at = recorded.findIndex(
+    (r, i) =>
+      !used.has(i) && r.customerId === customerId && r.date === credit.date && sameMoney(r.amount, credit.amount),
+  );
+  if (at < 0) return false;
+  used.add(at);
+  return true;
+}
+
 /** Customers whose name matches the payer; ties within a hair all come (homonyms). */
 function matchCustomers(payer: string, customers: ReconCustomer[]): ReconCustomer[] {
   const scored = customers
@@ -121,21 +176,15 @@ function matchCustomers(payer: string, customers: ReconCustomer[]): ReconCustome
 
 export function suggestReconciliations(input: ReconInput): ReconSuggestion[] {
   const out: ReconSuggestion[] = [];
-  // Two pix of R$ 100 on the same day and one receipt: one is done, one is not.
   const used = new Set<number>();
   for (const credit of input.credits) {
     if (credit.amount <= 0 || !credit.payerName.trim()) continue;
-    if (input.dismissed.has(dismissKey(credit.key, LINE_TARGET))) continue;
+    // Already reconciled: a receipt/settlement records this very line.
+    if (input.linked.has(credit.key) || (credit.legacyKey !== null && input.linked.has(credit.legacyKey))) continue;
+    if (isDismissed(input.dismissed, credit, LINE_TARGET)) continue;
 
     for (const customer of matchCustomers(credit.payerName, input.customers)) {
-      const recordedAt = input.recorded.findIndex(
-        (r, i) =>
-          !used.has(i) && r.customerId === customer.id && r.date === credit.date && sameMoney(r.amount, credit.amount),
-      );
-      if (recordedAt >= 0) {
-        used.add(recordedAt);
-        continue;
-      }
+      if (legacyAlreadyRecorded(input.recorded, used, customer.id, credit)) continue;
 
       const charges = input.openCharges
         .filter((c) => c.customerId === customer.id)
@@ -169,7 +218,7 @@ export function suggestReconciliations(input: ReconInput): ReconSuggestion[] {
         if (oldest) targets.push(settle(oldest, false));
       }
 
-      const open = targets.filter((t) => !input.dismissed.has(dismissKey(credit.key, t.key)));
+      const open = targets.filter((t) => !isDismissed(input.dismissed, credit, t.key));
       if (open.length === 0) continue;
       const first = open[0];
       const confidence = first.kind === "receipt" || first.exact ? "high" : "medium";
