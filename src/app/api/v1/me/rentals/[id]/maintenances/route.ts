@@ -6,6 +6,7 @@ import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
 import { attachMaintenanceOdometer, odometerPhotoError } from "@/lib/maintenances/odometer";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { filesOf, ownOpenRental, readForm } from "../../../me-write";
+import { customerRegisteredPaidBy } from "@/core/maintenances/maintenance-payer";
 
 export const OPTIONS = preflight;
 
@@ -74,6 +75,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       cost,
       description,
       performedByCustomerId: customer.id,
+      paidBy: customerRegisteredPaidBy(rental.maintenanceRule),
     });
     if (photo) {
       await attachMaintenanceOdometer(

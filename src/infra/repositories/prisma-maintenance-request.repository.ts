@@ -12,6 +12,7 @@ import type {
   MaintenanceRequestRepository,
   UpdateMaintenanceRequestData,
 } from "@/core/maintenance-requests/maintenance-request.repository";
+import { paidByCustomer, type MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
 
 type Row = Prisma.MaintenanceRequestGetPayload<Record<string, never>>;
 
@@ -24,7 +25,7 @@ const VIEW_INCLUDE = {
       id: true,
       performedAt: true,
       cost: true,
-      performedByCustomerId: true,
+      paidBy: true,
       reimbursementRequests: {
         select: { id: true, status: true, amount: true },
         orderBy: { createdAt: "desc" as const },
@@ -155,9 +156,7 @@ export class PrismaMaintenanceRequestRepository implements MaintenanceRequestRep
             id: row.maintenance.id,
             performedAt: row.maintenance.performedAt,
             cost: row.maintenance.cost?.toNumber() ?? null,
-            // Paid by the customer: registered by him, or refunded to him.
-            paidByCustomer:
-              row.maintenance.performedByCustomerId !== null || row.maintenance.reimbursementRequests.length > 0,
+            paidByCustomer: paidByCustomer(row.maintenance.paidBy as MaintenancePaidBy),
             reimbursement: row.maintenance.reimbursementRequests[0]
               ? {
                   id: row.maintenance.reimbursementRequests[0].id,

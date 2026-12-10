@@ -54,6 +54,18 @@ describe("revisão do contrato antes de enviar", () => {
     assert.deepEqual(codes(html, facts), []);
   });
 
+  it("condutor adicional que não aparece no texto bloqueia (rascunho congelado antes dele)", () => {
+    const facts = {
+      ...CLEITON, rate: 450, ratePeriod: "WEEKLY" as const, endDate: null, cautionTotal: null,
+      additionalDriverNames: ["José Antônio Lima"],
+    };
+    const without = "<p>3.1. O valor é de R$ 450,00 por semana, pago por pix.</p>";
+    assert.deepEqual(codes(without, facts), ["missing_driver"]);
+    // Uppercase and without accents in the text still counts.
+    const withIt = `${without}<p>Condutor adicional: JOSE ANTONIO  LIMA</p>`;
+    assert.deepEqual(codes(withIt, facts), []);
+  });
+
   it("o resumo fala o combinado da locação", () => {
     const summary = Object.fromEntries(contractSummary(CLEITON).map((i) => [i.label, i.value]));
     assert.equal(summary.Valor, "R$ 1.800,00 por mês");

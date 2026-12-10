@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { CUSTOMER_DEBT_ORIGINS } from "@/core/customer-debts/customer-debt.entity";
 import { MAINTENANCE_SERVICES, MAINTENANCE_TYPES } from "@/core/maintenances/maintenance.entity";
+import {
+  MAINTENANCE_PAID_BY,
+  MAINTENANCE_PAID_BY_LABELS,
+  type MaintenancePaidBy,
+} from "@/core/maintenances/maintenance-payer";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { ValidationError } from "@/core/shared/errors";
 import { env } from "@/infra/config/env";
@@ -56,6 +61,7 @@ async function savedMaintenance(id: string) {
       cost: true,
       mileage: true,
       provider: true,
+      paidBy: true,
       vehicle: { select: { plate: true } },
       rental: { select: { code: true, customer: { select: { name: true } } } },
     },
@@ -68,6 +74,7 @@ async function savedMaintenance(id: string) {
     custo: m.cost != null ? Number(m.cost) : null,
     km: m.mileage ?? null,
     oficina: m.provider || null,
+    quem_pagou: MAINTENANCE_PAID_BY_LABELS[m.paidBy],
     observacao: "É o que ficou gravado: repita isto na resposta (não deduza nada além).",
   };
 }
@@ -116,6 +123,7 @@ const registerSchema = z.object({
   custo: z.number().min(0).max(1_000_000).optional(),
   oficina: z.string().trim().max(160).optional(),
   descricao: z.string().trim().max(2000).optional(),
+  quem_pagou: z.enum(MAINTENANCE_PAID_BY).optional(),
   anexos: fileList(MAINTENANCE_FILE_KINDS),
   mesmo_que_pareca_repetida: z.boolean().optional(),
   pedido_id: z.string().trim().min(1).max(60).optional(),
@@ -131,6 +139,7 @@ const adjustSchema = z.object({
   custo: z.number().min(0).max(1_000_000).optional(),
   oficina: z.string().trim().max(160).optional(),
   descricao: z.string().trim().max(2000).optional(),
+  quem_pagou: z.enum(MAINTENANCE_PAID_BY).optional(),
   /** Rental of the SAME vehicle (= the customer); "" or "nenhuma" unlinks. */
   locacao_id: z.string().trim().max(60).optional(),
   anexos: fileList(MAINTENANCE_FILE_KINDS),
@@ -193,7 +202,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "registrar_manutencao",
     title: "Registrar manutenção",
-    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km do painel e a FOTO DO PAINEL (anexo tipo painel-hodometro) — os dois OBRIGATÓRIOS; se faltarem, peça antes de propor (com pedido_id, o km e a foto do pedido valem) —, custo (o que a empresa pagou/reembolsou), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. Pagamento que não é serviço no veículo (vistoria do seguro, taxa, documento, despachante, multa paga pela empresa) NÃO é manutenção: use lancar_despesa. ${CONFIRM_NOTE}`,
+    description: `Registra uma manutenção feita (inclusive retroativa) num veículo: veículo (placa ou id), locação (código LOC-… da época, opcional — confira com buscar_locacoes), data AAAA-MM-DD, tipo (Preventiva, Corretiva, Revisão, Outra), serviços (${MAINTENANCE_SERVICES.join(", ")}), especificação por serviço (ex.: {"FLUIDS": "Óleo Motul 20W50"}), km do painel e a FOTO DO PAINEL (anexo tipo painel-hodometro) — os dois OBRIGATÓRIOS; se faltarem, peça antes de propor (com pedido_id, o km e a foto do pedido valem) —, custo, quem pagou a oficina (quem_pagou: COMPANY padrão; CUSTOMER_REIMBURSABLE quando o cliente pagou e pode ser reembolsado; CUSTOMER quando o cliente pagou sem reembolso), oficina, descrição e anexos (recibo, nota, comprovante: anexo_id + tipo). Antes de propor, procura no veículo uma manutenção igual (mesmo dia e valor: recusa) ou parecida (até ${SIMILAR_WINDOW_DAYS} dias, mesmo valor ou serviço: mostra na prévia) — se a pessoa disser que é outra, chame de novo com mesmo_que_pareca_repetida. Valores vêm do recibo ou do que a pessoa disse; nunca invente. Se a pessoa pede o registro mas não sabe o que foi feito, proponha já com o tipo que ela disse (manutenção sem detalhe = Corretiva ou Outra), serviço OTHER e na descrição o que se sabe (quem fez, pix ou valor citado) — não pergunte de novo o que foi feito; ela completa depois com ajustar_manutencao. Pagamento que não é serviço no veículo (vistoria do seguro, taxa, documento, despachante, multa paga pela empresa) NÃO é manutenção: use lancar_despesa. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -209,6 +218,11 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         custo: { type: "number", description: "Em reais" },
         oficina: { type: "string" },
         descricao: { type: "string" },
+        quem_pagou: {
+          type: "string",
+          enum: [...MAINTENANCE_PAID_BY],
+          description: "Quem pagou a oficina: COMPANY (a empresa, padrão), CUSTOMER (o cliente, sem reembolso — ex.: óleo quando o cliente cuida do óleo) ou CUSTOMER_REIMBURSABLE (o cliente pagou e pode ser reembolsado)",
+        },
         anexos: {
           type: "array",
           items: {
@@ -292,6 +306,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           Custo: data.custo != null ? brl(data.custo) : null,
           Oficina: data.oficina || null,
           Descrição: data.descricao || null,
+          "Quem pagou": MAINTENANCE_PAID_BY_LABELS[data.quem_pagou ?? "COMPANY"],
           Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
           "Resolve o pedido": request
             ? `"${request.description}" de ${day(request.createdAt)} (copia o km ${request.mileage.toLocaleString("pt-BR")} se faltar e a foto do painel)`
@@ -312,6 +327,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
             cost: data.custo ?? null,
             provider: data.oficina ?? "",
             description: data.descricao ?? "",
+            paidBy: data.quem_pagou ?? "COMPANY",
           },
           files,
           requestId: request?.id ?? null,
@@ -343,7 +359,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
   {
     name: "ajustar_manutencao",
     title: "Ajustar manutenção já registrada",
-    description: `Corrige ou completa uma manutenção JÁ registrada (a que você acabou de registrar, ou achada com buscar_manutencoes): manutencao_id + só os campos que mudam — data AAAA-MM-DD, tipo, serviços (substitui a lista), especificações, km (ex.: o do painel na foto), custo, oficina, descrição, locacao_id (liga a manutenção a uma locação DO MESMO veículo = ao cliente; "nenhuma" desliga) — e anexos novos para guardar nela (anexo_id + tipo: recibo, nota-fiscal, painel-hodometro, foto…). Não troca o veículo (isso é excluir e registrar de novo, na tela). Para cobrar a manutenção do cliente, use depois lancar_debito_cliente com manutencao_id. Use em vez de dizer que não dá para alterar. ${CONFIRM_NOTE}`,
+    description: `Corrige ou completa uma manutenção JÁ registrada (a que você acabou de registrar, ou achada com buscar_manutencoes): manutencao_id + só os campos que mudam — data AAAA-MM-DD, tipo, serviços (substitui a lista), especificações, km (ex.: o do painel na foto), custo, quem pagou (quem_pagou), oficina, descrição, locacao_id (liga a manutenção a uma locação DO MESMO veículo = ao cliente; "nenhuma" desliga) — e anexos novos para guardar nela (anexo_id + tipo: recibo, nota-fiscal, painel-hodometro, foto…). Não troca o veículo (isso é excluir e registrar de novo, na tela). Para cobrar a manutenção do cliente, use depois lancar_debito_cliente com manutencao_id. Use em vez de dizer que não dá para alterar. ${CONFIRM_NOTE}`,
     kind: "write",
     channels: ["chat", "mcp"],
     inputSchema: {
@@ -358,6 +374,11 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         custo: { type: "number", description: "Em reais" },
         oficina: { type: "string" },
         descricao: { type: "string" },
+        quem_pagou: {
+          type: "string",
+          enum: [...MAINTENANCE_PAID_BY],
+          description: "Quem pagou a oficina: COMPANY (a empresa, padrão), CUSTOMER (o cliente, sem reembolso — ex.: óleo quando o cliente cuida do óleo) ou CUSTOMER_REIMBURSABLE (o cliente pagou e pode ser reembolsado)",
+        },
         locacao_id: { type: "string", description: "Id da locação (do mesmo veículo) — ou \"nenhuma\" para desligar" },
         anexos: {
           type: "array",
@@ -412,6 +433,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         cost: data.custo ?? money(current.cost),
         provider: data.oficina ?? current.provider ?? "",
         description: data.descricao ?? current.description ?? "",
+        paidBy: (data.quem_pagou ?? current.paidBy) as MaintenancePaidBy,
       };
       const servicesText = (list: string[], spec: Record<string, string>) =>
         list.map((s) => `${MAINTENANCE_SERVICE_LABELS[s] ?? s}${spec[s] ? ` (${spec[s]})` : ""}`).join(", ");
@@ -428,6 +450,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
         ],
         ["Oficina", show(current.provider), show(next.provider)],
         ["Descrição", show(current.description), show(next.description)],
+        ["Quem pagou", MAINTENANCE_PAID_BY_LABELS[current.paidBy], MAINTENANCE_PAID_BY_LABELS[next.paidBy]],
         ["Locação", rentalText(current.rental), rentalText(nextRental === undefined ? current.rental : nextRental)],
       ];
       const changed = changes.filter(([, before, after]) => before !== after);

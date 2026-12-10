@@ -50,12 +50,14 @@ function setup(withSinistro = true) {
   const rentalRepo = {
     findById: async (id: string) => rentals.get(id) ?? null,
     listByCustomer: async () => [...rentals.values()],
-    setRentCredits: async (id: string, credits: Rental["rentCredits"]) => {
-      const r = { ...rentals.get(id)!, rentCredits: credits } as Rental;
-      rentals.set(id, r);
-      return r;
+    updateJsonFields: async (id: string, mutate: (r: Rental) => { rentCredits?: Rental["rentCredits"] } | null) => {
+      const patch = mutate(rentals.get(id)!);
+      if (patch?.rentCredits) rentals.set(id, { ...rentals.get(id)!, rentCredits: patch.rentCredits } as Rental);
+      return rentals.get(id)!;
     },
   };
+  const setCredits = (id: string, mutate: (c: Rental["rentCredits"]) => Rental["rentCredits"]) =>
+    rentals.set(id, { ...rentals.get(id)!, rentCredits: mutate(rentals.get(id)!.rentCredits) } as Rental);
   const debtRepo = {
     create: async (data: Omit<CustomerDebt, "id" | "createdAt">) => {
       const d = { ...data, id: `d${++seq}`, createdAt: new Date() } as CustomerDebt;
@@ -70,6 +72,21 @@ function setup(withSinistro = true) {
     findById: async (id: string) => debts.get(id) ?? null,
     listByCustomer: async () => [...debts.values()],
     delete: async (id: string) => void debts.delete(id),
+    // The transaction of the real repository: both writes or none.
+    createWithRentCredit: async (
+      data: Omit<CustomerDebt, "id" | "createdAt">,
+      rentalId: string,
+      credit: Rental["rentCredits"][number],
+    ) => {
+      const d = { ...data, id: `d${++seq}`, createdAt: new Date() } as CustomerDebt;
+      debts.set(d.id, d);
+      setCredits(rentalId, (c) => [...c, { ...credit, debtId: d.id }]);
+      return d;
+    },
+    deleteWithRentCredit: async (id: string, rentalId: string, creditId: string) => {
+      setCredits(rentalId, (c) => c.filter((x) => x.id !== creditId));
+      debts.delete(id);
+    },
     listPayments: async () => [] as CustomerDebtPayment[],
   };
   const service = new CustomerDebtService(

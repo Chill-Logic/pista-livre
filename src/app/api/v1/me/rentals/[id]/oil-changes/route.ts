@@ -52,6 +52,8 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
     cost: null,
     description: "Troca de óleo (registrada pelo cliente)",
     performedByCustomerId: customer.id,
+    // CUSTOMER_OIL rule: the customer pays the oil, no reimbursement.
+    paidBy: "CUSTOMER",
   });
   await attachMaintenanceOdometer(
     maintenance.id,

@@ -1,5 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
+import { isRealCustomer } from "@/core/customers/counts-in-metrics";
 import type { DomainEvent } from "@/core/shared/domain-events";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 
 /** Statuses where the rental is real (not a draft, not given up). */
 const LIVE_RENTAL = (status: string) =>
@@ -65,7 +67,7 @@ export class AsaasCustomerAutolink {
       where: { id: customerId },
       select: { asaasCustomerId: true, isTest: true },
     });
-    if (!c?.asaasCustomerId || c.isTest) return;
+    if (!c?.asaasCustomerId || !isRealCustomer(c)) return;
     try {
       await this.applyTemplate(customerId, ratePeriod);
     } catch (error) {
@@ -75,7 +77,7 @@ export class AsaasCustomerAutolink {
 
   private async ensure(customerIds: string[]): Promise<void> {
     const pending = await this.db.customer.findMany({
-      where: { id: { in: [...new Set(customerIds)] }, asaasCustomerId: null, isTest: false },
+      where: { id: { in: [...new Set(customerIds)] }, asaasCustomerId: null, ...REAL_CUSTOMER },
       select: { id: true },
     });
     for (const { id } of pending) {

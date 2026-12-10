@@ -2,6 +2,7 @@ import type { RatePeriod } from "../vehicles/vehicle.entity";
 import type { Rental, RentBillingTiming } from "./rental.entity";
 import { billingStartOf } from "./rental.entity";
 import { dueDayFor } from "../shared/business-day";
+import { CONTRACT_WEEKS_PER_PERIOD } from "../shared/period-conversions";
 
 /**
  * Trecho da linha do tempo de valores da locação: a partir de `from`, vale
@@ -36,13 +37,8 @@ const utcDay = (d: Date) =>
   new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY_MS);
 
-/** Quantas semanas cabem num período (para comparar unidades diferentes). */
-const WEEKS_PER: Record<RatePeriod, number> = {
-  DAILY: 1 / 7,
-  WEEKLY: 1,
-  MONTHLY: 52 / 12,
-  YEARLY: 52,
-};
+/** Quantas semanas cabem num período (convenção do contrato: mês = 52/12 semanas). */
+const WEEKS_PER = CONTRACT_WEEKS_PER_PERIOD;
 
 /** Os trechos da locação, em ordem; sem nenhum, um só com o valor atual. */
 export function rateSegmentsOf(rental: Rental): RateSegment[] {
@@ -60,6 +56,29 @@ export function rateSegmentsOf(rental: Rental): RateSegment[] {
   return [...rental.rateSegments]
     .map((s) => normalizeSegment(s, rental.ratePeriod))
     .sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/**
+ * Os trechos gravados, normalizados e em ordem (sem nenhum, lista vazia).
+ * `fallbackPeriod` só vale para trechos antigos sem periodicidade própria.
+ */
+export function normalizeSegments(raw: RateSegment[], fallbackPeriod: RatePeriod): RateSegment[] {
+  return [...raw].map((s) => normalizeSegment(s, fallbackPeriod)).sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/**
+ * Valor e periodicidade VIGENTES no dia `todayKey` (yyyy-mm-dd, Brasília):
+ * o último trecho que já começou (antes do 1º, vale o 1º). É o que o domínio
+ * chama de `rental.rate`/`ratePeriod` — derivado na leitura, nunca uma cópia
+ * que um job precisa manter em dia.
+ */
+export function currentRateOf(
+  segments: RateSegment[],
+  todayKey: string,
+): { rate: number; ratePeriod: RatePeriod } {
+  let current = segments[0];
+  for (const seg of segments) if (seg.from <= todayKey) current = seg;
+  return { rate: current.rate, ratePeriod: current.ratePeriod };
 }
 
 /** Trecho gravado antes da periodicidade/unidade própria (`debtSharePerWeek`). */

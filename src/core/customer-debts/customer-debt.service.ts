@@ -214,12 +214,11 @@ export class CustomerDebtService {
     // o valor volta para a locação — nunca fica em dois lugares nem em nenhum.
     const origin = transferOrigin(await this.rentals.listByCustomer(debt.customerId), id);
     if (origin) {
-      await this.rentals.setRentCredits(
-        origin.rental.id,
-        origin.rental.rentCredits.filter((c) => c.id !== origin.credit.id),
-      );
+      // One transaction: never the debt without the credit or vice versa.
+      await this.repo.deleteWithRentCredit(id, origin.rental.id, origin.credit.id);
+    } else {
+      await this.repo.delete(id);
     }
-    await this.repo.delete(id);
     return debt;
   }
 
@@ -258,38 +257,29 @@ export class CustomerDebtService {
     const today = todayISOInBrasilia();
     const startsAt = input.startsAt?.trim() || today;
     const endDay = (rental.endDate ?? new Date()).toISOString().slice(0, 10);
-    const debt = await this.repo.create({
-      customerId: rental.customer.id,
-      ...validate({
-        origin: "SETTLEMENT",
-        description: `Saldo de aluguel da ${rental.code}`,
+    // One transaction: without the credit the debt would double the balance.
+    return this.repo.createWithRentCredit(
+      {
+        customerId: rental.customer.id,
+        ...validate({
+          origin: "SETTLEMENT",
+          description: `Saldo de aluguel da ${rental.code}`,
+          amount,
+          incurredAt: endDay,
+          startsAt,
+          notes: input.notes,
+        }),
+        createdByUserId,
+      },
+      rental.id,
+      {
+        id: randomUUID(),
+        date: today,
         amount,
-        incurredAt: endDay,
-        startsAt,
-        notes: input.notes,
-      }),
-      createdByUserId,
-    });
-    try {
-      await this.rentals.setRentCredits(
-        rental.id,
-        [
-          ...rental.rentCredits,
-          {
-            id: randomUUID(),
-            date: today,
-            amount,
-            reason: "Saldo transferido para débito do cliente",
-            showInReport: true,
-            debtId: debt.id,
-          },
-        ].sort((a, b) => a.date.localeCompare(b.date)),
-      );
-    } catch (err) {
-      await this.repo.delete(debt.id); // sem o desconto, o débito duplicaria o saldo
-      throw err;
-    }
-    return debt;
+        reason: "Saldo transferido para débito do cliente",
+        showInReport: true,
+      },
+    );
   }
 
   /** Pagamento direto (à vista, fora da diária). Pagar mais do que falta é barrado. */

@@ -8,6 +8,7 @@ import {
 import { dismissKey, paymentDay } from "@/core/reconciliation/reconciliation";
 import { ConflictError } from "@/core/shared/errors";
 import { paymentPurposeLabel } from "@/lib/labels";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 
 /** Rentals that can still receive a pix (active or being contracted). */
 const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] as const;
@@ -29,7 +30,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
   async load(since: string) {
     const from = new Date(`${since}T00:00:00Z`);
     const [customers, rentals, open, receipts, settled] = await Promise.all([
-      this.prisma.customer.findMany({ where: { isTest: false }, select: { id: true, name: true } }),
+      this.prisma.customer.findMany({ where: REAL_CUSTOMER, select: { id: true, name: true } }),
       this.prisma.rental.findMany({
         where: { status: { in: [...LIVE, ...ENDED] } },
         select: { id: true, code: true, customerId: true, ratePeriod: true, status: true, vehicle: { select: { plate: true } } },

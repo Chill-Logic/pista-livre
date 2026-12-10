@@ -60,6 +60,14 @@ export interface RentalHandoverData {
   handoverWithoutInspection: boolean | null;
 }
 
+/** The Json lists `updateJsonFields` writes (absent = unchanged). */
+export interface RentalJsonPatch {
+  billingWaivedDays?: WaivedDay[];
+  rentCredits?: RentCredit[];
+  additionalDrivers?: AdditionalDriver[];
+  rateSegments?: RateSegment[];
+}
+
 export interface RentalRepository {
   create(data: CreateRentalData): Promise<Rental>;
   findById(id: string): Promise<Rental | null>;
@@ -68,6 +76,8 @@ export interface RentalRepository {
   listByCustomer(customerId: string): Promise<Rental[]>;
   /** The rentals holding a vehicle (any of `statuses`), newest first — except `exceptId`. */
   findOpenByVehicle(vehicleId: string, statuses: readonly RentalStatus[], exceptId?: string): Promise<Rental[]>;
+  /** SYSTEM rentals in one of these statuses (the ones that hold a vehicle). */
+  listOpenSystem(statuses: readonly RentalStatus[]): Promise<Rental[]>;
   /** Active rentals for the given vehicles (to show who is renting each). */
   findActiveByVehicleIds(vehicleIds: string[]): Promise<Rental[]>;
   /** All ACTIVE rentals (for revenue/dashboard). */
@@ -92,17 +102,22 @@ export interface RentalRepository {
   clearPendingFirstCharge(id: string): Promise<void>;
   /** Dias da semana sem cobrança na diária (0=Dom..6=Sáb). */
   setBillingSkipWeekdays(id: string, weekdays: number[]): Promise<Rental>;
-  /** Dias específicos abonados na diária (substitui a lista). */
-  setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental>;
-  setRentCredits(id: string, credits: RentCredit[]): Promise<Rental>;
-  /** Troca a lista de condutores adicionais (só cresce; ver `additional-drivers.ts`). */
-  setAdditionalDrivers(id: string, drivers: AdditionalDriver[]): Promise<Rental>;
-  /** Troca a linha do tempo de valores e o valor vigente hoje. */
-  setRateSegments(
-    id: string,
-    segments: RateSegment[],
-    current: { rate: number; ratePeriod: RatePeriod },
-  ): Promise<Rental>;
+  /**
+   * Read-modify-write of the rental's Json lists (abonos, descontos,
+   * condutores, linha do tempo de valores) WITHOUT lost updates: reads the
+   * rental, asks `mutate` for the new lists (null = nothing to change; it may
+   * throw a validation error) and writes only if nobody wrote in between
+   * (optimistic `version`); otherwise re-reads and asks again (short retry),
+   * then gives up with a 409. Writing `rateSegments` also writes the stored
+   * current rate/period in the same update.
+   */
+  updateJsonFields(id: string, mutate: (rental: Rental) => RentalJsonPatch | null): Promise<Rental>;
+  /**
+   * Refreshes ONLY the stored copy of the current rate/period (for SQL
+   * readers) when a scheduled value segment starts today; never touches the
+   * segments. Returns the new period when it changed, else null.
+   */
+  refreshStoredCurrentRate(id: string): Promise<{ ratePeriod: RatePeriod } | null>;
   /** De quando a conciliação da diária conta (null = 1ª cobrança). */
   setRentReconcileFrom(id: string, from: Date | null): Promise<Rental>;
   /** Records the vehicle handover (date, who, the exit inspection or none). */

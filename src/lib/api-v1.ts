@@ -150,6 +150,8 @@ function corsHeaders(req: Request): Record<string, string> {
     "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Authorization,Content-Type,Idempotency-Key,X-Client-Mode",
     "Access-Control-Max-Age": "600",
+    // Non-blocking notice of a successful write (URI-encoded text).
+    "Access-Control-Expose-Headers": "X-Warning",
     Vary: "Origin",
   };
 }

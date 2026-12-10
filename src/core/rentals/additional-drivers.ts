@@ -53,6 +53,16 @@ interface Deps {
   now?: () => Date;
 }
 
+/** Shown when the driver went in but the contract draft could not be redone. */
+export const DRAFT_NOT_REBUILT_WARNING =
+  "O condutor foi incluído, mas o rascunho do contrato desta locação não foi refeito. Abra o contrato e refaça o rascunho a partir do modelo antes de gerar: a revisão bloqueia o contrato sem o condutor.";
+
+export interface AddDriverResult {
+  rental: Rental;
+  /** Set when the draft rebuild failed (the inclusion itself stands). */
+  warning: string | null;
+}
+
 export class AdditionalDriverService {
   constructor(private readonly deps: Deps) {}
 
@@ -91,7 +101,7 @@ export class AdditionalDriverService {
     return { rental, customer, startsAt, feeAmount };
   }
 
-  async add(rentalId: string, input: AddAdditionalDriverInput, userId: string | null): Promise<Rental> {
+  async add(rentalId: string, input: AddAdditionalDriverInput, userId: string | null): Promise<AddDriverResult> {
     const { rental, customer, startsAt, feeAmount } = await this.check(rentalId, input);
     const driver: AdditionalDriver = {
       id: randomUUID(),
@@ -104,12 +114,24 @@ export class AdditionalDriverService {
       createdByUserId: userId,
       createdAt: (this.deps.now?.() ?? new Date()).toISOString(),
     };
-    const saved = await this.deps.rentals.setAdditionalDrivers(rental.id, [...rental.additionalDrivers, driver]);
+    const saved = await this.deps.rentals.updateJsonFields(rental.id, (fresh) => {
+      // Re-checked on the fresh row: the same person added twice at once.
+      if (fresh.additionalDrivers.some((d) => d.customerId === customer.id)) {
+        throw new ConflictError(`${customer.name} já é condutor adicional desta locação.`);
+      }
+      return { additionalDrivers: [...fresh.additionalDrivers, driver] };
+    });
     // A draft opened before had no driver: rebuilt so it is not signed without.
-    await this.deps.afterAdd?.(rental.id, userId).catch((error) =>
-      console.warn("[additional-drivers] rebuild drafts failed", error),
-    );
-    return saved;
+    // A failure is not swallowed: the caller shows it, and the contract review
+    // blocks a text that misses a driver (the safety net).
+    let warning: string | null = null;
+    try {
+      await this.deps.afterAdd?.(rental.id, userId);
+    } catch (error) {
+      console.error("[additional-drivers] rebuild drafts failed", error);
+      warning = DRAFT_NOT_REBUILT_WARNING;
+    }
+    return { rental: saved, warning };
   }
 
   /**
@@ -135,10 +157,11 @@ export class AdditionalDriverService {
       feeWaivedAt: (this.deps.now?.() ?? new Date()).toISOString(),
       feeWaivedByUserId: userId,
     };
-    await this.deps.rentals.setAdditionalDrivers(
-      rental.id,
-      rental.additionalDrivers.map((d) => (d.id === driverId ? waived : d)),
-    );
+    await this.deps.rentals.updateJsonFields(rental.id, (fresh) => ({
+      additionalDrivers: fresh.additionalDrivers.map((d) =>
+        d.id === driverId && d.feeStatus === "PENDING" ? waived : d,
+      ),
+    }));
     return waived;
   }
 

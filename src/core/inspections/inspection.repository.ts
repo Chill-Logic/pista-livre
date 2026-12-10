@@ -1,3 +1,4 @@
+import type { CreateDocumentData } from "../documents/document.repository";
 import type {
   Inspection,
   InspectionActor,
@@ -66,9 +67,31 @@ export interface InspectionListItem {
   createdAt: Date;
 }
 
+/** An item as the service builds it, before the inspection/document ids exist. */
+export type NewInspectionItemData = Omit<
+  CreateInspectionItemData,
+  "inspectionId" | "documentId"
+>;
+
+/**
+ * Everything a new inspection writes to the database, in one go: the
+ * inspection itself (with an id chosen up front, so the photos could be
+ * uploaded under it), each photo's Document row + its item, and the checks.
+ */
+export interface CreateCompleteInspectionData {
+  inspection: CreateInspectionData & { id: string };
+  photos: { document: CreateDocumentData; item: NewInspectionItemData }[];
+  checks: NewInspectionItemData[];
+}
+
 export interface InspectionRepository {
-  create(data: CreateInspectionData): Promise<Inspection>;
-  addItems(items: CreateInspectionItemData[]): Promise<void>;
+  /**
+   * Writes the inspection, its photo documents and all items in ONE database
+   * transaction — either everything lands or nothing does (no inspection
+   * without its photos, no document rows pointing at a missing inspection).
+   * Returns the inspection id.
+   */
+  createComplete(data: CreateCompleteInspectionData): Promise<string>;
   findById(id: string): Promise<Inspection | null>;
   findByIds(ids: string[]): Promise<Inspection[]>;
   listByVehicle(vehicleId: string): Promise<Inspection[]>;

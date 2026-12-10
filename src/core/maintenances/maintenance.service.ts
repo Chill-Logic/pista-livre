@@ -34,6 +34,7 @@ export class MaintenanceService {
       description: data.description,
       performedByUserId: data.performedByUserId,
       performedByCustomerId: data.performedByCustomerId,
+      paidBy: data.paidBy,
     });
   }
 
@@ -60,6 +61,7 @@ export class MaintenanceService {
       cost: data.cost,
       provider: data.provider,
       description: data.description,
+      ...(data.paidBy !== undefined ? { paidBy: data.paidBy } : {}),
     });
   }
 

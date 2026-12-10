@@ -1,9 +1,18 @@
-import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
+import {
+  ConflictError,
+  NotFoundError,
+  NotRecordedError,
+  ProviderError,
+  ValidationError,
+  isDomainError,
+} from "../shared/errors";
 import type { DocumentService } from "../documents/document.service";
 import type { ContractSigningService } from "../contracts/contract-signing.service";
 import type { EventBus } from "../ports/event-bus.port";
 import type { DocumentOwnerType } from "../documents/document.entity";
 import type {
+  SendForSignatureInput,
+  SendForSignatureResult,
   SignatureProvider,
   SignatureReadPort,
   SignatureSigner,
@@ -14,6 +23,7 @@ import {
   defaultDeadline,
   isValidRemindInterval,
   REMIND_INTERVALS,
+  SENDING_LOCK_MS,
   isEditableSignatureStatus,
   signatureBlockers,
   type SignatureRequest,
@@ -204,10 +214,6 @@ export class SignatureRequestService {
     return this.repo.replaceSigners(id, normalised);
   }
 
-  /**
-   * Cria o envelope no provedor e ativa. É o ÚNICO ponto que fala com o
-   * provedor no fluxo de emissão — e só roda depois de o emissor confirmar.
-   */
   /** "Revisei os termos" before creating the request (who and when). */
   markReviewed(id: string, userId: string): Promise<void> {
     return this.repo.setReviewed(id, userId, new Date());
@@ -218,14 +224,92 @@ export class SignatureRequestService {
     return this.repo.setSentBy(id, userId);
   }
 
+  /**
+   * Cria o envelope no provedor e ativa. É o ÚNICO ponto que fala com o
+   * provedor no fluxo de emissão — e só roda depois de o emissor confirmar.
+   *
+   * Sends the request to the provider. Order matters:
+   * 1. a CONDITIONAL DRAFT → SENDING in the database — of two clicks only one
+   *    gets past it (the other gets a 409), so there is never a double send;
+   * 2. checks and files, now against the claimed (frozen) request;
+   * 3. the provider call, which persists the envelope id as soon as it exists
+   *    and, if this request already has one from an attempt that died
+   *    half-way, checks/reuses it instead of creating another;
+   * 4. any failure puts the request back to DRAFT with a clear message (the
+   *    envelope id stays, so the next click resumes it).
+   */
   async send(id: string): Promise<SignatureRequest> {
-    const request = await this.getOrFail(id);
-    if (request.status !== "DRAFT") {
+    const current = await this.getOrFail(id);
+    if (current.status !== "DRAFT" && current.status !== "SENDING") {
       throw new ConflictError(
         "Este pedido já foi enviado. Cancele antes de enviar de novo.",
       );
     }
 
+    const request = await this.repo.claimForSending(
+      id,
+      new Date(Date.now() - SENDING_LOCK_MS),
+    );
+    if (!request) {
+      throw new ConflictError(
+        "Este pedido já está sendo enviado para assinatura. Aguarde alguns instantes e atualize a tela.",
+      );
+    }
+    this.announce(request);
+
+    let payload: SendForSignatureInput;
+    try {
+      payload = await this.buildSendPayload(request);
+    } catch (error) {
+      // Nothing went to the provider: back to DRAFT, original error untouched.
+      await this.releaseToDraft(id);
+      throw error;
+    }
+
+    let sent: SendForSignatureResult;
+    try {
+      sent = await this.provider.send({
+        ...payload,
+        ...(request.externalId ? { existingEnvelopeId: request.externalId } : {}),
+        onEnvelopeCreated: (envelopeId) =>
+          this.repo.setEnvelope(id, "clicksign", envelopeId),
+      });
+    } catch (error) {
+      await this.releaseToDraft(id);
+      throw sendFailure(error);
+    }
+
+    try {
+      const sentRequest = await this.repo.markSent(id, {
+        provider: "clicksign",
+        externalId: sent.externalId,
+        externalDocumentId: sent.documentExternalId,
+        // Mesma ordem em que foram enviados — é o que liga o evento `sign` à
+        // nossa linha de signatário.
+        signerExternalIds: sent.signerExternalIds.map((externalId) => externalId ?? null),
+      });
+      this.announce(sentRequest);
+      return sentRequest;
+    } catch (error) {
+      // The envelope is live at the provider but our record failed. Back to
+      // DRAFT keeping the envelope id: the next "Enviar" recovers the SAME
+      // envelope (no second one, no duplicate signers).
+      await this.releaseToDraft(id).catch(() => undefined);
+      throw new NotRecordedError(
+        `O envelope foi criado no Clicksign, mas não conseguimos registrar o envio aqui. Clique em "Enviar" de novo: o mesmo envelope é reaproveitado. (${errorMessage(error)})`,
+      );
+    }
+  }
+
+  private async releaseToDraft(id: string): Promise<void> {
+    const back = await this.repo.releaseToDraft(id);
+    this.announce(back);
+  }
+
+  /** Everything the provider needs, read from the claimed request. */
+  private async buildSendPayload(
+    request: SignatureRequest,
+  ): Promise<SendForSignatureInput> {
     const blockers = signatureBlockers(request);
     if (blockers.length) throw new ValidationError(blockers.join("; "));
 
@@ -253,11 +337,13 @@ export class SignatureRequestService {
     }
 
     // Ordem de assinatura: o provedor agrupa por número, então normalizamos
-    // para 1..n contíguo (se o operador deixou 1,1,5 vira 1,1,2).
+    // para 1..n contíguo (se o operador deixou 1,1,5 vira 1,1,2). O
+    // repositório devolve os signatários já nessa ordem (order, createdAt) —
+    // é a ordem que `markSent` usa para casar os ids do provedor.
     const ordered = [...request.signers].sort((a, b) => a.order - b.order);
     const groups = [...new Set(ordered.map((s) => s.order))];
 
-    const sent = await this.provider.send({
+    return {
       documentName: request.name,
       pdf,
       ...(attachments.length ? { attachments } : {}),
@@ -278,20 +364,7 @@ export class SignatureRequestService {
         // já não oferece, e aqui o e-mail é a rede de segurança.
         auth: AUTH_TO_PORT[authChannelFor(signer.notify)],
       })),
-    });
-
-    const sentRequest = await this.repo.markSent(id, {
-      provider: "clicksign",
-      externalId: sent.externalId,
-      externalDocumentId: sent.documentExternalId,
-      // Mesma ordem em que foram enviados — é o que liga o evento `sign` à
-      // nossa linha de signatário.
-      signerExternalIds: ordered.map(
-        (_, index) => sent.signerExternalIds[index] ?? null,
-      ),
-    });
-    this.announce(sentRequest);
-    return sentRequest;
+    };
   }
 
   /** Envelopes do provedor que ainda não estão vinculados a nenhum pedido. */
@@ -420,6 +493,7 @@ export class SignatureRequestService {
 
   async cancel(id: string): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
+    assertNotSending(request);
     if (request.status === "SIGNED") {
       throw new ConflictError("Um documento já assinado não pode ser cancelado");
     }
@@ -460,6 +534,7 @@ export class SignatureRequestService {
 
   async remove(id: string): Promise<void> {
     const request = await this.getOrFail(id);
+    assertNotSending(request);
     if (request.status === "SENT") {
       throw new ConflictError(
         "Cancele o pedido antes de excluir — ele está em assinatura no provedor.",
@@ -576,6 +651,7 @@ export class SignatureRequestService {
     userId?: string | null,
   ): Promise<SignatureRequest> {
     const request = await this.getOrFail(id);
+    assertNotSending(request);
     if (request.status === "SIGNED") {
       throw new ConflictError("Este pedido já está marcado como assinado");
     }
@@ -636,6 +712,36 @@ export class SignatureRequestService {
     }
     return request;
   }
+}
+
+/**
+ * While a send is in flight the request is neither ours to change nor live at
+ * the provider yet: cancel/delete/confirm would race the provider call.
+ */
+function assertNotSending(request: SignatureRequest): void {
+  if (request.status === "SENDING") {
+    throw new ConflictError(
+      "O envio para assinatura está em andamento. Aguarde alguns instantes e atualize a tela.",
+    );
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The provider failed: same error kind (status code) as before, with the
+ * message saying what happened to the request.
+ */
+function sendFailure(error: unknown): Error {
+  const prefix =
+    "O envio para assinatura falhou e o pedido voltou para rascunho. Corrija e envie de novo.";
+  if (isDomainError(error)) {
+    error.message = `${prefix} ${error.message}`;
+    return error;
+  }
+  return new ProviderError(`${prefix} ${errorMessage(error)}`);
 }
 
 function stripExtension(filename: string): string {

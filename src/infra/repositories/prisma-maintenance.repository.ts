@@ -3,6 +3,7 @@ import type {
   Maintenance,
   MaintenanceType,
 } from "@/core/maintenances/maintenance.entity";
+import type { MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
 import type {
   CreateMaintenanceData,
   MaintenanceListItem,
@@ -28,6 +29,7 @@ function toEntity(row: Row): Maintenance {
     description: row.description,
     performedByUserId: row.performedByUserId,
     performedByCustomerId: row.performedByCustomerId,
+    paidBy: row.paidBy as MaintenancePaidBy,
     createdAt: row.createdAt,
   };
 }
@@ -128,6 +130,7 @@ export class PrismaMaintenanceRepository implements MaintenanceRepository {
       provider: r.provider,
       performedAt: r.performedAt,
       performedByCustomerId: r.performedByCustomerId,
+      paidBy: r.paidBy as MaintenancePaidBy,
     }));
   }
 

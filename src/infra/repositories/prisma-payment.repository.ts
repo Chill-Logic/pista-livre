@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type Payment as PaymentRow, type PrismaClient } from "@prisma/client";
 import type { AdditionalDriver, RentCredit } from "@/core/rentals/rental.entity";
 import { ConflictError, duplicateRentChargeError } from "@/core/shared/errors";
+import { countsInMetrics } from "@/core/customers/counts-in-metrics";
+import { OUT_OF_METRICS } from "@/infra/db/metrics-scope";
 import {
   MANUAL_PROVIDER,
   type Payment,
@@ -128,6 +130,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
         await tx.rental.update({
           where: { id: data.rentalId },
           data: {
+            // Bumps the optimistic version: concurrent updateJsonFields writers retry.
+            version: { increment: 1 },
             rentCredits: credits as unknown as Prisma.InputJsonValue,
             additionalDrivers: drivers as unknown as Prisma.InputJsonValue,
           },
@@ -182,6 +186,8 @@ export class PrismaPaymentRepository implements PaymentRepository {
           await tx.rental.update({
             where: { id: row.rentalId },
             data: {
+              // Bumps the optimistic version: concurrent updateJsonFields writers retry.
+              version: { increment: 1 },
               rentCredits: credits as unknown as Prisma.InputJsonValue,
               additionalDrivers: drivers as unknown as Prisma.InputJsonValue,
             },
@@ -319,7 +325,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     const owners = ownerIds.length
       ? await this.db.customer.findMany({
           where: { id: { in: ownerIds } },
-          select: { id: true, name: true, excludeFromMetrics: true },
+          select: { id: true, name: true, isTest: true, excludeFromMetrics: true },
         })
       : [];
     const ownerById = new Map(owners.map((c) => [c.id, c]));
@@ -328,7 +334,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     for (const row of rows) {
       const ownerId = ownerOf(row);
       const owner = ownerId ? ownerById.get(ownerId) : null;
-      if (owner?.excludeFromMetrics) continue; // cliente fora das métricas
+      if (owner && !countsInMetrics(owner)) continue; // cliente fora das métricas
       out.push({
         payment: toEntity(row),
         customerId: ownerId,
@@ -340,9 +346,9 @@ export class PrismaPaymentRepository implements PaymentRepository {
   }
 
   async delinquencyStats(): Promise<DelinquencyStats> {
-    // Customers flagged out of metrics (e.g. test data) — their charges skip.
+    // Customers out of the metrics (test or excluded) — their charges skip.
     const excludedRows = await this.db.customer.findMany({
-      where: { excludeFromMetrics: true },
+      where: OUT_OF_METRICS,
       select: { id: true },
     });
     const excluded = new Set(excludedRows.map((c) => c.id));

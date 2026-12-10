@@ -66,7 +66,10 @@ COPY --from=build /app/docs ./docs
 
 EXPOSE 3000
 # Migrations + config seed (idempotente, sem dados de demo) + boot Next/Socket.io.
+# `prisma/recover-failed-migrations.ts` e `prisma/backfill-encrypt.ts` NÃO rodam
+# mais no boot (2026-12): são manuais (`npm run db:recover` / `db:backfill:encrypt`,
+# ver o cabeçalho de cada um para quando usar).
 # Sem `npm run`: cada wrapper do npm é um processo node de ~60MB parado esperando
 # o filho. Chamamos os binários direto, e `exec` no último deixa o Node como PID 1
 # (recebe o SIGTERM do orquestrador e encerra limpo).
-CMD ["sh", "-c", "node --env-file-if-exists=.env --import tsx prisma/recover-failed-migrations.ts && node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed-config.ts && node --env-file-if-exists=.env --import tsx prisma/backfill-encrypt.ts && exec node --env-file-if-exists=.env --import tsx server.ts"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed-config.ts && exec node --env-file-if-exists=.env --import tsx server.ts"]

@@ -156,6 +156,8 @@ export interface Rental {
    * vigente nele. `rate` é o vigente hoje.
    */
   rateSegments: RateSegment[];
+  /** Optimistic-concurrency version of the Json lists (see RentalRepository.updateJsonFields). */
+  version: number;
   /**
    * De quando a conciliação da diária conta (data de calendário, meia-noite
    * UTC). Null = a partir da 1ª cobrança de aluguel.
@@ -326,25 +328,14 @@ export function isRentalClosed(status: RentalStatus): boolean {
   );
 }
 
-/** Semanas por mês nas projeções (mês comercial = 4 semanas). */
-export const WEEKS_PER_MONTH = 4;
-
 /**
- * Normaliza o preço da locação para R$/semana — base do simulador de projeções,
- * que raciocina em semanas (mês = `WEEKS_PER_MONTH`).
+ * Projections' conventions (month = 4 weeks), kept under their old names:
+ * the conversions live in core/shared/period-conversions.ts.
  */
-export function toWeeklyRate(rate: number, period: RatePeriod): number {
-  switch (period) {
-    case "DAILY":
-      return rate * 7;
-    case "WEEKLY":
-      return rate;
-    case "MONTHLY":
-      return rate / WEEKS_PER_MONTH;
-    case "YEARLY":
-      return rate / 12 / WEEKS_PER_MONTH;
-  }
-}
+export {
+  PROJECTION_WEEKS_PER_MONTH as WEEKS_PER_MONTH,
+  toProjectionWeeklyRate as toWeeklyRate,
+} from "../shared/period-conversions";
 
 /**
  * Where the rent starts counting: the vehicle handover. The customer may sign

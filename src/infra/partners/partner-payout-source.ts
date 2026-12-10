@@ -10,11 +10,12 @@ import { prisma } from "@/infra/db/prisma";
 import { PrismaRentalRepository } from "@/infra/repositories/prisma-rental.repository";
 import { PrismaPaymentRepository } from "@/infra/repositories/prisma-payment.repository";
 import { PrismaRentReceiptRepository } from "@/infra/repositories/prisma-rent-receipt.repository";
-import { payerOf } from "@/infra/analytics/maintenance-analysis-source";
+import { maintenancePayer, type MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
 import { maintenanceServiceLabel } from "@/lib/labels";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import type { PartnerContract } from "@/core/partners/partner.entity";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 import {
   partnerPayoutStatement,
   type PartnerPayoutStatement,
@@ -43,7 +44,10 @@ export async function loadPartnerPayout(
       select: { id: true, plate: true, year: true, model: { select: { name: true, brand: { select: { name: true } } } } },
     }),
     prisma.rental.findMany({
-      where: { vehicleId: { in: vehicleIds }, status: { notIn: [...SKIPPED] }, customer: { isTest: false } },
+      // Real money, not a metric: a customer out of the indicators
+      // (`excludeFromMetrics`) still paid real rent, which is the partner's
+      // revenue. Only test customers stay out (see counts-in-metrics.ts).
+      where: { vehicleId: { in: vehicleIds }, status: { notIn: [...SKIPPED] }, customer: REAL_CUSTOMER },
       select: { id: true },
     }),
     prisma.maintenance.findMany({
@@ -55,7 +59,7 @@ export async function loadPartnerPayout(
         cost: true,
         description: true,
         services: true,
-        performedByCustomerId: true,
+        paidBy: true,
         reimbursementRequests: { select: { status: true } },
       },
     }),
@@ -102,7 +106,7 @@ export async function loadPartnerPayout(
     vehicleId: m.vehicleId,
     performedAt: m.performedAt,
     cost: m.cost?.toNumber() ?? null,
-    payer: payerOf(m.performedByCustomerId, m.reimbursementRequests.map((r) => r.status)),
+    payer: maintenancePayer(m.paidBy as MaintenancePaidBy, m.reimbursementRequests.map((r) => r.status)),
     description: m.description ?? (m.services.length ? m.services.map(maintenanceServiceLabel).join(", ") : null),
   }));
 

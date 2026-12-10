@@ -28,8 +28,9 @@ function setup(status: Rental["status"] = "ACTIVE") {
   const service = new AdditionalDriverService({
     rentals: {
       findById: async () => rental,
-      setAdditionalDrivers: async (_id: string, drivers: AdditionalDriver[]) => {
-        rental = { ...rental, additionalDrivers: drivers };
+      updateJsonFields: async (_id: string, mutate: (r: Rental) => { additionalDrivers?: AdditionalDriver[] } | null) => {
+        const patch = mutate(rental);
+        if (patch?.additionalDrivers) rental = { ...rental, additionalDrivers: patch.additionalDrivers };
         return rental;
       },
     } as never,
@@ -77,6 +78,22 @@ describe("condutor adicional", () => {
   });
   it("linha da descrição", () => {
     assert.equal(additionalDriverFeeLine("joão", 49.9), "Condutor adicional — JOÃO: R$ 49,90");
+  });
+});
+
+describe("rascunho não refeito", () => {
+  it("a inclusão vale, e a falha volta como aviso (não some no log)", async () => {
+    const t = setup();
+    (t.service as unknown as { deps: { afterAdd: () => Promise<void> } }).deps.afterAdd = async () => {
+      throw new Error("pdf");
+    };
+    const out = await t.service.add("r1", { customerId: "pai" }, "u1");
+    assert.equal(t.get().additionalDrivers.length, 1);
+    assert.match(out.warning ?? "", /não foi refeito/);
+  });
+  it("sem falha, sem aviso", async () => {
+    const out = await setup().service.add("r1", { customerId: "pai" }, "u1");
+    assert.equal(out.warning, null);
   });
 });
 

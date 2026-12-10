@@ -7,6 +7,7 @@ import {
   yesNo,
 } from "@/core/support/support-ticket";
 import { samePhone } from "@/core/shared/phone";
+import { isRealCustomer } from "@/core/customers/counts-in-metrics";
 import { isDomainError } from "@/core/shared/errors";
 import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
@@ -67,7 +68,7 @@ export async function customerByPhone(phone: string): Promise<{ id: string; name
   const matches = rows.filter((c) => c.phone && c.phone.replace(/\D/g, "").endsWith(tail) && samePhone(c.phone, phone));
   if (matches.length === 0) return "none";
   // A test customer with the same phone as a real one doesn't make it ambiguous.
-  const real = matches.filter((m) => !m.isTest);
+  const real = matches.filter(isRealCustomer);
   const pick = real.length > 0 ? real : matches;
   return pick.length === 1 ? { id: pick[0].id, name: pick[0].name } : "many";
 }

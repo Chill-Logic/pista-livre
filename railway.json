@@ -5,7 +5,7 @@
     "dockerfilePath": "Dockerfile"
   },
   "deploy": {
-    "startCommand": "node --env-file-if-exists=.env --import tsx prisma/recover-failed-migrations.ts && node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed-config.ts && node --env-file-if-exists=.env --import tsx prisma/backfill-encrypt.ts && exec node --env-file-if-exists=.env --import tsx server.ts",
+    "startCommand": "node_modules/.bin/prisma migrate deploy && node --env-file-if-exists=.env --import tsx prisma/seed-config.ts && exec node --env-file-if-exists=.env --import tsx server.ts",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
     "restartPolicyType": "ON_FAILURE",

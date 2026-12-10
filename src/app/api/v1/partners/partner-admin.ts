@@ -1,4 +1,5 @@
 import type { Partner, PartnerContract } from "@/core/partners/partner.entity";
+import { fixedTermsView } from "@/core/partners/partner-fixed-terms";
 import { prisma } from "@/infra/db/prisma";
 import { requireBearerStaff } from "@/lib/api-v1";
 
@@ -44,10 +45,14 @@ export async function vehicleBriefs(ids: string[]): Promise<Map<string, VehicleB
   );
 }
 
-/** A contract with its motorcycles described. */
+/**
+ * A contract with its vehicles described, plus (FIXED payout) the net per
+ * vehicle after the company's fee and the maintenance rule in words.
+ */
 export function contractDto(c: PartnerContract, vehicles: Map<string, VehicleBrief>) {
   return {
     ...c,
+    ...fixedTermsView(c),
     vehicles: c.vehicles.map((v) => ({
       id: v.id,
       vehicleId: v.vehicleId,

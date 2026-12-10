@@ -114,17 +114,6 @@ export class PrismaDocumentRepository implements DocumentRepository {
     return rows.map(toEntity);
   }
 
-  async findByExternalId(
-    provider: string,
-    externalId: string,
-  ): Promise<Document | null> {
-    const row = await this.db.document.findFirst({
-      where: { provider, externalId },
-      include: documentInclude,
-    });
-    return row ? toEntity(row) : null;
-  }
-
   async update(id: string, data: UpdateDocumentData): Promise<Document> {
     const row = await this.db.document.update({
       where: { id },

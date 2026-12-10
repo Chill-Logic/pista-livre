@@ -44,6 +44,7 @@ import {
 } from "@/lib/labels";
 import { rentDiscountsFor } from "@/lib/rent-discounts";
 import { customerNotFound } from "../fuzzy-fallback";
+import { COUNTS_IN_METRICS, OUT_OF_METRICS } from "@/infra/db/metrics-scope";
 import {
   type AiTool,
   LIST_LIMIT,
@@ -155,9 +156,9 @@ async function vehicleLabels(ids: (string | null)[]) {
   return new Map(rows.map((v) => [v.id, vehicleLabel(v)]));
 }
 
-/** Customers out of the metrics (test data): the totals skip their charges. */
+/** Customers out of the metrics (test or excluded): the totals skip their charges. */
 async function excludedCustomerIds() {
-  const rows = await prisma.customer.findMany({ where: { excludeFromMetrics: true }, select: { id: true } });
+  const rows = await prisma.customer.findMany({ where: OUT_OF_METRICS, select: { id: true } });
   return new Set(rows.map((c) => c.id));
 }
 
@@ -792,7 +793,7 @@ export const FINANCE_TOOLS: AiTool[] = [
       const range = dateRange(p);
       const [customers, chargeRows, debtOwners, maintenances, reimbursements] = await Promise.all([
         prisma.customer.findMany({
-          where: { excludeFromMetrics: false, isTest: false },
+          where: COUNTS_IN_METRICS,
           select: { id: true, name: true },
         }),
         chargesTouching(p),
@@ -800,7 +801,7 @@ export const FINANCE_TOOLS: AiTool[] = [
         prisma.maintenance.findMany({
           where: {
             rentalId: { not: null },
-            performedByCustomerId: null, // the customer's own goes through a reimbursement
+            paidBy: "COMPANY", // what the customer paid goes through a reimbursement
             cost: { not: null },
             ...(range ? { performedAt: range } : {}),
           },

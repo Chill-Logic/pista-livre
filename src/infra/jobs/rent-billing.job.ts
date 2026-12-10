@@ -29,14 +29,21 @@ export async function runRentBillingJob(
   now = new Date(),
 ): Promise<{ created: number; skipped: number }> {
   // Na diária, o dia da semana que não cobra vira dia ABONADO registrado (não
-  // some em silêncio), e o valor/periodicidade marcados para o futuro passam a
-  // ser os vigentes quando o dia chega. Toda locação ativa, com ou sem
-  // automação: a conciliação e o extrato do cliente leem os dois.
+  // some em silêncio) — a conciliação, o extrato e a cobrança leem os abonos
+  // (a regra continua gravada: derivá-la na leitura mexeria no cálculo da
+  // cobrança). A escrita é atômica (versão otimista), então não atropela um
+  // abono/desconto lançado na tela ao mesmo tempo. O valor/periodicidade
+  // vigentes são derivados dos trechos na leitura; aqui só a cópia para SQL
+  // (e o aviso de troca de periodicidade) acompanha o trecho que começa hoje.
   const today = todayCalendarInBrasilia(now);
   for (const active of await container.rentals.listActive()) {
     await container.rentals.waiveSkippedWeekdays(active.id, today, weekdayLabel);
-    await container.rentals.syncCurrentRate(active);
+    await container.rentals.refreshStoredRate(active);
   }
+
+  // The vehicle follows its rental; a sync that failed when a payment moved
+  // (fire-and-forget on the event bus) is redone here.
+  await container.rentals.resyncOpenRentalVehicles();
 
   const rentals = await container.rentals.listAutoBillingActive();
   let created = 0;

@@ -59,6 +59,13 @@ export interface ContractReviewOutcome {
 // The signature block is authoritative and must never pass through the editor
 // (TipTap drops the `<div class="signatures">` wrapper → signatures stack). We
 // split it off the merged HTML and re-attach it at render time (server-side).
+// Contract (kept on purpose instead of a separate template column, which would
+// need a migration of every saved template and of the template editor): a
+// template's signature block is everything from its FIRST
+// `<div class="signatures">` to the end of `bodyHtml`. Nothing of the body may
+// come after it; the block is merged with the same variables (one line per
+// party, additional drivers included) and never edited by hand. The review
+// flags a text with extra signature lines and a missing driver.
 const SIGNATURES_RE = /<div\s+class\s*=\s*["']signatures["']/i;
 function splitAtSignatures(html: string): { body: string; signatures: string } {
   const m = SIGNATURES_RE.exec(html);
@@ -148,6 +155,7 @@ export class ContractService {
       vehicleLabel: `${rental.vehicle.plate} · ${rental.vehicle.brand} ${rental.vehicle.model}`,
       maintenanceRule: rental.maintenanceRule,
       partyNames: [rental.customer.name, ...driverNames],
+      additionalDriverNames: driverNames,
       expectedSigners,
     };
     const text = contractText(fullHtml);
@@ -509,6 +517,9 @@ export class ContractService {
       body: pdf,
     });
 
+    // The PDF (storage + document row) and the contract row are two writes:
+    // the file cannot join a DB transaction, so a failed contract row removes
+    // the PDF it would point to (no orphan "Contrato de Locação" left behind).
     return this.contracts.create({
       rentalId: input.rentalId,
       templateId: template?.id ?? null,
@@ -516,6 +527,9 @@ export class ContractService {
       renderedHtml: html,
       variables,
       documentId: document.id,
+      // Every contract generated here is the rental contract (its PDF goes in
+      // as "Contrato de Locação"); retyping the document later doesn't change it.
+      kind: "RENTAL",
       status: "DRAFT",
       generatedByUserId: input.byUserId ?? null,
       reviewedByUserId: input.byUserId ?? null,
@@ -526,6 +540,11 @@ export class ContractService {
         findingLine(finding, dismissals.find((d) => d.findingId === finding.id)?.reason),
       ),
       aiReview: { ...ai, dismissals, ranAt: at },
+    }).catch(async (error: unknown) => {
+      await this.documents.delete(document.id).catch((cleanup: unknown) =>
+        console.error("[contracts] orphan contract PDF left behind", document.id, cleanup),
+      );
+      throw error;
     });
   }
 

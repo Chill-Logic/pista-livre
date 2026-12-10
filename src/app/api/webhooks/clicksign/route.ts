@@ -4,7 +4,7 @@ import { toErrorResponse } from "@/lib/http";
 
 /**
  * Clicksign e-signature webhook. HMAC verification lives in the provider
- * adapter; here we ingest idempotently and mark the document signed.
+ * adapter; here we ingest idempotently and hand it to the signature request.
  */
 export async function POST(req: Request) {
   const rawBody = await req.text();
@@ -21,16 +21,9 @@ export async function POST(req: Request) {
         payload: JSON.parse(rawBody),
       },
       async () => {
-        // Fecha o PEDIDO de assinatura (fonte da verdade do fluxo)...
+        // The signature REQUEST is the source of truth: it closes itself and
+        // marks the Document (and the contract) signed by our own ids.
         await container.signatureRequests.applyWebhook(event);
-        // ...e marca o Document, que é o que as telas de anexo mostram.
-        if (event.signed) {
-          await container.documents.markSignedByProviderId(
-            "clicksign",
-            event.externalDocumentId,
-            new Date(),
-          );
-        }
       },
     );
 

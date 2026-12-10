@@ -18,6 +18,7 @@ describe("manual do sistema", () => {
     assert.equal(first("emitir perto do vencimento"), "cobranca-automatica");
     assert.equal(first("não gerar cobrança agora"), "cobranca-automatica");
     assert.equal(first("enviar para assinatura"), "assinatura");
+    assert.equal(first("enviando para assinatura"), "assinatura");
     assert.equal(first("permissões da ia"), "usuarios-ia");
     assert.equal(first("outros telefones"), "usuarios-ia");
     assert.equal(first("celular da empresa"), "usuarios-ia");

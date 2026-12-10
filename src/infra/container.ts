@@ -595,8 +595,11 @@ function build(): Container {
         },
       })) > 0 || (await prisma.rentReceipt.count({ where: { rentalId } })) > 0,
   );
+  // Fired from the event bus (publish is synchronous, so it can't be awaited
+  // there). A failure is logged and HEALED by the daily job
+  // (`resyncOpenRentalVehicles`), which re-syncs every open rental's vehicle.
   onRentalMoney = (rentalId) => {
-    void rentals.syncVehicle(rentalId).catch((error) => console.error("[rentals] sync vehicle", error));
+    void rentals.syncVehicle(rentalId).catch((error) => console.error("[rentals] sync vehicle", rentalId, error));
   };
   // Assinatura de contrato = negócio fechado (locação → SIGNED, cadastro →
   // cliente, lead → ganho). Um lugar só, usado pelo webhook e pela confirmação
@@ -818,11 +821,7 @@ function build(): Container {
     updateChargeAmount: (id, amount, dueDate, line) =>
       billing.updateCharge(id, { amount, dueDate, appendDescription: line }),
     updateChargeFine: (id, finePercent) => billing.updateChargeFine(id, finePercent),
-    addRentCredit: async (rentalId, credit) => {
-      const before = new Set((await rentalRepo.findById(rentalId))?.rentCredits.map((c) => c.id) ?? []);
-      const rental = await rentals.addRentCredit(rentalId, credit);
-      return rental.rentCredits.find((c) => !before.has(c.id)) ?? null;
-    },
+    addRentCredit: async (rentalId, credit) => (await rentals.addRentCredit(rentalId, credit)).credit,
     ruleFinePercent: DEFAULT_FINE_PERCENT,
   });
   const reconciliation = new ReconciliationService(
@@ -914,6 +913,7 @@ function build(): Container {
       modelRepo,
       eventBus,
       catalogRepo,
+      (vehicleId) => rentals.statusHeldByRental(vehicleId),
     ),
     company: new CompanyService(companyRepo),
     integrations: new IntegrationService(integrationRepo, companyRepo),

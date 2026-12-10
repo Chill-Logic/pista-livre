@@ -20,6 +20,8 @@ export const MAINTENANCE_SERVICES = [
 ] as const;
 export type MaintenanceService = (typeof MAINTENANCE_SERVICES)[number];
 
+import type { MaintenancePaidBy } from "./maintenance-payer";
+
 /** A performed maintenance. Belongs to a vehicle; may be tied to a rental. */
 export interface Maintenance {
   id: string;
@@ -38,5 +40,7 @@ export interface Maintenance {
   performedByUserId: string | null;
   /** Portal customer who registered it (null = staff). */
   performedByCustomerId: string | null;
+  /** Who paid the shop — a stored fact, NOT derived from who registered. */
+  paidBy: MaintenancePaidBy;
   createdAt: Date;
 }

@@ -15,7 +15,10 @@ import {
   type Document,
   type DocumentOwnerType,
 } from "./document.entity";
-import type { DocumentRepository } from "./document.repository";
+import type {
+  CreateDocumentData,
+  DocumentRepository,
+} from "./document.repository";
 
 export interface AttachDocumentInput {
   ownerType: DocumentOwnerType;
@@ -83,6 +86,23 @@ export class DocumentService {
   }
 
   async attach(original: AttachDocumentInput): Promise<Document> {
+    const data = await this.storeFile(original);
+    try {
+      return await this.documents.create(data);
+    } catch (error) {
+      // The row never landed: don't leave the uploaded bytes orphaned.
+      await this.discardStoredFiles([data.storageKey]);
+      throw error;
+    }
+  }
+
+  /**
+   * Validates and uploads the file WITHOUT creating the Document row — for
+   * callers that persist the row inside their own database transaction (see
+   * `InspectionService.create`). The caller owns the compensation: if its
+   * transaction fails, it must call `discardStoredFiles` with these keys.
+   */
+  async storeFile(original: AttachDocumentInput): Promise<CreateDocumentData> {
     if (!isAllowedDocumentType(original.contentType, original.filename)) {
       throw new ValidationError(
         `Tipo de arquivo não suportado: ${original.contentType}`,
@@ -122,7 +142,7 @@ export class DocumentService {
       body: this.encryptFor(input.ownerType, input.body),
     });
 
-    return this.documents.create({
+    return {
       ownerType: input.ownerType,
       ownerId: input.ownerId,
       categoryId: input.categoryId ?? null,
@@ -132,7 +152,22 @@ export class DocumentService {
       storageKey: stored.key,
       url: stored.url,
       uploadedByCustomerId: input.uploadedByCustomerId ?? null,
-    });
+    };
+  }
+
+  /**
+   * Compensation for `storeFile`: removes uploaded bytes whose Document row
+   * was never written. Best-effort per key — one failed delete doesn't stop
+   * the others (and never masks the caller's original error).
+   */
+  async discardStoredFiles(storageKeys: string[]): Promise<void> {
+    for (const key of storageKeys) {
+      try {
+        await this.storage.delete(key);
+      } catch (error) {
+        console.warn(`[documents] could not discard orphan file ${key}`, error);
+      }
+    }
   }
 
   /** Rename, re-categorise and/or replace a document's file (re-homing it). */
@@ -324,20 +359,12 @@ export class DocumentService {
   }
 
   /**
-   * Mark a document signed from a signature-provider notification. No-ops when
-   * unknown or already signed.
-   */
-  /**
-   * Marca assinado pelo NOSSO id. O caminho por chave do provedor
-   * (`markSignedByProviderId`) só funciona se alguém tiver gravado
-   * `provider`/`externalId` no Document — o fluxo de assinatura não grava (o
-   * elo vive no SignatureRequest), então é por aqui que ele marca.
-   */
-  /**
    * The kind follows the signature (owner, 2026-11-15): "Contrato" becomes
    * "Contrato assinado", "Contrato de Locação" becomes "Contrato de Locação
    * Assinado" — any kind that has a "<kind> assinado" for the same owner.
-   * Nobody has to fix the type by hand after Clicksign.
+   * Nobody has to fix the type by hand after Clicksign. Only a LABEL: whether
+   * a rental has its contract signed comes from Contract.kind/status, never
+   * from this slug.
    */
   private async promoteToSignedCategory(doc: Document): Promise<void> {
     const slug = doc.category?.slug;
@@ -348,32 +375,16 @@ export class DocumentService {
     if (target) await this.documents.update(doc.id, { categoryId: target.id });
   }
 
+  /**
+   * Marks a document signed by OUR id — the signature request (the source of
+   * truth of the signing flow) calls this when its envelope completes.
+   */
   async markSignedById(documentId: string, signedAt: Date): Promise<void> {
     const doc = await this.documents.findById(documentId);
     if (!doc || doc.signedAt) return;
 
     const signed = await this.documents.markSigned(doc.id, signedAt);
     await this.promoteToSignedCategory(signed);
-    this.events.publish({
-      type: "document.signed",
-      payload: {
-        documentId: signed.id,
-        rentalId: signed.ownerType === "RENTAL" ? signed.ownerId : null,
-      },
-    });
-  }
-
-  async markSignedByProviderId(
-    provider: string,
-    externalId: string,
-    signedAt: Date,
-  ): Promise<void> {
-    const doc = await this.documents.findByExternalId(provider, externalId);
-    if (!doc || doc.signedAt) return;
-
-    const signed = await this.documents.markSigned(doc.id, signedAt);
-    await this.promoteToSignedCategory(signed);
-
     this.events.publish({
       type: "document.signed",
       payload: {

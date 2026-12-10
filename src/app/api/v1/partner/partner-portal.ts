@@ -1,3 +1,4 @@
+import { fixedTermsView } from "@/core/partners/partner-fixed-terms";
 import { visibleSpan, type PartnerWindow } from "@/core/partners/partner-visibility";
 import { NotFoundError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -102,6 +103,7 @@ export async function partnerProposals(partnerId: string) {
     fixedPayout: c.fixedPayout,
     maintenanceFeePercent: c.maintenanceFeePercent,
     maintenanceMode: c.maintenanceMode,
+    ...fixedTermsView(c),
     payoutFrequency: c.payoutFrequency,
     payoutDay: c.payoutDay,
     payoutWeekday: c.payoutWeekday,

@@ -458,6 +458,7 @@ export const MAINTENANCE_SERVICE_LABELS: Record<string, string> = {
 
 /** Quem pagou a manutenção (análise de manutenção). A fonte é o core. */
 export { MAINTENANCE_PAYER_LABELS } from "@/core/analytics/maintenance-analysis";
+export { MAINTENANCE_PAID_BY_LABELS } from "@/core/maintenances/maintenance-payer";
 
 export function maintenanceServiceLabel(service: string): string {
   return MAINTENANCE_SERVICE_LABELS[service] ?? service;
@@ -593,6 +594,7 @@ export function documentOwnerLabel(ownerType: string): string {
 
 export const SIGNATURE_REQUEST_STATUS_LABELS: Record<string, string> = {
   DRAFT: "Rascunho",
+  SENDING: "Enviando para assinatura",
   SENT: "Aguardando assinatura",
   SIGNED: "Assinado",
   REFUSED: "Recusado",

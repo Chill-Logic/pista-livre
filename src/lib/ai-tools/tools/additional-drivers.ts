@@ -106,7 +106,7 @@ export const ADDITIONAL_DRIVER_WRITE_TOOLS: AiTool[] = [
     },
     async execute(payload, ctx) {
       const data = parse(writeInput, payload);
-      await container.additionalDrivers.add(
+      const { warning } = await container.additionalDrivers.add(
         data.locacao,
         { customerId: data.cliente_id, startsAt: data.inicio ?? null, feeAmount: data.taxa ?? null },
         ctx.userId ?? null,
@@ -115,7 +115,9 @@ export const ADDITIONAL_DRIVER_WRITE_TOOLS: AiTool[] = [
       return {
         incluido: true,
         condutores: list.map((d) => d.customer?.name ?? "?"),
-        proximo_passo: "Rascunho do contrato desta locação, se havia, foi refeito do modelo já com o condutor (o texto anterior fica no histórico). Revise o rascunho, gere o contrato e mande para assinatura de todos.",
+        proximo_passo:
+          warning ??
+          "Rascunho do contrato desta locação, se havia, foi refeito do modelo já com o condutor (o texto anterior fica no histórico). Revise o rascunho, gere o contrato e mande para assinatura de todos.",
       };
     },
   },

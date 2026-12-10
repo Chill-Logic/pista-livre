@@ -885,7 +885,7 @@ Arquivos = Documento com `ownerType=NOTE`, `ownerId` = id da nota (o `/api/files
   `fields.reason`) — com lead, nota na trilha · `DELETE /proposals/:id` → 204 (o PDF vai junto).
 - `POST /proposals/:id/convert-to-lead` `{ name, phone, email? }` → 201 `{ leadId }` (só avulsa; já ligada → 422).
 
-- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
+- `GET /signatures?status=DRAFT|SENDING|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
   name, status, source (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o
   PDF sumiu), deadlineAt, sentAt, signedAt, createdAt, updatedAt }], total, page, pageSize }`, mais novo primeiro.
   A gestão agrupa por status com os rascunhos primeiro (com paginação, filtre por `status` para montar os grupos).
@@ -963,6 +963,12 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
   `fields.fixedPayout`). Valem em `POST /partners/:id/contracts`, `PATCH /partner-contracts/:id`, no DTO do
   contrato e na área do parceiro (`/partner`, propostas). O retrato dos termos só inclui os campos em `FIXED`
   (propostas antigas continuam iguais).
+- **Termos prontos para exibir** (2026-12-09): o DTO do contrato na gestão (`/partners/:id`, `/partners/:id/contracts`,
+  `/partner-contracts/:id`…) e na área do parceiro (`/partner` → `contracts[]` e `proposals[]`) trazem
+  `netFixedPayout` (FIXED: repasse por veículo/mês menos a taxa da empresa, arredondado ao centavo por
+  `netFixedPayout` de `core/partners/partner-fixed-terms.ts`; `null` fora do FIXED) e `maintenanceRule` (FIXED: a regra
+  da manutenção em palavras — "10% da conta da oficina do mês", "A conta da oficina do mês + 10%", "A empresa paga a
+  oficina"; `null` fora do FIXED). O webapp só exibe.
 - `POST /partner-contracts/simulate` aceita `payoutMode`, `fixedPayout`, `maintenanceFeePercent` e devolve
   `maintenanceFee`. No FIXED: `partnerGross` = repasse × motos × ocupação; `partnerNet` = isso − taxa de
   manutenção − despesas do parceiro; `adminFee` = receita − repasse + taxa.
