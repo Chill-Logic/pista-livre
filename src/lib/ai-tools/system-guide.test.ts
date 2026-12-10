@@ -58,6 +58,10 @@ describe("manual: novas seções", () => {
     assert.equal(first("registrar repasse pago"), "conta-do-parceiro");
     assert.equal(first("ver como o parceiro"), "conta-do-parceiro");
   });
+  it("acha as despesas do parceiro", () => {
+    assert.equal(first("ipva atrasado do parceiro"), "despesas-do-parceiro");
+    assert.equal(first("lançar despesa no contrato"), "despesas-do-parceiro");
+  });
   it("acha as notificações", () => {
     assert.equal(first("ativar notificações"), "notificacoes");
     assert.equal(first("sininho"), "notificacoes");

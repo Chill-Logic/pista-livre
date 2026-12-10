@@ -552,6 +552,7 @@ export const DOCUMENT_OWNER_LABELS: Record<DocumentOwnerType, string> = {
   MAINTENANCE_REQUEST: "Pedidos de manutenção",
   SUPPORT_TICKET: "Atendimentos (WhatsApp)",
   PARTNER_PAYOUT_PAYMENT: "Repasses a parceiros",
+  PARTNER_EXPENSE: "Despesas de parceiros",
 };
 
 export const MAINTENANCE_REQUEST_STATUS_LABELS: Record<string, string> = {
@@ -827,6 +828,7 @@ export const NOT_FOUND_LABELS: Record<NotFoundEntity, string> = {
   PartnerContractVersion: "Versão do contrato não encontrada",
   PartnerPayoutMonth: "Mês do extrato não encontrado",
   PartnerPayoutPayment: "Repasse pago não encontrado",
+  PartnerContractExpense: "Despesa do contrato não encontrada",
   Payment: "Cobrança não encontrada",
   PaymentCard: "Cartão não encontrado",
   PaymentLink: "Link de pagamento não encontrado",

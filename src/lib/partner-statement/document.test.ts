@@ -82,19 +82,17 @@ describe("extrato do parceiro (documento)", () => {
     assert.deepEqual(doc.maintenances.map((m) => m.payerLabel), ["Locatário, reembolso em análise", "Locatário, reembolsado pela empresa", "Empresa"]);
   });
 
-  it("teto do mês, menos o aluguel que não entrou: dá para conferir lendo", () => {
+  it("dias pagos × valor do dia: dá para conferir lendo", () => {
     const doc = partnerStatementDocument(account, nov, header, "partner");
-    const [cap, missing] = doc.vehicles[0].lines.filter((l) => l.kind !== "INFO");
-    assert.deepEqual([cap.description, cap.quantity, cap.unitValue, cap.amount], ["Teto de novembro", 30, 100, 3000]);
-    assert.equal(missing.description, "Aluguel não recebido");
-    assert.equal(missing.amount, -1600);
-    assert.match(missing.detail ?? "", /^Recebido de 01\/11 a 05\/12: R\$\s1\.400,00 · entra quando o locatário pagar$/);
+    const paid = doc.vehicles[0].lines.find((l) => l.kind === "EARN")!;
+    assert.deepEqual([paid.description, paid.quantity, paid.unitValue, paid.amount], ["Pagos", 14, 100, 1400]);
+    assert.ok(doc.vehicles[0].lines.some((l) => l.kind === "INFO" && /Em atraso/.test(l.description)));
     assert.equal(doc.vehicles[0].subtotal, 1400);
   });
 });
 
 describe("previsto no extrato (cobrança a vencer)", () => {
-  it("o caso do Cleiton: a mensal de R$ 1.800 que vence 15/12 cobre o teto de dezembro; a de 15/01 é do repasse seguinte", () => {
+  it("o caso do Cleiton: a mensal que vence 15/12 traz 15 dias de novembro + 15 de dezembro; a de 15/01 é do repasse seguinte", () => {
     const due = (from: string, through: string, start: string, on: string, extra: object = {}) =>
       days(from, through, "UPCOMING").map((x) => ({ ...x, cycleStart: d(start), due: d(on), ...extra }));
     const cyc = (start: string, end: string, due: string) => ({
@@ -124,9 +122,15 @@ describe("previsto no extrato (cobrança a vencer)", () => {
     const dec = account.months.find((m) => m.month === 12)!;
     const doc = partnerStatementDocument(account, dec, { ...header, contract: { ...header.contract, fixedPayout: 1000 } }, "staff");
     const rows = doc.vehicles[0].rentals[0].charges;
-    assert.deepEqual(rows.map((r) => [r.period, r.due, r.situation, r.payout, r.forecast]), [["16/11 a 15/12", "15/12", "A vencer", 1800, true]]);
-    assert.equal(doc.vehicles[0].forecast, 1000);
-    assert.equal(doc.summary.find((s) => s.label === "Total previsto do mês")?.amount, 1000);
+    assert.deepEqual(
+      rows.map((r) => [r.period, r.due, r.situation, r.payout, r.forecast, r.note]),
+      [
+        ["16/11 a 15/12", "15/12", "A vencer", 983.87, true, "previsto · 15 dias de novembro + 15 de dezembro"],
+        ["16/12 a 15/01", "15/01", "A vencer", null, false, "vence depois do repasse · entra em janeiro"],
+      ],
+    );
+    assert.equal(doc.vehicles[0].forecast, 983.87);
+    assert.equal(doc.summary.find((s) => s.label === "Total previsto do mês")?.amount, 983.87);
     assert.equal(doc.closingLabel, null);
   });
 });
@@ -170,18 +174,18 @@ describe("extrato por cobrança", () => {
     assert.deepEqual(
       rows.map((r) => [r.period, r.due, r.amount, r.situation, r.payout, r.forecast, r.note]),
       [
-        ["01/12 a 07/12", "07/12", 450, "Paga em 07/12", 450, false, null],
-        ["08/12 a 14/12", "14/12", 450, "A vencer", 450, true, null],
-        ["29/12 a 04/01", "04/01", 450, "A vencer", 450, true, null], // vence antes do repasse (05/01)
+        ["01/12 a 07/12", "07/12", 450, "Paga em 07/12", 677.42, false, null],
+        ["08/12 a 14/12", "14/12", 450, "A vencer", 677.42, true, "previsto"],
+        ["29/12 a 04/01", "04/01", 450, "A vencer", 290.32, true, "previsto · 3 de 7 dias"], // vence antes do repasse (05/01)
       ],
     );
-    assert.match(doc.headline, /^Dezembro: R\$\s450,00 já recebidos/);
-    assert.equal(doc.vehicles[0].forecast, 900);
+    assert.match(doc.headline, /^Dezembro: R\$\s677,42/);
+    assert.equal(doc.vehicles[0].forecast, 967.74);
   });
 });
 
 describe("pago depois do repasse", () => {
-  it("a semana paga em 06/01 entra no repasse de janeiro, como falta de dezembro: sem ajuste", () => {
+  it("a semana paga em 06/01 entra no repasse de janeiro, pelos dias de dezembro: sem ajuste", () => {
     const weeks = [
       ["2026-12-01", "2026-12-07", "2026-12-02"],
       ["2026-12-08", "2026-12-14", "2026-12-09"],
@@ -205,46 +209,38 @@ describe("pago depois do repasse", () => {
     });
     const base: AccountInput = { ...input, terms: { ...terms, fixedPayout: 1000, startDate: "2026-12-01" }, maintenances: [], rentals: [rental(false)], today: d("2027-01-05") };
     const before = partnerAccount(base);
-    const plan = planPayment(before, { year: 2026, month: 12, amount: 1000, paidAt: d("2027-01-05"), today: d("2027-01-05") });
+    const plan = planPayment(before, { year: 2026, month: 12, amount: 903.23, paidAt: d("2027-01-05"), today: d("2027-01-05") });
     const closing = { ...plan[0], paymentId: "p1", closedAt: d("2027-01-05") };
-    assert.equal(closing.payout, 1000); // R$ 1.800 entraram até 05/01: teto cheio
+    assert.equal(closing.payout, 903.23); // 28 dias pagos até 05/01
 
     const after = partnerAccount({ ...base, rentals: [rental(true)], today: d("2027-01-10"), closings: [closing] });
     const jan = after.months.find((m) => m.year === 2027 && m.month === 1)!;
     const doc = partnerStatementDocument(after, jan, { ...header, contract: { ...header.contract, fixedPayout: 1000 } }, "partner");
     assert.equal(doc.adjustments.length, 0);
-    assert.deepEqual(doc.vehicles[0].rentals[0].charges.map((r) => [r.period, r.situation, r.payout]), [["29/12 a 04/01", "Paga em 06/01", 450]]);
+    assert.deepEqual(doc.vehicles[0].rentals[0].charges.map((r) => [r.period, r.situation, r.payout]), [["29/12 a 04/01", "Paga em 06/01", 96.77]]);
   });
 
-  it("se o que entrou não cobriu o teto, a falta aparece no mês seguinte e é paga quando o dinheiro chega", () => {
+  it("a despesa do parceiro sai do repasse do período em que foi paga, com o dia e a locação", () => {
     const account = partnerAccount({
       ...input,
       terms: { ...terms, fixedPayout: 1000, startDate: "2026-12-01" },
       maintenances: [],
-      rentals: [
-        {
-          id: "r1",
-          code: "LOC-1",
-          customerName: "Daniel",
-          vehicleId: "v1",
-          days: days("2026-12-01", "2027-01-31", "PAID", "2026-12-02"),
-          receipts: [
-            { paidAt: d("2026-12-02"), amount: 600 },
-            { paidAt: d("2027-01-20"), amount: 2000 },
-          ],
-        },
+      rentals: [{ id: "r1", code: "LOC-1", customerName: "Daniel", vehicleId: "v1", days: days("2026-12-01", "2027-01-31", "PAID", "2026-12-02"), receipts: [] }],
+      expenses: [
+        { id: "e1", vehicleId: "v1", rentalId: "r1", rentalCode: "LOC-1", customerName: "Daniel", description: "IPVA 2026 atrasado", amount: 300, paidAt: d("2027-01-20") },
       ],
       today: d("2027-02-10"),
     });
-    const [dec, jan] = account.months;
-    assert.equal(dec.payout, 600);
-    const doc = partnerStatementDocument(account, jan, { ...header, contract: { ...header.contract, fixedPayout: 1000 } }, "partner");
-    const lines = doc.vehicles[0].lines.map((l) => [l.description.replace(/\u00a0/g, " "), l.amount]);
-    assert.deepEqual(lines, [
-      ["Teto de janeiro", 1000],
-      ["Falta de meses anteriores", 400],
-      ["Aluguel recebido de 06/01 a 05/02: R$ 2.000,00", null],
-    ]);
-    assert.equal(jan.payout, 1400);
+    const jan = account.months.find((m) => m.year === 2027 && m.month === 1)!;
+    assert.equal(jan.payout, 700);
+    const h = { ...header, contract: { ...header.contract, fixedPayout: 1000 } };
+    const partner = partnerStatementDocument(account, jan, h, "partner");
+    const line = partner.vehicles[0].lines.find((l) => l.kind === "DEDUCT")!;
+    assert.deepEqual([line.description, line.detail, line.amount], ["IPVA 2026 atrasado", "Despesa paga pela empresa em 20/01 · Daniel", -300]);
+    assert.equal(partner.expenses.length, 1);
+    const staff = partnerStatementDocument(account, jan, h, "staff");
+    assert.equal(staff.expenses[0].rental, "LOC-1 · Daniel");
+    assert.match(partnerStatementHtml(partner), /IPVA 2026 atrasado/);
   });
+
 });

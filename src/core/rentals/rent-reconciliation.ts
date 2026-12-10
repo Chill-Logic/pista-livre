@@ -127,6 +127,8 @@ export interface RentPaymentEntry {
    * desconto não têm.
    */
   forDate?: Date | null;
+  /** Desconto que é o saldo transferido para débito do cliente (aluguel NÃO recebido). */
+  debtTransfer?: boolean;
 }
 
 /**
@@ -166,6 +168,7 @@ export function paidRentInPeriod(
       amount: c.amount,
       kind: "credit" as const,
       label: c.showInReport ? c.reason : null,
+      ...(c.debtId ? { debtTransfer: true } : {}),
     }))
     .filter((c) => inWindow(c.paidAt));
   return [...fromCharges, ...fromReceipts, ...fromCredits];

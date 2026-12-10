@@ -10,6 +10,7 @@ import { loadPartnerPayout } from "@/infra/partners/partner-payout-source";
 import { partnerPayoutDto } from "@/lib/partner-payout-dto";
 import { accountView, parseMonthParam } from "@/lib/partner-statement/account-view";
 import { loadPartnerAccount, registerPartnerPayout } from "@/infra/partners/partner-account-source";
+import { createPartnerExpense, listPartnerExpenses } from "@/infra/partners/partner-expense-source";
 import { monthLabelOf } from "@/core/partners/partner-payout";
 import {
   PARTNER_COST_LABELS,
@@ -189,7 +190,7 @@ export const PARTNER_TOOLS: AiTool[] = [
     name: "calcular_repasse",
     title: "Calcular repasse do parceiro",
     description:
-      "Use para \"quanto o Italo recebe em novembro?\", \"calcula o repasse do mês\", \"quantos dias pagos tiveram os veículos do parceiro\", \"de que dia a que dia\". Repasse de UM mês do calendário de um contrato de parceiro (id ou código PAR-…), em qualquer situação (rascunho = simulação com os dados reais), feito pelo servidor com as regras do contrato: por veículo, as locações, os dias pagos do mês e os `periodos` de cada locação (\"Pagos: 14/11 a 27/11 (14 dias)\" — use-os para dizer de que dia a que dia) (valor fixo: o teto do mês é proporcional aos dias alugados e o repasse é o aluguel recebido entre um dia de repasse e o seguinte, até o teto; o que faltar passa para o mês seguinte como falta de meses anteriores), o aluguel recebido, o valor, a taxa da empresa, a manutenção descontada, o saldo vindo de meses anteriores e o total. Devolve também `resumo` (texto pronto para mandar ao parceiro) e os avisos. Não some nem recalcule: repasse os números. ano/mes padrão: o mês atual. O repasse em si é sempre feito por fora. Mande o link da tela.",
+      "Use para \"quanto o Italo recebe em novembro?\", \"calcula o repasse do mês\", \"quantos dias pagos tiveram os veículos do parceiro\", \"de que dia a que dia\". Repasse de UM mês do calendário de um contrato de parceiro (id ou código PAR-…), em qualquer situação (rascunho = simulação com os dados reais), feito pelo servidor com as regras do contrato: por veículo, as locações, os dias pagos do mês e os `periodos` de cada locação (\"Pagos: 14/11 a 27/11 (14 dias)\" — use-os para dizer de que dia a que dia) (valor fixo: cada dia alugado vale o valor ÷ os dias do mês e entra no repasse do mês dele quando o aluguel chegou até o dia do repasse; pago depois, entra no repasse seguinte ao pagamento; dia parado ou não pago não rende; desconto dado pela empresa conta como pago), o aluguel recebido, o valor, a taxa da empresa, a manutenção descontada, as despesas do parceiro pagas pela empresa no período (`despesas`), o saldo vindo de meses anteriores e o total. Devolve também `resumo` (texto pronto para mandar ao parceiro) e os avisos. Não some nem recalcule: repasse os números. ano/mes padrão: o mês atual. O repasse em si é sempre feito por fora. Mande o link da tela.",
     kind: "read",
     channels: ["chat", "mcp"],
     defaultOff: true,
@@ -376,6 +377,111 @@ export const PARTNER_TOOLS: AiTool[] = [
       const contract = await container.partners.getContract(p.contractId);
       const result = await registerPartnerPayout(contract, p, ctx.userId ?? null);
       return { ok: true, id: result.id, meses_fechados: result.closedMonths.map((m) => monthLabelOf(m.year, m.month)) };
+    },
+  },
+  {
+    name: "despesas_do_parceiro",
+    title: "Despesas do parceiro pagas pela empresa",
+    description:
+      "Use para \"que despesas do Italo a gente pagou?\", \"o IPVA já foi descontado?\". As despesas do PARCEIRO que a empresa pagou (IPVA atrasado, multa dele…), lançadas no contrato (id ou código PAR-…): veículo, locação (se tiver), descrição, valor e dia em que a empresa pagou. Cada uma sai do repasse do período em que foi paga (do dia seguinte a um repasse até o próximo). Não some nem recalcule.",
+    kind: "read",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string", description: "Id ou código (PAR-…) do contrato" } },
+      required: ["id"],
+    },
+    async run(raw) {
+      const data = parse(byId, raw);
+      const all = await container.partners.listContracts();
+      const c = all.find((x) => x.id === data.id || x.code === data.id.toUpperCase());
+      if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
+      const items = await listPartnerExpenses(c.id);
+      return {
+        contrato: c.code,
+        despesas: items.map((e) => ({
+          id: e.id,
+          veiculo: e.vehicle,
+          locacao: e.rentalCode ? `${e.rentalCode} · ${e.customerName}` : null,
+          descricao: e.description,
+          valor: e.amount,
+          pago_em: e.paidAt,
+          observacao: e.notes,
+        })),
+        total: Math.round(items.reduce((s, e) => s + e.amount, 0) * 100) / 100,
+        link: `${env.SPA_GESTAO_URL.replace(/\/$/, "")}/gestao/parceiros/contratos/${c.id}/repasse`,
+      };
+    },
+  },
+  {
+    name: "lancar_despesa_do_parceiro",
+    title: "Lançar despesa do parceiro paga pela empresa",
+    description:
+      "Lança no contrato de parceiro uma despesa DELE que a empresa JÁ PAGOU por fora (IPVA atrasado, multa dele…; o sistema não paga nada): contrato (id ou PAR-…), placa do veículo do contrato, locação (código LOC-…, opcional — tem de ser daquele veículo), descrição, valor e dia em que a empresa pagou. Sai do repasse do período desse dia e aparece no extrato do parceiro. Manutenção NÃO é aqui (essa entra pela manutenção do veículo). Comprovante a equipe anexa na tela. Não grava na hora: devolve uma prévia, e a ação só acontece depois que a pessoa confirmar.",
+    kind: "write",
+    channels: ["chat", "mcp"],
+    defaultOff: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Id ou código (PAR-…) do contrato" },
+        placa: { type: "string", description: "Placa do veículo do contrato" },
+        locacao: { type: "string", description: "Código LOC-… da locação daquele veículo (opcional)" },
+        descricao: { type: "string", description: "Ex.: IPVA 2026" },
+        valor: { type: "number", description: "Valor pago, em reais" },
+        dia: { type: "string", description: "Dia em que a empresa pagou, AAAA-MM-DD" },
+        observacao: { type: "string" },
+      },
+      required: ["id", "placa", "descricao", "valor", "dia"],
+    },
+    async prepare(raw) {
+      const data = parse(
+        byId.extend({
+          placa: z.string().trim().min(5).max(10),
+          locacao: z.string().trim().max(30).optional(),
+          descricao: z.string().trim().min(1).max(200),
+          valor: z.number().positive(),
+          dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+          observacao: z.string().max(500).optional(),
+        }),
+        raw,
+      );
+      const all = await container.partners.listContracts();
+      const c = all.find((x) => x.id === data.id || x.code === data.id.toUpperCase());
+      if (!c) throw new ValidationError("Contrato de parceiro não encontrado.");
+      const plate = data.placa.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const vehicle = await prisma.vehicle.findFirst({ where: { id: { in: c.vehicles.map((v) => v.vehicleId) }, plate }, select: { id: true } });
+      if (!vehicle) throw new ValidationError(`O veículo ${plate} não é deste contrato.`);
+      let rentalId: string | null = null;
+      if (data.locacao) {
+        const rental = await prisma.rental.findFirst({ where: { code: data.locacao.toUpperCase() }, select: { id: true, vehicleId: true } });
+        if (!rental) throw new ValidationError("Locação não encontrada.");
+        if (rental.vehicleId !== vehicle.id) throw new ValidationError("A locação é de outro veículo.");
+        rentalId = rental.id;
+      }
+      const [partner, names] = await Promise.all([container.partners.getById(c.partnerId), plates([vehicle.id])]);
+      const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      return {
+        summary: `Lançar despesa de ${money(data.valor)} (${data.descricao}) no contrato ${c.code}, paga em ${data.dia.split("-").reverse().join("/")}`,
+        details: {
+          Contrato: c.code,
+          Parceiro: partner.name,
+          Veículo: names.get(vehicle.id) ?? plate,
+          Locação: data.locacao?.toUpperCase() || "—",
+          Descrição: data.descricao,
+          Valor: money(data.valor),
+          "Paga em": data.dia.split("-").reverse().join("/"),
+          Observação: data.observacao || "—",
+        },
+        payload: { contractId: c.id, vehicleId: vehicle.id, rentalId, description: data.descricao, amount: data.valor, paidAt: data.dia, notes: data.observacao ?? null },
+      };
+    },
+    async execute(payload, ctx) {
+      const p = payload as { contractId: string; vehicleId: string; rentalId: string | null; description: string; amount: number; paidAt: string; notes: string | null };
+      const contract = await container.partners.getContract(p.contractId);
+      const expense = await createPartnerExpense(contract, p, ctx.userId ?? null);
+      return { ok: true, id: expense.id };
     },
   },
 ];

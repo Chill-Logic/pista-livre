@@ -354,6 +354,7 @@ enum DocumentOwnerType {
   MAINTENANCE_REQUEST // foto do painel e fotos do pedido de manutenção
   SUPPORT_TICKET // fotos/PDFs que o cliente mandou no atendimento do WhatsApp (dono = o atendimento)
   PARTNER_PAYOUT_PAYMENT // comprovante do repasse pago ao parceiro (dono = o pagamento)
+  PARTNER_EXPENSE // comprovante da despesa do parceiro paga pela empresa (dono = a despesa)
 }
 
 // De onde veio o débito do CLIENTE com a gente (o que ele vê no extrato).
@@ -2474,6 +2475,7 @@ model PartnerContract {
   vehicles              PartnerContractVehicle[]
   payoutPayments        PartnerPayoutPayment[]
   payoutClosings        PartnerPayoutClosing[]
+  expenses              PartnerContractExpense[]
 
   @@index([partnerId])
   @@index([companyId])
@@ -2500,6 +2502,29 @@ model PartnerPayoutPayment {
 
   @@index([contractId])
   @@map("partner_payout_payments")
+}
+
+// Despesa do PARCEIRO paga pela empresa (IPVA atrasado, multa dele...):
+// sai do repasse cuja janela tem o dia do pagamento (cláusula 2.4). Ligada a
+// um veículo do contrato e, opcionalmente, à locação daquele veículo.
+model PartnerContractExpense {
+  id              String          @id @default(cuid())
+  contractId      String
+  vehicleId       String
+  rentalId        String?
+  description     String
+  amount          Decimal         @db.Decimal(12, 2)
+  /// Dia em que a empresa pagou (data de calendário).
+  paidAt          DateTime        @db.Date
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  contract        PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+  @@index([vehicleId])
+  @@map("partner_contract_expenses")
 }
 
 // Mês do repasse FECHADO (congelado) quando um repasse pago o alcançou: o

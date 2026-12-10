@@ -30,6 +30,8 @@ export const DOCUMENT_OWNER_TYPES = [
   "SUPPORT_TICKET",
   /** Receipt of a payout paid to a partner (staff uploads; the partner sees it). */
   "PARTNER_PAYOUT_PAYMENT",
+  /** Receipt of a partner's expense the company paid (staff uploads; the partner sees it). */
+  "PARTNER_EXPENSE",
 ] as const;
 
 export type DocumentOwnerType = (typeof DOCUMENT_OWNER_TYPES)[number];

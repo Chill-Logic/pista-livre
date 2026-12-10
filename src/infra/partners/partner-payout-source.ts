@@ -16,6 +16,7 @@ import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import type { PartnerContract } from "@/core/partners/partner.entity";
 import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
+import { payoutExpenses } from "./partner-expense-source";
 import {
   partnerPayoutStatement,
   type PartnerPayoutStatement,
@@ -138,6 +139,7 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
           due: d.period === "DAILY" ? null : d.cycleDue,
           cycleStart: d.cycleStart,
           discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
+          debtOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => statement.payments[p.payment]?.debtTransfer),
         })),
         ...projected.map((d) => ({
           date: d.date,
@@ -165,5 +167,6 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
     description: m.description ?? (m.services.length ? m.services.map(maintenanceServiceLabel).join(", ") : null),
   }));
 
-  return { terms: contract, vehicles, rentals, maintenances, today };
+  const expenses = await payoutExpenses(contract.id);
+  return { terms: contract, vehicles, rentals, maintenances, today, expenses };
 }

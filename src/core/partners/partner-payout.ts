@@ -10,23 +10,22 @@ import type { PartnerContract, PartnerCost } from "./partner.entity";
  *
  * The rule (contract text, clause 3.1 of the Italo contract):
  * - the payout is measured by CALENDAR month, all vehicles together;
- * - FIXED (cash rule, owner, 10/12/2026: "o que não pode acontecer é a gente
- *   ter o valor referente ao repasse e o parceiro ser lesado por uma conta
- *   esquisita nossa"): the month's CAP is `fixedPayout` ÷ the days of the
- *   month × the days rented (28–31 days rented = the fixed amount); the
- *   payout is the rent RECEIVED for the vehicle between one payout day and
- *   the next (06/12 to 05/01 for December), up to the cap plus what earlier
- *   months still miss; what is missing waits for the money; what passes it
- *   stays with the company. The company's fee (adminFeePercent) comes off it,
- *   then the owner's part of the month's maintenance (COST_SHARE: X% of the
- *   cost; COST_PLUS_FEE: the cost + X%);
+ * - FIXED (contract 2.1/2.1.2, owner, 10/12/2026): each rented day is worth
+ *   `fixedPayout` ÷ the days of its month (a whole month rented and paid is
+ *   the fixed amount), and enters ONE payout once its rent was received: its
+ *   own month's, when the money arrived by that payout day (the 5th of the
+ *   next month), else the payout whose window has the payment. Parked or
+ *   unpaid days never pay; a day the company gave a discount for counts as
+ *   paid (the partner doesn't bear the company's choices), a balance moved
+ *   to the customer's debt doesn't. The company's fee (adminFeePercent) comes
+ *   off it, then the owner's part of the month's maintenance (COST_SHARE: X%
+ *   of the cost; COST_PLUS_FEE: the cost + X%), then the partner's expenses
+ *   the company paid (contract 2.4), in the payout whose window has the
+ *   payment;
  * - SHARE: the rent RECEIVED in the month (cash, no discounts, no late
  *   surcharge, no caution) — investment: the partner's % of it (REVENUE) or of
  *   it minus the maintenance (PROFIT); management: what's left after the
  *   company's fee (% and/or fixed per vehicle, pro rata of the days in contract);
- * - a day paid LATE counts in the month the money arrived; a day paid in
- *   advance counts in its own month (attributed month = the later of the two);
- * - a day covered only by a discount was not received: it doesn't count;
  * - deductions bigger than the payout pay 0 and carry to the next month (the
  *   chain runs from the contract's first month).
  * Pure and tested; the source (infra) loads the facts.
@@ -40,6 +39,8 @@ export interface PayoutDay {
   paidOn: Date | null;
   /** PAID: only discounts paid it (nothing was received). */
   discountOnly: boolean;
+  /** PAID only by moving the balance to the customer's debt (rent NOT received). */
+  debtOnly?: boolean;
   /** Due day of the day's cycle (the charge that pays it); null on a daily rental (one line, not one per day). */
   due?: Date | null;
   /** A day still to come this month (forecast only; the rental's rules, not the real statement). */
@@ -85,6 +86,8 @@ export interface PayoutChargeLine extends PayoutCycle {
   overdueDays: number;
   /** Days of this charge counted in an EARLIER month's payout. */
   earlierDays: number;
+  /** The days counted / expected in THIS payout, by the month they belong to ("2026-11"). */
+  byMonth?: { month: string; days: number; forecastDays: number }[];
 }
 
 export interface PayoutRental {
@@ -118,6 +121,25 @@ export interface PayoutMaintenance {
   description: string | null;
 }
 
+/**
+ * An expense of the partner the company paid (IPVA paid late, a fine of his):
+ * off the payout whose window has `paidAt` (contract 2.4). Tied to a vehicle,
+ * optionally to the rental of that vehicle it relates to.
+ */
+export interface PayoutExpense {
+  id: string;
+  vehicleId: string;
+  rentalId: string | null;
+  rentalCode: string | null;
+  customerName: string | null;
+  description: string;
+  amount: number;
+  /** Calendar day the company paid it. */
+  paidAt: Date;
+}
+
+export type PayoutExpenseLine = PayoutExpense;
+
 export type PayoutTerms = Pick<
   PartnerContract,
   | "type"
@@ -147,6 +169,8 @@ export interface PayoutInput {
   today: Date;
   /** Day of the next month the payout is due (monthly); 5 when not set. */
   payoutDay?: number | null;
+  /** The partner's expenses the company paid. */
+  expenses?: PayoutExpense[];
 }
 
 /**
@@ -231,27 +255,6 @@ export interface PayoutMaintenanceLine {
   counted: boolean;
 }
 
-/**
- * FIXED, cash rule: how the vehicle's payout came out — the cap, what came in
- * between the payout days, what earlier months still missed.
- */
-export interface PayoutCash {
-  /** The window of the rent that pays this month: after the previous payout day through this one. */
-  from: Date;
-  through: Date;
-  /** The month's cap (before the fee) and the rented days behind it. */
-  cap: number;
-  capDays: number;
-  /** What earlier months still miss (their cap not covered by rent yet). */
-  pendingIn: number;
-  /** Rent received in the window. */
-  cash: number;
-  /** Rent still expected in the window (charges not due yet). */
-  cashForecast: number;
-  /** Cap + pending not covered: waits for the money (next payouts). */
-  shortfall: number;
-}
-
 export interface PayoutVehicleLine {
   vehicleId: string;
   label: string;
@@ -271,12 +274,13 @@ export interface PayoutVehicleLine {
   maintenanceCost: number;
   /** What of it comes off the partner's payout. */
   maintenanceShare: number;
-  /** gross − fee − maintenanceShare. */
+  /** gross − fee − maintenanceShare − expenseTotal. */
   net: number;
   /** FIXED: what the forecast days add when paid (after the fee); never in `net`. */
   forecast: number;
-  /** FIXED (statements from 10/12/2026 on): the cash rule's numbers. */
-  cash?: PayoutCash;
+  /** The partner's expenses paid in this payout's window, and their sum (off `net`). */
+  expenses?: PayoutExpenseLine[];
+  expenseTotal?: number;
   rentals: PayoutRentalLine[];
   maintenances: PayoutMaintenanceLine[];
 }
@@ -305,6 +309,8 @@ export interface PartnerPayoutStatement {
     fee: number;
     maintenanceCost: number;
     maintenanceShare: number;
+    /** The partner's expenses the company paid (off the payout). */
+    expenses?: number;
     /** Sum of the vehicles' net (before the carried balance). */
     subtotal: number;
     /** Balance carried from earlier months (deductions above the payout). */
@@ -413,15 +419,7 @@ export function firstMonthIndex(terms: PayoutTerms): number {
   return monthIndex(isoDay(terms.startDate));
 }
 
-/** The vehicle's days in the contract (from/until, both included; null = open). */
-function vehicleSpan(terms: PayoutTerms, v: PayoutVehicle): { from: Date; to: Date | null } {
-  const contractFrom = isoDay(terms.startDate);
-  const vFrom = isoDay(v.joinedAt) > contractFrom ? isoDay(v.joinedAt) : contractFrom;
-  const ends = [v.leftAt, terms.endDate].filter((d): d is string => d != null).map(isoDay);
-  return { from: vFrom, to: ends.sort((a, b) => a.getTime() - b.getTime())[0] ?? null };
-}
-
-/** The payout day of month `idx` (in the next month; 5 when not set, clamped to its length). */
+/** Each paid day goes to ONE payout: its own month's, or — paid after that payout day — the one whose window has the payment. */
 function payoutDueOf(idx: number, payoutDay: number | null | undefined): Date {
   const year = Math.floor(idx / 12);
   const monthZero = idx % 12;
@@ -429,61 +427,13 @@ function payoutDueOf(idx: number, payoutDay: number | null | undefined): Date {
   return new Date(Date.UTC(year, monthZero + 1, Math.min(payoutDay ?? 5, nextMonthDays)));
 }
 
-/** The vehicle's cap in month `idx`: each rented day (not waived, not paid only by a discount) × fixed ÷ days of the month. */
-function capOf(input: Omit<PayoutInput, "year" | "month">, v: PayoutVehicle, idx: number): { cap: number; days: number } {
-  const span = vehicleSpan(input.terms, v);
-  const fixed = Math.max(0, input.terms.fixedPayout ?? 0);
-  const seen = new Set<number>();
-  for (const r of input.rentals) {
-    if (r.vehicleId !== v.vehicleId) continue;
-    for (const d of r.days) {
-      if (monthIndex(d.date) !== idx || d.date < span.from || (span.to && d.date > span.to)) continue;
-      if (d.state === "WAIVED" || d.state === "OFF" || (d.state === "PAID" && d.discountOnly)) continue;
-      seen.add(d.date.getTime());
-    }
-  }
-  const year = Math.floor(idx / 12);
-  const daysInMonth = new Date(Date.UTC(year, (idx % 12) + 1, 0)).getUTCDate();
-  return { cap: (fixed / daysInMonth) * seen.size, days: seen.size };
+/** The payout whose window has `date`: the first month whose payout day is on or after it. */
+export function payoutWindowOf(date: Date, payoutDay: number | null | undefined): number {
+  const prev = monthIndex(date) - 1;
+  return payoutDueOf(prev, payoutDay) >= date ? prev : prev + 1;
 }
 
-/** Rent received for the vehicle from `from` through `through` (paid while in the contract or after it). */
-function cashOf(input: Omit<PayoutInput, "year" | "month">, v: PayoutVehicle, from: Date, through: Date): number {
-  const span = vehicleSpan(input.terms, v);
-  let sum = 0;
-  for (const r of input.rentals) {
-    if (r.vehicleId !== v.vehicleId) continue;
-    for (const p of r.receipts) if (p.paidAt >= from && p.paidAt <= through && p.paidAt >= span.from) sum += p.amount;
-  }
-  return sum;
-}
-
-/** The window of the rent that pays month `idx`: the day after the previous payout day through this one (the first month: from the start). */
-function cashWindow(input: Omit<PayoutInput, "year" | "month">, v: PayoutVehicle, idx: number): { from: Date; through: Date } {
-  const span = vehicleSpan(input.terms, v);
-  const first = firstMonthIndex(input.terms);
-  const through = payoutDueOf(idx, input.payoutDay);
-  const from = idx <= first ? span.from : new Date(payoutDueOf(idx - 1, input.payoutDay).getTime() + DAY_MS);
-  return { from: from < span.from ? span.from : from, through };
-}
-
-/**
- * The cash rule for one vehicle in month `idx`: the chain from the contract's
- * first month gives what earlier months still miss.
- */
-function cashRule(input: Omit<PayoutInput, "year" | "month">, v: PayoutVehicle, idx: number): Omit<PayoutCash, "cashForecast"> & { gross: number } {
-  let pending = 0;
-  for (let m = firstMonthIndex(input.terms); m < idx; m++) {
-    const w = cashWindow(input, v, m);
-    const due = capOf(input, v, m).cap + pending;
-    pending = Math.max(0, due - Math.min(cashOf(input, v, w.from, w.through), due));
-  }
-  const w = cashWindow(input, v, idx);
-  const { cap, days } = capOf(input, v, idx);
-  const cash = cashOf(input, v, w.from, w.through);
-  const gross = Math.min(cash, cap + pending);
-  return { from: w.from, through: w.through, cap, capDays: days, pendingIn: pending, cash, shortfall: Math.max(0, cap + pending - gross), gross };
-}
+const monthKey = (idx: number) => `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}`;
 
 /**
  * One month of the contract, before the carried balance. `idx` is
@@ -496,15 +446,16 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
   const from = new Date(Date.UTC(year, monthZero, 1));
   const through = new Date(Date.UTC(year, monthZero + 1, 0));
   const daysInMonth = through.getUTCDate();
+  const first = firstMonthIndex(terms);
   const contractFrom = isoDay(terms.startDate);
   const contractTo = terms.endDate ? isoDay(terms.endDate) : null;
   const fixed = Math.max(0, terms.fixedPayout ?? 0);
   const feePct = Math.max(0, terms.adminFeePercent ?? 0) / 100;
   const maintPct = Math.max(0, terms.maintenanceFeePercent ?? 0) / 100;
   const sharePct = Math.max(0, terms.sharePercent ?? 0) / 100;
-  // When the month's payout is due (the contract's day of the next month; 5 when not set).
-  const nextMonthDays = new Date(Date.UTC(year, monthZero + 2, 0)).getUTCDate();
-  const payoutDue = new Date(Date.UTC(year, monthZero + 1, Math.min(input.payoutDay ?? 5, nextMonthDays)));
+  // Which payout a date falls in (never before the contract's first month).
+  const windowOf = (d: Date) => Math.max(first, payoutWindowOf(d, input.payoutDay));
+  const todayWindow = windowOf(input.today);
 
   const vehicles: PayoutVehicleLine[] = [];
   for (const v of input.vehicles) {
@@ -515,8 +466,11 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
     const start = vFrom > from ? vFrom : from;
     const end = vTo && vTo < through ? vTo : through;
     const contractDays = end >= start ? Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1 : 0;
-    const cashR = terms.payoutMode === "FIXED" ? cashRule(input, v, idx) : null;
-    let cashForecast = 0;
+    // A day of the vehicle counts once, even on the day one renter hands it to the next.
+    const counted = new Set<number>();
+    // Unrounded sums (the vehicle rounds once).
+    let rawValue = 0;
+    let rawForecast = 0;
 
     const rentals: PayoutRentalLine[] = [];
     for (const r of input.rentals.filter((x) => x.vehicleId === v.vehicleId)) {
@@ -540,113 +494,131 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         periods: [],
       };
       const tagged: { date: Date; kind: PayoutPeriodKind; ref?: Date | null }[] = [];
-      // Per charge (cycle): what each one gives the partner this month.
-      const perCharge = new Map<number, Omit<PayoutChargeLine, keyof PayoutCycle>>();
+      // Per charge (cycle): what each one gives the partner in THIS payout.
+      type ChargeFacts = Omit<PayoutChargeLine, keyof PayoutCycle> & { months: Map<number, { days: number; forecastDays: number }> };
+      const perCharge = new Map<number, ChargeFacts>();
       const charge = (d: PayoutDay) => {
         const key = d.cycleStart?.getTime();
         if (key == null) return null;
         let c = perCharge.get(key);
         if (!c) {
-          c = { days: 0, countedDays: 0, value: 0, forecastDays: 0, forecastValue: 0, laterDays: 0, laterMonth: null, overdueDays: 0, earlierDays: 0 };
+          c = { days: 0, countedDays: 0, value: 0, forecastDays: 0, forecastValue: 0, laterDays: 0, laterMonth: null, overdueDays: 0, earlierDays: 0, months: new Map() };
           perCharge.set(key, c);
         }
         return c;
       };
+      const addMonth = (c: ChargeFacts | null, own: number, forecast: boolean) => {
+        if (!c) return;
+        const m = c.months.get(own) ?? { days: 0, forecastDays: 0 };
+        if (forecast) m.forecastDays += 1;
+        else m.days += 1;
+        c.months.set(own, m);
+      };
       for (const d of r.days) {
         if (!inContract(d.date)) continue;
         const own = monthIndex(d.date);
+        if (own > idx) continue;
         const c = d.state === "WAIVED" || d.state === "OFF" ? null : charge(d);
         if (c) c.days += 1;
         const dayValue = fixed / daysInMonthOf(d.date);
-        // Competence (owner, 10/12/2026): a day counts in ITS month, once
-        // paid. Paid after the month's payout was registered, it comes as an
-        // "Ajuste de <mês>" in the next one (partner-account.ts).
-        if (own !== idx) {
-          if (c && own < idx) c.earlierDays += 1;
+        if (own === idx && !d.projected) line.rentedDays += 1;
+        // Paid (cash or a discount the company gave; never a balance moved to the customer's debt).
+        if (d.state === "PAID" && !d.debtOnly) {
+          const goes = Math.max(own, windowOf(d.paidOn ?? d.date));
+          if (goes === idx) {
+            if (counted.has(d.date.getTime())) continue;
+            counted.add(d.date.getTime());
+            if (c) {
+              c.countedDays += 1;
+              c.value += dayValue;
+            }
+            addMonth(c, own, false);
+            line.value += dayValue;
+            if (own < idx) {
+              line.latePaidDays += 1;
+              line.lateValue += dayValue;
+              tagged.push({ date: d.date, kind: "LATE" });
+            } else {
+              line.paidDays += 1;
+              tagged.push({ date: d.date, kind: "PAID" });
+            }
+            if (d.discountOnly && own === idx) line.discountDays += 1;
+          } else if (own === idx && goes > idx) {
+            const when = monthOfIndex(goes);
+            if (c) {
+              c.laterDays += 1;
+              c.laterMonth = new Date(Date.UTC(when.year, when.month - 1, 1));
+            }
+            line.paidLaterDays += 1;
+            tagged.push({ date: d.date, kind: "PAID_LATER", ref: new Date(Date.UTC(when.year, when.month - 1, 1)) });
+          } else if (c && goes < idx) {
+            c.earlierDays += 1;
+          }
           continue;
         }
-        if (d.state === "PAID" && !d.discountOnly) {
-          if (c) {
-            c.countedDays += 1;
-            c.value += dayValue;
+        if (d.state === "PAID" && d.debtOnly) {
+          if (own === idx) {
+            line.discountDays += 1;
+            tagged.push({ date: d.date, kind: "DISCOUNT" });
           }
-          line.paidDays += 1;
-          line.value += dayValue;
-          tagged.push({ date: d.date, kind: "PAID" });
+          continue;
         }
         if (d.state === "UPCOMING") {
-          // Not due yet: expected in this payout when its charge is due by the
-          // payout's due day; due later, it comes as an adjustment.
-          if (!d.due || d.due <= payoutDue) {
+          // Not due yet: expected in the payout whose window has its due day.
+          const goes = Math.max(own, windowOf(d.due ?? d.date));
+          if (goes === idx) {
             if (c) {
               c.forecastDays += 1;
               c.forecastValue += dayValue;
             }
+            addMonth(c, own, true);
             line.forecastDays += 1;
             line.forecastValue += dayValue;
-            tagged.push({ date: d.date, kind: "FORECAST", ref: d.due ?? null });
-          } else {
+            tagged.push({ date: d.date, kind: own < idx ? "FORECAST_LATE" : "FORECAST", ref: d.due ?? null });
+          } else if (own === idx && goes > idx) {
+            const when = monthOfIndex(goes);
             if (c) {
               c.laterDays += 1;
-              c.laterMonth = new Date(Date.UTC(year, monthZero + 1, 1));
+              c.laterMonth = new Date(Date.UTC(when.year, when.month - 1, 1));
             }
-            tagged.push({ date: d.date, kind: "FORECAST_LATER", ref: d.due });
+            tagged.push({ date: d.date, kind: "FORECAST_LATER", ref: d.due ?? null });
           }
+          if (own === idx && !d.projected) line.upcomingDays += 1;
+          continue;
         }
-        if (own !== idx) continue;
-        if (!d.projected) line.rentedDays += 1;
-        if (d.state === "PAID" && d.discountOnly) {
-          line.discountDays += 1;
-          tagged.push({ date: d.date, kind: "DISCOUNT" });
-        } else if (d.state === "OPEN" || d.state === "PARTIAL") {
-          if (c) c.overdueDays += 1;
-          line.unpaidDays += 1;
-          tagged.push({ date: d.date, kind: "UNPAID", ref: d.due ?? null });
-        } else if (d.state === "WAIVED" || d.state === "OFF") {
+        if (d.state === "OPEN" || d.state === "PARTIAL") {
+          // Overdue: its month shows it; the payout running now also does (it enters when paid).
+          if (own === idx || idx === todayWindow) {
+            if (c) c.overdueDays += 1;
+            if (own === idx) line.unpaidDays += 1;
+            tagged.push({ date: d.date, kind: "UNPAID", ref: d.due ?? null });
+          }
+          continue;
+        }
+        if ((d.state === "WAIVED" || d.state === "OFF") && own === idx) {
           line.waivedDays += 1;
           tagged.push({ date: d.date, kind: "WAIVED" });
-        } else if (d.state === "UPCOMING" && !d.projected) {
-          line.upcomingDays += 1;
         }
       }
       line.periods = toPeriods(tagged);
-      if (r.cycles && cashR) {
-        // Cash rule: the charges that matter for this payout — paid in the
-        // window, due in it, or still overdue from before.
-        const inWindow = (d: Date | null) => d != null && d >= cashR.from && d <= cashR.through;
-        line.charges = r.cycles.flatMap((cy) => {
-          const paidIn = cy.paid > 0 && inWindow(cy.paidAt);
-          const unpaid = cy.state !== "PAID" && cy.state !== "WAIVED";
-          const dueIn = unpaid && inWindow(cy.due);
-          const overdue = (cy.state === "OPEN" || cy.state === "PARTIAL") && cy.due < cashR.from;
-          if (!paidIn && !dueIn && !overdue) return [];
-          const expected = dueIn && cy.due >= input.today && (cy.state === "UPCOMING" || cy.state === "PARTIAL") ? Math.max(0, cy.amount - cy.paid) : 0;
-          cashForecast += expected;
-          return [{
-            ...cy,
-            days: 0,
-            countedDays: 0,
-            value: paidIn ? cy.paid : 0,
-            forecastDays: 0,
-            forecastValue: expected,
-            laterDays: 0,
-            laterMonth: null,
-            overdueDays: 0,
-            earlierDays: 0,
-          }];
-        });
-      } else if (r.cycles) {
+      if (r.cycles) {
         line.charges = r.cycles.flatMap((cy) => {
           const c = perCharge.get(cy.start.getTime());
           if (!c || c.countedDays + c.forecastDays + c.laterDays + c.overdueDays === 0) return [];
+          const { months, ...facts } = c;
+          const byMonth = [...months.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([m, x]) => ({ month: monthKey(m), days: x.days, forecastDays: x.forecastDays }));
           // Unrounded: a run of daily charges is summed before rounding.
-          return [{ ...cy, ...c }];
+          return [{ ...cy, ...facts, byMonth }];
         });
       }
       line.received = r.receipts
         .filter((p) => monthIndex(p.paidAt) === idx && inContract(p.paidAt))
         .reduce((s, p) => s + p.amount, 0);
-      if (line.rentedDays + line.latePaidDays + line.forecastDays + line.received > 0 || line.periods.length > 0 || (cashR && line.charges?.length)) {
+      rawValue += line.value;
+      rawForecast += line.forecastValue;
+      if (line.rentedDays + line.latePaidDays + line.forecastDays + line.received > 0 || line.periods.length > 0 || (line.charges?.length ?? 0) > 0) {
         rentals.push({
           ...line,
           received: cents(line.received),
@@ -669,13 +641,19 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         counted: companyPaid(m.payer) && (m.cost ?? 0) > 0,
       }));
     const maintenanceCost = maintenances.filter((m) => m.counted).reduce((s, m) => s + (m.cost ?? 0), 0);
+    // The partner's expenses the company paid: off the payout whose window has the payment (contract 2.4).
+    const expenses: PayoutExpenseLine[] = (input.expenses ?? [])
+      .filter((e) => e.vehicleId === v.vehicleId && windowOf(e.paidAt) === idx)
+      .sort((a, b) => a.paidAt.getTime() - b.paidAt.getTime())
+      .map((e) => ({ ...e }));
+    const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0);
     const received = rentals.reduce((s, r) => s + r.received, 0);
 
     let gross = 0;
     let fee = 0;
     let maintenanceShare = 0;
     if (terms.payoutMode === "FIXED") {
-      gross = cashR ? cashR.gross : rentals.reduce((s, r) => s + r.value, 0);
+      gross = rawValue;
       fee = gross * feePct;
       maintenanceShare =
         terms.maintenanceMode === "COST_PLUS_FEE" ? maintenanceCost * (1 + maintPct) : maintenanceCost * maintPct;
@@ -691,12 +669,10 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
       gross = received;
       maintenanceShare = terms.costs.maintenance === "PARTNER" ? maintenanceCost : 0;
     }
-    const net = gross - fee - maintenanceShare;
-    const forecast = cashR
-      ? (Math.min(cashR.cash + cashForecast, cashR.cap + cashR.pendingIn) - cashR.gross) * (1 - feePct)
-      : 0;
+    const net = gross - fee - maintenanceShare - expenseTotal;
+    const forecast = terms.payoutMode === "FIXED" ? rawForecast * (1 - feePct) : 0;
 
-    if (contractDays === 0 && rentals.length === 0 && maintenances.length === 0 && !(cashR && cashR.gross + cashR.pendingIn > 0)) continue;
+    if (contractDays === 0 && rentals.length === 0 && maintenances.length === 0 && expenses.length === 0) continue;
     vehicles.push({
       vehicleId: v.vehicleId,
       label: v.label,
@@ -710,22 +686,10 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
       fee: cents(fee),
       maintenanceCost: cents(maintenanceCost),
       maintenanceShare: cents(maintenanceShare),
+      expenses,
+      expenseTotal: cents(expenseTotal),
       net: cents(net),
       forecast: cents(forecast),
-      ...(cashR
-        ? {
-            cash: {
-              from: cashR.from,
-              through: cashR.through,
-              cap: cents(cashR.cap),
-              capDays: cashR.capDays,
-              pendingIn: cents(cashR.pendingIn),
-              cash: cents(cashR.cash),
-              cashForecast: cents(cashForecast),
-              shortfall: cents(cashR.shortfall),
-            },
-          }
-        : {}),
       rentals,
       maintenances,
     });
@@ -745,8 +709,8 @@ function ruleOf(terms: PayoutTerms): string {
         ? ` Desconta a manutenção do mês pelo custo + ${pct(terms.maintenanceFeePercent)}.`
         : ` Desconta ${pct(terms.maintenanceFeePercent)} da manutenção do mês.`;
     return (
-      `Teto de ${money(terms.fixedPayout ?? 0)} por veículo no mês, proporcional aos dias alugados${fee}. ` +
-      `Repasse = aluguel recebido entre um repasse e outro, até o teto; o que faltar entra quando o locatário pagar.${maint}`
+      `${money(terms.fixedPayout ?? 0)} por veículo no mês${fee}: cada dia alugado vale o valor ÷ os dias do mês. ` +
+      `Entra no repasse do mês dele quando o aluguel chega até o dia do repasse; se chegar depois, no repasse seguinte ao pagamento.${maint}`
     );
   }
   if (terms.type === "INVESTMENT") {
@@ -827,6 +791,7 @@ export function monthStatement(
       fee: sum((v) => v.fee),
       maintenanceCost: sum((v) => v.maintenanceCost),
       maintenanceShare: sum((v) => v.maintenanceShare),
+      expenses: sum((v) => v.expenseTotal ?? 0),
       subtotal: current.subtotal,
       carryIn: carry.carryIn,
       adjustment,
@@ -897,11 +862,11 @@ export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: 
       lines.push(`  ${r.code} · ${r.customerName}: ${parts.join(", ")}`);
       for (const p of r.periods) lines.push(`    ${periodText(p)}`);
     }
+    for (const e of v.expenses ?? []) lines.push(`  Despesa paga em ${ddmm(e.paidAt)}: ${e.description} −${money(e.amount)}`);
     if (s.mode === "FIXED") {
-      if (v.cash) lines.push(`  Teto: ${money(v.cash.cap)}${v.cash.pendingIn ? ` + pendente ${money(v.cash.pendingIn)}` : ""} · recebido de ${ddmm(v.cash.from)} a ${ddmm(v.cash.through)}: ${money(v.cash.cash)}`);
-      lines.push(`  ${v.cash ? "Repasse" : "Valor dos dias"}: ${money(v.gross)}${v.fee ? ` · taxa ${money(v.fee)}` : ""}${v.maintenanceShare ? ` · manutenção ${money(v.maintenanceShare)}` : ""} → ${money(v.net)}`);
+      lines.push(`  Valor dos dias: ${money(v.gross)}${v.fee ? ` · taxa ${money(v.fee)}` : ""}${v.maintenanceShare ? ` · manutenção ${money(v.maintenanceShare)}` : ""}${v.expenseTotal ? ` · despesas ${money(v.expenseTotal)}` : ""} → ${money(v.net)}`);
     } else {
-      lines.push(`  Aluguel recebido: ${money(v.received)} · parte do parceiro ${money(v.gross)}${v.fee ? ` · taxa ${money(v.fee)}` : ""}${v.maintenanceShare ? ` · manutenção ${money(v.maintenanceShare)}` : ""} → ${money(v.net)}`);
+      lines.push(`  Aluguel recebido: ${money(v.received)} · parte do parceiro ${money(v.gross)}${v.fee ? ` · taxa ${money(v.fee)}` : ""}${v.maintenanceShare ? ` · manutenção ${money(v.maintenanceShare)}` : ""}${v.expenseTotal ? ` · despesas ${money(v.expenseTotal)}` : ""} → ${money(v.net)}`);
     }
   }
   if (!s.vehicles.length) lines.push("Nenhum veículo com movimento no mês.");

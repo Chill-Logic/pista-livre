@@ -11,6 +11,7 @@ import { partnerPayoutSummary } from "@/core/partners/partner-payout";
 import { container } from "@/infra/container";
 import { PuppeteerHtmlPdf } from "@/infra/pdf/puppeteer-html-pdf.adapter";
 import { loadPartnerAccount, payoutReceipts } from "@/infra/partners/partner-account-source";
+import { expenseReceipts } from "@/infra/partners/partner-expense-source";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { maskCnpj, maskCpf } from "@/lib/masks";
 import { PARTNER_CONTRACT_TYPE_LABELS } from "@/lib/labels";
@@ -132,6 +133,8 @@ export async function monthView(contract: PartnerContract, wanted: { year: numbe
   const document = partnerStatementDocument(account, month, header, audience);
   const statement = audience === "partner" ? partnerSafeStatement(month.statement) : month.statement;
   const receipts = await payoutReceipts(month.allocations.map((a) => a.paymentId));
+  const expenseIds = month.statement.vehicles.flatMap((v) => (v.expenses ?? []).map((e) => e.id));
+  const expenseDocs = await expenseReceipts(expenseIds);
   const index = account.months.indexOf(month);
   const neighbour = (m: AccountMonth | undefined) => (m ? { key: `${m.year}-${String(m.month).padStart(2, "0")}`, label: m.monthLabel } : null);
   return {
@@ -144,6 +147,7 @@ export async function monthView(contract: PartnerContract, wanted: { year: numbe
       paidAt: day(a.paidAt),
       documents: (receipts.get(a.paymentId) ?? []).map(toDocumentDto),
     })),
+    expenseReceipts: expenseIds.map((id) => ({ expenseId: id, documents: (expenseDocs.get(id) ?? []).map(toDocumentDto) })),
     summaryText: partnerPayoutSummary(statement, { code: contract.code, partnerName }),
   };
 }
