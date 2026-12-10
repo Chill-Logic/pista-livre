@@ -170,6 +170,17 @@ function memoryGroupStore(initial: import("./group-notices").GroupNoticeSettings
       const r = rows.get(key);
       return r?.status === "FAILED" && r.draft ? { ...r.draft, attempts: r.attempts, lastError: r.error, failedAt: new Date() } : null;
     },
+    closeStuckGroupNotices: async (_before, reason) => {
+      let n = 0;
+      for (const r of rows.values()) {
+        if (r.status === "SENDING") {
+          r.status = "FAILED";
+          r.error = reason;
+          n++;
+        }
+      }
+      return n;
+    },
   };
   return { store, rows };
 }
@@ -349,5 +360,33 @@ describe("aviso no grupo que falha", () => {
     await t.service.notify({ type: "payment.received", title: "Pagamento recebido" });
     const [failed] = await t.service.failedGroupNotices();
     assert.match(failed.key, /^g@g\.us:once:/);
+  });
+});
+
+describe("aviso preso em envio", () => {
+  it("a varredura fecha como falha (vai para Reenviar), sem reenviar sozinho", async () => {
+    const { repo } = memoryRepo();
+    const group = memoryGroupStore({
+      groupId: "123@g.us",
+      types: ["payment.received"],
+      dueSoonMonthlyDays: 3,
+      dueSoonWeeklyDays: 1,
+      dueSoonMonthlyEvery: null,
+      dueSoonWeeklyEvery: null,
+    });
+    const sent: string[] = [];
+    const service = new NotificationService(repo, null, () => undefined, {
+      store: group.store,
+      send: async (_chatId, text) => void sent.push(text),
+      appUrl: null,
+      retryDelaysMs: [0, 0],
+    });
+    const draft = { key: "123@g.us:x", chatId: "123@g.us", type: "payment.received", title: "T", text: "texto" };
+    await group.store.startGroupNotice(draft); // the process "died" here
+    assert.equal(await service.closeStuckGroupNotices(new Date()), 1);
+    assert.equal(sent.length, 0);
+    const failed = await service.failedGroupNotices();
+    assert.equal(failed.length, 1);
+    assert.match(failed[0].lastError ?? "", /interrompido/);
   });
 });

@@ -21,6 +21,8 @@ import {
   isTransientSendError,
   parseGroupNoticeSettings,
   type GroupNoticeSettings,
+  STUCK_SENDING_MS,
+  STUCK_SENDING_REASON,
   type GroupNoticeStore,
   type GroupSender,
 } from "./group-notices";
@@ -155,6 +157,16 @@ export class NotificationService {
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       }
     }
+  }
+
+  /**
+   * The job's sweep: notices stuck "sending" for more than STUCK_SENDING_MS are
+   * closed as FAILED — never sent again on their own (it may have gone out),
+   * they show up in "Reenviar" for the admin. Returns how many.
+   */
+  async closeStuckGroupNotices(now: Date = new Date()): Promise<number> {
+    if (!this.group) return 0;
+    return this.group.store.closeStuckGroupNotices(new Date(now.getTime() - STUCK_SENDING_MS), STUCK_SENDING_REASON);
   }
 
   /** The notices the group never got (admin screen). */

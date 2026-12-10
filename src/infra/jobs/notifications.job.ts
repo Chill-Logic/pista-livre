@@ -97,6 +97,14 @@ export async function runNotificationsJob(
   } catch (error) {
     console.warn(`[notifications] pedidos sem envio concluído: ${String((error as Error).message ?? error)}`);
   }
+  // Group notices stuck "sending" (the process died mid-send): closed as FAILED,
+  // so they show in "Reenviar" instead of hanging forever.
+  try {
+    const stuck = await container.notifications.closeStuckGroupNotices(now);
+    if (stuck > 0) console.warn(`[notifications] ${stuck} aviso(s) do grupo interrompido(s) no envio: marcados como falha`);
+  } catch (error) {
+    console.warn(`[notifications] avisos presos em envio: ${String((error as Error).message ?? error)}`);
+  }
   // Expired idempotency keys and used signatures.
   try {
     await sweepRequestKeys(now);

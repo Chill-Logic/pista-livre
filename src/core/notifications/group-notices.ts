@@ -67,7 +67,22 @@ export interface GroupNoticeStore {
   failedGroupNotices(limit: number): Promise<FailedGroupNotice[]>;
   /** One notice that failed (null = unknown or not failed). */
   failedGroupNotice(key: string): Promise<FailedGroupNotice | null>;
+  /**
+   * Notices "sending" since before `before` (the process died mid-way) become
+   * FAILED with `reason`, so the admin sees them. Returns how many.
+   */
+  closeStuckGroupNotices(before: Date, reason: string): Promise<number>;
 }
+
+/** A notice still "sending" after this long was interrupted (a send takes seconds, with retries). */
+export const STUCK_SENDING_MS = 5 * 60 * 1000;
+
+/**
+ * Why a stuck notice is closed and not sent again on its own: the message may
+ * have gone out right before the process died — sending again could repeat it.
+ */
+export const STUCK_SENDING_REASON =
+  "Envio interrompido (o servidor reiniciou no meio). Confira no grupo se a mensagem chegou antes de reenviar.";
 
 /** Waits between tries when the bridge or the tunnel blinks (a few seconds). */
 export const GROUP_RETRY_DELAYS_MS = [2_000, 5_000];
