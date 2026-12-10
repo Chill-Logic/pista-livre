@@ -5,16 +5,17 @@ import type {
   VariableModel,
   VariableSchemaProvider,
 } from "@/core/ports/variable-schema.port";
+import { isAllowedTemplateField } from "./template-variable-allowlist";
 
 /**
- * Reads the template variable schema off the Prisma DMMF, so adding a column to
- * one of the mapped models makes it available as a document variable with no
- * code change.
+ * Reads the template variable schema off the Prisma DMMF: the kind/enum/optional
+ * of each allowed column comes from the schema, never hand-typed.
  *
  * Only scalars and enums survive: relations, Json blobs and lists have no
- * meaningful single-value rendering in a contract. On top of that, a denylist
- * drops columns that are plumbing (ids, timestamps, hashes) or private
- * (passwordHash) rather than contract content.
+ * meaningful single-value rendering in a contract. On top of that, only the
+ * columns in `TEMPLATE_VARIABLE_ALLOWLIST` are offered — a new column stays out
+ * until someone decides it is document content (hashes, tokens and plumbing
+ * must never reach a template by default).
  */
 
 const PRISMA_KINDS: Record<string, VariableKind> = {
@@ -27,39 +28,6 @@ const PRISMA_KINDS: Record<string, VariableKind> = {
   Boolean: "boolean",
 };
 
-/** Plumbing/private columns — never document content, on any model. */
-const DENIED_FIELDS = new Set([
-  "id",
-  "slug",
-  "createdAt",
-  "updatedAt",
-  "passwordHash",
-  "documentHash",
-  "asaasCustomerId",
-  "lastLoginAt",
-  "isTest",
-  "excludeFromMetrics",
-  "autoBillingEnabled",
-]);
-
-/**
- * Per-model exclusions. `Vehicle.rate`/`ratePeriod`/`mileage` still exist as
- * columns but are no longer used (price lives on the Rental, km comes from
- * inspections) — offering them as contract variables would be misleading.
- * On `Lead`, the attribution block is analytics, not document content.
- */
-const DENIED_BY_MODEL: Partial<Record<VariableModel, RegExp>> = {
-  Vehicle: /^(rate|ratePeriod|mileage)$/,
-  Lead: /^(first|last|reopen)[A-Z]|^lostReasons$/,
-};
-
-function isDenied(model: VariableModel, name: string): boolean {
-  if (DENIED_FIELDS.has(name)) return true;
-  // Foreign keys and any other `*Id` column: an opaque cuid in a contract.
-  if (/Id$/.test(name)) return true;
-  return DENIED_BY_MODEL[model]?.test(name) ?? false;
-}
-
 export class PrismaVariableSchema implements VariableSchemaProvider {
   private readonly cache = new Map<VariableModel, SchemaField[]>();
 
@@ -69,7 +37,7 @@ export class PrismaVariableSchema implements VariableSchemaProvider {
 
     const meta = Prisma.dmmf.datamodel.models.find((m) => m.name === model);
     const fields: SchemaField[] = (meta?.fields ?? [])
-      .filter((f) => !f.isList && !isDenied(model, f.name))
+      .filter((f) => !f.isList && isAllowedTemplateField(model, f.name))
       .flatMap((f) => {
         if (f.kind === "enum") {
           return [
