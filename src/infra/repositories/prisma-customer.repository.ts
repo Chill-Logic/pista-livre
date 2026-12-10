@@ -9,6 +9,10 @@ import { onlyDigits } from "@/core/shared/cpf";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { BirthdayPerson } from "@/core/birthdays/birthday.entity";
 import type { Customer, CustomerStatus, EmergencyContact } from "@/core/customers/customer.entity";
+import {
+  emergencyContactsFromJson,
+  emergencyContactsWrite,
+} from "./customer-emergency-contacts";
 import type {
   CreateCustomerData,
   CustomerCredentials,
@@ -38,7 +42,7 @@ function toEntity(row: CustomerRow): Customer {
     rg: fieldCipher.decrypt(row.rg),
     // Contatos de emergência são de 3ª pessoa, mas da mesma classe de
     // name/email/phone — ficam plaintext, como eles.
-    emergencyContacts: emergencyContactsOf(row),
+    emergencyContacts: emergencyContactsFromJson(row.emergencyContacts),
     driverLicense: fieldCipher.decrypt(row.driverLicense),
     driverLicenseIssuedAt: row.driverLicenseIssuedAt,
     driverLicenseValidUntil: row.driverLicenseValidUntil,
@@ -95,44 +99,6 @@ function encryptPii<T extends Record<string, unknown>>(data: T): T {
  * Full write mapping for create/update: encrypt the document (CPF) and set its
  * blind index for uniqueness/lookup, plus the other PII columns.
  */
-/** A lista guardada (JSON) como o domínio a vê; linha antiga sem lista lê o legado. */
-function emergencyContactsOf(row: {
-  emergencyContacts: Prisma.JsonValue;
-  emergencyContactName: string | null;
-  emergencyContactRelation: string | null;
-  emergencyContactPhone: string | null;
-  emergencyContactEmail: string | null;
-}): EmergencyContact[] {
-  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
-  if (Array.isArray(row.emergencyContacts) && row.emergencyContacts.length) {
-    return row.emergencyContacts.flatMap((item) => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) return [];
-      const c = item as Record<string, unknown>;
-      const contact = { name: text(c.name), relation: text(c.relation), phone: text(c.phone), email: text(c.email) };
-      return contact.name || contact.relation || contact.phone || contact.email ? [contact] : [];
-    });
-  }
-  const legacy = {
-    name: row.emergencyContactName,
-    relation: row.emergencyContactRelation,
-    phone: row.emergencyContactPhone,
-    email: row.emergencyContactEmail,
-  };
-  return legacy.name || legacy.relation || legacy.phone || legacy.email ? [legacy] : [];
-}
-
-/** A lista + o espelho do 1º contato nas colunas legadas (rollback lê o mesmo). */
-function emergencyContactsWrite(contacts: EmergencyContact[]) {
-  const first = contacts[0];
-  return {
-    emergencyContacts: contacts.map((c) => ({ ...c })) as Prisma.InputJsonValue,
-    emergencyContactName: first?.name ?? null,
-    emergencyContactRelation: first?.relation ?? null,
-    emergencyContactPhone: first?.phone ?? null,
-    emergencyContactEmail: first?.email ?? null,
-  };
-}
-
 function encryptCustomerWrite<T extends { document: string; emergencyContacts: EmergencyContact[] }>(data: T) {
   return {
     ...encryptPii(data),
@@ -181,15 +147,15 @@ export class PrismaCustomerRepository implements CustomerRepository {
   }
 
   async findByDocuments(documents: string[]): Promise<Customer[]> {
-    const wanted = new Set(documents.map((d) => onlyDigits(d)));
-    if (wanted.size === 0) return [];
-    // Documents are encrypted; decrypt and match on the digit form. Customer
-    // volume for a locadora is modest, so scanning in memory is fine (and this
-    // stays correct even for rows whose blind index isn't backfilled yet).
-    const rows = await this.db.customer.findMany();
-    return rows
-      .filter((r) => wanted.has(onlyDigits(fieldCipher.decrypt(r.document))))
-      .map(toEntity);
+    const wanted = [...new Set(documents.map((d) => onlyDigits(d)))].filter(Boolean);
+    if (wanted.length === 0) return [];
+    // The document column is encrypted (random IV): match on the blind index,
+    // the same `documentHash` every create/update writes. Every row has it —
+    // see `findCredentialsByIdentifier`.
+    const rows = await this.db.customer.findMany({
+      where: { documentHash: { in: wanted.map((d) => fieldCipher.blindIndex(d)) } },
+    });
+    return rows.map(toEntity);
   }
 
   async findCredentialsByIdentifier(
@@ -213,17 +179,18 @@ export class PrismaCustomerRepository implements CustomerRepository {
       return row ? { ...row, document: fieldCipher.decrypt(row.document) } : null;
     }
 
-    // Otherwise treat it as a CPF. Documents are encrypted; decrypt and match on
-    // the digit form (works even before the blind index is backfilled).
+    // Otherwise treat it as a CPF: one indexed lookup on the blind index
+    // (HMAC of the CPF digits, unique). Every row carries it: create/update
+    // always write it (`encryptCustomerWrite`), and rows older than the column
+    // (2026-08-30) were filled by `prisma/backfill-encrypt.ts`, which ran on
+    // every boot until 2026-12. No more decrypting the whole table per login.
     const digits = onlyDigits(identifier);
     if (digits.length !== 11) return null;
-    const rows = await this.db.customer.findMany({ select });
-    const found = rows.find(
-      (r) => onlyDigits(fieldCipher.decrypt(r.document)) === digits,
-    );
-    return found
-      ? { ...found, document: fieldCipher.decrypt(found.document) }
-      : null;
+    const row = await this.db.customer.findUnique({
+      where: { documentHash: fieldCipher.blindIndex(digits) },
+      select,
+    });
+    return row ? { ...row, document: fieldCipher.decrypt(row.document) } : null;
   }
 
   async getPasswordHash(id: string): Promise<string | null> {

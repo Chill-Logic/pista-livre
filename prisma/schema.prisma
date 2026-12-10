@@ -698,11 +698,15 @@ model Customer {
   // Contatos de emergência: lista [{name, relation, phone, email}] (até 5). O
   // e-mail de cada um vira `additionalEmails` no Asaas.
   emergencyContacts        Json           @default("[]")
-  // LEGADO (antes era um contato só): o repositório espelha o 1º da lista aqui,
-  // para um rollback ler o mesmo dado. Não ler destes campos.
+  /// deprecated (09/12/2026): contato único antigo, copiado para
+  /// `emergencyContacts` na migration de 1.28.0; ninguém lê nem grava mais.
+  /// Drop numa limpeza futura.
   emergencyContactName     String?
+  /// deprecated (09/12/2026): ver emergencyContactName.
   emergencyContactRelation String? // vínculo: mãe, cônjuge, amigo…
+  /// deprecated (09/12/2026): ver emergencyContactName.
   emergencyContactPhone    String?
+  /// deprecated (09/12/2026): ver emergencyContactName.
   emergencyContactEmail    String?
   driverLicense            String? // CNH number
   driverLicenseIssuedAt    DateTime?
