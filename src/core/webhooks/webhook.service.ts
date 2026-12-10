@@ -29,7 +29,9 @@ export class WebhookService {
   ): Promise<IngestOutcome> {
     const record = await this.repo.record(input);
 
-    // Already delivered once — providers retry aggressively, so we no-op.
+    // Already handled (or being handled right now by another delivery). A
+    // FAILED or stuck event is re-claimed by the repository and comes back as
+    // isNew, so a provider retry does reprocess it.
     if (!record.isNew) return "duplicate";
 
     try {

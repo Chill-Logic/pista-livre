@@ -1368,6 +1368,11 @@ model WebhookEvent {
   error       String?
   receivedAt  DateTime      @default(now())
   processedAt DateTime?
+  /// When the current processing attempt took the event (claim lease). A retry
+  /// re-claims it only if it FAILED or this lease expired while RECEIVED.
+  claimedAt   DateTime?
+  /// Delivery attempts that processed it (1 = first one).
+  attempts    Int           @default(1)
 
   @@unique([provider, eventId])
   @@index([provider, status])
