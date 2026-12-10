@@ -1,4 +1,5 @@
 import { isRentLike, paymentAmounts } from "@/core/payments/payment.entity";
+import { calendarDateOf, isChargeOverdue } from "@/core/payments/overdue";
 import { dueChangePlan, type DueChangeInput } from "@/core/rentals/due-change";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -19,8 +20,7 @@ export async function dueChangeView(rentalId: string, input: DueChangeInput) {
     .filter(
       (c) =>
         isRentLike(c.purpose) &&
-        (c.status === "OVERDUE" ||
-          (c.status === "PENDING" && c.dueDate != null && c.dueDate < today)),
+        isChargeOverdue(c, calendarDateOf(today)),
     )
     .map((c) => {
       // Late fee and interest until today: the same numbers as the charge list.

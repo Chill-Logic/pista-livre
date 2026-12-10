@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { sameTerms, termsSnapshot } from "@/core/partners/partner-terms";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
@@ -41,7 +42,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const staff = await requirePartnerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   // No `html` = the contract's living draft (what the editor, the chat and MCP built).
   const version = await container.partnerProposals.propose(id, await contractBodyHtml(id, body), staff.id);
   const [dto] = await versionsDto([version]);

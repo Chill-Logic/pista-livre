@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { isOAuthError } from "@/core/oauth/oauth.service";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -41,7 +42,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const params = readAuthorizeParams(body);
   const client = await checked(params);
   const approve = body.decision === "approve";

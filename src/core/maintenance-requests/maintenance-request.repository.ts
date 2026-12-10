@@ -47,6 +47,10 @@ export interface MaintenanceRequestRepository {
   /** Open first, then newest first. */
   list(filter: MaintenanceRequestFilter): Promise<MaintenanceRequestView[]>;
   delete(id: string): Promise<void>;
+  /** "Envio concluído": marks it once (true = this call did). */
+  claimSubmitted(id: string): Promise<boolean>;
+  /** Created before `cutoff` and never marked as sent (the client didn't say). */
+  unsubmittedBefore(cutoff: Date): Promise<string[]>;
   /** The vehicle's rental running now (ACTIVE), to tie the request to the customer. */
   activeRentalOf(vehicleId: string): Promise<{ id: string; customerId: string } | null>;
   /** Vehicle of a maintenance / customer of a debt, to check a link makes sense. */

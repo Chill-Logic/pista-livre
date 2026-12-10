@@ -6,7 +6,7 @@ import {
   menuText,
   yesNo,
 } from "@/core/support/support-ticket";
-import { samePhone } from "@/core/shared/phone";
+import { canonicalPhone } from "@/core/shared/phone";
 import { isRealCustomer } from "@/core/customers/counts-in-metrics";
 import { isDomainError } from "@/core/shared/errors";
 import { runAgent } from "@/infra/ai/agent/run-agent";
@@ -60,12 +60,11 @@ const FAILED_REPLY = "Não consegui responder agora. Tente de novo em instantes.
 
 /** The customer behind this phone: one exact match, or why not. */
 export async function customerByPhone(phone: string): Promise<{ id: string; name: string } | "none" | "many"> {
-  // Customers' phones are plaintext (searchable); the 9th digit and +55 are handled in the app.
-  const tail = phone.replace(/\D/g, "").slice(-8);
-  const rows = await prisma.customer.findMany({
-    select: { id: true, name: true, phone: true, isTest: true },
-  });
-  const matches = rows.filter((c) => c.phone && c.phone.replace(/\D/g, "").endsWith(tail) && samePhone(c.phone, phone));
+  // Straight from the database, by the canonical key (+55 and the 9th digit already settled).
+  const key = canonicalPhone(phone);
+  const matches = key
+    ? await prisma.customer.findMany({ where: { phoneKey: key }, select: { id: true, name: true, isTest: true } })
+    : [];
   if (matches.length === 0) return "none";
   // A test customer with the same phone as a real one doesn't make it ambiguous.
   const real = matches.filter(isRealCustomer);

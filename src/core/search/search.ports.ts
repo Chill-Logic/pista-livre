@@ -31,6 +31,12 @@ export interface SearchIndexStore {
 /** Everything indexable, freshly projected from the real tables. */
 export interface SearchSource {
   loadAll(): Promise<SearchEntry[]>;
+  /**
+   * Only the entries of records changed since `since` (and of the records
+   * that show them), plus the `type:id` of every record that still exists.
+   * Null = too much changed; the caller does the full sync.
+   */
+  loadChanged(since: Date): Promise<{ entries: SearchEntry[]; existing: Set<string> } | null>;
 }
 
 /** CPF is encrypted: the customer is found by its blind index. */

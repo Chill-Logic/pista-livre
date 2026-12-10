@@ -22,7 +22,7 @@ export class PlanService {
 
   async getById(id: string): Promise<Plan> {
     const plan = await this.repo.findById(id);
-    if (!plan) throw new NotFoundError("Plano", id);
+    if (!plan) throw new NotFoundError("Plan", id);
     return plan;
   }
 

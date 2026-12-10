@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { z } from "zod";
 import { PARTNER_INSTRUMENT_KINDS } from "@/core/partners/partner.entity";
 import { ValidationError } from "@/core/shared/errors";
@@ -36,7 +37,7 @@ const addSchema = z.object({ kind: z.enum(PARTNER_INSTRUMENT_KINDS), title: z.st
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const parsed = addSchema.safeParse(await req.json().catch(() => ({})));
+  const parsed = addSchema.safeParse(await readJsonBody(req));
   if (!parsed.success) {
     const onTitle = parsed.error.issues.some((i) => i.path[0] === "title");
     throw onTitle

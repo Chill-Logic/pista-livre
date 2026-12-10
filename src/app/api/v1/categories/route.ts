@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toCategoryDto } from "./category-dto";
@@ -21,7 +22,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   const category = await container.categories.create(body);
   return NextResponse.json(toCategoryDto(category), { status: 201 });
 });

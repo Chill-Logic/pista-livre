@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toPaymentCardDto } from "../payment-card-dto";
@@ -11,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   return NextResponse.json(toPaymentCardDto(await container.paymentCards.update(id, body)));
 });
 

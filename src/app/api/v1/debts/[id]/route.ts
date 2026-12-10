@@ -1,4 +1,5 @@
 import { withSignatures } from "@/app/api/v1/document-dto";
+import { readJsonBody } from "@/lib/read-json-body";
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -27,7 +28,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  await container.debts.update(id, readDebtBody(await req.json().catch(() => ({}))));
+  await container.debts.update(id, readDebtBody(await readJsonBody(req)));
   return NextResponse.json(await withSignatures(await debtDetailDto(id)));
 });
 

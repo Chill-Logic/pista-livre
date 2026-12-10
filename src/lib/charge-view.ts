@@ -6,6 +6,7 @@ import {
   type Payment,
   type PaymentStatus,
 } from "@/core/payments/payment.entity";
+import { isPaymentOpen } from "@/core/payments/overdue";
 import type {
   AsaasChargeRef,
 } from "@/core/ports/payment-read.port";
@@ -48,7 +49,7 @@ export interface ChargeRowView {
   linkableChargeId: string | null;
 }
 
-const isOpenStatus = (s: PaymentStatus) => s === "PENDING" || s === "OVERDUE";
+const isOpenStatus = (s: PaymentStatus) => isPaymentOpen({ status: s });
 
 /**
  * The amount a charge row shows. With OUR row behind it, the same number the

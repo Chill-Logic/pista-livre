@@ -1,5 +1,6 @@
 import type { AiToolContext } from "@/core/ai-tools/ai-tool.entity";
-import { isDomainError } from "@/core/shared/errors";
+import { isDomainError, isNotFoundError } from "@/core/shared/errors";
+import { notFoundLabel } from "@/lib/labels";
 import { container } from "@/infra/container";
 import type { AgentAttachment } from "@/infra/ai/agent/agent";
 import { type AiPendingActionView, proposeAction } from "./actions";
@@ -100,7 +101,11 @@ export async function runAiTool(
         };
       }
     } catch (error) {
-      const message = isDomainError(error) ? error.message : "Falha ao executar a ferramenta.";
+      const message = isNotFoundError(error)
+        ? [notFoundLabel(error.entity), (error as { hint?: string }).hint].filter(Boolean).join(". ")
+        : isDomainError(error)
+          ? error.message
+          : "Falha ao executar a ferramenta.";
       if (!isDomainError(error)) console.error(`[ai-tools] ${name}`, error);
       outcome = { ok: false, result: null, content: message };
     }

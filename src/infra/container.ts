@@ -770,7 +770,7 @@ function build(): Container {
       buildBody: (instrumentId) => partnerDocuments.instrumentDraft(instrumentId),
       contractOf: async (instrumentId): Promise<string> => {
         const instrument = await partnerRepo.findInstrument(instrumentId);
-        if (!instrument) throw new NotFoundError("Documento do contrato", instrumentId);
+        if (!instrument) throw new NotFoundError("ContractDocument", instrumentId);
         return instrument.contractId;
       },
     },

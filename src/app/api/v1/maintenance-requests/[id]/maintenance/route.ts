@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { linkRequestToMaintenance } from "@/lib/maintenance-requests/link";
@@ -16,7 +17,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const maintenanceId = typeof body.maintenanceId === "string" ? body.maintenanceId.trim() : "";
   if (!maintenanceId) {
     throw new ValidationError("Escolha a manutenção", { maintenanceId: "Escolha a manutenção" });

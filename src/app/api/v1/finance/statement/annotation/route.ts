@@ -1,4 +1,5 @@
 import { STATEMENT_SOURCES, type StatementSourceKind } from "@/core/statements/statement.entity";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -19,7 +20,7 @@ export const OPTIONS = preflight;
  */
 export const PATCH = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const source = String(body.source ?? "").toUpperCase() as StatementSourceKind;
   if (!STATEMENT_SOURCES.includes(source)) {
     throw new ValidationError("Dados inválidos", { source: "Origem inválida" });

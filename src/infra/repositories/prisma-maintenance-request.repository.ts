@@ -66,6 +66,23 @@ const STATUS_ORDER: Record<string, number> = { OPEN: 0, DONE: 1, DISMISSED: 2 };
 export class PrismaMaintenanceRequestRepository implements MaintenanceRequestRepository {
   constructor(private readonly db: PrismaClient) {}
 
+  async claimSubmitted(id: string): Promise<boolean> {
+    const { count } = await this.db.maintenanceRequest.updateMany({
+      where: { id, submittedAt: null },
+      data: { submittedAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  async unsubmittedBefore(cutoff: Date): Promise<string[]> {
+    const rows = await this.db.maintenanceRequest.findMany({
+      where: { submittedAt: null, createdAt: { lt: cutoff } },
+      select: { id: true },
+      take: 50,
+    });
+    return rows.map((r) => r.id);
+  }
+
   async create(data: CreateMaintenanceRequestData): Promise<MaintenanceRequest> {
     return toEntity(await this.db.maintenanceRequest.create({ data }));
   }

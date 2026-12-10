@@ -37,4 +37,10 @@ export interface UserRepository {
   /** Refresh "last seen" on activity, throttled (no-op if updated recently). */
   touchLastSeen(id: string): Promise<void>;
   delete(id: string): Promise<void>;
+  /** How many administrators exist (the last one is protected). */
+  countAdmins(): Promise<number>;
+  /** Who holds each of these canonical phone keys (`canonicalPhone`), straight from the database. */
+  phoneOwners(keys: string[]): Promise<{ phoneKey: string; userId: string; name: string }[]>;
+  /** The user holding this canonical key, if any (the WhatsApp bot's "who is talking"). */
+  findByPhoneKey(key: string): Promise<User | null>;
 }

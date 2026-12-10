@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { readClauses, readInputs, readTarget } from "../proposal-write";
@@ -13,7 +14,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const { html } = await container.proposals.buildDraft({
     target: readTarget(body),
     templateId: String(body.templateId ?? ""),

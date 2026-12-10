@@ -76,7 +76,7 @@ export class WalletService {
   async getOwned(methodId: string, customerId: string): Promise<WalletMethod> {
     const method = await this.repo.findById(methodId);
     if (!method || method.customerId !== customerId) {
-      throw new NotFoundError("Método de pagamento", methodId);
+      throw new NotFoundError("PaymentMethod", methodId);
     }
     return method;
   }

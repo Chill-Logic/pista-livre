@@ -41,6 +41,6 @@ export async function instrumentsDto(contract: PartnerContract, instruments: Par
 export async function instrumentOf(contractId: string, instrumentId: string) {
   const instruments = await container.partners.listInstruments(contractId);
   const instrument = instruments.find((i) => i.id === instrumentId);
-  if (!instrument) throw new NotFoundError("Documento do contrato", instrumentId);
+  if (!instrument) throw new NotFoundError("ContractDocument", instrumentId);
   return instrument;
 }

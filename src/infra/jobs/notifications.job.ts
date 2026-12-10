@@ -2,10 +2,14 @@ import { paymentAmounts } from "@/core/payments/payment.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 import { closeStaleTickets } from "@/lib/support/tickets";
+import { sweepRequestKeys } from "@/infra/http/request-keys";
+import { tickOfClock } from "./job-lock";
 
 /** The pix check reads the Inter statement: every 30 min is plenty (the webhook covers the rest). */
 const RECONCILIATION_EVERY_TICKS = 3;
-let ticks = 0;
+const TICK_MS = 10 * 60 * 1000;
+/** How long a request may wait for its "envio concluído" before the job sends the notice itself. */
+export const SUBMIT_GRACE_MS = 5 * 60 * 1000;
 /** How long after the digest hour it may still go out (a deploy or restart at 8h). */
 const DIGEST_WINDOW_HOURS = 4;
 
@@ -39,7 +43,8 @@ export async function runNotificationsJob(
   } catch (error) {
     console.error("[notifications] resumo do dia falhou:", error);
   }
-  if (ticks++ % RECONCILIATION_EVERY_TICKS === 0) {
+  // From the clock, not a counter in memory: the same cadence on any instance and after a restart.
+  if (tickOfClock(now, TICK_MS) % RECONCILIATION_EVERY_TICKS === 0) {
     try {
       pix = await container.notificationRouter.checkReconciliation();
       await container.notificationRouter.checkBankCredits();
@@ -82,6 +87,29 @@ export async function runNotificationsJob(
     await closeStaleTickets(now);
   } catch (error) {
     console.warn(`[notifications] atendimentos parados: ${String((error as Error).message ?? error)}`);
+  }
+  // "Envio concluído" that never came (old app, closed tab, crash between the
+  // files and the notice): the request is told to the team anyway.
+  try {
+    const cutoff = new Date(now.getTime() - SUBMIT_GRACE_MS);
+    await container.reimbursements.submitStale(cutoff);
+    await container.maintenanceRequests.submitStale(cutoff);
+  } catch (error) {
+    console.warn(`[notifications] pedidos sem envio concluído: ${String((error as Error).message ?? error)}`);
+  }
+  // Group notices stuck "sending" (the process died mid-send): closed as FAILED,
+  // so they show in "Reenviar" instead of hanging forever.
+  try {
+    const stuck = await container.notifications.closeStuckGroupNotices(now);
+    if (stuck > 0) console.warn(`[notifications] ${stuck} aviso(s) do grupo interrompido(s) no envio: marcados como falha`);
+  } catch (error) {
+    console.warn(`[notifications] avisos presos em envio: ${String((error as Error).message ?? error)}`);
+  }
+  // Expired idempotency keys and used signatures.
+  try {
+    await sweepRequestKeys(now);
+  } catch (error) {
+    console.warn(`[notifications] limpeza de chaves de pedido: ${String((error as Error).message ?? error)}`);
   }
   return { digest, pix, overdue };
 }

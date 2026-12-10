@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requireAdmin } from "../../../../ai-admin";
@@ -14,7 +15,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const admin = await requireAdmin(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { note?: unknown };
+  const body = (await readJsonBody(req)) as { note?: unknown };
   const note = typeof body.note === "string" ? body.note.slice(0, 500) : null;
   await container.aiPermissions.setGapResolved(id, true, admin.id, note);
   return new NextResponse(null, { status: 204 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toCampaignLinkDto } from "./campaign-link-dto";
@@ -20,7 +21,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const b = (await readJsonBody(req)) as Record<string, unknown>;
   const str = (v: unknown) => (v == null ? "" : String(v));
   const link = await container.crm.createCampaignLink({
     label: str(b.label),

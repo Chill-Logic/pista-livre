@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { customerPhoneWhere } from "@/infra/db/phone-search";
 import { additionalDriversView } from "@/lib/additional-drivers-view";
 import { careHistory } from "@/lib/rentals/care-history";
 import type { MaintenanceRule } from "@/core/rentals/rental.entity";
@@ -191,7 +192,8 @@ export const REGISTER_TOOLS: AiTool[] = [
                 OR: [
                   { name: { contains: busca, mode: "insensitive" } },
                   { email: { contains: busca, mode: "insensitive" } },
-                  { phone: { contains: busca.replace(/\D/g, "") || busca } },
+                  // By the canonical key: the stored phone has a mask ("(21) 98765-4321").
+                  ...customerPhoneWhere(busca),
                 ],
               }
             : {}),

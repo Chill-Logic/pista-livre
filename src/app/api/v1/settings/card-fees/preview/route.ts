@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import {
   cardAnticipationOrDefault,
   parseCardAnticipation,
@@ -25,7 +26,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as {
+  const body = (await readJsonBody(req)) as {
     bands?: unknown;
     anticipation?: unknown;
     amount?: unknown;

@@ -1,23 +1,10 @@
 /**
  * The chat when it comes from the WhatsApp bot (`surface: "whatsapp"`): there
- * is no screen and no buttons. Writes are approved by talking ("sim", "manda
- * bala", "pode") — the model reads the intent, but only the backend decides:
- * it can confirm only an action this same person asked for through the bot,
- * still pending and unexpired (`confirmAction` checks all of it again).
- * Pure helpers, so the wording and the guards are tested without a database.
+ * is no screen and no buttons. Writes are approved by the person's next
+ * message, decided by the backend alone (`whatsapp-approval.ts`) — the model
+ * never confirms anything. Pure helpers, so the wording and the guards are
+ * tested without a database.
  */
-
-export const CONFIRM_PENDING_TOOL = "confirmar_acao_pendente";
-export const CANCEL_PENDING_TOOL = "cancelar_acao_pendente";
-
-export interface PendingForPrompt {
-  id: string;
-  summary: string;
-  expiresAt: Date;
-  createdAt: Date;
-  /** Someone else of the group asked (null/absent = the person talking now). */
-  requestedBy?: string | null;
-}
 
 /** Who outranks whom. Unknown roles rank lowest (never above anyone). */
 const ROLE_RANK: Record<string, number> = { AGENT: 1, ADMIN: 2 };
@@ -83,7 +70,7 @@ export function whatsappRules(name: string): string {
     `CANAL: WhatsApp (grupo da equipe ou conversa privada), falando com ${name}. O histórico traz as mensagens do grupo como "[hora] Nome: texto"; responda só ao pedido de agora, que é de ${name} (no grupo, outras pessoas podem ter falado antes).`,
     "FORMATO: curto, como numa conversa de WhatsApp. Sem tabelas e sem títulos; listas curtas com •. Negrito com *assim*. Dado para copiar (e-mail, PIX, CNPJ, link, código) em linha própria, sozinho.",
     "Não há tela nem botões aqui: não diga \"clique\", \"veja na tela\" nem \"Preencher na tela\". Para algo que só se faz no sistema, diga onde (ex.: Locações › LOC-…).",
-    "ESCRITAS: as ferramentas que gravam não gravam na hora; criam uma ação que a pessoa aprova AQUI, conversando. Mostre o resumo do que será feito e pergunte se pode fazer. Nunca diga que já foi feito antes de confirmar.",
+    "ESCRITAS: as ferramentas que gravam não gravam na hora; criam uma proposta. Mostre o resumo do que será feito; o sistema acrescenta embaixo, sozinho, como confirmar (não escreva você como confirmar). Nunca diga que já foi feito.",
     "Se o pedido tiver duas leituras claras (ex.: \"mandar email pista livre\" = qual é o e-mail OU enviar um e-mail), pergunte em uma frase curta qual das duas.",
     "OPÇÕES: quando usar oferecer_opcoes, elas aparecem numeradas logo abaixo da sua resposta, com a pergunta. Então não repita a pergunta nem liste as opções no seu texto: no máximo uma frase curta antes (ex.: \"Não achei esse nome exatamente.\").",
     "No grupo, todos leem a sua resposta: nunca cite outros grupos (nem o nome) nem o que se disse neles.",
@@ -127,79 +114,6 @@ export function quotedMessageContext(who: string, text: string): string {
     'Se a pessoa PERGUNTA sobre ela ("o que ele/ela disse?", "o que a Fulana disse?", "resume isso"): responda com base nela, sem procurar outras mensagens; se o nome perguntado não bater com o autor, responda sobre a mensagem marcada mesmo assim e diga de quem ela é.',
     'Se a pessoa PEDE algo (registrar manutenção, lançar despesa, conciliar…): os dados da mensagem marcada fazem parte do pedido — valor, data, quem recebeu ou pagou, placa. Ex.: marcou o aviso "Transação enviada … pix de R$ 43,00" e escreveu "manutenção da TUE9H03, troca de óleo" = custo R$ 43,00, pago por pix nessa data. Use esses dados na prévia; nunca diga que um dado "não foi informado" se ele está na mensagem marcada.',
   ].join("\n");
-}
-
-/**
- * The person's actions waiting for a "sim", with how to decide them. Empty when
- * there are none (then the confirm/cancel tools aren't offered either).
- */
-export interface PendingContextOptions {
-  /**
-   * May this message decide? False for a group message that only continues the
-   * conversation (no trigger, no reply to the bot): then the bot says how to
-   * approve instead of approving.
-   */
-  canDecide?: boolean;
-  /** The acao_id of the proposal this message replies to, when it does. */
-  repliedTo?: string[];
-}
-
-export function pendingActionsContext(pending: PendingForPrompt[], opts: PendingContextOptions = {}): string {
-  if (pending.length === 0) return "";
-  const { canDecide = true, repliedTo = [] } = opts;
-  const lines = pending.map(
-    (p) =>
-      `• acao_id ${p.id}: ${p.summary} (pedida ${p.requestedBy ? `por ${p.requestedBy} ` : ""}às ${hhmm.format(p.createdAt)}, vale até ${hhmm.format(p.expiresAt)})` +
-      (repliedTo.includes(p.id) ? " ← a mensagem de agora responde a esta proposta" : ""),
-  );
-  const others = pending.some((p) => p.requestedBy);
-  const head = others
-    ? "AÇÕES AGUARDANDO APROVAÇÃO NESTE GRUPO (quem fala agora pode decidir no lugar de quem pediu):"
-    : "AÇÕES AGUARDANDO A APROVAÇÃO DESTA PESSOA (pedidas por ela aqui no WhatsApp):";
-  if (!canDecide) {
-    return [
-      head,
-      ...lines,
-      "ESTA MENSAGEM NÃO PODE APROVAR NEM RECUSAR (no grupo, só vale respondendo à mensagem da proposta ou começando com o nome do bot). Nada foi feito por causa dela. Se ela parece aprovar ou recusar, responda só isto, em uma frase: para confirmar no grupo, é só responder à minha mensagem com a proposta (ou começar com \"livrinho\"). Não diga que entendeu como aprovação.",
-    ].join("\n");
-  }
-  return [
-    head,
-    ...lines,
-    ...(others ? ['Ao concluir a de outra pessoa, diga quem pediu e quem aprovou (ex.: "Feito. Pedido por Fulano, aprovado por Beltrano.").'] : []),
-    `Se a mensagem de agora APROVA claramente uma delas ("sim", "pode", "manda", "faz", "confirmo", "manda bala", "bora"…), chame ${CONFIRM_PENDING_TOOL} com o acao_id e conte o resultado.`,
-    `Se recusa ("não", "deixa", "cancela", "deixa pra lá"), chame ${CANCEL_PENDING_TOOL} ANTES de responder — só dizer "não salvei" deixa a ação aberta para outra pessoa aprovar. Se pede para mudar algo (mesmo que venha só o dado, como "100 reais" ou "dia 20" respondendo à prévia), chame ${CANCEL_PENDING_TOOL} e, NA MESMA resposta, chame de novo a ferramenta com a mudança e mostre a prévia nova — não pare entre as duas para questionar. Não anuncie o cancelamento: diga só o que mudou. "Espera" sozinho não decide nada.`,
-    "Se houver mais de uma e não der para saber qual, pergunte. Se a mensagem fala de outra coisa, não decida nada: responda ao que foi pedido.",
-  ].join("\n");
-}
-
-/** The two tools, only offered while the person has something pending. */
-export function pendingActionTools() {
-  const input = {
-    type: "object" as const,
-    properties: { acao_id: { type: "string", description: "O acao_id da lista de ações aguardando aprovação." } },
-    required: ["acao_id"],
-  };
-  return [
-    {
-      name: CONFIRM_PENDING_TOOL,
-      description:
-        "Executa uma ação da lista de ações aguardando aprovação que a mensagem atual acabou de aprovar (pedida por esta pessoa ou, no grupo, por alguém que ela pode substituir). Só para um acao_id da lista.",
-      inputSchema: input,
-    },
-    {
-      name: CANCEL_PENDING_TOOL,
-      description:
-        "Descarta uma ação que a mensagem atual recusou (ou quer mudar). Obrigatório em toda recusa: sem isso a ação continua aberta. Só para um acao_id da lista.",
-      inputSchema: input,
-    },
-  ];
-}
-
-/** The acao_id the model passed, if it is one of the person's pending ones. */
-export function pendingIdFrom(input: unknown, pending: { id: string }[]): string | null {
-  const id = (input as { acao_id?: unknown } | null)?.acao_id;
-  return typeof id === "string" && pending.some((p) => p.id === id) ? id : null;
 }
 
 export interface DecidedForPrompt {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { prisma } from "@/infra/db/prisma";
 import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import { listRentalsSchema } from "@/core/rentals/rental.dto";
@@ -58,7 +59,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   await assertRentalRefs(body);
   const rental = await container.rentals.create(
     pickRentalBody(body, ["status", "source"]) as never,

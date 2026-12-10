@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { readCatalogBody, toCatalogItemDto } from "../catalog-dto";
@@ -11,7 +12,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const PATCH = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const item = await container.catalog.update(id, readCatalogBody(body));
   return NextResponse.json(toCatalogItemDto(item));
 });

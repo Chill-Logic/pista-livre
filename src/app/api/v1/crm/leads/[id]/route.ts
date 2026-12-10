@@ -1,4 +1,5 @@
 import { withSignatures } from "@/app/api/v1/document-dto";
+import { readJsonBody } from "@/lib/read-json-body";
 import { NextResponse } from "next/server";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -26,7 +27,7 @@ export const PATCH = apiRoute<Ctx>(async (req, { params }) => {
   await requireBearerStaff(req);
   const { id } = await params;
   await container.crm.getLead(id); // 404
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   if (typeof body.notes !== "string" && body.notes !== null) {
     throw new ValidationError("Dados inválidos", { notes: "Informe a observação" });
   }

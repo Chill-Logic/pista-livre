@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
@@ -84,7 +85,7 @@ export const POST = apiRoute(async (req) => {
     }
     photo = fileFrom(form.get("odometerPhoto"));
   } else {
-    body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    body = (await readJsonBody(req)) as Record<string, unknown>;
   }
   const vehicleId = typeof body.vehicleId === "string" ? body.vehicleId : "";
   const rentalId = typeof body.rentalId === "string" && body.rentalId ? body.rentalId : null;

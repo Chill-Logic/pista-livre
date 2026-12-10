@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { notFoundLabel } from "@/lib/labels";
+import { claimRequestKey } from "@/infra/http/request-keys";
 import { z, ZodError } from "zod";
 import {
   DomainError,
@@ -8,7 +10,6 @@ import {
   UnauthorizedError,
 } from "@/core/shared/errors";
 import { normalizePageQuery } from "@/core/shared/pagination";
-import { ownsPhone } from "@/core/shared/phone";
 import { SIGNATURE_MAX_AGE_MS, verifyServiceSignature } from "@/core/oauth/service-signature";
 import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
@@ -62,36 +63,6 @@ function zodFields(error: ZodError): Fields {
   return fields;
 }
 
-// NotFoundError messages are built in English from the entity name ("Vehicle
-// "x" was not found"); the SPA's interface is Portuguese.
-const NOT_FOUND_MESSAGES: Record<string, string> = {
-  Vehicle: "Veículo não encontrado",
-  Rental: "Locação não encontrada",
-  Locação: "Locação não encontrada",
-  Customer: "Cliente não encontrado",
-  Cliente: "Cliente não encontrado",
-  User: "Usuário não encontrado",
-  Document: "Documento não encontrado",
-  Maintenance: "Manutenção não encontrada",
-  Inspection: "Vistoria não encontrada",
-  Supplier: "Fornecedor não encontrado",
-  Contract: "Contrato não encontrado",
-  ContractTemplate: "Modelo de contrato não encontrado",
-  Debt: "Dívida não encontrada",
-  DebtPayment: "Pagamento não encontrado",
-  Lead: "Lead não encontrado",
-  Proposal: "Proposta não encontrada",
-  Plano: "Plano não encontrado",
-  SignatureRequest: "Pedido de assinatura não encontrado",
-  "Solicitação de reembolso": "Reembolso não encontrado",
-  Empresa: "Empresa não encontrada",
-  "Item do catálogo": "Item do catálogo não encontrado",
-  "Versão da landing": "Versão não encontrada",
-};
-
-function notFoundMessage(entity: string): string {
-  return NOT_FOUND_MESSAGES[entity] ?? "Registro não encontrado";
-}
 
 /**
  * ZodError by shape, not `instanceof`: a schema parsed inside core/ can come
@@ -123,7 +94,7 @@ export function apiErrorResponse(error: unknown): NextResponse {
           ) as Fields)
         : undefined;
     const message = isNotFoundError(error)
-      ? notFoundMessage(error.entity ?? "")
+      ? notFoundLabel(error.entity)
       : error.message;
     return NextResponse.json(
       errorBody(
@@ -302,17 +273,12 @@ export type ActingStaff = StaffSession & {
 };
 
 /**
- * Signatures already used (replay guard), kept on `globalThis` (one process on
- * Railway; the route graphs don't share module scope).
+ * Signatures already used (replay guard), in Postgres so a captured request
+ * can't be replayed after a restart or against another instance. A signature
+ * is claimed once for twice its validity window.
  */
-const usedSignatures: Map<string, number> = ((globalThis as { __plUsedSignatures?: Map<string, number> })
-  .__plUsedSignatures ??= new Map());
-
-function claimSignature(signature: string, now: number): boolean {
-  for (const [sig, expires] of usedSignatures) if (expires < now) usedSignatures.delete(sig);
-  if (usedSignatures.has(signature)) return false;
-  usedSignatures.set(signature, now + SIGNATURE_MAX_AGE_MS * 2);
-  return true;
+async function claimSignature(signature: string, now: number): Promise<boolean> {
+  return claimRequestKey(`sig:${signature}`, "SIGNATURE", new Date(now + SIGNATURE_MAX_AGE_MS * 2));
 }
 
 /**
@@ -333,37 +299,36 @@ export async function verifyServiceRequest(req: Request): Promise<{ clientId: st
   if (!signature) return null;
   const clientId = req.headers.get("x-locari-client") ?? "";
   const phone = req.headers.get("x-acting-phone") ?? "";
-  const secret = clientId ? await container.oauth.serviceSecret(clientId) : null;
-  if (!secret) throw new UnauthorizedError("Aplicativo de serviço inválido ou bloqueado");
+  const secrets = clientId ? await container.oauth.serviceSecrets(clientId) : null;
+  if (!secrets) throw new UnauthorizedError("Aplicativo de serviço inválido ou bloqueado");
   const now = Date.now();
-  const check = verifyServiceSignature(
-    secret,
-    {
-      timestamp: req.headers.get("x-locari-timestamp") ?? "",
-      method: req.method,
-      path: new URL(req.url).pathname,
-      phone,
-      body: await req.clone().text(),
-    },
-    signature,
-    now,
-  );
+  const parts = {
+    timestamp: req.headers.get("x-locari-timestamp") ?? "",
+    method: req.method,
+    path: new URL(req.url).pathname,
+    phone,
+    body: await req.clone().text(),
+  };
+  // During a rotation the previous secret still works, until the app signs
+  // with the new one — then the previous one is revoked.
+  const withCurrent = verifyServiceSignature(secrets.current, parts, signature, now);
+  const check =
+    withCurrent === "bad" && secrets.previous
+      ? verifyServiceSignature(secrets.previous, parts, signature, now)
+      : withCurrent;
   if (check === "expired") throw new UnauthorizedError("Assinatura expirada (confira o relógio do servidor)");
   if (check !== "ok") throw new UnauthorizedError("Assinatura inválida");
-  if (!claimSignature(signature, now)) throw new UnauthorizedError("Pedido repetido");
+  if (!(await claimSignature(signature, now))) throw new UnauthorizedError("Pedido repetido");
+  if (withCurrent === "ok" && secrets.previous) await container.oauth.confirmServiceSecret(clientId);
   return { clientId, phone };
 }
 
 /** The staff user who owns this phone (main or extra numbers), or null (none, or ambiguous). */
 export async function staffByPhone(phone: string): Promise<StaffSession | null> {
-  // Few staff users: compare in the app, where the 9th digit and +55 are handled.
-  const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, phone: true, extraPhones: true },
-  });
-  const matches = users.filter((u) => ownsPhone(u, phone));
-  // None, or two people with the same phone: nobody (never guess who is talking).
-  if (matches.length !== 1) return null;
-  const { id, name, email, role } = matches[0];
+  // One row per number (`user_phones`, unique by canonical key): at most one person.
+  const user = await container.users.findByPhone(phone);
+  if (!user) return null;
+  const { id, name, email, role } = user;
   return { id, name, email, role };
 }
 

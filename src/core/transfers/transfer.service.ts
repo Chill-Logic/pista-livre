@@ -233,7 +233,7 @@ export class TransferService {
   /** Settle a transfer by read-back (from a "sync" click). */
   async reconcile(id: string): Promise<Transfer> {
     const transfer = await this.repo.findById(id);
-    if (!transfer) throw new NotFoundError("Transferência", id);
+    if (!transfer) throw new NotFoundError("Transfer", id);
     if (!transfer.externalTransferId) {
       throw new ValidationError(
         "Esta transferência não chegou a ser criada no provedor — não há status para consultar.",

@@ -1,4 +1,5 @@
 import type { CustomerDebtOrigin } from "@/core/customer-debts/customer-debt.entity";
+import type { NotFoundEntity } from "@/core/shared/errors";
 /**
  * Presentation-layer translations for domain enum values. The domain keeps its
  * English codes (VehicleStatus, PaymentStatus…); this maps them to the
@@ -787,3 +788,65 @@ export const PARTNER_COST_LABELS: Record<string, string> = {
   taxes: "IPVA e licenciamento",
   fines: "Multas",
 };
+
+/** "Não encontrado" per entity code (NotFoundError.entity). */
+export const NOT_FOUND_LABELS: Record<NotFoundEntity, string> = {
+  AdditionalDriver: "Condutor adicional não encontrado",
+  AiAuditLog: "Registro da auditoria não encontrado",
+  CampaignLink: "Link de campanha não encontrado",
+  CatalogItem: "Item do catálogo não encontrado",
+  Category: "Categoria não encontrada",
+  Company: "Empresa não encontrada",
+  Contract: "Contrato não encontrado",
+  ContractDocument: "Documento do contrato não encontrado",
+  ContractDraft: "Rascunho de contrato não encontrado",
+  ContractTemplate: "Modelo de contrato não encontrado",
+  Customer: "Cliente não encontrado",
+  CustomerDebt: "Débito não encontrado",
+  CustomerDebtPayment: "Pagamento do débito não encontrado",
+  Debt: "Dívida não encontrada",
+  DebtPayment: "Pagamento não encontrado",
+  Document: "Documento não encontrado",
+  DocumentFile: "Arquivo do documento não encontrado",
+  Envelope: "Envelope de assinatura não encontrado",
+  Expense: "Despesa não encontrada",
+  Gap: "Lacuna não encontrada",
+  Inspection: "Vistoria não encontrada",
+  InspectionRequirement: "Exigência de vistoria não encontrada",
+  LandingVersion: "Versão não encontrada",
+  Lead: "Lead não encontrado",
+  Maintenance: "Manutenção não encontrada",
+  MaintenanceRequest: "Pedido de manutenção não encontrado",
+  Note: "Nota não encontrada",
+  OAuthClient: "Aplicativo não encontrado",
+  OAuthGrant: "Autorização não encontrada",
+  Partner: "Parceiro não encontrado",
+  PartnerContract: "Contrato de parceiro não encontrado",
+  PartnerContractVehicle: "Veículo do contrato de parceiro não encontrado",
+  PartnerContractVersion: "Versão do contrato não encontrada",
+  Payment: "Cobrança não encontrada",
+  PaymentCard: "Cartão não encontrado",
+  PaymentLink: "Link de pagamento não encontrado",
+  PaymentMethod: "Método de pagamento não encontrado",
+  Pix: "Pix não encontrado",
+  Plan: "Plano não encontrado",
+  Proposal: "Proposta não encontrada",
+  ProposalTemplate: "Modelo de proposta não encontrado",
+  Reimbursement: "Reembolso não encontrado",
+  Rental: "Locação não encontrada",
+  SignatureRequest: "Pedido de assinatura não encontrado",
+  Signer: "Signatário não encontrado",
+  StatementExport: "Exportação do extrato não encontrada",
+  StatementExportFile: "Arquivo da exportação não encontrado",
+  Supplier: "Fornecedor não encontrado",
+  SupportTicket: "Atendimento não encontrado",
+  Transfer: "Transferência não encontrada",
+  User: "Usuário não encontrado",
+  Vehicle: "Veículo não encontrado",
+  VehicleType: "Tipo de veículo não encontrado",
+};
+
+/** The Portuguese message of a NotFoundError (by its code; unknown = generic). */
+export function notFoundLabel(entity: string | undefined): string {
+  return NOT_FOUND_LABELS[entity as NotFoundEntity] ?? "Registro não encontrado";
+}

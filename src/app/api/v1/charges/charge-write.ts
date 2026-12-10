@@ -2,6 +2,7 @@ import {
   ISSUABLE_PAYMENT_PURPOSES,
   type PaymentPurpose,
 } from "@/core/payments/payment.entity";
+import { readJsonBody } from "@/lib/read-json-body";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
 import { ValidationError } from "@/core/shared/errors";
 
@@ -16,7 +17,7 @@ export type Body = Record<string, unknown>;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function readJson(req: Request): Promise<Body> {
-  return (await req.json().catch(() => ({}))) as Body;
+  return (await readJsonBody(req)) as Body;
 }
 
 function fail(field: string, message: string): never {

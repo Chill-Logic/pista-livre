@@ -31,7 +31,7 @@ export const CUSTOMER_DEBT_TOOLS: AiTool[] = [
             select: { id: true, name: true },
             take: 6,
           });
-      if (found.length === 0) throw new NotFoundError("Cliente não encontrado. Tente buscar_clientes.");
+      if (found.length === 0) throw new NotFoundError("Customer", undefined, "Tente buscar_clientes.");
       if (found.length > 1) {
         return {
           aviso: "Mais de um cliente com esse nome: pergunte qual (ou use o id).",

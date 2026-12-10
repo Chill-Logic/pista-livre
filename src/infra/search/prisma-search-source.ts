@@ -1,4 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
+import { isLiveRental, isPreHandoverRental } from "@/core/rentals/rental-status-sets";
+import { isChargeOverdue, isPaymentOpen } from "@/core/payments/overdue";
 import type { SearchDetail, SearchEntry } from "@/core/search/search-entry";
 import type { SearchSource } from "@/core/search/search.ports";
 import { phoneKeywords, plateKeywords } from "@/core/search/search-text";
@@ -55,8 +57,6 @@ const details = (pairs: [string, string | null | undefined][]): SearchDetail[] =
 const dates = (...ds: (string | null)[]) => [...new Set(ds.filter((d): d is string => Boolean(d)))];
 const amounts = (...vs: (number | null)[]) => [...new Set(vs.filter((v): v is number => v != null && v > 0))];
 
-const LIVE_RENTAL = new Set(["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY"]);
-const OPEN_PAYMENT = new Set(["PENDING", "OVERDUE"]);
 /** Kinds whose PDFs may carry customer PII (CNH, address, contract): never extracted. */
 const SKIP_OWNERS = new Set(["AI_ATTACHMENT"]);
 
@@ -64,31 +64,117 @@ export class PrismaSearchSource implements SearchSource {
   constructor(private readonly prisma: PrismaClient) {}
 
   async loadAll(): Promise<SearchEntry[]> {
+    return this.load(null);
+  }
+
+  /**
+   * Only what changed since `since` (updatedAt) and the records that SHOW it
+   * (a rental shows its customer's name and plate; a vehicle, who rents it…),
+   * plus the keys of every record that still exists (to drop deleted ones).
+   * Null = too much changed: do the full sync instead.
+   */
+  async loadChanged(since: Date): Promise<{ entries: SearchEntry[]; existing: Set<string> } | null> {
+    const entries = await this.load(since);
+    if (!entries) return null;
+    return { entries, existing: await this.existingKeys() };
+  }
+
+  /** `type:id` of every record that can be in the index. */
+  private async existingKeys(): Promise<Set<string>> {
+    const db = this.prisma;
+    const id = { select: { id: true } } as const;
+    const lists = await Promise.all([
+      db.customer.findMany(id).then((r) => ["customer", r] as const),
+      db.vehicle.findMany(id).then((r) => ["vehicle", r] as const),
+      db.rental.findMany(id).then((r) => ["rental", r] as const),
+      db.payment.findMany(id).then((r) => ["payment", r] as const),
+      db.maintenance.findMany(id).then((r) => ["maintenance", r] as const),
+      db.maintenanceRequest.findMany(id).then((r) => ["maintenanceRequest", r] as const),
+      db.customerDebt.findMany(id).then((r) => ["customerDebt", r] as const),
+      db.rentReceipt.findMany(id).then((r) => ["receipt", r] as const),
+      db.lead.findMany(id).then((r) => ["lead", r] as const),
+      db.proposal.findMany(id).then((r) => ["proposal", r] as const),
+      db.document.findMany({ where: { ownerType: { notIn: [...SKIP_OWNERS] as never } }, select: { id: true } }).then((r) => ["document", r] as const),
+      db.inspection.findMany(id).then((r) => ["inspection", r] as const),
+      db.debt.findMany(id).then((r) => ["debt", r] as const),
+      db.expense.findMany(id).then((r) => ["expense", r] as const),
+      db.supplier.findMany(id).then((r) => ["supplier", r] as const),
+      db.partner.findMany(id).then((r) => ["partner", r] as const),
+    ]);
+    const out = new Set<string>();
+    for (const [type, rows] of lists) for (const r of rows) out.add(`${type}:${r.id}`);
+    return out;
+  }
+
+  /** since = null: everything. Otherwise only what changed (and what shows it), or null if too much. */
+  private async load(since: Date | null): Promise<SearchEntry[]>;
+  private async load(since: Date): Promise<SearchEntry[] | null>;
+  private async load(since: Date | null): Promise<SearchEntry[] | null> {
     const db = this.prisma;
     const todayParts = calendarPartsInBrasilia();
-    const today = `${todayParts.year}-${String(todayParts.month).padStart(2, "0")}-${String(todayParts.day).padStart(2, "0")}`;
+
+    // The small tables other entries read names from: always whole.
+    const [customers, vehicles, rentals, leads, suppliers, partners] = await Promise.all([
+      db.customer.findMany({ select: { id: true, companyId: true, name: true, email: true, phone: true, status: true, isTest: true, profession: true, createdAt: true, updatedAt: true } }),
+      db.vehicle.findMany({ select: { id: true, companyId: true, plate: true, year: true, color: true, status: true, chassis: true, renavam: true, createdAt: true, updatedAt: true, model: { select: { name: true, updatedAt: true, brand: { select: { name: true, updatedAt: true } } } } } }),
+      db.rental.findMany({ select: { id: true, companyId: true, code: true, customerId: true, vehicleId: true, startDate: true, endDate: true, rate: true, ratePeriod: true, status: true, notes: true, source: true, updatedAt: true } }),
+      db.lead.findMany({ select: { id: true, companyId: true, name: true, phone: true, email: true, status: true, desiredVehicle: true, notes: true, lostReason: true, isTest: true, createdAt: true, updatedAt: true, desiredModel: { select: { name: true } } } }),
+      db.supplier.findMany({ select: { id: true, companyId: true, name: true, scope: true, monthlyAmount: true, active: true, updatedAt: true } }),
+      db.partner.findMany({ select: { id: true, companyId: true, name: true, tradeName: true, email: true, phone: true, active: true, updatedAt: true } }),
+    ]);
+
+    const scope = since ? changeScope(since, { customers, vehicles, rentals, leads, suppliers, partners }) : null;
+    if (scope && scope.size > MAX_SCOPED_IDS) return null;
+    const ch = { updatedAt: { gt: since ?? new Date(0) } };
+    const ids = (set: Set<string> | undefined) => ({ in: [...(set ?? [])] });
 
     const [
-      customers, vehicles, rentals, payments, maintenances, customerDebts, receipts,
-      leads, proposals, documents, inspections, debts, expenses, suppliers, partners,
+      payments, maintenances, customerDebts, receipts,
+      proposals, documents, inspections, debts, expenses,
       maintenanceRequests,
     ] = await Promise.all([
-      db.customer.findMany({ select: { id: true, companyId: true, name: true, email: true, phone: true, status: true, isTest: true, profession: true, createdAt: true } }),
-      db.vehicle.findMany({ select: { id: true, companyId: true, plate: true, year: true, color: true, status: true, chassis: true, renavam: true, createdAt: true, model: { select: { name: true, brand: { select: { name: true } } } } } }),
-      db.rental.findMany({ select: { id: true, companyId: true, code: true, customerId: true, vehicleId: true, startDate: true, endDate: true, rate: true, ratePeriod: true, status: true, notes: true, source: true } }),
-      db.payment.findMany({ select: { id: true, companyId: true, rentalId: true, customerId: true, purpose: true, label: true, status: true, amount: true, dueDate: true, referenceDate: true, paidValue: true, paidAt: true, externalId: true, provider: true, method: true } }),
-      db.maintenance.findMany({ select: { id: true, companyId: true, vehicleId: true, rentalId: true, type: true, performedAt: true, services: true, serviceDetails: true, cost: true, provider: true, description: true, mileage: true } }),
-      db.customerDebt.findMany({ select: { id: true, companyId: true, customerId: true, origin: true, description: true, notes: true, amount: true, incurredAt: true } }),
-      db.rentReceipt.findMany({ select: { id: true, rentalId: true, amount: true, receivedAt: true, notes: true } }),
-      db.lead.findMany({ select: { id: true, companyId: true, name: true, phone: true, email: true, status: true, desiredVehicle: true, notes: true, lostReason: true, isTest: true, createdAt: true, desiredModel: { select: { name: true } } } }),
-      db.proposal.findMany({ select: { id: true, companyId: true, leadId: true, recipientName: true, recipientPhone: true, recipientEmail: true, status: true, vehicleId: true, createdAt: true } }),
-      db.document.findMany({ select: { id: true, companyId: true, ownerType: true, ownerId: true, filename: true, createdAt: true, category: { select: { name: true } }, searchText: { select: { text: true } } } }),
-      db.inspection.findMany({ select: { id: true, companyId: true, vehicleId: true, rentalId: true, type: true, performedBy: true, mileage: true, notes: true, createdAt: true } }),
-      db.debt.findMany({ select: { id: true, companyId: true, kind: true, principal: true, borrowedAt: true, dueDate: true, notes: true, vehicleId: true, lenders: { select: { name: true } } } }),
-      db.expense.findMany({ select: { id: true, companyId: true, supplierId: true, vehicleId: true, competence: true, description: true, amount: true, status: true, paidAt: true, notes: true, supplier: { select: { name: true } } } }),
-      db.supplier.findMany({ select: { id: true, companyId: true, name: true, scope: true, monthlyAmount: true, active: true } }),
-      db.partner.findMany({ select: { id: true, companyId: true, name: true, tradeName: true, email: true, phone: true, active: true } }),
-      db.maintenanceRequest.findMany({ select: { id: true, companyId: true, vehicleId: true, rentalId: true, customerId: true, status: true, description: true, mileage: true, createdAt: true } }),
+      db.payment.findMany({
+        where: scope ? { OR: [ch, { rentalId: ids(scope.rental) }, { customerId: ids(scope.customer) }] } : undefined, select: { id: true, companyId: true, rentalId: true, customerId: true, purpose: true, label: true, status: true, amount: true, dueDate: true, referenceDate: true, paidValue: true, paidAt: true, externalId: true, provider: true, method: true } }),
+      db.maintenance.findMany({
+        where: scope ? { OR: [ch, { vehicleId: ids(scope.vehicle) }, { rentalId: ids(scope.rental) }] } : undefined,
+        select: { id: true, companyId: true, vehicleId: true, rentalId: true, type: true, performedAt: true, services: true, serviceDetails: true, cost: true, provider: true, description: true, mileage: true } }),
+      db.customerDebt.findMany({
+        where: scope ? { OR: [ch, { customerId: ids(scope.customer) }] } : undefined,
+        select: { id: true, companyId: true, customerId: true, origin: true, description: true, notes: true, amount: true, incurredAt: true } }),
+      db.rentReceipt.findMany({
+        where: scope ? { OR: [ch, { rentalId: ids(scope.rental) }] } : undefined,
+        select: { id: true, rentalId: true, amount: true, receivedAt: true, notes: true } }),
+      db.proposal.findMany({
+        where: scope ? { OR: [ch, { leadId: ids(scope.lead) }, { vehicleId: ids(scope.vehicle) }] } : undefined,
+        select: { id: true, companyId: true, leadId: true, recipientName: true, recipientPhone: true, recipientEmail: true, status: true, vehicleId: true, createdAt: true } }),
+      db.document.findMany({
+        where: scope
+          ? {
+            OR: [ch, { searchText: { extractedAt: { gt: since as Date } } }, { ownerId: ids(scope.all) }],
+          }
+          : undefined,
+        select: { id: true, companyId: true, ownerType: true, ownerId: true, filename: true, createdAt: true, category: { select: { name: true } }, searchText: { select: { text: true } } } }),
+      db.inspection.findMany({
+        where: scope ? { OR: [ch, { vehicleId: ids(scope.vehicle) }, { rentalId: ids(scope.rental) }] } : undefined,
+        select: { id: true, companyId: true, vehicleId: true, rentalId: true, type: true, performedBy: true, mileage: true, notes: true, createdAt: true } }),
+      db.debt.findMany({
+        where: scope ? { OR: [ch, { vehicleId: ids(scope.vehicle) }] } : undefined,
+        select: { id: true, companyId: true, kind: true, principal: true, borrowedAt: true, dueDate: true, notes: true, vehicleId: true, lenders: { select: { name: true } } } }),
+      db.expense.findMany({
+        where: scope ? { OR: [ch, { vehicleId: ids(scope.vehicle) }, { supplierId: ids(scope.supplier) }] } : undefined,
+        select: { id: true, companyId: true, supplierId: true, vehicleId: true, competence: true, description: true, amount: true, status: true, paidAt: true, notes: true, supplier: { select: { name: true } } } }),
+      db.maintenanceRequest.findMany({
+        where: scope
+          ? {
+            OR: [
+              ch,
+              { vehicleId: ids(scope.vehicle) },
+              { rentalId: ids(scope.rental) },
+              { customerId: ids(scope.customer) },
+            ],
+          }
+          : undefined,
+        select: { id: true, companyId: true, vehicleId: true, rentalId: true, customerId: true, status: true, description: true, mileage: true, createdAt: true } }),
     ]);
 
     const customerById = new Map(customers.map((c) => [c.id, c]));
@@ -99,7 +185,7 @@ export class PrismaSearchSource implements SearchSource {
     const activeRentalByVehicle = new Map<string, (typeof rentals)[number]>();
     const activeCustomers = new Set<string>();
     for (const r of rentals) {
-      if (r.status === "ACTIVE" || LIVE_RENTAL.has(r.status)) {
+      if (isLiveRental(r.status)) {
         activeRentalByVehicle.set(r.vehicleId, r);
         activeCustomers.add(r.customerId);
       }
@@ -124,7 +210,7 @@ export class PrismaSearchSource implements SearchSource {
         targetId: r.id,
         dates: dates(start, calDay(r.endDate)),
         amounts: amounts(rate),
-        boost: r.status === "ACTIVE" ? 3 : LIVE_RENTAL.has(r.status) ? 2 : 0,
+        boost: r.status === "ACTIVE" ? 3 : isPreHandoverRental(r.status) ? 2 : 0,
         occurredAt: r.startDate,
         details: details([
           ["Situação", rentalStatusLabel(r.status)],
@@ -145,7 +231,7 @@ export class PrismaSearchSource implements SearchSource {
       const amount = num(p.amount);
       const paid = num(p.paidValue);
       const due = calDay(p.dueDate);
-      const overdue = OPEN_PAYMENT.has(p.status) && due != null && due < today;
+      const overdue = isChargeOverdue(p, todayParts);
       const status = overdue ? "Vencida" : paymentStatusLabel(p.status);
       const kind = p.label || paymentPurposeLabel(p.purpose);
       out.push({
@@ -160,7 +246,7 @@ export class PrismaSearchSource implements SearchSource {
         targetId: rental?.id ?? c?.id ?? p.id,
         dates: dates(due, calDay(p.referenceDate), calDay(p.paidAt)),
         amounts: amounts(amount, paid),
-        boost: overdue ? 2 : OPEN_PAYMENT.has(p.status) ? 1 : 0,
+        boost: overdue ? 2 : isPaymentOpen(p) ? 1 : 0,
         occurredAt: p.paidAt ?? p.dueDate,
         details: details([
           ["Situação", status],
@@ -521,6 +607,66 @@ export class PrismaSearchSource implements SearchSource {
       });
     }
 
-    return out;
+    if (!scope) return out;
+    // Leaf tables were already loaded by scope; the whole ones are cut here.
+    return out.filter((e) => !WHOLE_TYPES.has(e.entityType) || scope.byType(e.entityType).has(e.entityId));
   }
+}
+
+/** Beyond this many affected records an incremental pass is no cheaper: sync everything. */
+const MAX_SCOPED_IDS = 2000;
+/** Types whose tables are always loaded whole (others read names from them). */
+const WHOLE_TYPES = new Set(["customer", "vehicle", "rental", "lead", "supplier", "partner"]);
+
+interface Stamped {
+  id: string;
+  updatedAt: Date;
+}
+
+/**
+ * What an incremental pass touches: the records changed since `since`, and
+ * the ones that show them — a rental shows its customer and vehicle; a
+ * customer/vehicle shows whether (and by whom) it is rented now.
+ */
+export function changeScope(
+  since: Date,
+  t: {
+    customers: Stamped[];
+    vehicles: (Stamped & { model: { updatedAt: Date; brand: { updatedAt: Date } } })[];
+    rentals: (Stamped & { customerId: string; vehicleId: string })[];
+    leads: Stamped[];
+    suppliers: Stamped[];
+    partners: Stamped[];
+  },
+) {
+  const after = (d: Date) => d.getTime() > since.getTime();
+  const changed = (rows: Stamped[]) => new Set(rows.filter((r) => after(r.updatedAt)).map((r) => r.id));
+  const customer = changed(t.customers);
+  const vehicle = new Set(
+    t.vehicles.filter((v) => after(v.updatedAt) || after(v.model.updatedAt) || after(v.model.brand.updatedAt)).map((v) => v.id),
+  );
+  const rental = new Set<string>();
+  for (const r of t.rentals) {
+    if (after(r.updatedAt)) {
+      rental.add(r.id);
+      customer.add(r.customerId);
+      vehicle.add(r.vehicleId);
+    }
+  }
+  for (const r of t.rentals) if (customer.has(r.customerId) || vehicle.has(r.vehicleId)) rental.add(r.id);
+  const lead = changed(t.leads);
+  const supplier = changed(t.suppliers);
+  const partner = changed(t.partners);
+  const sets: Record<string, Set<string>> = { customer, vehicle, rental, lead, supplier, partner };
+  const all = new Set([...customer, ...vehicle, ...rental, ...lead, ...supplier, ...partner]);
+  return {
+    customer,
+    vehicle,
+    rental,
+    lead,
+    supplier,
+    all,
+    size: all.size,
+    byType: (type: string) => sets[type] ?? new Set<string>(),
+  };
 }

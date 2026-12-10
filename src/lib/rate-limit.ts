@@ -9,6 +9,14 @@
  *  - `peekRateLimit` + `recordFailure` + `clearRateLimit` — count only FAILURES
  *    (e.g. login attempts): check before verifying, penalize on wrong password,
  *    reset on success.
+ *
+ * Why it stays in memory (reviewed 2026-12-09, while idempotency and the
+ * signature replay guard moved to Postgres): this is abuse protection only,
+ * never correctness. Losing the counters on a restart, or two instances each
+ * counting their own share, at worst lets an attacker try N× more before the
+ * lockout — no record is duplicated or lost. A database round-trip on every
+ * login and pix lookup would cost more than that risk. Move it to the
+ * database (or Redis) only if the service ever runs behind many instances.
  */
 
 interface Entry {

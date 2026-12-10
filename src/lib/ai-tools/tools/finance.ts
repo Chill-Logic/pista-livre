@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { calendarDateOf } from "@/core/payments/overdue";
+import { overduePaymentWhere } from "@/infra/db/payment-where";
 import { z } from "zod";
 import { debtPlanDto, toDebtListDto } from "@/app/api/v1/debts/debt-dto";
 import { loadBalances } from "@/app/api/v1/finance/balances-dto";
@@ -370,7 +372,7 @@ export const FINANCE_TOOLS: AiTool[] = [
         where.push({ customerId: { in: ids } });
       }
       if (q.situacao === "OVERDUE") {
-        where.push({ OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: today } }] });
+        where.push(overduePaymentWhere(calendarDateOf(today)));
       } else if (q.situacao) {
         where.push({ status: q.situacao });
       }
@@ -744,7 +746,9 @@ export const FINANCE_TOOLS: AiTool[] = [
     channels: ["chat", "mcp"],
     defaultOff: true,
     inputSchema: { type: "object", properties: MONTH_PROPS },
-    async run(input) {
+    async run(input, ctx) {
+      // Same rule as GET /api/v1/ai-usage: what everyone spent is the admin's.
+      await container.users.requireAdmin(ctx.userId, "Só administradores veem o uso da IA");
       const { mes } = parse(monthInput, input);
       const s = await container.aiUsage.summary(mes ?? currentMonthKey());
       return {

@@ -1,4 +1,5 @@
 import { container } from "@/infra/container";
+import { readJsonBody } from "@/lib/read-json-body";
 import { oauthErrorResponse, oauthJson, openPreflight, requestMeta } from "@/lib/oauth/http";
 
 export const OPTIONS = openPreflight;
@@ -10,7 +11,7 @@ export const OPTIONS = openPreflight;
  */
 export async function POST(req: Request) {
   const started = Date.now();
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   try {
     const client = await container.oauth.registerClient(body);
     const response = {

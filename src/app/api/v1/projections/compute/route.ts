@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
   encodeProjectionState,
@@ -16,7 +17,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as { state?: unknown };
+  const body = (await readJsonBody(req)) as { state?: unknown };
   const parsed = projectionStateSchema.parse(body.state ?? {});
   const { vehicles } = await loadProjectionSeed();
   const fleet = new Set(vehicles.map((v) => v.id));

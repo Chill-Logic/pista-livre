@@ -119,7 +119,7 @@ export class ContractDraftService {
 
   async get(id: string): Promise<ContractDraft> {
     const draft = await this.repo.findById(id);
-    if (!draft) throw new NotFoundError("Rascunho de contrato", id);
+    if (!draft) throw new NotFoundError("ContractDraft", id);
     return draft;
   }
 

@@ -17,12 +17,6 @@ import {
   vehicleStatusLabel,
 } from "@/lib/labels";
 
-/** Time for the request's dashboard photo to be stored (else the request is undone). */
-export const MAINTENANCE_REQUEST_NOTICE_DELAY_MS = 8_000;
-
-/** Time for the portal to send the request's receipts before the notice counts them. */
-export const REIMBURSEMENT_NOTICE_DELAY_MS = 45_000;
-
 /**
  * After an Inter pix webhook: when to look at the statement again (ms after
  * the webhook), until every pix of the webhook shows up there. The webhook
@@ -80,14 +74,11 @@ export class NotificationRouter {
 
   private async route(event: DomainEvent): Promise<void> {
     switch (event.type) {
-      case "reimbursement.created": {
-        // The portal sends the receipts AFTER the request, one per call: wait
-        // so the notice counts them. A restart in between loses this one, but
-        // the morning digest still lists every request waiting over 24 h.
-        await new Promise((resolve) => setTimeout(resolve, REIMBURSEMENT_NOTICE_DELAY_MS));
+      case "reimbursement.submitted":
+        // Only once the receipts are all up (the portal's submit, or the job
+        // after a few minutes): the notice counts them.
         await this.reimbursementRequested(event.payload.id);
         return;
-      }
       case "document.signed": {
         const doc = await this.db.document.findUnique({
           where: { id: event.payload.documentId },
@@ -210,13 +201,10 @@ export class NotificationRouter {
       case "signature.updated":
         await this.signature(event.payload.requestId, event.payload.documentId, event.payload.status);
         return;
-      case "maintenance_request.created": {
-        // The photo is filed right after the request; if it fails the request
-        // is undone, so wait a moment and only tell about one that stands.
-        await new Promise((resolve) => setTimeout(resolve, MAINTENANCE_REQUEST_NOTICE_DELAY_MS));
+      case "maintenance_request.submitted":
+        // Only after the photos are stored (a request whose photo failed is undone).
         await this.maintenanceRequested(event.payload.id);
         return;
-      }
       case "reimbursement.updated": {
         if (event.payload.status === "PENDING") return;
         const who = await this.customerName(event.payload.customerId);

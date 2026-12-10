@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { whatsappAdmin } from "../whatsapp-admin";
@@ -12,7 +13,7 @@ export const OPTIONS = preflight;
  */
 export const POST = apiRoute(async (req) => {
   const { audit } = await whatsappAdmin(req);
-  const body = (await req.json().catch(() => ({}))) as { logoutPrevious?: unknown };
+  const body = (await readJsonBody(req)) as { logoutPrevious?: unknown };
   const logoutPrevious = body.logoutPrevious === true;
   const bot = await container.whatsapp.newNumber(logoutPrevious);
   await audit("new_number", { logoutPrevious });

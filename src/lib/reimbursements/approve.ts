@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MAINTENANCE_SERVICES, MAINTENANCE_TYPES } from "@/core/maintenances/maintenance.entity";
 import type { ReimbursementRequest } from "@/core/reimbursements/reimbursement.entity";
-import { assertApprovable } from "@/core/reimbursements/reimbursement.service";
+import { assertApprovable, checkPaid, type PaidCommand } from "@/core/reimbursements/reimbursement.service";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { NotFoundError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -54,7 +54,7 @@ export function parseApproveLink(value: unknown): ApproveLink {
 
 async function mustFind(id: string): Promise<ReimbursementRequest> {
   const request = await container.reimbursements.getById(id);
-  if (!request) throw new NotFoundError("Solicitação de reembolso", id);
+  if (!request) throw new NotFoundError("Reimbursement", id);
   return request;
 }
 
@@ -188,16 +188,20 @@ export async function approveReimbursement(
   userId: string,
   link: ApproveLink,
   maintenanceRequestId?: string | null,
+  /** "Já paguei por fora": approved and paid in one write. */
+  paid: PaidCommand | null = null,
 ): Promise<ApproveResult> {
+  // The payment data first: a bad value must not leave a maintenance created.
+  if (paid) checkPaid(paid);
   const { request, vehicleId } = await checkApproval(id, link, maintenanceRequestId);
 
   if (link.mode === "EXISTING") {
-    const approved = await container.reimbursements.approve(id, userId, { maintenanceId: link.maintenanceId });
+    const approved = await container.reimbursements.approve(id, userId, { maintenanceId: link.maintenanceId }, paid);
     await closeMaintenanceRequest(maintenanceRequestId, link.maintenanceId, userId);
     return { request: approved, createdMaintenanceId: null, copiedFiles: 0 };
   }
   if (link.mode === "NONE") {
-    const approved = await container.reimbursements.approve(id, userId, { notMaintenanceReason: link.reason });
+    const approved = await container.reimbursements.approve(id, userId, { notMaintenanceReason: link.reason }, paid);
     return { request: approved, createdMaintenanceId: null, copiedFiles: 0 };
   }
 
@@ -220,7 +224,7 @@ export async function approveReimbursement(
     // The customer paid the shop; this reimbursement pays him back.
     paidBy: "CUSTOMER_REIMBURSABLE",
   });
-  const approved = await container.reimbursements.approve(id, userId, { maintenanceId: created.id });
+  const approved = await container.reimbursements.approve(id, userId, { maintenanceId: created.id }, paid);
   await closeMaintenanceRequest(maintenanceRequestId, created.id, userId);
   // Files last: a copy that fails doesn't undo an approval already recorded.
   const copiedFiles = await copyRequestFilesToMaintenance(id, created.id).catch((error) => {

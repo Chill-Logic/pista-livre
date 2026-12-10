@@ -28,7 +28,7 @@ export async function GET(
       const customer = await getCustomer();
       if (!customer) throw new UnauthorizedError("Faça login para ver o extrato");
       const rental = await container.rentals.getById(id);
-      if (rental.customer.id !== customer.id) throw new NotFoundError("Locação", id);
+      if (rental.customer.id !== customer.id) throw new NotFoundError("Rental", id);
     }
 
     // Mesmo período do filtro da conciliação (`?de=&ate=`), quando houver, e

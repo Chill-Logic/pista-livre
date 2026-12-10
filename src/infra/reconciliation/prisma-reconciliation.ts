@@ -1,4 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { ENDED_RENTAL_STATUSES, LIVE_RENTAL_STATUSES } from "@/core/rentals/rental-status-sets";
+import { openPaymentWhere } from "@/infra/db/payment-where";
 import {
   alreadyReconciled,
   type BankLinkPort,
@@ -10,10 +12,9 @@ import { ConflictError } from "@/core/shared/errors";
 import { paymentPurposeLabel } from "@/lib/labels";
 import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 
-/** Rentals that can still receive a pix (active or being contracted). */
-const LIVE = ["RESERVED", "CONTRACT_PENDING", "SIGNED", "AWAITING_CAUTION", "AWAITING_DELIVERY", "ACTIVE"] as const;
-/** Ended recently still receive the last payments (a debt being paid off). */
-const ENDED = ["RETURNED"] as const;
+/** Rentals that can still receive a pix: live, or returned (the last payments of a debt). */
+const LIVE = LIVE_RENTAL_STATUSES;
+const ENDED = ENDED_RENTAL_STATUSES;
 
 /** Due dates are calendar dates (midnight UTC): their UTC day is the day. */
 const day = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
@@ -37,7 +38,7 @@ export class PrismaReconciliationData implements ReconciliationDataPort {
       }),
       this.prisma.payment.findMany({
         where: {
-          status: { in: ["PENDING", "OVERDUE"] },
+          ...openPaymentWhere(),
           OR: [{ externalId: { not: null } }, { provider: "manual" }],
         },
         select: {

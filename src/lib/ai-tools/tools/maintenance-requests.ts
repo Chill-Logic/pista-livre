@@ -221,6 +221,8 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
         requestedByUserId: ctx.userId,
       });
       const filed = await fileUnder("MAINTENANCE_REQUEST", created.id, p.files);
+      // The files are stored: the team is told now.
+      await container.maintenanceRequests.submit(created.id);
       const view = await container.maintenanceRequests.view(created.id);
       return {
         pedido_id: created.id,

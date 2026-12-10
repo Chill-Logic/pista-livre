@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { z } from "zod";
 import { container } from "@/infra/container";
 import {
@@ -68,7 +69,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const request = await container.signatureRequests.createForDocument({
     documentId: String(body.documentId ?? ""),
     name: String(body.name ?? ""),

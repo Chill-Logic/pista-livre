@@ -1,3 +1,4 @@
+import { calendarDateOf, isChargeOverdue, isPaymentOpen } from "../payments/overdue";
 /**
  * Finance answers the AI tools hand out READY (the model never adds money):
  * the period summary (billed, received, open, overdue), the delinquency rate
@@ -44,14 +45,12 @@ function inPeriod(d: Date | null, p: DayPeriod): boolean {
 }
 
 const SETTLED = new Set(["RECEIVED", "CONFIRMED"]);
-const OPEN = new Set(["PENDING", "OVERDUE"]);
 const VOID = new Set(["FAILED", "REFUNDED"]);
 
 /** Open and late — the same rule as the delinquency: OVERDUE, or PENDING due BEFORE today. */
 export function isOverdue(c: Pick<ChargeFact, "status" | "dueDate">, today: Date): boolean {
-  if (!OPEN.has(c.status)) return false;
-  if (c.status === "OVERDUE") return true;
-  return c.dueDate != null && dayOf(c.dueDate) < dayOf(today);
+  // `today` here is a calendar date (midnight UTC): the one rule, read as that day.
+  return isChargeOverdue(c, calendarDateOf(today));
 }
 
 export interface PeriodTotals {
@@ -87,7 +86,7 @@ export function summarizeCharges(
       received += toCents(c.paidValue ?? c.amount);
       receivedCount++;
     }
-    if (due && OPEN.has(c.status)) {
+    if (due && isPaymentOpen(c)) {
       open += toCents(c.amount);
       openCount++;
       if (isOverdue(c, today)) {
@@ -190,7 +189,7 @@ export function customerResults(input: CustomerResultInput): CustomerResultRow[]
     if (SETTLED.has(c.status) && inPeriod(c.paidAt, input.period)) {
       a.received += toCents(c.paidValue ?? c.amount);
     }
-    if (OPEN.has(c.status) && inPeriod(c.dueDate, input.period)) {
+    if (isPaymentOpen(c) && inPeriod(c.dueDate, input.period)) {
       if (isOverdue(c, input.today)) a.overdue += toCents(c.amount);
       else a.toComeDue += toCents(c.amount);
     }

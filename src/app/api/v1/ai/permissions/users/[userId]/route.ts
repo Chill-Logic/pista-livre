@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { requestMeta } from "@/lib/oauth/http";
@@ -15,7 +16,7 @@ const names = (v: unknown) => (Array.isArray(v) ? v.filter((t): t is string => t
 export const PUT = apiRoute<{ params: Promise<{ userId: string }> }>(async (req, { params }) => {
   const admin = await requireAdmin(req);
   const { userId } = await params;
-  const body = (await req.json().catch(() => ({}))) as { allow?: unknown; deny?: unknown };
+  const body = (await readJsonBody(req)) as { allow?: unknown; deny?: unknown };
   const overrides = { allow: names(body.allow), deny: names(body.deny) };
   await container.aiPermissions.setUserOverrides(userId, overrides, admin.id);
   await container.aiPermissions.audit({

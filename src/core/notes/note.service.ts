@@ -69,7 +69,7 @@ export class NoteService {
 
   async get(id: string): Promise<Note> {
     const note = await this.notes.findById(id);
-    if (!note) throw new NotFoundError("Nota", id);
+    if (!note) throw new NotFoundError("Note", id);
     return note;
   }
 
@@ -145,7 +145,7 @@ export class NoteService {
   /** The author, or an admin; anyone else gets 403. */
   async mustOwn(actor: NoteActor, id: string): Promise<Note> {
     const note = await this.notes.findById(id);
-    if (!note) throw new NotFoundError("Nota", id);
+    if (!note) throw new NotFoundError("Note", id);
     if (note.authorUserId !== actor.id && actor.role !== "ADMIN") {
       throw new ForbiddenError("Só quem escreveu a nota (ou um administrador) pode mudá-la");
     }

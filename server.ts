@@ -7,7 +7,11 @@ import { setSocketServer } from "./src/infra/events/socket-registry";
 import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 import { runNotificationsJob } from "./src/infra/jobs/notifications.job";
+import { withJobLock } from "./src/infra/jobs/job-lock";
 import { container } from "./src/infra/container";
+import { claimRequestKey } from "./src/infra/http/request-keys";
+import { FULL_SWEEP_HOUR, hourInBrasilia } from "./src/core/search/search-index.service";
+import { todayISOInBrasilia } from "./src/core/shared/date";
 
 const dev = env.NODE_ENV !== "production";
 const app = next({ dev });
@@ -76,11 +80,13 @@ async function main() {
   // re-runs are harmless. De hora em hora porque em cobrança DIÁRIA o cliente
   // precisa do pix cedo — de 6 em 6h a cobrança do dia podia nascer à noite.
   // Only ACTIVE rentals with auto-billing enabled are touched.
+  // Every periodic job runs under a Postgres advisory lock: with two instances
+  // (or a deploy overlapping the old container) only one runs each tick.
   const runBilling = () =>
-    runRentBillingJob()
-      .then((r) =>
-        console.log(`[rent-billing] created=${r.created} skipped=${r.skipped}`),
-      )
+    withJobLock("rent-billing", runRentBillingJob)
+      .then((r) => {
+        if (r) console.log(`[rent-billing] created=${r.created} skipped=${r.skipped}`);
+      })
       .catch((error) => console.error("[rent-billing] failed:", error));
   // O primeiro tick espera o boot passar: migrate deploy, seeds e o backfill de
   // criptografia rodam juntos e são o pico de memória do container.
@@ -91,13 +97,21 @@ async function main() {
   // re-synced after every write (api/v1 + domain events). This timer catches
   // what changed elsewhere (webhooks, jobs, MCP, the clock turning a charge
   // overdue) and pulls the text of new PDF receipts/invoices first.
+  // Incremental (only what changed); the full pass runs at boot (first pass of
+  // the process) and once a day in the early morning in Brasília (one instance).
   const runSearch = async () => {
     try {
-      const pdfs = await container.documentTexts.run();
-      const r = await container.searchIndex.sync();
-      if (r.written || r.removed || pdfs) {
-        console.log(`[search] pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
-      }
+      await withJobLock("search", async () => {
+        const pdfs = await container.documentTexts.run();
+        const now = new Date();
+        const fullToday =
+          hourInBrasilia(now) >= FULL_SWEEP_HOUR &&
+          (await claimRequestKey(`job:search-full:${todayISOInBrasilia(now)}`, "JOB", new Date(now.getTime() + 2 * 86_400_000)));
+        const r = fullToday ? await container.searchIndex.sync() : await container.searchIndex.syncChanged();
+        if (r.written || r.removed || pdfs || r.mode === "full") {
+          console.log(`[search] ${r.mode} pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
+        }
+      });
     } catch (error) {
       console.error("[search] sync failed:", error);
     }
@@ -108,9 +122,9 @@ async function main() {
   // Notifications: the daily digest (once a day, at the admin's hour in
   // Brasília) and new "Pix para conciliar" suggestions. Every 10 minutes.
   const runNotifications = () =>
-    runNotificationsJob()
+    withJobLock("notifications", () => runNotificationsJob())
       .then((r) => {
-        if (r.digest || r.pix || r.overdue) console.log(`[notifications] digest=${r.digest} pix=${r.pix} overdue=${r.overdue}`);
+        if (r && (r.digest || r.pix || r.overdue)) console.log(`[notifications] digest=${r.digest} pix=${r.pix} overdue=${r.overdue}`);
       })
       .catch((error) => console.error("[notifications] failed:", error));
   setTimeout(runNotifications, 60_000);

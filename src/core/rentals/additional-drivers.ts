@@ -73,12 +73,12 @@ export class AdditionalDriverService {
   /** Valida sem gravar (usado pela prévia do Livrinho e pelo POST). */
   async check(rentalId: string, input: AddAdditionalDriverInput) {
     const rental = await this.deps.rentals.findById(rentalId);
-    if (!rental) throw new NotFoundError("Locação", rentalId);
+    if (!rental) throw new NotFoundError("Rental", rentalId);
     if (CLOSED.has(rental.status)) {
       throw new ValidationError("Esta locação já acabou: não dá para incluir condutor adicional.");
     }
     const customer = await this.deps.findCustomer(input.customerId);
-    if (!customer) throw new NotFoundError("Cliente", input.customerId);
+    if (!customer) throw new NotFoundError("Customer", input.customerId);
     if (customer.id === rental.customer.id) {
       throw new ValidationError("O locatário já é o condutor principal desta locação.");
     }
@@ -140,9 +140,9 @@ export class AdditionalDriverService {
    */
   async waiveFee(rentalId: string, driverId: string, userId: string | null): Promise<AdditionalDriver> {
     const rental = await this.deps.rentals.findById(rentalId);
-    if (!rental) throw new NotFoundError("Locação", rentalId);
+    if (!rental) throw new NotFoundError("Rental", rentalId);
     const driver = rental.additionalDrivers.find((d) => d.id === driverId);
-    if (!driver) throw new NotFoundError("Condutor adicional", driverId);
+    if (!driver) throw new NotFoundError("AdditionalDriver", driverId);
     if (driver.feeStatus === "WAIVED") return driver;
     if (driver.feeStatus !== "PENDING") {
       throw new ValidationError(

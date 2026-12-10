@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { isDomainError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, issueApiToken, preflight, requireBearerCustomer } from "@/lib/api-v1";
@@ -14,7 +15,7 @@ export const OPTIONS = preflight;
  */
 export const PUT = apiRoute(async (req) => {
   const customer = await requireBearerCustomer(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   try {
     await container.customers.changePassword({
       customerId: customer.id,

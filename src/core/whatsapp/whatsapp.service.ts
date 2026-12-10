@@ -29,6 +29,12 @@ export interface WhatsAppStatus {
 
 export const SERVICE_APP_NAME = "Bot do WhatsApp";
 
+/**
+ * How long the bridge's previous token keeps working after a reconnect, if the
+ * bridge never signs with the new one (it is revoked as soon as it does).
+ */
+export const BRIDGE_ROTATION_GRACE_MS = 24 * 60 * 60 * 1000;
+
 const TRIGGER_MAX = 40;
 const TRIGGERS_MAX = 10;
 
@@ -55,14 +61,17 @@ export class WhatsAppService {
 
   /**
    * Links the bridge to this system: a fresh token for the service app (created
-   * on the first time) goes to the bridge with our address. Also how a leaked
-   * token is replaced — the previous one stops at once.
+   * on the first time) goes to the bridge with our address. The previous token
+   * keeps working until the bridge signs a request with the new one (then it
+   * is revoked) or for BRIDGE_ROTATION_GRACE_MS — if handing it over fails
+   * halfway, the bot is not locked out. A leaked token is cut at once from
+   * Aplicativos (rotate without grace).
    */
   async connect(): Promise<WhatsAppStatus> {
     const cfg = await this.required();
     let token: string | null = null;
     if (cfg.serviceClientId) {
-      token = await this.oauth.rotateServiceSecret(cfg.serviceClientId).catch((e: unknown) => {
+      token = await this.oauth.rotateServiceSecret(cfg.serviceClientId, BRIDGE_ROTATION_GRACE_MS).catch((e: unknown) => {
         if ((e as { code?: string })?.code === "NOT_FOUND") return null; // removed: create a new one
         throw e;
       });

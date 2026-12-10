@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 
@@ -21,7 +22,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     await requireBearerStaff(req);
     const { id } = await params;
-    const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const b = (await readJsonBody(req)) as Record<string, unknown>;
     const preview = await container.debts.previewPayment(id, {
       amount: Number(b.amount) || 0,
       surcharge: optNumber(b.surcharge),

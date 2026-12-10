@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
-import { formatBrPhone, ownsPhone, samePhone } from "../shared/phone";
+import { canonicalPhone, formatBrPhone, samePhone } from "../shared/phone";
 import type { PasswordHasher } from "../ports/password-hasher.port";
 import {
   createUserSchema,
@@ -10,6 +10,7 @@ import {
   type UpdateUserInput,
 } from "./user.dto";
 import type { User } from "./user.entity";
+import { type Actor, assertAdmin, assertKeepsAnAdmin, assertSelfOrAdmin, isAdmin } from "./user-policy";
 import type { UserRepository } from "./user.repository";
 
 /** User management use cases. Password hashing is an injected port. */
@@ -48,8 +49,12 @@ export class UserService {
       if (phone && samePhone(p, phone)) continue;
       if (!extras.some((e) => samePhone(e, p))) extras.push(p);
     }
-    const others = (await this.repo.list()).filter((u) => u.id !== userId);
-    const ownerOf = (p: string) => others.find((u) => ownsPhone(u, p));
+    // Only the owners of THESE numbers, by canonical key (the database also
+    // refuses a repeated key, so a race between two saves can't slip through).
+    const keyOf = (p: string) => canonicalPhone(p);
+    const keys = [phone, ...extras].map((p) => (p ? keyOf(p) : null)).filter((k): k is string => !!k);
+    const owners = (await this.repo.phoneOwners(keys)).filter((o) => o.userId !== userId);
+    const ownerOf = (p: string) => owners.find((o) => o.phoneKey === keyOf(p));
     const mainOwner = phone ? ownerOf(phone) : undefined;
     if (mainOwner) {
       const message = `Este telefone já está no cadastro de ${mainOwner.name}`;
@@ -81,9 +86,21 @@ export class UserService {
     });
   }
 
-  async update(id: string, input: UpdateUserInput): Promise<User> {
-    const data = updateUserSchema.parse(input);
+  /**
+   * ADMIN edits anyone; AGENT only themselves and never their own role (the
+   * stored one is kept, whatever is sent) nor the extra numbers (they answer
+   * the WhatsApp bot AS this person). The last admin can't stop being one.
+   */
+  async update(id: string, input: UpdateUserInput, actor: Actor): Promise<User> {
+    assertSelfOrAdmin(actor, id, "Você só pode editar a própria conta");
     const current = await this.getById(id); // 404 if missing
+    const admin = isAdmin(actor);
+    const data = updateUserSchema.parse({
+      ...input,
+      role: admin ? input.role : current.role,
+      extraPhones: admin ? input.extraPhones : undefined,
+    });
+    assertKeepsAnAdmin(current, data.role, await this.repo.countAdmins());
     // Left out = the stored ones (still checked against the new main phone).
     const extraPhones = await this.phonesFor(id, data.phone, data.extraPhones ?? current.extraPhones);
     return this.repo.update(id, { ...data, extraPhones });
@@ -111,8 +128,24 @@ export class UserService {
     await this.repo.updatePasswordHash(input.targetId, newHash);
   }
 
-  async delete(id: string): Promise<void> {
-    await this.getById(id); // 404 if missing
+  /** The staff user who owns this number (main or extra), by its canonical key. */
+  async findByPhone(phone: string): Promise<User | null> {
+    const key = canonicalPhone(phone);
+    return key ? this.repo.findByPhoneKey(key) : null;
+  }
+
+  /** ADMIN deletes anyone; AGENT only themselves. Never the last admin (422). */
+  async delete(id: string, actor: Actor): Promise<void> {
+    assertSelfOrAdmin(actor, id, "Você só pode excluir a própria conta");
+    const target = await this.getById(id); // 404 if missing
+    assertKeepsAnAdmin(target, null, await this.repo.countAdmins());
     await this.repo.delete(id);
+  }
+
+  /** The acting user, checked to be an ADMIN (403 otherwise) — for AI tools that only have the id. */
+  async requireAdmin(actorId: string, message?: string): Promise<User> {
+    const actor = await this.repo.findById(actorId);
+    assertAdmin(actor, message);
+    return actor as User;
   }
 }

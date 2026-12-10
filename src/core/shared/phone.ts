@@ -33,18 +33,29 @@ export function formatBrPhone(value: string): string {
 }
 
 /**
- * The same Brazilian number however it came: with or without +55, formatted or
- * not, and with or without the mobile 9th digit (WhatsApp still identifies some
- * older mobiles without it: "552193710218" is "(21) 99371-0218").
+ * The canonical key of a Brazilian number, the one stored and searched
+ * (`Customer.phoneKey`, `user_phones.phoneKey`): only digits, with the DDI 55
+ * and the mobile 9th digit — "(21) 98765-4321", "+55 21 98765-4321" and the
+ * old WhatsApp id "552187654321" all become "5521987654321". Null when it
+ * can't be a full number (fewer than 10 digits after the DDI).
  */
+export function canonicalPhone(value: string | null | undefined): string | null {
+  const d = phoneDigits(value ?? "");
+  if (d.length !== 10 && d.length !== 11) return null;
+  // 10 digits whose number starts with 6–9 is a mobile missing its 9.
+  const full = d.length === 10 && /[6-9]/.test(d[2]) ? `${d.slice(0, 2)}9${d.slice(2)}` : d;
+  return `55${full}`;
+}
+
+/** The same Brazilian number however it came (compared by `canonicalPhone`). */
 export function samePhone(a: string, b: string): boolean {
-  const key = (value: string) => {
-    const d = phoneDigits(value);
-    // 10 digits whose number starts with 6–9 is a mobile missing its 9.
-    return d.length === 10 && /[6-9]/.test(d[2]) ? `${d.slice(0, 2)}9${d.slice(2)}` : d;
-  };
-  const x = key(a);
-  return x.length >= 10 && x === key(b);
+  const x = canonicalPhone(a);
+  return x !== null && x === canonicalPhone(b);
+}
+
+/** Every canonical key of the person (main + extra), no repeats. */
+export function phoneKeysOf(owner: PhoneOwner): string[] {
+  return [...new Set(phonesOf(owner).map(canonicalPhone).filter((k): k is string => !!k))];
 }
 
 /** Someone with a main phone and, maybe, other numbers of their own. */

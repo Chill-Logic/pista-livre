@@ -91,7 +91,7 @@ export class CrmService {
 
   async deleteCampaignLink(id: string): Promise<void> {
     const link = await this.links.findById(id);
-    if (!link) throw new NotFoundError("Link de campanha", id);
+    if (!link) throw new NotFoundError("CampaignLink", id);
     await this.links.delete(id);
   }
 

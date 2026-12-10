@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { contractsDto, requirePartnerStaff } from "../../../partners/partner-admin";
@@ -17,7 +18,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const PUT = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   const contract = await container.partners.setCalculatorScenario(id, body);
   container.eventBus.publish({
     type: "partner_contract.updated",

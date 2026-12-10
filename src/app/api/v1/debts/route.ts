@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 import { apiRoute, pageOf, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -48,7 +49,7 @@ export const GET = apiRoute(async (req) => {
 export const POST = apiRoute(async (req) => {
   const staff = await requireBearerStaff(req);
   const debt = await container.debts.create(
-    readDebtBody(await req.json().catch(() => ({}))),
+    readDebtBody(await readJsonBody(req)),
     staff.id,
   );
   return NextResponse.json(await debtDetailDto(debt.id), { status: 201 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toPaymentCardDto } from "./payment-card-dto";
@@ -23,7 +24,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody(req);
   const card = await container.paymentCards.create(body);
   return NextResponse.json(toPaymentCardDto(card), { status: 201 });
 });

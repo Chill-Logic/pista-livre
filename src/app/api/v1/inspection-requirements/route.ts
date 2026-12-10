@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import type { InspectionRequirement } from "@/core/inspections/inspection.entity";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -60,7 +61,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   await requireBearerStaff(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const vehicleTypeId = String(body.vehicleTypeId ?? "");
   const existing = await container.inspectionRequirements.listByVehicleType(vehicleTypeId);
   const r = await container.inspectionRequirements.create({

@@ -475,7 +475,7 @@ describe("PaymentLinkService — link de uma cobrança", () => {
     const t = setup();
     const link = await t.service.linkForCharge("c2", null);
     t.deleted.push("c2");
-    await assert.rejects(() => t.service.publicView(link.token), /Link de pagamento/);
+    await assert.rejects(() => t.service.publicView(link.token), (e: { entity?: string }) => e.entity === "PaymentLink");
   });
 
   it("os links de cobrança não bloqueiam gerar o do saldo", async () => {

@@ -62,7 +62,7 @@ export const POST = apiRoute(async (req) => {
   if (!String(form.get("description") ?? "").trim()) fields.description = "Diga o que precisa ser feito";
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
   if (!(await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } }))) {
-    throw new NotFoundError("Veículo", vehicleId);
+    throw new NotFoundError("Vehicle", vehicleId);
   }
 
   const created = await container.maintenanceRequests.create({
@@ -80,5 +80,6 @@ export const POST = apiRoute(async (req) => {
     null,
   );
   await attachPhotos(created.id, filesOf(form, "photos"), null);
+  await container.maintenanceRequests.submit(created.id);
   return NextResponse.json(await requestDto(created.id), { status: 201 });
 });

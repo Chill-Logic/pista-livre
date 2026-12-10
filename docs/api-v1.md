@@ -16,7 +16,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
   Cabeçalhos aceitos: `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Client-Mode`.
 - **Erro**: `{ "error": { "code", "message", "fields"? } }`, status HTTP do erro de domínio. Mensagens em
   PT. `fields` = `{ <parâmetro público>: <mensagem> }` (ex.: `fields.status`, `fields.q`).
-  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
+  Códigos: `UNAUTHORIZED` 401 (sem login/token inválido — deslogue) · `FORBIDDEN` 403 (logado, mas sem permissão — NÃO deslogue) · `BAD_REQUEST` 400 (corpo que não é JSON válido; corpo vazio vale `{}`) · `NOT_FOUND` 404 · `CONFLICT` 409 · `VALIDATION_ERROR` 422 · `INTERNAL_ERROR` 500.
   Escritas de dinheiro: `PROVIDER_ERROR` **502** (o Asaas recusou ou está fora — a mensagem é a DELE; nada foi
   gravado, pode repetir) · `NOT_RECORDED` **500** (o Asaas criou, o nosso banco falhou — "Sincronizar do Asaas"
   traz de volta; NÃO repita) · `DUPLICATE_RENT` 409 · `PARTIAL` 207 (lote com parte criada). Em lotes os
@@ -49,7 +49,7 @@ Estado de implementação e regras de trabalho: `docs/handoff-api-v1.md`.
 |---|---|
 | `POST /auth/login` `{ email, password }` | `{ token, user: { kind: "user", id, name, email, role } }` |
 | `POST /auth/customer/login` `{ identifier (e-mail ou CPF), password }` | `{ token, user: { kind: "customer", id, name, email, role: "CUSTOMER" } }` |
-| `GET /auth/me` | `{ user: { kind, id, name, email, role, pwa } }` |
+| `GET /auth/me` | `{ user: { kind, id, name, email, role, pwa } }`; equipe (`kind: "user"`) também `roleLabel` e `can: { manageUsers, manageAi, viewAiUsage, manageIntegrations, manageNotifications, manageAsaasTemplates }` (calculado no servidor, `staffCapabilities`) |
 | `POST /auth/me/pwa-invite/dismiss` (sem corpo) | `pwa` — "Agora não": grava `inviteDismissedAt = agora` |
 | `POST /auth/me/pwa-invite/install` (sem corpo) | `pwa` — clicou em "Instalar": grava `installedAt` (o 1º clique vale) |
 
@@ -569,7 +569,10 @@ recebe eventos; cai na expiração do token).
   `{mode:"EXISTING", maintenanceId}` (mesmo veículo, sem outro pedido vivo) · `{mode:"NEW", maintenance:{vehicleId?
   (só sem locação), type, performedAt, services[], serviceDetails?, mileage?, cost? (padrão = valor pedido), provider?,
   description?}}` (cria a manutenção na locação do pedido e COPIA os anexos do pedido para ela) · `{mode:"NONE",
-  reason}` ("Não é manutenção"). Só PENDING (senão 422).
+  reason}` ("Não é manutenção"). Só PENDING (senão 422). **`paid` opcional** (2026-12-09) `{ paidAt (YYYY-MM-DD),
+  paidAmount, note? }` = "Já paguei por fora": aprova E registra o pagamento na mesma gravação (`status: "PAID"`, a
+  resposta traz `paidAt`/`paidAmount`); valor/data inválidos dão 422 antes de gravar qualquer coisa (nem a manutenção
+  nova). Substitui o par approve + paid do webapp, que podia deixar aprovado sem o pagamento.
 - `POST /reimbursements/:id/paid` `{ paidAt (YYYY-MM-DD), paidAmount, note? }` → `{ id, status: "PAID", paidAt,
   paidAmount, paidNote, reviewedAt }`. **Registro** de reembolso pago POR FORA (pix no Asaas/banco à mão) — nada sai
   daqui. Só APPROVED sem transferência (aprovar antes) ou FAILED (senão **409**). O valor pode diferir do pedido.
@@ -1085,6 +1088,9 @@ documentos: 15 MB; PDF, imagens, office.
   **travado no custo** dela (`amount` ignorado); um pedido vivo por manutenção (senão 422). Recusado → faça um novo.
 - `POST /me/reimbursements/:id/documents` (multipart `file`, `categoryId?` — padrão "Recibo") → 201 Documento. Só
   pedido dele e **PENDING** (depois é registro do staff → 409).
+- `POST /me/reimbursements/:id/submit` → 200 `{ id, submitted, documents }`: "envio concluído", chamado depois do
+  último recibo. Só então a equipe é avisada ("Reembolso pedido", com os anexos contados); sem ele, o job avisa
+  em até ~15 min. Idempotente.
 - `GET /me/document-categories?ownerType=MAINTENANCE|REIMBURSEMENT` → `{ items: [{ id, name, slug }] }`.
 - `GET /me/rentals/:id/inspections/requirements` → `{ photos[{key, label, required}], checks[...] }` do tipo do veículo.
 - `POST /me/rentals/:id/inspections` (multipart: `type` FULL|KM — padrão FULL, `mileage`, `notes?`, um arquivo por

@@ -12,15 +12,80 @@ export abstract class DomainError extends Error {
   }
 }
 
+/**
+ * What can be "not found" — a code, never a sentence. The Portuguese message
+ * comes from the labels (`NOT_FOUND_LABELS` in lib/labels.ts, keyed by these),
+ * so the API, the Livrinho and the SPA say the same thing.
+ */
+export const NOT_FOUND_ENTITIES = [
+  "AdditionalDriver",
+  "AiAuditLog",
+  "CampaignLink",
+  "CatalogItem",
+  "Category",
+  "Company",
+  "Contract",
+  "ContractDocument",
+  "ContractDraft",
+  "ContractTemplate",
+  "Customer",
+  "CustomerDebt",
+  "CustomerDebtPayment",
+  "Debt",
+  "DebtPayment",
+  "Document",
+  "DocumentFile",
+  "Envelope",
+  "Expense",
+  "Gap",
+  "Inspection",
+  "InspectionRequirement",
+  "LandingVersion",
+  "Lead",
+  "Maintenance",
+  "MaintenanceRequest",
+  "Note",
+  "OAuthClient",
+  "OAuthGrant",
+  "Partner",
+  "PartnerContract",
+  "PartnerContractVehicle",
+  "PartnerContractVersion",
+  "Payment",
+  "PaymentCard",
+  "PaymentLink",
+  "PaymentMethod",
+  "Pix",
+  "Plan",
+  "Proposal",
+  "ProposalTemplate",
+  "Reimbursement",
+  "Rental",
+  "SignatureRequest",
+  "Signer",
+  "StatementExport",
+  "StatementExportFile",
+  "Supplier",
+  "SupportTicket",
+  "Transfer",
+  "User",
+  "Vehicle",
+  "VehicleType",
+] as const;
+export type NotFoundEntity = (typeof NOT_FOUND_ENTITIES)[number];
+
 export class NotFoundError extends DomainError {
   readonly code = "NOT_FOUND";
   readonly httpStatus = 404;
-  /** What wasn't found ("Vehicle", "Locação"…) — lets a transport reword it. */
-  readonly entity: string;
+  /** What wasn't found (a code: "Vehicle", "Rental"…) — the transport words it. */
+  readonly entity: NotFoundEntity;
+  /** What to do next, said to the AI ("Tente buscar_clientes."). */
+  readonly hint?: string;
 
-  constructor(entity: string, id?: string) {
+  constructor(entity: NotFoundEntity, id?: string, hint?: string) {
     super(id ? `${entity} "${id}" was not found` : `${entity} was not found`);
     this.entity = entity;
+    this.hint = hint;
   }
 }
 
@@ -33,6 +98,12 @@ export class ValidationError extends DomainError {
     super(message);
     this.details = details;
   }
+}
+
+/** The request itself is malformed (e.g. a body that is not JSON): 400, not a field error. */
+export class BadRequestError extends DomainError {
+  readonly code = "BAD_REQUEST";
+  readonly httpStatus = 400;
 }
 
 export class ConflictError extends DomainError {

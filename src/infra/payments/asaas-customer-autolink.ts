@@ -2,10 +2,10 @@ import type { PrismaClient } from "@prisma/client";
 import { isRealCustomer } from "@/core/customers/counts-in-metrics";
 import type { DomainEvent } from "@/core/shared/domain-events";
 import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
+import { isRealRental } from "@/core/rentals/rental-status-sets";
 
-/** Statuses where the rental is real (not a draft, not given up). */
-const LIVE_RENTAL = (status: string) =>
-  !["DRAFT", "CANCELLED", "WITHDRAWN"].includes(status);
+/** The rental is real (live or returned — not a draft, not given up). */
+const LIVE_RENTAL = isRealRental;
 
 /**
  * Who registered through the public flow (pré-cadastro / questionário) is NOT

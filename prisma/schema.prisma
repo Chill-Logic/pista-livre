@@ -585,9 +585,25 @@ model User {
   updatedAt                 DateTime  @updatedAt
 
   paymentCards PaymentCard[]
+  phoneKeys    UserPhone[]
 
   @@index([companyId])
   @@map("users")
+}
+
+/// Every number of a staff user (main + extra), by its canonical key
+/// (`canonicalPhone`). The primary key makes "one number, one person" a rule
+/// of the database (the WhatsApp bot answers a number only when it is of
+/// exactly one user). Kept in sync by the user repository; `User.phone` and
+/// `extraPhones` stay as the display copy.
+model UserPhone {
+  phoneKey String  @id
+  userId   String
+  isMain   Boolean @default(false)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_phones")
 }
 
 // A empresa (locadora) dona da operação. Hoje há UMA só, mas tudo já nasce
@@ -654,6 +670,9 @@ model Customer {
   name                     String
   email                    String         @unique
   phone                    String
+  /// The phone's canonical key (`canonicalPhone`: digits, DDI 55, mobile 9th
+  /// digit), what searches and the WhatsApp lookups match on. `phone` stays as typed/shown.
+  phoneKey                 String?
   // Cadastro (PROSPECT) x cliente efetivado (ACTIVE). Vira ACTIVE quando um
   // contrato dele é assinado ou quando uma locação dele fica ativa.
   status                   CustomerStatus @default(PROSPECT)
@@ -734,6 +753,7 @@ model Customer {
   owedDebts             CustomerDebt[]
 
   @@index([companyId])
+  @@index([phoneKey])
   @@map("customers")
 }
 
@@ -1270,6 +1290,8 @@ model RentReceipt {
   bankKey         String?  @unique
   createdByUserId String?
   createdAt       DateTime @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
 
@@ -1316,6 +1338,10 @@ model ReimbursementRequest {
   paidAt               DateTime?
   paidAmount           Decimal?            @db.Decimal(10, 2)
   paidNote             String?
+  /// "Envio concluído": the portal says the receipts are all up (POST
+  /// …/submit), or the job does it after a few minutes. Only then the team is
+  /// told ("Reembolso pedido" with the files counted).
+  submittedAt          DateTime?
   createdAt            DateTime            @default(now())
   updatedAt            DateTime            @updatedAt
 
@@ -1400,6 +1426,8 @@ model Document {
   uploadedByCustomerId String?
   signedAt             DateTime?
   createdAt            DateTime          @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   category   DocumentCategory? @relation(fields: [categoryId], references: [id])
   /// Text extracted from the PDF for the universal search (receipts/NF only).
@@ -1474,6 +1502,8 @@ model Inspection {
   mileage               Int? // km lido nesta vistoria
   notes                 String?
   createdAt             DateTime        @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   vehicle Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental  Rental?          @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1540,6 +1570,8 @@ model Maintenance {
   /// O estado do reembolso continua vindo do ReimbursementRequest ligado.
   paidBy                MaintenancePaidBy @default(COMPANY)
   createdAt             DateTime        @default(now())
+  /// Para a busca reindexar só o que mudou (desde 2026-12-09).
+  updatedAt DateTime @default(now()) @updatedAt
 
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1639,6 +1671,11 @@ model OAuthClient {
   /// Só service: o segredo que assina os pedidos (HMAC), cifrado com o
   /// fieldCipher — o backend precisa lê-lo para conferir a assinatura.
   secretCipher String?
+  /// Só service, durante uma troca de segredo: o anterior (cifrado) continua
+  /// valendo até a ponte assinar com o novo ou até expirar — a ponte nunca
+  /// fica sem acesso se a entrega do novo falhar no meio.
+  previousSecretCipher    String?
+  previousSecretExpiresAt DateTime?
   createdAt    DateTime  @default(now())
   lastUsedAt   DateTime?
 
@@ -2962,6 +2999,9 @@ model MaintenanceRequest {
   resolutionNote        String? // motivo da dispensa
   resolvedByUserId      String?
   resolvedAt            DateTime?
+  /// "Envio concluído" (the photos are stored): only then the team is told.
+  /// Set by the route right after the files, or by the job after a few minutes.
+  submittedAt           DateTime?
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 
@@ -3072,4 +3112,22 @@ model SupportTicketEvent {
 
   @@index([ticketId, createdAt])
   @@map("support_ticket_events")
+}
+
+/// Short-lived request keys shared by every instance (they used to live in
+/// process memory and vanished on restart): `Idempotency-Key` of v1 writes
+/// (`kind` IDEMPOTENCY, `status` null while the first request runs, then the
+/// stored response) and service-app signatures already used (`kind`
+/// SIGNATURE, replay guard). Expired rows are swept by the jobs.
+model RequestKey {
+  key         String   @id
+  kind        String
+  status      Int?
+  body        String?
+  contentType String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("request_keys")
 }

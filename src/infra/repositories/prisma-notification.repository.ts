@@ -5,6 +5,7 @@ import {
   type GroupNoticeSettings,
   type GroupNoticeStore,
 } from "@/core/notifications/group-notices";
+import { STUCK_SENDING_MS } from "@/core/notifications/group-notices";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import type {
   NotificationPreference,
@@ -114,6 +115,14 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
       take: limit,
     });
     return rows.map(toFailedGroupNotice);
+  }
+
+  async closeStuckGroupNotices(before: Date, reason: string): Promise<number> {
+    const { count } = await this.db.groupNotice.updateMany({
+      where: { status: "SENDING", sentAt: { lt: before } },
+      data: { status: "FAILED", failedAt: new Date(), lastError: reason },
+    });
+    return count;
   }
 
   async failedGroupNotice(key: string): Promise<FailedGroupNotice | null> {
@@ -280,7 +289,6 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
 }
 
 /** A "sending" row older than this was left behind by a process that died mid-way. */
-const STUCK_SENDING_MS = 5 * 60 * 1000;
 
 function toFailedGroupNotice(row: {
   dedupKey: string;

@@ -121,7 +121,7 @@ export class PartnerContractDocumentService {
 
   private async instrument(id: string): Promise<PartnerContractInstrument> {
     const instrument = await this.repo.findInstrument(id);
-    if (!instrument) throw new NotFoundError("Documento do contrato", id);
+    if (!instrument) throw new NotFoundError("ContractDocument", id);
     return instrument;
   }
 

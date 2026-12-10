@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
@@ -29,7 +30,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 export const PATCH = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const body = await readJsonBody<never>(req); // the service validates it (zod)
   return NextResponse.json(partnerDto(await container.partners.update(id, body)));
 });
 

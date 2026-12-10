@@ -29,7 +29,7 @@ export class IntegrationService {
   /** Catalog + stored state for the current company (no secret values leak). */
   async listForCurrentCompany(): Promise<IntegrationView[]> {
     const company = await this.companies.getCurrent();
-    if (!company) throw new NotFoundError("Empresa");
+    if (!company) throw new NotFoundError("Company");
     const stored = await this.repo.listByCompany(company.id);
     const byProvider = new Map(stored.map((i) => [i.provider, i]));
 
@@ -74,7 +74,7 @@ export class IntegrationService {
     const def = catalogFor(provider);
     if (!def) throw new ValidationError("Integração desconhecida");
     const company = await this.companies.getCurrent();
-    if (!company) throw new NotFoundError("Empresa");
+    if (!company) throw new NotFoundError("Company");
 
     const existing =
       (await this.repo.findConfig(company.id, provider)) ?? {};

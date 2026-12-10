@@ -86,5 +86,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     customer.id,
   );
   await attachPhotos(created.id, filesOf(form, "photos"), customer.id);
+  // Request and photos stored: the team is told now.
+  await container.maintenanceRequests.submit(created.id);
   return NextResponse.json({ id: created.id }, { status: 201 });
 });

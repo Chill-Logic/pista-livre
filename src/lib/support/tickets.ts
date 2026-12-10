@@ -247,7 +247,7 @@ export async function escalate(ticketId: string, reason: string, now = new Date(
  */
 export async function assume(ticketId: string, userId: string | null, now = new Date(), via: "screen" | "phone" = "screen") {
   const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new NotFoundError("Atendimento", ticketId);
+  if (!ticket) throw new NotFoundError("SupportTicket", ticketId);
   if (ticket.status === "CLOSED") throw new ConflictError("Este atendimento já foi encerrado.");
   if (ticket.status === "HUMAN" && (ticket.assignedUserId === userId || (!userId && via === "phone"))) return ticket;
   // Assumed is private to who took it: nobody takes it over (the phone keeps the owner).
@@ -279,7 +279,7 @@ export async function assume(ticketId: string, userId: string | null, now = new 
 /** Back to the bot, same protocol (the team is done but the chat goes on). */
 export async function returnToBot(ticketId: string, userId: string, now = new Date()) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new NotFoundError("Atendimento", ticketId);
+  if (!ticket) throw new NotFoundError("SupportTicket", ticketId);
   if (ticket.status === "CLOSED") throw new ConflictError("Este atendimento já foi encerrado.");
   const updated = await prisma.supportTicket.update({
     where: { id: ticketId },
@@ -298,7 +298,7 @@ export async function closeTicket(
   now = new Date(),
 ) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new NotFoundError("Atendimento", ticketId);
+  if (!ticket) throw new NotFoundError("SupportTicket", ticketId);
   if (ticket.status === "CLOSED") return ticket;
   const updated = await prisma.supportTicket.update({
     where: { id: ticketId },
@@ -363,7 +363,7 @@ export async function closeStaleTickets(now = new Date()): Promise<number> {
  */
 export async function sendStaffMessage(ticketId: string, userId: string, text: string, now = new Date()) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
-  if (!ticket) throw new NotFoundError("Atendimento", ticketId);
+  if (!ticket) throw new NotFoundError("SupportTicket", ticketId);
   if (ticket.status === "CLOSED") throw new ConflictError("Este atendimento já foi encerrado.");
   if (ticket.status !== "HUMAN" || ticket.assignedUserId !== userId) await assume(ticketId, userId, now);
   try {

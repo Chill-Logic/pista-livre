@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight } from "@/lib/api-v1";
@@ -25,7 +26,7 @@ export const GET = apiRoute(async (req) => {
  */
 export const POST = apiRoute(async (req) => {
   const admin = await requireAdmin(req);
-  const body = (await req.json().catch(() => ({}))) as { name?: unknown };
+  const body = (await readJsonBody(req)) as { name?: unknown };
   const name = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
   if (!name) throw new ValidationError("Dê um nome ao aplicativo", { name: "Dê um nome ao aplicativo" });
   const { client, token } = await container.oauth.createServiceClient(name);

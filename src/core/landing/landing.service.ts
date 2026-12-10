@@ -48,7 +48,7 @@ export class LandingService {
   async restoreVersion(versionId: string, userId: string | null): Promise<LandingPage> {
     const page = await this.getHome();
     const version = await this.repo.findVersion(page.id, versionId);
-    if (!version) throw new NotFoundError("Versão da landing", versionId);
+    if (!version) throw new NotFoundError("LandingVersion", versionId);
     return this.repo.saveDraft(page.id, version.data, userId);
   }
 }

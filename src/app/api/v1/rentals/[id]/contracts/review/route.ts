@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -17,7 +18,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as { html?: unknown; templateId?: unknown };
+  const body = (await readJsonBody(req)) as { html?: unknown; templateId?: unknown };
   const templateId = typeof body.templateId === "string" && body.templateId ? body.templateId : null;
   return NextResponse.json(
     await container.contracts.review(id, String(body.html ?? ""), { templateId, userId: staff.id }),

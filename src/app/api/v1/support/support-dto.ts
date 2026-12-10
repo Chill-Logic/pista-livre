@@ -101,7 +101,7 @@ export async function toListItems(tickets: SupportTicket[]) {
 /** One ticket for whoever is looking: someone else's assumed ticket doesn't exist for them. */
 export async function visibleTicket(id: string, userId: string) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id } });
-  if (!ticket || !canSee(ticket, userId)) throw new NotFoundError("Atendimento", id);
+  if (!ticket || !canSee(ticket, userId)) throw new NotFoundError("SupportTicket", id);
   return ticket;
 }
 

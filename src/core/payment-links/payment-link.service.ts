@@ -479,7 +479,7 @@ export class PaymentLinkService {
 
   async get(id: string): Promise<PaymentLink> {
     const link = await this.repo.findById(id);
-    if (!link) throw new NotFoundError("Link de pagamento", id);
+    if (!link) throw new NotFoundError("PaymentLink", id);
     return link;
   }
 
@@ -491,7 +491,7 @@ export class PaymentLinkService {
    */
   async linkForCharge(paymentId: string, userId: string | null): Promise<PaymentLink> {
     const charge = await this.billing.findPaymentById(paymentId);
-    if (!charge) throw new NotFoundError("Cobrança", paymentId);
+    if (!charge) throw new NotFoundError("Payment", paymentId);
     const existing = await this.repo.findByPixPaymentId(paymentId);
     if (existing && existing.status !== "CANCELED") return existing;
     if (!charge.externalId) {
@@ -521,9 +521,9 @@ export class PaymentLinkService {
   /** Token inexistente, link cancelado ou cobrança excluída dão a mesma resposta. */
   private async byToken(token: string): Promise<{ link: PaymentLink; rental: Rental | null; charge: Payment | null }> {
     const found = await this.repo.findByToken(token);
-    if (!found || found.status === "CANCELED") throw new NotFoundError("Link de pagamento", token);
+    if (!found || found.status === "CANCELED") throw new NotFoundError("PaymentLink", token);
     const charge = found.pixPaymentId ? await this.billing.findPaymentById(found.pixPaymentId) : null;
-    if (found.kind === "CHARGE" && !charge) throw new NotFoundError("Link de pagamento", token);
+    if (found.kind === "CHARGE" && !charge) throw new NotFoundError("PaymentLink", token);
     const rental = found.rentalId ? await this.rentals.getById(found.rentalId) : null;
     // O link vira PAGO na mesma hora em que a cobrança é paga (webhook,
     // sincronizar ou baixa: `onPaymentUpdated`), não aqui na leitura.
@@ -589,7 +589,7 @@ export class PaymentLinkService {
 
   async payWithCard(token: string, input: CardPaymentInput): Promise<PublicPaymentLink> {
     const found = await this.repo.findByToken(token);
-    if (!found || found.status === "CANCELED") throw new NotFoundError("Link de pagamento", token);
+    if (!found || found.status === "CANCELED") throw new NotFoundError("PaymentLink", token);
     const now = this.now();
     // Trava NO BANCO antes de tocar no cartão: o segundo clique (outra aba,
     // outro processo) não passa daqui.

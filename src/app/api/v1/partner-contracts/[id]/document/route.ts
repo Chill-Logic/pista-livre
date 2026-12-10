@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight } from "@/lib/api-v1";
@@ -25,7 +26,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
   await requirePartnerStaff(req);
   const { id } = await params;
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const contract = await container.partnerDocuments.generate(id, String(body.html ?? ""));
   const doc = contract.documentId ? await container.documents.findById(contract.documentId) : null;
   return NextResponse.json(

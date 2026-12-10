@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 import { idempotent } from "@/lib/api-idempotency";
@@ -27,7 +28,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
     const staff = await requireBearerStaff(req);
     const { id } = await params;
     return idempotent(req, staff.id, async () => {
-      const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+      const body = (await readJsonBody(req)) as Record<string, unknown>;
       const date = typeof body.date === "string" ? body.date.trim() : "";
       const rental = await container.rentals.terminate(id, {
         date,

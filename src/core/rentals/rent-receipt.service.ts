@@ -1,4 +1,5 @@
 import type { EventBus } from "../ports/event-bus.port";
+import { isPaymentOpen } from "../payments/overdue";
 import {
   MANUAL_PROVIDER,
   type Payment,
@@ -6,13 +7,13 @@ import {
 import type { PaymentRepository } from "../payments/payment.repository";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { todayCalendarInBrasilia } from "../shared/date";
-import { openStatusOn } from "../payments/overdue";
+import { calendarDateOf, openStatusOn } from "../payments/overdue";
 import { allocateReceipts, type RentReceipt } from "./rent-receipt.entity";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
 import type { RentalRepository } from "./rental.repository";
 
 const CENT = 0.005;
-const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
+const isOpen = (p: Payment) => isPaymentOpen(p);
 
 /**
  * Pix recebidos fora do gateway por locação. O staff lança só o pix (valor e
@@ -55,7 +56,7 @@ export class RentReceiptService {
     bankKey?: string | null;
   }): Promise<RentReceipt> {
     const rental = await this.rentals.findById(input.rentalId);
-    if (!rental) throw new NotFoundError("Locação", input.rentalId);
+    if (!rental) throw new NotFoundError("Rental", input.rentalId);
     if (!(input.amount > 0)) throw new ValidationError("Informe o valor do pix");
     if (!input.receivedAt) throw new ValidationError("Informe o dia do pix");
 
@@ -113,7 +114,7 @@ export class RentReceiptService {
         : {
             // Sem pix que a cubra: volta a ABERTA — vencida, se o dia passou
             // (nunca "pendente" com o vencimento no passado).
-            status: openStatusOn(charge.dueDate, today),
+            status: openStatusOn(charge.dueDate, calendarDateOf(today)),
             paidValue: null,
             netValue: null,
             paidAt: null,

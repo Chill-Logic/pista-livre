@@ -1,5 +1,4 @@
 import type { PixQrCode } from "../ports/payment-read.port";
-import { todayCalendarInBrasilia } from "../shared/date";
 import { isPaymentOverdue } from "./overdue";
 import type { ChargeAmounts } from "./payment.entity";
 
@@ -19,7 +18,7 @@ export function chargeSituation(
   // Open whatever the status says (a paid status with amounts not paid is
   // not a thing; anything else open is PENDING/OVERDUE).
   const status = charge.status === "OVERDUE" ? "OVERDUE" : "PENDING";
-  return isPaymentOverdue({ status, dueDate: charge.dueDate }, todayCalendarInBrasilia(now)) ? "overdue" : "open";
+  return isPaymentOverdue({ status, dueDate: charge.dueDate }, now) ? "overdue" : "open";
 }
 
 /**

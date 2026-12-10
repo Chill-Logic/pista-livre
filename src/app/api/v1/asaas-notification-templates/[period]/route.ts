@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { TEMPLATE_PERIODS, type TemplatePeriod } from "@/core/payments/notification-template";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
@@ -20,7 +21,7 @@ export const PUT = apiRoute<{ params: Promise<{ period: string }> }>(async (req,
   if (!(TEMPLATE_PERIODS as readonly string[]).includes(period)) {
     throw new ValidationError("Modelo inexistente");
   }
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const slots = await container.asaasNotificationTemplates.save(
     period as TemplatePeriod,
     body.slots,

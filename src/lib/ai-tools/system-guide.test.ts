@@ -110,7 +110,7 @@ describe("manual: novas seções", () => {
     assert.equal(first("token do bot"), "livrinho-no-whatsapp");
     assert.equal(first("trocar número do bot"), "livrinho-no-whatsapp");
     assert.equal(first("aprovar ação no whatsapp"), "livrinho-no-whatsapp");
-    assert.equal(first("aprovar no lugar de outro"), "livrinho-no-whatsapp");
+    assert.equal(first("código de confirmação"), "livrinho-no-whatsapp");
     assert.equal(first("continuar a conversa"), "livrinho-no-whatsapp");
     assert.equal(first("não ouvi o áudio"), "livrinho-no-whatsapp");
     assert.equal(first("multa por atraso"), "regras-de-cobranca");

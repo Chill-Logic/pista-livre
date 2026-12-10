@@ -81,7 +81,7 @@ async function pickRental(customerId: string, ref: string | undefined, opts: { o
     const found = rentals.find(
       (r) => r.id === ref || r.code.replace(/-/g, "") === key || r.vehicle.plate.toUpperCase().replace(/[\s-]/g, "") === key,
     );
-    if (!found) throw new NotFoundError("Locação", ref);
+    if (!found) throw new NotFoundError("Rental", ref);
     if (opts.open && isRentalClosed(found.status)) throw new ConflictError("Essa locação já foi encerrada.");
     return found;
   }
@@ -205,7 +205,7 @@ const payLink: CustomerReadTool = {
     const q = parse(z.object({ cobranca_id: z.string().trim().min(1).max(60) }), input);
     const charge = await container.billing.findPaymentById(q.cobranca_id);
     const owner = charge?.customerId ?? null;
-    if (!charge || owner !== ctx.customerId) throw new NotFoundError("Cobrança", q.cobranca_id);
+    if (!charge || owner !== ctx.customerId) throw new NotFoundError("Payment", q.cobranca_id);
     const link = await container.paymentLinks.linkForCharge(q.cobranca_id, null);
     return { link: `${env.SPA_CLIENTE_URL.replace(/\/+$/, "")}/pagar/${link.token}` };
   },
@@ -417,6 +417,8 @@ const askReimbursement: CustomerWriteTool = {
       const doc = await ticketFile(ctx, id).catch(() => null);
       if (doc) await copyFile(doc, { ownerType: "REIMBURSEMENT", ownerId: r.id, categorySlug: "recibo" }, ctx.customerId).catch(() => undefined);
     }
+    // Every file is in: the team is told now (with the receipts counted).
+    await container.reimbursements.submit(r.id);
     return `Pedido de reembolso de ${brl(r.amount)} enviado. A equipe analisa e você acompanha por aqui ou no portal.`;
   },
 };
@@ -500,6 +502,7 @@ const askMaintenance: CustomerWriteTool = {
       const doc = await ticketFile(ctx, id).catch(() => null);
       if (doc) await copyFile(doc, { ownerType: "MAINTENANCE_REQUEST", ownerId: created.id, categorySlug: "foto" }, ctx.customerId).catch(() => undefined);
     }
+    await container.maintenanceRequests.submit(created.id);
     return "Pedido de manutenção enviado. A equipe já foi avisada e combina com você por aqui.";
   },
 };

@@ -130,7 +130,7 @@ export class ChargeDiscountService {
   /** Open charge: lower the fee to the rule (here and at Asaas). */
   async adjustOpen(paymentId: string): Promise<void> {
     const p = await this.deps.findPayment(paymentId);
-    if (!p) throw new NotFoundError("Cobrança", paymentId);
+    if (!p) throw new NotFoundError("Payment", paymentId);
     const review = fineReview(p, this.deps.ruleFinePercent, this.today());
     if (review?.kind !== "open") throw new ValidationError("Esta cobrança não está em aberto com multa acima da regra.");
     if (review.overdue) {
@@ -148,7 +148,7 @@ export class ChargeDiscountService {
    */
   async discountNext(paymentId: string, userId: string | null): Promise<{ status: ChargeDiscountStatus; amount: number; appliedTo: string | null }> {
     const p = await this.deps.findPayment(paymentId);
-    if (!p) throw new NotFoundError("Cobrança", paymentId);
+    if (!p) throw new NotFoundError("Payment", paymentId);
     if (!p.rentalId) throw new ValidationError("A cobrança não é de uma locação: não há próxima cobrança para descontar.");
     const review = fineReview(p, this.deps.ruleFinePercent, this.today());
     // Paid: the excess actually charged. Overdue and still open: the fee

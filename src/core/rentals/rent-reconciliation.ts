@@ -1,4 +1,5 @@
 import { periodOn, segmentOn } from "./rate-segments";
+import { isPaymentOpen } from "../payments/overdue";
 import { buildRentLedger, type CurrentCycle } from "./rent-ledger";
 import { isRentLike, type Payment } from "../payments/payment.entity";
 import type { RatePeriod } from "../vehicles/vehicle.entity";
@@ -169,7 +170,7 @@ export function paidRentInPeriod(
     .filter((c) => inWindow(c.paidAt));
   return [...fromCharges, ...fromReceipts, ...fromCredits];
 }
-const isOpen = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
+const isOpen = (p: Payment) => isPaymentOpen(p);
 
 /**
  * Concilia o ALUGUEL, em qualquer periodicidade: quanto era devido (os ciclos

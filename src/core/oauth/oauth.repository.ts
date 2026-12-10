@@ -3,10 +3,16 @@ import type { OAuthClient, OAuthClientView, OAuthGrant, OAuthGrantView } from ".
 export interface OAuthRepository {
   createClient(data: { name: string; redirectUris: string[] }): Promise<OAuthClient>;
   createServiceClient(data: { name: string }): Promise<OAuthClient>;
-  /** Stores the service app's signing secret (encrypted by the repo). */
-  setClientSecret(id: string, secret: string): Promise<void>;
-  /** The service app and its signing secret (decrypted), or null. */
-  findServiceSecret(id: string): Promise<{ client: OAuthClient; secret: string } | null>;
+  /**
+   * Stores the service app's signing secret (encrypted by the repo). With
+   * `keepPreviousUntil`, the current one stays valid as the previous secret
+   * until then; without it, any previous secret is dropped.
+   */
+  setClientSecret(id: string, secret: string, keepPreviousUntil?: Date): Promise<void>;
+  /** The service app, its signing secret and the previous one still valid (decrypted), or null. */
+  findServiceSecret(id: string): Promise<{ client: OAuthClient; secret: string; previous: string | null } | null>;
+  /** The previous secret stops at once (the app already signs with the new one). */
+  dropPreviousSecret(id: string): Promise<void>;
   findClient(id: string): Promise<OAuthClient | null>;
   setClientBlocked(id: string, blocked: boolean): Promise<void>;
   touchClient(id: string): Promise<void>;

@@ -161,7 +161,7 @@ export class AiPermissionService {
     note: string | null = null,
   ): Promise<void> {
     const entry = await this.repo.findAudit(auditLogId);
-    if (!entry || entry.method !== AI_GAP_METHOD) throw new NotFoundError("Lacuna", auditLogId);
+    if (!entry || entry.method !== AI_GAP_METHOD) throw new NotFoundError("Gap", auditLogId);
     if (resolved) await this.repo.resolveGap(auditLogId, byUserId, note?.trim() || null);
     else await this.repo.reopenGap(auditLogId);
   }

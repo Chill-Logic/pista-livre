@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { UnauthorizedError, ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight, staffByPhone, verifyServiceRequest } from "@/lib/api-v1";
 import { addMessage, assume, messageByExternalId, openOrContinue } from "@/lib/support/tickets";
@@ -19,7 +20,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute(async (req) => {
   const service = await verifyServiceRequest(req);
   if (!service) throw new UnauthorizedError("Só a ponte do WhatsApp chama esta rota");
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const chatId = typeof body.chatId === "string" ? body.chatId : "";
   const text = typeof body.text === "string" ? body.text.trim() : "";
   const messageId = typeof body.messageId === "string" ? body.messageId.slice(0, 200) : null;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { ValidationError } from "@/core/shared/errors";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -24,7 +25,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
   async (req, { params }) => {
     const staff = await requireBearerStaff(req);
     const { id } = await params;
-    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await readJsonBody(req)) as Record<string, unknown>;
     const date = String(body.date ?? "").trim();
     await container.rentals.getById(id); // 404
 

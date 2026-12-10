@@ -59,7 +59,7 @@ async function mutateRentCredits(
   mutate: (credits: RentCredit[]) => RentCredit[],
 ): Promise<void> {
   const row = await tx.rental.findUnique({ where: { id: rentalId }, select: { rentCredits: true, version: true } });
-  if (!row) throw new NotFoundError("Locação", rentalId);
+  if (!row) throw new NotFoundError("Rental", rentalId);
   const next = mutate((row.rentCredits as unknown as RentCredit[] | null) ?? []);
   const { count } = await tx.rental.updateMany({
     where: { id: rentalId, version: row.version },

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
 import { whatsappAdmin } from "./whatsapp-admin";
@@ -18,7 +19,7 @@ export const GET = apiRoute(async (req) => {
 /** PATCH /api/v1/whatsapp {allowedGroupIds?, triggers?, active?, directMessages?} → bot. ADMIN only. Audited. */
 export const PATCH = apiRoute(async (req) => {
   const { audit } = await whatsappAdmin(req);
-  const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const body = (await readJsonBody(req)) as Record<string, unknown>;
   const bot = await container.whatsapp.updateSettings(body);
   await audit("settings", {
     allowedGroupIds: body.allowedGroupIds, triggers: body.triggers, active: body.active, directMessages: body.directMessages,

@@ -326,13 +326,13 @@ export class SignatureRequestService {
     const doc = await this.documents.findById(request.documentId);
     if (!doc) throw new NotFoundError("Document", request.documentId);
     const pdf = await this.documents.readFile(doc.storageKey);
-    if (!pdf) throw new NotFoundError("Arquivo do documento", doc.storageKey);
+    if (!pdf) throw new NotFoundError("DocumentFile", doc.storageKey);
     const attachments: { name: string; pdf: Buffer }[] = [];
     for (const attachedId of request.attachedDocumentIds) {
       const attached = await this.documents.findById(attachedId);
       if (!attached) throw new NotFoundError("Document", attachedId);
       const file = await this.documents.readFile(attached.storageKey);
-      if (!file) throw new NotFoundError("Arquivo do documento", attached.storageKey);
+      if (!file) throw new NotFoundError("DocumentFile", attached.storageKey);
       attachments.push({ name: stripExtension(attached.filename), pdf: file });
     }
 
@@ -550,7 +550,7 @@ export class SignatureRequestService {
       throw new ConflictError("Este pedido não está em assinatura");
     }
     const signer = request.signers.find((s) => s.id === signerId);
-    if (!signer) throw new NotFoundError("Signatário", signerId);
+    if (!signer) throw new NotFoundError("Signer", signerId);
     if (!signer.externalId) {
       throw new ValidationError(
         "Este signatário ainda não foi sincronizado com o provedor",
