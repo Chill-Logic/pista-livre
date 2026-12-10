@@ -1,3 +1,5 @@
+import { canonicalPhone } from "@/core/shared/phone";
+import { customerPhoneWhere } from "@/infra/db/phone-search";
 import {
   Prisma,
   type PrismaClient,
@@ -133,9 +135,11 @@ function emergencyContactsWrite(contacts: EmergencyContact[]) {
   };
 }
 
-function encryptCustomerWrite<T extends { document: string; emergencyContacts: EmergencyContact[] }>(data: T) {
+function encryptCustomerWrite<T extends { document: string; phone: string; emergencyContacts: EmergencyContact[] }>(data: T) {
   return {
     ...encryptPii(data),
+    // The canonical key searches and the WhatsApp lookups match on.
+    phoneKey: canonicalPhone(data.phone),
     ...emergencyContactsWrite(data.emergencyContacts),
     document: fieldCipher.encrypt(data.document),
     documentHash: fieldCipher.blindIndex(onlyDigits(data.document)),
@@ -272,6 +276,7 @@ export class PrismaCustomerRepository implements CustomerRepository {
             { name: { contains: filter.search, mode: "insensitive" } },
             { email: { contains: filter.search, mode: "insensitive" } },
             { phone: { contains: filter.search, mode: "insensitive" } },
+            ...customerPhoneWhere(filter.search),
             ...(searchDigits.length === 11
               ? [{ documentHash: fieldCipher.blindIndex(searchDigits) }]
               : []),

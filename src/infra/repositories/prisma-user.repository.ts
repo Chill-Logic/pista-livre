@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient, type User as UserRow } from "@prisma/client";
 import { ConflictError } from "@/core/shared/errors";
+import { canonicalPhone } from "@/core/shared/phone";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type { User, UserRole } from "@/core/users/user.entity";
 import type {
@@ -43,20 +44,63 @@ function isEmailConflict(error: unknown): boolean {
   );
 }
 
+/** The phone keys a write stores: main first, then the extras (no repeats, no incomplete numbers). */
+function phoneRows(userId: string, phone: string | null | undefined, extras: string[]) {
+  const rows: { phoneKey: string; userId: string; isMain: boolean }[] = [];
+  const main = canonicalPhone(phone);
+  if (main) rows.push({ phoneKey: main, userId, isMain: true });
+  for (const p of extras) {
+    const key = canonicalPhone(p);
+    if (key && !rows.some((r) => r.phoneKey === key)) rows.push({ phoneKey: key, userId, isMain: false });
+  }
+  return rows;
+}
+
+/** The database refused a number already on another user (`user_phones` primary key). */
+function phoneConflict(error: unknown): ConflictError | null {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") return null;
+  const target = (error.meta as { target?: unknown } | undefined)?.target;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target ?? "")];
+  if (!fields.some((f) => f.includes("phoneKey") || f.includes("user_phones"))) return null;
+  const message = "Este telefone já está no cadastro de outro usuário";
+  return new ConflictError(message, { phone: message });
+}
+
 export class PrismaUserRepository implements UserRepository {
   constructor(private readonly db: PrismaClient) {}
 
   async create(data: CreateUserData): Promise<User> {
     try {
-      const row = await this.db.user.create({ data: encryptCpf(data) });
+      const row = await this.db.$transaction(async (tx) => {
+        const user = await tx.user.create({ data: encryptCpf(data) });
+        const phones = phoneRows(user.id, data.phone, data.extraPhones ?? []);
+        if (phones.length) await tx.userPhone.createMany({ data: phones });
+        return user;
+      });
       return toEntity(row);
     } catch (error) {
+      const phone = phoneConflict(error);
+      if (phone) throw phone;
       if (isEmailConflict(error)) {
         const message = `Já existe um usuário com o e-mail ${data.email}`;
         throw new ConflictError(message, { email: message });
       }
       throw error;
     }
+  }
+
+  async phoneOwners(keys: string[]): Promise<{ phoneKey: string; userId: string; name: string }[]> {
+    if (keys.length === 0) return [];
+    const rows = await this.db.userPhone.findMany({
+      where: { phoneKey: { in: keys } },
+      select: { phoneKey: true, userId: true, user: { select: { name: true } } },
+    });
+    return rows.map((r) => ({ phoneKey: r.phoneKey, userId: r.userId, name: r.user.name }));
+  }
+
+  async findByPhoneKey(key: string): Promise<User | null> {
+    const row = await this.db.userPhone.findUnique({ where: { phoneKey: key }, select: { user: true } });
+    return row ? toEntity(row.user) : null;
   }
 
   async findById(id: string): Promise<User | null> {
@@ -84,12 +128,18 @@ export class PrismaUserRepository implements UserRepository {
 
   async update(id: string, data: UpdateUserData): Promise<User> {
     try {
-      const row = await this.db.user.update({
-        where: { id },
-        data: encryptCpf(data),
+      const row = await this.db.$transaction(async (tx) => {
+        const user = await tx.user.update({ where: { id }, data: encryptCpf(data) });
+        // The phone keys follow what is stored now (main + extras).
+        await tx.userPhone.deleteMany({ where: { userId: id } });
+        const phones = phoneRows(id, user.phone, user.extraPhones);
+        if (phones.length) await tx.userPhone.createMany({ data: phones });
+        return user;
       });
       return toEntity(row);
     } catch (error) {
+      const phone = phoneConflict(error);
+      if (phone) throw phone;
       if (isEmailConflict(error)) {
         const message = `Já existe um usuário com o e-mail ${data.email}`;
         throw new ConflictError(message, { email: message });

@@ -577,9 +577,25 @@ model User {
   updatedAt                 DateTime  @updatedAt
 
   paymentCards PaymentCard[]
+  phoneKeys    UserPhone[]
 
   @@index([companyId])
   @@map("users")
+}
+
+/// Every number of a staff user (main + extra), by its canonical key
+/// (`canonicalPhone`). The primary key makes "one number, one person" a rule
+/// of the database (the WhatsApp bot answers a number only when it is of
+/// exactly one user). Kept in sync by the user repository; `User.phone` and
+/// `extraPhones` stay as the display copy.
+model UserPhone {
+  phoneKey String  @id
+  userId   String
+  isMain   Boolean @default(false)
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_phones")
 }
 
 // A empresa (locadora) dona da operação. Hoje há UMA só, mas tudo já nasce
@@ -646,6 +662,9 @@ model Customer {
   name                     String
   email                    String         @unique
   phone                    String
+  /// The phone's canonical key (`canonicalPhone`: digits, DDI 55, mobile 9th
+  /// digit), what searches and the WhatsApp lookups match on. `phone` stays as typed/shown.
+  phoneKey                 String?
   // Cadastro (PROSPECT) x cliente efetivado (ACTIVE). Vira ACTIVE quando um
   // contrato dele é assinado ou quando uma locação dele fica ativa.
   status                   CustomerStatus @default(PROSPECT)
@@ -718,6 +737,7 @@ model Customer {
   owedDebts             CustomerDebt[]
 
   @@index([companyId])
+  @@index([phoneKey])
   @@map("customers")
 }
 

@@ -1,4 +1,4 @@
-import { ownsPhone, phonesOf } from "@/core/shared/phone";
+import { canonicalPhone, phonesOf } from "@/core/shared/phone";
 import { prisma } from "@/infra/db/prisma";
 
 /**
@@ -13,10 +13,16 @@ export async function teamNamesByPhone(phones: unknown[]): Promise<Map<string, s
   ];
   const out = new Map<string, string>();
   if (wanted.length === 0) return out;
-  const users = await prisma.user.findMany({ select: { name: true, phone: true, extraPhones: true } });
+  const keyOf = new Map(wanted.map((p) => [p, canonicalPhone(p)]));
+  const keys = [...new Set([...keyOf.values()].filter((k): k is string => !!k))];
+  const rows = await prisma.userPhone.findMany({
+    where: { phoneKey: { in: keys } },
+    select: { phoneKey: true, user: { select: { name: true } } },
+  });
+  const nameOf = new Map(rows.map((r) => [r.phoneKey, r.user.name]));
   for (const phone of wanted) {
-    const user = users.find((u) => ownsPhone(u, phone));
-    if (user) out.set(phone, user.name);
+    const name = nameOf.get(keyOf.get(phone) ?? "");
+    if (name) out.set(phone, name);
   }
   return out;
 }

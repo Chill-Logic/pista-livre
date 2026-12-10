@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { phoneKeysOf } from "../shared/phone";
 import { describe, it } from "node:test";
 import type { User } from "./user.entity";
 import type { CreateUserData, UpdateUserData, UserRepository } from "./user.repository";
@@ -34,6 +35,14 @@ function setup(initial: User[]) {
     },
     async findById(id: string) {
       return rows.get(id) ?? null;
+    },
+    // The user_phones table: canonical key → owner.
+    async phoneOwners(keys: string[]) {
+      return [...rows.values()].flatMap((u) =>
+        phoneKeysOf(u)
+          .filter((k) => keys.includes(k))
+          .map((phoneKey) => ({ phoneKey, userId: u.id, name: u.name })),
+      );
     },
     async create(data: CreateUserData) {
       const created = user({ id: `u${rows.size + 1}`, ...data, phone: data.phone ?? null, extraPhones: data.extraPhones ?? [] });

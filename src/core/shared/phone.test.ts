@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatBrPhone, isValidBrPhone, ownsPhone, phoneDigits, phonesOf, samePhone } from "./phone";
+import { canonicalPhone, formatBrPhone, isValidBrPhone, ownsPhone, phoneDigits, phoneKeysOf, phonesOf, samePhone } from "./phone";
 
 describe("phone", () => {
   it("accepts the number with or without the country code", () => {
@@ -59,5 +59,27 @@ describe("ownsPhone / phonesOf", () => {
   it("lista o principal primeiro e depois os extras", () => {
     assert.deepEqual(phonesOf(karina), ["21993710218", "21982736694"]);
     assert.deepEqual(phonesOf({ phone: null, extraPhones: ["21982736694"] }), ["21982736694"]);
+  });
+});
+
+describe("canonicalPhone", () => {
+  it("guarda só dígitos com DDI 55 e o 9º dígito", () => {
+    assert.equal(canonicalPhone("(21) 98765-4321"), "5521987654321");
+    assert.equal(canonicalPhone("+55 21 98765-4321"), "5521987654321");
+    assert.equal(canonicalPhone("552187654321"), "5521987654321");
+    assert.equal(canonicalPhone("(21) 3456-7890"), "552134567890");
+  });
+
+  it("número incompleto não tem chave", () => {
+    assert.equal(canonicalPhone("98765-4321"), null);
+    assert.equal(canonicalPhone(""), null);
+    assert.equal(canonicalPhone(null), null);
+  });
+
+  it("as chaves da pessoa juntam principal e extras sem repetir", () => {
+    assert.deepEqual(phoneKeysOf({ phone: "21987654321", extraPhones: ["+55 (21) 98765-4321", "11 91234-5678"] }), [
+      "5521987654321",
+      "5511912345678",
+    ]);
   });
 });

@@ -9,7 +9,6 @@ import {
   UnauthorizedError,
 } from "@/core/shared/errors";
 import { normalizePageQuery } from "@/core/shared/pagination";
-import { ownsPhone } from "@/core/shared/phone";
 import { SIGNATURE_MAX_AGE_MS, verifyServiceSignature } from "@/core/oauth/service-signature";
 import { env } from "@/infra/config/env";
 import { container } from "@/infra/container";
@@ -350,14 +349,10 @@ export async function verifyServiceRequest(req: Request): Promise<{ clientId: st
 
 /** The staff user who owns this phone (main or extra numbers), or null (none, or ambiguous). */
 export async function staffByPhone(phone: string): Promise<StaffSession | null> {
-  // Few staff users: compare in the app, where the 9th digit and +55 are handled.
-  const users = await prisma.user.findMany({
-    select: { id: true, name: true, email: true, role: true, phone: true, extraPhones: true },
-  });
-  const matches = users.filter((u) => ownsPhone(u, phone));
-  // None, or two people with the same phone: nobody (never guess who is talking).
-  if (matches.length !== 1) return null;
-  const { id, name, email, role } = matches[0];
+  // One row per number (`user_phones`, unique by canonical key): at most one person.
+  const user = await container.users.findByPhone(phone);
+  if (!user) return null;
+  const { id, name, email, role } = user;
   return { id, name, email, role };
 }
 

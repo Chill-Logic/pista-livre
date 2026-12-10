@@ -1,5 +1,5 @@
 import { ConflictError, NotFoundError, ValidationError } from "../shared/errors";
-import { formatBrPhone, ownsPhone, samePhone } from "../shared/phone";
+import { canonicalPhone, formatBrPhone, samePhone } from "../shared/phone";
 import type { PasswordHasher } from "../ports/password-hasher.port";
 import {
   createUserSchema,
@@ -48,8 +48,12 @@ export class UserService {
       if (phone && samePhone(p, phone)) continue;
       if (!extras.some((e) => samePhone(e, p))) extras.push(p);
     }
-    const others = (await this.repo.list()).filter((u) => u.id !== userId);
-    const ownerOf = (p: string) => others.find((u) => ownsPhone(u, p));
+    // Only the owners of THESE numbers, by canonical key (the database also
+    // refuses a repeated key, so a race between two saves can't slip through).
+    const keyOf = (p: string) => canonicalPhone(p);
+    const keys = [phone, ...extras].map((p) => (p ? keyOf(p) : null)).filter((k): k is string => !!k);
+    const owners = (await this.repo.phoneOwners(keys)).filter((o) => o.userId !== userId);
+    const ownerOf = (p: string) => owners.find((o) => o.phoneKey === keyOf(p));
     const mainOwner = phone ? ownerOf(phone) : undefined;
     if (mainOwner) {
       const message = `Este telefone já está no cadastro de ${mainOwner.name}`;
@@ -109,6 +113,12 @@ export class UserService {
 
     const newHash = await this.hasher.hash(newPassword);
     await this.repo.updatePasswordHash(input.targetId, newHash);
+  }
+
+  /** The staff user who owns this number (main or extra), by its canonical key. */
+  async findByPhone(phone: string): Promise<User | null> {
+    const key = canonicalPhone(phone);
+    return key ? this.repo.findByPhoneKey(key) : null;
   }
 
   async delete(id: string): Promise<void> {
