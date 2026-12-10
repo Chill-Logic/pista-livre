@@ -16,6 +16,7 @@ import {
   type MaintenanceAnalysis,
 } from "@/core/analytics/maintenance-analysis";
 import { maintenancePayer, type MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
+import { COUNTS_IN_METRICS, REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 
 /** Locações que de fato rodaram (o veículo saiu com o cliente). */
 const RAN = ["ACTIVE", "RETURNED"] as const;
@@ -54,7 +55,7 @@ export async function loadMaintenanceAnalysis(
         },
       }),
       prisma.rental.findMany({
-        where: { status: { in: [...RAN] }, customer: { isTest: false } },
+        where: { status: { in: [...RAN] }, customer: REAL_CUSTOMER },
         select: {
           id: true,
           code: true,
@@ -70,7 +71,7 @@ export async function loadMaintenanceAnalysis(
         },
       }),
       prisma.maintenance.findMany({
-        where: { OR: [{ rentalId: null }, { rental: { customer: { isTest: false } } }] },
+        where: { OR: [{ rentalId: null }, { rental: { customer: REAL_CUSTOMER } }] },
         select: {
           id: true,
           vehicleId: true,
@@ -96,7 +97,7 @@ export async function loadMaintenanceAnalysis(
           purpose: { not: "CAUTION" },
           status: { in: [...SETTLED] },
           paidAt: { not: null },
-          rental: { customer: { isTest: false, excludeFromMetrics: false } },
+          rental: { customer: COUNTS_IN_METRICS },
         },
         select: { rentalId: true, paidAt: true, paidValue: true, amount: true },
       }),

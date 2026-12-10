@@ -15,6 +15,7 @@ import { maintenanceServiceLabel } from "@/lib/labels";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import type { PartnerContract } from "@/core/partners/partner.entity";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 import {
   partnerPayoutStatement,
   type PartnerPayoutStatement,
@@ -43,7 +44,10 @@ export async function loadPartnerPayout(
       select: { id: true, plate: true, year: true, model: { select: { name: true, brand: { select: { name: true } } } } },
     }),
     prisma.rental.findMany({
-      where: { vehicleId: { in: vehicleIds }, status: { notIn: [...SKIPPED] }, customer: { isTest: false } },
+      // Real money, not a metric: a customer out of the indicators
+      // (`excludeFromMetrics`) still paid real rent, which is the partner's
+      // revenue. Only test customers stay out (see counts-in-metrics.ts).
+      where: { vehicleId: { in: vehicleIds }, status: { notIn: [...SKIPPED] }, customer: REAL_CUSTOMER },
       select: { id: true },
     }),
     prisma.maintenance.findMany({

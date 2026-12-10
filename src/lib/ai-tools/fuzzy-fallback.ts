@@ -1,13 +1,14 @@
 import { closest } from "@/core/shared/fuzzy";
 import { prisma } from "@/infra/db/prisma";
 import type { AiTool } from "./shared";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 
 type Candidate = { id: string; rotulo: string; texto: string };
 
 /** What each search can be confused with: the records' names, said the way people say them. */
 const LOADERS: Record<string, () => Promise<Candidate[]>> = {
   buscar_clientes: async () =>
-    (await prisma.customer.findMany({ where: { isTest: false }, select: { id: true, name: true } })).map((c) => ({
+    (await prisma.customer.findMany({ where: REAL_CUSTOMER, select: { id: true, name: true } })).map((c) => ({
       id: c.id,
       rotulo: c.name,
       texto: c.name,

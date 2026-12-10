@@ -679,11 +679,15 @@ model Customer {
   pwaInviteDismissedAt     DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
   tokenVersion             Int            @default(0)
-  // Quando true, as cobranças deste cliente NÃO entram nas métricas de
-  // inadimplência (ex.: clientes de teste que sujaram a base).
+  // Quando true, as cobranças deste cliente NÃO entram nas métricas
+  // (inadimplência, a receber, resumos) — mas o dinheiro dele é real (conta
+  // no repasse do parceiro). Predicado: countsInMetrics (core/customers/
+  // counts-in-metrics.ts, infra/db/metrics-scope.ts).
   excludeFromMetrics       Boolean        @default(false)
   // Cliente de teste (ex.: criado no Asaas p/ testar) — escondido por padrão
-  // na lista de clientes (filtro Reais/Todos/Teste). Visibilidade, não métrica.
+  // na lista de clientes e fora de TUDO que conta (métricas e dinheiro):
+  // predicado isRealCustomer. Ideia futura: um enum só no lugar dos dois
+  // booleanos (REAL | OUT_OF_METRICS | TEST).
   isTest                   Boolean        @default(false)
   nationality              String?
   maritalStatus            String?

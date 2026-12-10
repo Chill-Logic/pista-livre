@@ -6,6 +6,7 @@ import { ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { REAL_CUSTOMER } from "@/infra/db/metrics-scope";
 import {
   CAUTION_TYPE_LABELS,
   CUSTOMER_STATUS_LABELS,
@@ -184,7 +185,7 @@ export const REGISTER_TOOLS: AiTool[] = [
       const { busca } = parse(searchText, input);
       const rows = await prisma.customer.findMany({
         where: {
-          isTest: false,
+          ...REAL_CUSTOMER,
           ...(busca
             ? {
                 OR: [
