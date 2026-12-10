@@ -2773,6 +2773,9 @@ model PaymentLink {
   groupedCharges     Json              @default("[]")
   /// Tentativas de cartão recusadas (trava contra teste de cartão).
   failedCardAttempts Int               @default(0)
+  /// Cartão sendo cobrado AGORA (trava no banco contra o duplo clique em
+  /// "Pagar"): tomada com update condicional, vale por alguns minutos.
+  cardProcessingAt   DateTime?
   renewCount         Int               @default(0)
   createdByUserId    String?
   canceledAt         DateTime?

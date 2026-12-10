@@ -595,6 +595,8 @@ export class BillingService {
       // Recebido fora do gateway: não há taxa retida, o líquido é o bruto.
       netValue: input.paidValue,
       paidAt: new Date(input.paidAt),
+      // Baixa manual: deixa de ser da distribuição dos pix registrados.
+      settledByReceipt: false,
     });
 
     this.events.publish({
@@ -606,6 +608,8 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
+    await this.chargeSettled(payment.id, status);
   }
 
   /**
@@ -648,6 +652,7 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
   }
 
   /**
@@ -770,10 +775,30 @@ export class BillingService {
   /**
    * A cobrança foi paga no CARTÃO pelo link de pagamento: fica PAGA aqui, com o
    * valor que ela valia (sem os juros do cartão — esses são do pagador, não
-   * aluguel). Grava ANTES de removê-la no Asaas: o webhook de remoção que vem
-   * depois encontra a cobrança paga e não apaga o nosso registro.
+   * aluguel), e é LIQUIDADA no Asaas como a baixa manual ("recebida em
+   * dinheiro"): para de cobrar lá, e lá e aqui dizem o mesmo (o sincronizar
+   * não a reabre). Nunca apagada. `providerSettled: false` = o dinheiro
+   * entrou e está gravado aqui, mas a baixa no Asaas falhou (avise a equipe).
    */
-  async settleByCard(paymentId: string, input: { paidValue: number; paidAt: Date }): Promise<void> {
+  async settleByCard(
+    paymentId: string,
+    input: { paidValue: number; paidAt: Date },
+  ): Promise<{ providerSettled: boolean }> {
+    const payment = await this.payments.findById(paymentId);
+    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    let providerSettled = true;
+    if (payment.externalId) {
+      try {
+        await this.gateway.receiveChargeInCash(payment.externalId, {
+          value: input.paidValue,
+          paidDate: todayCalendarInBrasilia(input.paidAt).toISOString().slice(0, 10),
+          notifyCustomer: false,
+        });
+      } catch (error) {
+        console.error("[billing] cartão pago, mas a baixa no Asaas falhou", payment.id, error);
+        providerSettled = false;
+      }
+    }
     const updated = await this.payments.updateDetails(paymentId, {
       status: "RECEIVED",
       method: "CREDIT_CARD",
@@ -790,7 +815,13 @@ export class BillingService {
         customerId: updated.customerId,
       },
     });
-    await this.rentChargesChanged({ purpose: "RENT", rentalId: updated.rentalId });
+    await this.rentChargesChanged(payment);
+    return { providerSettled };
+  }
+
+  /** Multa/juros embutidos no valor de uma cobrança (link do saldo, quando ele muda). */
+  async setSurchargeIncluded(paymentId: string, surchargeIncluded: number | null): Promise<void> {
+    await this.payments.updateDetails(paymentId, { surchargeIncluded });
   }
 
   /** Lower (or change) the late fee of an open charge, here and at Asaas. */
@@ -840,6 +871,8 @@ export class BillingService {
           customerId: payment.customerId,
         },
       });
+      // A baixa por pix registrado depende do valor/vencimento: refeita.
+      await this.rentChargesChanged(payment);
       return;
     }
 
@@ -868,6 +901,7 @@ export class BillingService {
         customerId: payment.customerId,
       },
     });
+    await this.rentChargesChanged(payment);
   }
 
   /**

@@ -78,13 +78,18 @@ export class ProviderUncertainError extends DomainError {
 }
 
 /** By code (class identity doesn't cross Next's module graphs). */
+/** Duck-typed (never instanceof: bundles differ) — any error carrying the code. */
+function codeOf(error: unknown): unknown {
+  return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+}
+
 export function isProviderUncertain(error: unknown): boolean {
-  return isDomainError(error) && error.code === "PROVIDER_UNCERTAIN";
+  return codeOf(error) === "PROVIDER_UNCERTAIN";
 }
 
 /** A definite refusal or failure of the provider (nothing written there). */
 export function isProviderRefusal(error: unknown): boolean {
-  return isDomainError(error) && error.code === "PROVIDER_ERROR";
+  return codeOf(error) === "PROVIDER_ERROR";
 }
 
 /**

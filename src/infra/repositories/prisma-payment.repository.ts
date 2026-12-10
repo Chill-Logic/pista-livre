@@ -518,6 +518,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
       method?: PaymentMethod;
       finePercent?: number;
       interestPercent?: number;
+      surchargeIncluded?: number | null;
     },
   ): Promise<PaymentSummary> {
     // A series rent charge whose vigência moves takes its dedup day along
@@ -552,6 +553,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
         ...(data.referenceDate !== undefined ? { referenceDate: data.referenceDate } : {}),
         ...(data.finePercent !== undefined ? { finePercent: data.finePercent } : {}),
         ...(data.interestPercent !== undefined ? { interestPercent: data.interestPercent } : {}),
+        ...(data.surchargeIncluded !== undefined ? { surchargeIncluded: data.surchargeIncluded } : {}),
         ...(data.acceptsCard !== undefined ? { acceptsCard: data.acceptsCard } : {}),
         ...(data.cardInstallments !== undefined
           ? { cardInstallments: data.cardInstallments }

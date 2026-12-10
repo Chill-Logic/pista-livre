@@ -872,16 +872,11 @@ function build(): Container {
     async (id) => (await customerRepo.findById(id))?.name ?? null,
     undefined,
     () => paymentReader.getAccountCardFees(),
+    (notice) => notifications.notify({ type: "billing.failed", ...notice }).then(() => undefined),
   );
   onNotify = (event) => {
     notificationRouter.handle(event);
     asaasAutolink.handle(event);
-    // O PIX de um link de pagamento caiu → o link vira PAGO.
-    if (event.type === "payment.updated") {
-      paymentLinks.onPaymentUpdated(event.payload.paymentId).catch((error) =>
-        console.error("[payment-link] falha ao marcar o link pago", error),
-      );
-    }
   };
 
   return {
@@ -971,7 +966,12 @@ function build(): Container {
     documentCategories: new DocumentCategoryService(documentCategoryRepo),
     users: new UserService(userRepo, hasher),
     webhooks: new WebhookService(webhookRepo),
-    payments: new PaymentService(paymentRepo, eventBus),
+    // Webhook: what depends on the change (pix allocation, the payment link
+    // becoming PAID) runs in the same request — a failure is retried.
+    payments: new PaymentService(paymentRepo, eventBus, {
+      rentChargesChanged: (rentalId) => rentReceipts.reallocate(rentalId),
+      chargeSettled: (paymentId) => paymentLinks.onPaymentUpdated(paymentId),
+    }),
     billing,
     chargeDiscounts,
     rentReceipts,

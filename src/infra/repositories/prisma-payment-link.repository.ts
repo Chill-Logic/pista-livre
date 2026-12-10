@@ -97,6 +97,22 @@ export class PrismaPaymentLinkRepository implements PaymentLinkRepository {
     return row.failedCardAttempts;
   }
 
+  async claimCardProcessing(id: string, now: Date, staleBefore: Date) {
+    const { count } = await this.db.paymentLink.updateMany({
+      where: {
+        id,
+        status: "OPEN",
+        OR: [{ cardProcessingAt: null }, { cardProcessingAt: { lt: staleBefore } }],
+      },
+      data: { cardProcessingAt: now },
+    });
+    return count === 1;
+  }
+
+  async releaseCardProcessing(id: string) {
+    await this.db.paymentLink.update({ where: { id }, data: { cardProcessingAt: null } });
+  }
+
   async claimPaid(id: string, data: Partial<PaymentLink>) {
     const { count } = await this.db.paymentLink.updateMany({
       where: { id, status: "OPEN" },

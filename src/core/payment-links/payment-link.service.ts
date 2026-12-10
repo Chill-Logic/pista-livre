@@ -7,7 +7,14 @@ import type { RentStatementReportService } from "../rentals/rent-statement-repor
 import type { Rental } from "../rentals/rental.entity";
 import type { RentalService } from "../rentals/rental.service";
 import { todayCalendarInBrasilia } from "../shared/date";
-import { ConflictError, NotFoundError, ProviderError, ValidationError } from "../shared/errors";
+import {
+  ConflictError,
+  NotFoundError,
+  ProviderError,
+  ValidationError,
+  isProviderRefusal,
+  isProviderUncertain,
+} from "../shared/errors";
 import {
   type CardAnticipation,
   type CardFeeBand,
@@ -35,14 +42,20 @@ import {
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 const brDay = (d: Date) => isoDay(d).split("-").reverse().join("/");
+const brlFmt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const brl = (n: number) => brlFmt.format(n).replace(/\u00a0/g, " ");
+/** O Asaas não aceita cobrança abaixo de R$ 5. */
+const MIN_PIX_AMOUNT = 5;
 
 /**
- * Links com cartão sendo cobrado AGORA (um processo só no Railway): o duplo
- * clique em "Pagar" não pode virar duas cobranças. No globalThis porque o
- * Next carrega o módulo em mais de um grafo.
+ * Quanto vale a trava de "cartão sendo cobrado" no banco: o duplo clique em
+ * "Pagar" (ou duas abas, ou dois processos) não vira duas cobranças. Passado
+ * isso sem resposta, a trava é tida como morta.
  */
-const cardInFlight: Set<string> = ((globalThis as { __plCardInFlight?: Set<string> }).__plCardInFlight ??=
-  new Set<string>());
+const CARD_PROCESSING_LEASE_MS = 3 * 60_000;
+
+/** A notice to the team (bell/WhatsApp), when something needs a human. */
+export type TeamAlert = (input: { title: string; body: string; url: string; dedupKey: string }) => Promise<void>;
 const isOpenCharge = (p: Payment) => p.status === "PENDING" || p.status === "OVERDUE";
 const isPaidCharge = (p: Payment) => p.status === "RECEIVED" || p.status === "CONFIRMED";
 
@@ -86,6 +99,11 @@ export interface PublicPaymentLink {
   cardBlocked: boolean;
   paidMethod: PaymentLink["paidMethod"];
   paidAt: Date | null;
+  /**
+   * O PIX não pôde ser lido agora (Asaas fora do ar): a página avisa e pede
+   * para atualizar, em vez de sumir com o QR em silêncio. null = sem erro.
+   */
+  pixError: string | null;
 }
 
 export interface CardPaymentInput {
@@ -118,7 +136,8 @@ export interface CardPaymentInput {
  * padrão). Pago no cartão: o Asaas cobra o total COM juros numa cobrança à
  * parte (`externalReference = plink:<id>`, fora do razão); a NOSSA cobrança
  * fica paga no cartão com o valor dela (os juros não são aluguel) e a
- * original é removida no Asaas para não seguir cobrando.
+ * original é LIQUIDADA no Asaas ("recebida em dinheiro", como a baixa
+ * manual) para não seguir cobrando — nunca apagada.
  */
 export class PaymentLinkService {
   constructor(
@@ -134,7 +153,14 @@ export class PaymentLinkService {
     private readonly now: () => Date = () => new Date(),
     /** As taxas de cartão da conta no provedor (para o "você recebe"). */
     private readonly providerFees: (() => Promise<ProviderAccountFees | null>) | null = null,
+    /** Aviso à equipe (sino/WhatsApp) quando algo precisa de alguém. */
+    private readonly alert: TeamAlert | null = null,
   ) {}
+
+  private async alertTeam(input: Parameters<TeamAlert>[0]): Promise<void> {
+    if (!this.alert) return;
+    await this.alert(input).catch((error) => console.error("[payment-link] aviso à equipe falhou", error));
+  }
 
   private providerFeesCache: { at: number; value: ProviderCardFees | null } | null = null;
 
@@ -354,14 +380,54 @@ export class PaymentLinkService {
       (c) => c.id !== pix.id,
     );
     const grouped: GroupedCharge[] = [];
+    const kept: Payment[] = [];
     for (const charge of charges) {
       try {
         await this.billing.deleteCharge(charge.id);
         grouped.push(this.snapshot(charge));
       } catch (error) {
-        // Uma que não saiu fica na locação (a equipe vê e resolve); o link segue.
         console.warn("[payment-link] não removeu a cobrança agrupada", charge.id, error);
+        kept.push(charge);
       }
+    }
+
+    // A cobrança que não saiu segue cobrando sozinha: o link não pode cobrá-la
+    // de novo. Sai do valor (com a multa/juros dela); se não sobra um PIX
+    // válido, a geração falha inteira e a equipe resolve as que ficaram.
+    let linkAmount = amount;
+    if (kept.length > 0) {
+      const now = this.now();
+      const keptTotal = Math.round(kept.reduce((s, c) => s + paymentAmounts(c, now).amount, 0) * 100) / 100;
+      const keptSurcharge = this.surchargeOf(kept);
+      linkAmount = Math.round((amount - keptTotal) * 100) / 100;
+      const list = kept
+        .map((c) => `${c.label ?? PURPOSE_LABEL[c.purpose] ?? "Cobrança"}${c.dueDate ? ` de ${brDay(new Date(c.dueDate))}` : ""}`)
+        .join(", ");
+      if (linkAmount < MIN_PIX_AMOUNT) {
+        await this.billing.deleteCharge(pix.id).catch((error) =>
+          console.error("[payment-link] não removeu o PIX do link que falhou", pix.id, error),
+        );
+        await this.alertTeam({
+          title: "Link de pagamento não gerado",
+          body: `${rental.code}: não deu para tirar do Asaas ${list}. Remova lá e gere o link de novo.`,
+          url: `/gestao/locacoes/${rental.id}`,
+          dedupKey: `payment-link-failed:${rental.id}:${isoDay(now)}`,
+        });
+        throw new ConflictError(
+          `Não deu para remover ${list} no Asaas, e sem ela(s) não sobra saldo para o link. Nada foi gerado: tente de novo.`,
+        );
+      }
+      await this.billing.updateCharge(pix.id, { amount: linkAmount, dueDate: isoDay(expiresAt) });
+      await this.billing.setSurchargeIncluded(
+        pix.id,
+        Math.max(0, Math.round((surchargeIncluded - keptSurcharge) * 100) / 100) || null,
+      );
+      await this.alertTeam({
+        title: "Link de pagamento sem uma cobrança",
+        body: `${rental.code}: ${list} não saiu do Asaas e segue em aberto; o link cobra ${brl(linkAmount)} (sem ela).`,
+        url: `/gestao/locacoes/${rental.id}`,
+        dedupKey: `payment-link-kept:${rental.id}:${isoDay(now)}`,
+      });
     }
 
     return this.repo.create({
@@ -370,7 +436,7 @@ export class PaymentLinkService {
       token: randomBytes(24).toString("base64url"),
       rentalId: rental.id,
       customerId: rental.customer.id,
-      amount,
+      amount: linkAmount,
       description,
       expiresAt,
       pixPaymentId: pix.id,
@@ -459,14 +525,9 @@ export class PaymentLinkService {
     const charge = found.pixPaymentId ? await this.billing.findPaymentById(found.pixPaymentId) : null;
     if (found.kind === "CHARGE" && !charge) throw new NotFoundError("Link de pagamento", token);
     const rental = found.rentalId ? await this.rentals.getById(found.rentalId) : null;
-    return { link: await this.syncPix(found, charge), rental, charge };
-  }
-
-  /** O PIX pode ter sido pago e o evento ainda não ter chegado: confere na leitura. */
-  private async syncPix(link: PaymentLink, charge: Payment | null): Promise<PaymentLink> {
-    if (link.status !== "OPEN" || !charge) return link;
-    if (isPaidCharge(charge)) return (await this.markPaidByPix(link, charge)) ?? link;
-    return link;
+    // O link vira PAGO na mesma hora em que a cobrança é paga (webhook,
+    // sincronizar ou baixa: `onPaymentUpdated`), não aqui na leitura.
+    return { link: found, rental, charge };
   }
 
   /** O valor a pagar agora: o saldo (fixo) ou o devido hoje da cobrança (com multa/juros). */
@@ -484,9 +545,16 @@ export class PaymentLinkService {
     const { link, rental, charge } = await this.byToken(token);
     const state = paymentLinkState(link, this.now());
     let pix: PixQrCode | null = null;
+    let pixError: string | null = null;
     if (state === "OPEN" && link.pixPaymentId) {
-      const withPix = await this.billing.getCharge(link.pixPaymentId).catch(() => null);
-      pix = (withPix as (Payment & { pix?: PixQrCode | null }) | null)?.pix ?? null;
+      try {
+        const withPix = await this.billing.getCharge(link.pixPaymentId);
+        pix = (withPix as Payment & { pix?: PixQrCode | null }).pix ?? null;
+      } catch (error) {
+        // Visible, not swallowed: the page says the PIX did not load.
+        console.error("[payment-link] PIX não carregou", link.id, error);
+        pixError = "Não conseguimos carregar o PIX agora. Atualize a página em instantes.";
+      }
     }
     const amount = state === "PAID" ? (charge?.paidValue ?? link.amount) : this.amountDue(link, charge);
     const description =
@@ -515,24 +583,51 @@ export class PaymentLinkService {
       cardBlocked: link.failedCardAttempts >= MAX_FAILED_CARD_ATTEMPTS,
       paidMethod: link.paidMethod,
       paidAt: link.paidAt,
+      pixError,
     };
   }
 
   async payWithCard(token: string, input: CardPaymentInput): Promise<PublicPaymentLink> {
     const found = await this.repo.findByToken(token);
-    if (found && cardInFlight.has(found.id)) {
+    if (!found || found.status === "CANCELED") throw new NotFoundError("Link de pagamento", token);
+    const now = this.now();
+    // Trava NO BANCO antes de tocar no cartão: o segundo clique (outra aba,
+    // outro processo) não passa daqui.
+    const claimed = await this.repo.claimCardProcessing(
+      found.id,
+      now,
+      new Date(now.getTime() - CARD_PROCESSING_LEASE_MS),
+    );
+    if (!claimed) {
+      if (found.status === "PAID") throw new ConflictError("Este pagamento já foi feito.");
       throw new ConflictError("Já tem um pagamento em andamento neste link. Aguarde a resposta.");
     }
-    if (found) cardInFlight.add(found.id);
+    let keepLock = false;
     try {
       return await this.chargeCard(token, input);
+    } catch (error) {
+      // Sem resposta da operadora: o cartão pode ter sido cobrado. A trava
+      // fica até vencer (nada de cobrar de novo agora) e a equipe confere.
+      if (isProviderUncertain(error)) {
+        keepLock = true;
+        await this.alertTeam({
+          title: "Pagamento no cartão sem resposta",
+          body: `O Asaas não respondeu ao cobrar o cartão do link ${found.description}. Confira no Asaas se a cobrança "plink:${found.id}" existe antes de o cliente tentar de novo.`,
+          url: found.rentalId ? `/gestao/locacoes/${found.rentalId}` : `/gestao/clientes/${found.customerId}`,
+          dedupKey: `card-uncertain:${found.id}`,
+        });
+        throw new ConflictError(
+          "Não conseguimos confirmar o pagamento com a operadora. Não tente de novo agora: a locadora vai conferir e falar com você.",
+        );
+      }
+      throw error;
     } finally {
-      if (found) cardInFlight.delete(found.id);
+      if (!keepLock) await this.repo.releaseCardProcessing(found.id);
     }
   }
 
   private async chargeCard(token: string, input: CardPaymentInput): Promise<PublicPaymentLink> {
-    const { link, rental, charge } = await this.byToken(token);
+    const { link, charge } = await this.byToken(token);
     const state = paymentLinkState(link, this.now());
     if (state === "PAID") throw new ConflictError("Este pagamento já foi feito.");
     if (state !== "OPEN") throw new ValidationError("Este link expirou. Peça um novo à locadora.");
@@ -571,9 +666,10 @@ export class PaymentLinkService {
         remoteIp: input.remoteIp,
       });
     } catch (error) {
+      if (isProviderUncertain(error)) throw error;
       await this.repo.addFailedCardAttempt(link.id);
-      if (error instanceof Error && "code" in error && (error as { code: string }).code === "PROVIDER_ERROR") {
-        throw new ValidationError(`Pagamento recusado: ${error.message}`);
+      if (isProviderRefusal(error)) {
+        throw new ValidationError(`Pagamento recusado: ${(error as Error).message}`);
       }
       throw error;
     }
@@ -599,13 +695,17 @@ export class PaymentLinkService {
       throw new ConflictError("Este pagamento já tinha sido feito. A locadora vai estornar o cartão.");
     }
 
-    // A NOSSA cobrança fica paga no cartão pelo valor dela (sem os juros) —
-    // gravado ANTES de remover no Asaas, para o webhook de remoção não apagá-la.
-    await this.billing.settleByCard(charge.id, { paidValue: amount, paidAt });
-    if (charge.externalId) {
-      await this.gateway.deleteCharge(charge.externalId).catch((error) =>
-        console.warn("[payment-link] não removeu no Asaas a cobrança paga no cartão", charge.id, error),
-      );
+    // A NOSSA cobrança fica paga no cartão pelo valor dela (sem os juros) e é
+    // liquidada no Asaas ("recebida", como a baixa manual) para parar de
+    // cobrar — a mesma baixa lá e aqui, então o sincronizar não a reabre.
+    const { providerSettled } = await this.billing.settleByCard(charge.id, { paidValue: amount, paidAt });
+    if (!providerSettled) {
+      await this.alertTeam({
+        title: "Cobrança paga no cartão segue aberta no Asaas",
+        body: `${link.description}: o cliente pagou no cartão, mas a baixa no Asaas falhou. Dê baixa lá ("recebida em dinheiro", ${brl(amount)}) para ele não ser cobrado de novo.`,
+        url: link.rentalId ? `/gestao/locacoes/${link.rentalId}` : `/gestao/clientes/${link.customerId}`,
+        dedupKey: `card-settle:${charge.id}`,
+      });
     }
     return this.publicView(token);
   }
