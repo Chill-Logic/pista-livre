@@ -17,6 +17,6 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { p
   await requireBearerStaff(req);
   const { id } = await params;
   const request = await container.reimbursements.getById(id);
-  if (!request) throw new NotFoundError("Solicitação de reembolso", id);
+  if (!request) throw new NotFoundError("Reimbursement", id);
   return NextResponse.json(await maintenanceCandidates(request));
 });

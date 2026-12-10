@@ -118,13 +118,13 @@ export class MaintenanceRequestService {
 
   async getById(id: string): Promise<MaintenanceRequest> {
     const r = await this.repo.findById(id);
-    if (!r) throw new NotFoundError("Pedido de manutenção", id);
+    if (!r) throw new NotFoundError("MaintenanceRequest", id);
     return r;
   }
 
   async view(id: string): Promise<MaintenanceRequestView> {
     const r = await this.repo.findViewById(id);
-    if (!r) throw new NotFoundError("Pedido de manutenção", id);
+    if (!r) throw new NotFoundError("MaintenanceRequest", id);
     return r;
   }
 
@@ -140,7 +140,7 @@ export class MaintenanceRequestService {
       throw new ValidationError("Este pedido já virou outra manutenção");
     }
     const vehicleId = await this.repo.maintenanceVehicle(maintenanceId);
-    if (!vehicleId) throw new NotFoundError("Manutenção", maintenanceId);
+    if (!vehicleId) throw new NotFoundError("Maintenance", maintenanceId);
     if (vehicleId !== r.vehicleId) throw new ValidationError("A manutenção é de outro veículo");
     return this.close(r, { maintenanceId }, byUserId);
   }
@@ -153,7 +153,7 @@ export class MaintenanceRequestService {
       throw new ValidationError("Este pedido já foi cobrado do cliente");
     }
     const customerId = await this.repo.debtCustomer(customerDebtId);
-    if (!customerId) throw new NotFoundError("Débito", customerDebtId);
+    if (!customerId) throw new NotFoundError("CustomerDebt", customerDebtId);
     if (r.customerId && customerId !== r.customerId) {
       throw new ValidationError("O débito é de outro cliente");
     }

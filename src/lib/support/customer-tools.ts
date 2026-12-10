@@ -81,7 +81,7 @@ async function pickRental(customerId: string, ref: string | undefined, opts: { o
     const found = rentals.find(
       (r) => r.id === ref || r.code.replace(/-/g, "") === key || r.vehicle.plate.toUpperCase().replace(/[\s-]/g, "") === key,
     );
-    if (!found) throw new NotFoundError("Locação", ref);
+    if (!found) throw new NotFoundError("Rental", ref);
     if (opts.open && isRentalClosed(found.status)) throw new ConflictError("Essa locação já foi encerrada.");
     return found;
   }
@@ -206,7 +206,7 @@ const payLink: CustomerReadTool = {
     const charge = await container.billing.findPaymentById(q.cobranca_id);
     let owner = charge?.customerId ?? null;
     if (charge && !owner && charge.rentalId) owner = (await container.rentals.getById(charge.rentalId)).customer.id;
-    if (!charge || owner !== ctx.customerId) throw new NotFoundError("Cobrança", q.cobranca_id);
+    if (!charge || owner !== ctx.customerId) throw new NotFoundError("Payment", q.cobranca_id);
     const link = await container.paymentLinks.linkForCharge(q.cobranca_id, null);
     return { link: `${env.SPA_CLIENTE_URL.replace(/\/+$/, "")}/pagar/${link.token}` };
   },

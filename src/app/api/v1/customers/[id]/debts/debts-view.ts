@@ -67,7 +67,7 @@ export async function customerDebtsView(customerId: string) {
 /** The customer a customer-debt belongs to (404 if the debt doesn't exist). */
 export async function customerOfDebt(debtId: string): Promise<string> {
   const debt = await container.customerDebts.findById(debtId);
-  if (!debt) throw new NotFoundError("Débito", debtId);
+  if (!debt) throw new NotFoundError("CustomerDebt", debtId);
   return debt.customerId;
 }
 

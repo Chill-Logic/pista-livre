@@ -349,7 +349,7 @@ export class StatementService {
     if (!record) throw new NotFoundError("StatementExport", id);
     const bytes = await this.storage.read(record.storageKey);
     if (!bytes) {
-      throw new NotFoundError("StatementExport file", record.storageKey);
+      throw new NotFoundError("StatementExportFile", record.storageKey);
     }
     return { record, bytes };
   }

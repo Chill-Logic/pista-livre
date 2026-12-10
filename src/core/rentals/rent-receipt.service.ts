@@ -51,7 +51,7 @@ export class RentReceiptService {
     createdByUserId?: string | null;
   }): Promise<RentReceipt> {
     const rental = await this.rentals.findById(input.rentalId);
-    if (!rental) throw new NotFoundError("Locação", input.rentalId);
+    if (!rental) throw new NotFoundError("Rental", input.rentalId);
     if (!(input.amount > 0)) throw new ValidationError("Informe o valor do pix");
     if (!input.receivedAt) throw new ValidationError("Informe o dia do pix");
 

@@ -14,7 +14,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export const GET = apiRoute<Ctx>(async (_req, { params }) => {
   const { id } = await params;
   const image = await container.catalog.readImage(id);
-  if (!image) throw new NotFoundError("Item do catálogo", id);
+  if (!image) throw new NotFoundError("CatalogItem", id);
   return new Response(new Uint8Array(image.body), {
     headers: {
       "Content-Type": image.contentType,

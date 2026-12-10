@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notFoundLabel } from "@/lib/labels";
 import { claimRequestKey } from "@/infra/http/request-keys";
 import { z, ZodError } from "zod";
 import {
@@ -62,36 +63,6 @@ function zodFields(error: ZodError): Fields {
   return fields;
 }
 
-// NotFoundError messages are built in English from the entity name ("Vehicle
-// "x" was not found"); the SPA's interface is Portuguese.
-const NOT_FOUND_MESSAGES: Record<string, string> = {
-  Vehicle: "Veículo não encontrado",
-  Rental: "Locação não encontrada",
-  Locação: "Locação não encontrada",
-  Customer: "Cliente não encontrado",
-  Cliente: "Cliente não encontrado",
-  User: "Usuário não encontrado",
-  Document: "Documento não encontrado",
-  Maintenance: "Manutenção não encontrada",
-  Inspection: "Vistoria não encontrada",
-  Supplier: "Fornecedor não encontrado",
-  Contract: "Contrato não encontrado",
-  ContractTemplate: "Modelo de contrato não encontrado",
-  Debt: "Dívida não encontrada",
-  DebtPayment: "Pagamento não encontrado",
-  Lead: "Lead não encontrado",
-  Proposal: "Proposta não encontrada",
-  Plano: "Plano não encontrado",
-  SignatureRequest: "Pedido de assinatura não encontrado",
-  "Solicitação de reembolso": "Reembolso não encontrado",
-  Empresa: "Empresa não encontrada",
-  "Item do catálogo": "Item do catálogo não encontrado",
-  "Versão da landing": "Versão não encontrada",
-};
-
-function notFoundMessage(entity: string): string {
-  return NOT_FOUND_MESSAGES[entity] ?? "Registro não encontrado";
-}
 
 /**
  * ZodError by shape, not `instanceof`: a schema parsed inside core/ can come
@@ -123,7 +94,7 @@ export function apiErrorResponse(error: unknown): NextResponse {
           ) as Fields)
         : undefined;
     const message = isNotFoundError(error)
-      ? notFoundMessage(error.entity ?? "")
+      ? notFoundLabel(error.entity)
       : error.message;
     return NextResponse.json(
       errorBody(

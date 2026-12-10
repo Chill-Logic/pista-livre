@@ -186,7 +186,7 @@ export class CustomerDebtService {
 
   async update(id: string, input: CustomerDebtInput): Promise<CustomerDebt> {
     const debt = await this.repo.findById(id);
-    if (!debt) throw new NotFoundError("Débito", id);
+    if (!debt) throw new NotFoundError("CustomerDebt", id);
     const data = validate(input);
     const origin = transferOrigin(await this.rentals.listByCustomer(debt.customerId), id);
     if (origin && Math.abs(data.amount - debt.amount) > CENT) {
@@ -209,7 +209,7 @@ export class CustomerDebtService {
 
   async delete(id: string): Promise<CustomerDebt> {
     const debt = await this.repo.findById(id);
-    if (!debt) throw new NotFoundError("Débito", id);
+    if (!debt) throw new NotFoundError("CustomerDebt", id);
     // Saldo transferido de uma locação: o desconto que o zerava sai junto e
     // o valor volta para a locação — nunca fica em dois lugares nem em nenhum.
     const origin = transferOrigin(await this.rentals.listByCustomer(debt.customerId), id);
@@ -236,7 +236,7 @@ export class CustomerDebtService {
     createdByUserId: string | null,
   ): Promise<CustomerDebt> {
     const rental = await this.rentals.findById(rentalId);
-    if (!rental) throw new NotFoundError("Locação", rentalId);
+    if (!rental) throw new NotFoundError("Rental", rentalId);
     if (rental.status !== "RETURNED") {
       throw new ValidationError("Só dá para transferir o saldo de uma locação encerrada");
     }
@@ -299,7 +299,7 @@ export class CustomerDebtService {
     createdByUserId: string | null,
   ): Promise<CustomerDebtPayment> {
     const debt = await this.repo.findById(debtId);
-    if (!debt) throw new NotFoundError("Débito", debtId);
+    if (!debt) throw new NotFoundError("CustomerDebt", debtId);
     if (!(input.amount > 0)) throw new ValidationError("Informe o valor pago");
     if (!DATE_RE.test(input.paidAt)) throw new ValidationError("Informe o dia do pagamento");
     const { standings } = await this.overview(debt.customerId);
@@ -318,7 +318,7 @@ export class CustomerDebtService {
 
   async removePayment(id: string): Promise<CustomerDebtPayment> {
     const payment = await this.repo.findPayment(id);
-    if (!payment) throw new NotFoundError("Pagamento", id);
+    if (!payment) throw new NotFoundError("CustomerDebtPayment", id);
     await this.repo.deletePayment(id);
     return payment;
   }

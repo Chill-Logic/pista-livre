@@ -67,7 +67,7 @@ export class PartnerProposalService {
 
   async removeInstrument(contractId: string, instrumentId: string): Promise<void> {
     const instrument = await this.repo.findInstrument(instrumentId);
-    if (!instrument || instrument.contractId !== contractId) throw new NotFoundError("Documento do contrato", instrumentId);
+    if (!instrument || instrument.contractId !== contractId) throw new NotFoundError("ContractDocument", instrumentId);
     await this.assertWorkable(contractId);
     await this.repo.removeInstrument(instrumentId);
   }

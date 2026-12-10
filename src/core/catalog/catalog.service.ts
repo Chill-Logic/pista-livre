@@ -59,7 +59,7 @@ export class CatalogService {
 
   async getById(id: string): Promise<CatalogItem> {
     const item = await this.repo.findById(id);
-    if (!item) throw new NotFoundError("Item do catálogo", id);
+    if (!item) throw new NotFoundError("CatalogItem", id);
     return item;
   }
 
@@ -183,7 +183,7 @@ export class CatalogService {
 
   private variantOf(item: CatalogItem, variantId: string): CatalogVariant {
     const variant = item.variants.find((v) => v.id === variantId);
-    if (!variant) throw new NotFoundError("Item do catálogo", variantId);
+    if (!variant) throw new NotFoundError("CatalogItem", variantId);
     return variant;
   }
 

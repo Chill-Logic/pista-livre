@@ -45,7 +45,7 @@ export class MaintenanceService {
     const current = await this.getById(id); // 404 if missing
     if (data.rentalId && data.rentalId !== current.rentalId) {
       const rental = this.rentals ? await this.rentals.findById(data.rentalId) : null;
-      if (!rental) throw new NotFoundError("Locação", data.rentalId);
+      if (!rental) throw new NotFoundError("Rental", data.rentalId);
       if (rental.vehicle.id !== current.vehicleId) {
         throw new ValidationError("A locação escolhida é de outro veículo");
       }

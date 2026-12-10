@@ -244,7 +244,7 @@ export class BillingService {
    */
   async resolveAsaasCustomerId(customerId: string): Promise<string> {
     const customer = await this.customers.findById(customerId);
-    if (!customer) throw new NotFoundError("Cliente", customerId);
+    if (!customer) throw new NotFoundError("Customer", customerId);
     if (customer.asaasCustomerId) return customer.asaasCustomerId;
 
     const { id } = await this.gateway.findOrCreateCustomer(
@@ -428,7 +428,7 @@ export class BillingService {
     // Garante que o cliente existe (e dá 404 limpo) sem criá-lo no Asaas: um
     // recebimento por fora não é motivo para subir ninguém ao gateway.
     const customer = await this.customers.findById(command.customerId);
-    if (!customer) throw new NotFoundError("Cliente", command.customerId);
+    if (!customer) throw new NotFoundError("Customer", command.customerId);
 
     const rentalId = command.rentalId ?? null;
     const payment = await this.payments.create({
@@ -487,7 +487,7 @@ export class BillingService {
     input: { paidValue: number; paidAt: string; notifyCustomer?: boolean },
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     if (payment.status === "RECEIVED" || payment.status === "CONFIRMED") {
       throw new ValidationError("Esta cobrança já está liquidada");
     }
@@ -536,7 +536,7 @@ export class BillingService {
     input: { paidValue: number; paidAt: string },
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     if (!isManualPayment(payment)) {
       throw new ValidationError(
         "Só dá para corrigir o recebimento de cobrança fora do Asaas",
@@ -576,7 +576,7 @@ export class BillingService {
    */
   async setChargeReferenceDate(paymentId: string, referenceDate: string | null): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     if (payment.purpose !== "RENT") {
       throw new ValidationError("Só cobrança de aluguel tem vigência");
     }
@@ -661,7 +661,7 @@ export class BillingService {
     } = {},
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     const updated = await this.payments.updateDetails(paymentId, {
       acceptsCard,
       ...(!acceptsCard
@@ -713,7 +713,7 @@ export class BillingService {
   /** Lower (or change) the late fee of an open charge, here and at Asaas. */
   async updateChargeFine(paymentId: string, finePercent: number): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     if (payment.status !== "PENDING" && payment.status !== "OVERDUE") {
       throw new ValidationError("Só dá para mudar a multa de cobrança em aberto.");
     }
@@ -738,7 +738,7 @@ export class BillingService {
     input: { amount: number; dueDate: string; appendDescription?: string },
   ): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     if (!payment.externalId) {
       // A manual não existe no gateway — corrigir valor/vencimento é só aqui.
       if (!isManualPayment(payment)) {
@@ -794,7 +794,7 @@ export class BillingService {
    */
   async deleteCharge(paymentId: string): Promise<void> {
     const payment = await this.payments.findById(paymentId);
-    if (!payment) throw new NotFoundError("Cobrança", paymentId);
+    if (!payment) throw new NotFoundError("Payment", paymentId);
     const paid =
       payment.status === "RECEIVED" || payment.status === "CONFIRMED";
     // Paga só se apaga quando é manual (lançamento nosso, sem gateway); a do
@@ -958,7 +958,7 @@ export class BillingService {
   /** One of our charges, with the live pix while it's open (same as the list). */
   async getCharge(paymentId: string): Promise<Payment> {
     const c = await this.payments.findById(paymentId);
-    if (!c) throw new NotFoundError("Cobrança", paymentId);
+    if (!c) throw new NotFoundError("Payment", paymentId);
     const open = c.status === "PENDING" || c.status === "OVERDUE";
     if (!open || !c.externalId) return c;
     return { ...c, pix: await this.reader.getPixQrCode(c.externalId) };

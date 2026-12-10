@@ -21,7 +21,7 @@ export const POST = apiRoute<{ params: Promise<{ paymentId: string }> }>(async (
     owner = (await container.rentals.getById(charge.rentalId)).customer.id;
   }
   // Cobrança de outra pessoa = não existe (não revela que existe).
-  if (!charge || owner !== customer.id) throw new NotFoundError("Cobrança", paymentId);
+  if (!charge || owner !== customer.id) throw new NotFoundError("Payment", paymentId);
   const link = await container.paymentLinks.linkForCharge(paymentId, null);
   return NextResponse.json({ token: link.token, url: paymentLinkUrl(link.token) });
 });

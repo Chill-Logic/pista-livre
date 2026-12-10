@@ -25,7 +25,7 @@ export class CompanyService {
   /** The operating company. Throws if the seed hasn't run (should never happen). */
   async getCurrent(): Promise<Company> {
     const company = await this.repo.getCurrent();
-    if (!company) throw new NotFoundError("Empresa");
+    if (!company) throw new NotFoundError("Company");
     return company;
   }
 

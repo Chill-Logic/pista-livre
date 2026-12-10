@@ -54,7 +54,7 @@ export function parseApproveLink(value: unknown): ApproveLink {
 
 async function mustFind(id: string): Promise<ReimbursementRequest> {
   const request = await container.reimbursements.getById(id);
-  if (!request) throw new NotFoundError("Solicitação de reembolso", id);
+  if (!request) throw new NotFoundError("Reimbursement", id);
   return request;
 }
 

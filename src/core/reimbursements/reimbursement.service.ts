@@ -344,7 +344,7 @@ export class ReimbursementService {
 
   private async mustFind(id: string): Promise<ReimbursementRequest> {
     const request = await this.repo.findById(id);
-    if (!request) throw new NotFoundError("Solicitação de reembolso", id);
+    if (!request) throw new NotFoundError("Reimbursement", id);
     return request;
   }
 

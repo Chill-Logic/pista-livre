@@ -74,7 +74,7 @@ export class RentStatementReportService {
     originLabel: (origin: CustomerDebtOrigin) => string = (o) => o,
   ): Promise<RentStatementReportModel> {
     const rental = await this.rentals.findById(rentalId);
-    if (!rental) throw new NotFoundError("Locação", rentalId);
+    if (!rental) throw new NotFoundError("Rental", rentalId);
     const [charges, receipts] = await Promise.all([
       this.payments.listByRental(rentalId),
       this.receipts.listByRental(rentalId),
