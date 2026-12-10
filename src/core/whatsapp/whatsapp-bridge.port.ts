@@ -76,6 +76,10 @@ export interface WhatsAppBridgePort {
   /** Sends a text to a person, in private (the support screen's replies) → the WhatsApp message id. */
   /** A private message to a customer (the team, from the Atendimento screen). `chatId` = the WhatsApp chat when known (may be an @lid). */
   sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }>;
+  /** "digitando…" for the customer while someone of the team writes on the screen (fades ~8 s after the last `typing`). */
+  presence(phone: string, chatId: string | null, state: "typing" | "stopped"): Promise<void>;
+  /** The blue ticks: someone of the team saw these customer messages (WhatsApp ids). */
+  markRead(phone: string, chatId: string | null, messageIds: string[]): Promise<void>;
   /** The groups the bot listens to that this phone is in (the bridge checks WhatsApp). */
   memberGroups(phone: string): Promise<WhatsAppMemberGroup[]>;
   /** A group's last messages, oldest first; refused if the phone isn't in it. */

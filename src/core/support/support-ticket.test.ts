@@ -13,6 +13,7 @@ import {
   protocolSequence,
   staleCloseReason,
   supportMetrics,
+  unreadCustomerMessageIds,
   yesNo,
   type TicketForMetrics,
 } from "./support-ticket";
@@ -168,5 +169,39 @@ describe("modo cliente no privado", () => {
     assert.equal(customerModeCommand("Sair do modo cliente."), "off");
     assert.equal(customerModeCommand("o modo cliente é bom?"), null);
     assert.equal(customerModeCommand("cliente"), null);
+  });
+});
+
+describe("unreadCustomerMessageIds", () => {
+  const c = (id: string | null) => ({ author: "CUSTOMER", externalId: id });
+
+  it("só as do cliente depois da última resposta", () => {
+    assert.deepEqual(
+      unreadCustomerMessageIds([c("A"), { author: "BOT", externalId: "B1" }, c("C"), c("D")]),
+      ["C", "D"],
+    );
+  });
+
+  it("aviso do sistema no meio não conta como resposta", () => {
+    assert.deepEqual(
+      unreadCustomerMessageIds([{ author: "STAFF", externalId: "S" }, c("A"), { author: "SYSTEM", externalId: null }, c("B")]),
+      ["A", "B"],
+    );
+  });
+
+  it("resposta da equipe que não saiu não conta", () => {
+    assert.deepEqual(
+      unreadCustomerMessageIds([c("A"), { author: "STAFF", externalId: null, delivery: "FAILED" }, c("B")]),
+      ["A", "B"],
+    );
+  });
+
+  it("já respondida: nada; sem id: pula", () => {
+    assert.deepEqual(unreadCustomerMessageIds([c("A"), { author: "STAFF", externalId: "S", delivery: "SENT" }]), []);
+    assert.deepEqual(unreadCustomerMessageIds([c(null), c("B")]), ["B"]);
+  });
+
+  it("no máximo as últimas `max`", () => {
+    assert.deepEqual(unreadCustomerMessageIds([c("A"), c("B"), c("C")], 2), ["B", "C"]);
   });
 });

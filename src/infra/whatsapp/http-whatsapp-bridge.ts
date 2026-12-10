@@ -39,6 +39,10 @@ const toBot = (b: BridgeBot): WhatsAppBot => ({
   state: STATES.includes(b.state as WhatsAppConnectionState) ? (b.state as WhatsAppConnectionState) : "unknown",
 });
 
+/** The private chat as WhatsApp named it, when it is one the bridge accepts. */
+const privateChat = (chatId: string | null | undefined) =>
+  chatId && /@(s\.whatsapp\.net|lid)$/.test(chatId) ? { chatId } : {};
+
 /**
  * The bridge's per-bot API (`/bot`, Bearer = the bot's management key). The
  * address and the key come from Empresa › Integrações › WhatsApp, per call.
@@ -130,9 +134,18 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
     const data = await this.call<{ messageId?: unknown }>("POST", "/direct-messages", {
       phone,
       text,
-      ...(chatId && /@(s\.whatsapp\.net|lid)$/.test(chatId) ? { chatId } : {}),
+      ...privateChat(chatId),
     });
     return { messageId: typeof data?.messageId === "string" ? data.messageId : null };
+  }
+
+  async presence(phone: string, chatId: string | null, state: "typing" | "stopped"): Promise<void> {
+    await this.call("POST", "/presence", { phone, state, ...privateChat(chatId) });
+  }
+
+  async markRead(phone: string, chatId: string | null, messageIds: string[]): Promise<void> {
+    if (!messageIds.length) return;
+    await this.call("POST", "/read", { phone, messageIds: messageIds.slice(-100), ...privateChat(chatId) });
   }
 
   memberGroups(phone: string): Promise<WhatsAppMemberGroup[]> {

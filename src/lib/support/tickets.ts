@@ -7,6 +7,7 @@ import {
   protocolSequence,
   signedStaffText,
   staleCloseReason,
+  unreadCustomerMessageIds,
   type SupportCloseReason,
   type SupportStatus,
 } from "@/core/support/support-ticket";
@@ -378,5 +379,44 @@ export async function sendStaffMessage(ticketId: string, userId: string, text: s
     );
     // Always "the WhatsApp didn't take it" (502): the message is on the ticket, marked with the reason.
     throw new ProviderError(`A mensagem não saiu pelo WhatsApp: ${(error as Error).message ?? "falha ao enviar"}`);
+  }
+}
+
+/**
+ * Someone of the team opened the conversation: the customer's unanswered
+ * messages get the blue ticks (never when they merely arrive). Best effort —
+ * a bridge hiccup only costs the ticks. → how many were marked.
+ */
+export async function markTicketRead(ticketId: string): Promise<number> {
+  const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
+  if (!ticket || ticket.status === "CLOSED") return 0;
+  const recent = await prisma.supportMessage.findMany({
+    where: { ticketId },
+    orderBy: { createdAt: "desc" },
+    take: 60,
+    select: { author: true, externalId: true, delivery: true },
+  });
+  const ids = unreadCustomerMessageIds(recent.reverse());
+  if (!ids.length) return 0;
+  try {
+    await container.whatsapp.markRead(ticket.phone, ticket.chatId, ids);
+    return ids.length;
+  } catch (e) {
+    console.warn("[support] leitura não marcada:", (e as Error).message);
+    return 0;
+  }
+}
+
+/**
+ * "digitando…" for the customer while someone of the team writes on the
+ * screen. Typing doesn't take the ticket (only sending does). Best effort.
+ */
+export async function staffTyping(ticketId: string, typing: boolean): Promise<void> {
+  const ticket = await prisma.supportTicket.findUnique({ where: { id: ticketId } });
+  if (!ticket || ticket.status === "CLOSED") return;
+  try {
+    await container.whatsapp.presence(ticket.phone, ticket.chatId, typing ? "typing" : "stopped");
+  } catch (e) {
+    console.warn("[support] digitando não enviado:", (e as Error).message);
   }
 }

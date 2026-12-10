@@ -131,6 +131,19 @@ export class WhatsAppService {
     return this.bridge.sendDirect(phone.replace(/\D/g, ""), text, chatId);
   }
 
+  /** "digitando…" to a customer while someone of the team writes (the support screen). */
+  async presence(phone: string, chatId: string | null, state: "typing" | "stopped"): Promise<void> {
+    await this.required();
+    await this.bridge.presence(phone.replace(/\D/g, ""), chatId, state);
+  }
+
+  /** Blue ticks on the customer's messages someone of the team opened (the support screen). */
+  async markRead(phone: string, chatId: string | null, messageIds: string[]): Promise<void> {
+    if (!messageIds.length) return;
+    await this.required();
+    await this.bridge.markRead(phone.replace(/\D/g, ""), chatId, messageIds);
+  }
+
   /**
    * What was said in the bot's groups, for someone of the team who is in them
    * ("o que o Leo disse nos últimos áudios?"). The bridge checks membership

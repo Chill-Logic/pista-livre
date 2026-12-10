@@ -315,3 +315,24 @@ export function customerModeCommand(text: string): "on" | "off" | null {
   if (/^(modo|sair do modo) (equipe|operador|livrinho|normal)$|^sair do modo cliente$/.test(t)) return "off";
   return null;
 }
+
+/**
+ * The customer's messages still without the blue ticks: the ones after the
+ * last answer (bot or team) that reached them. Read receipts go only when someone of the team
+ * opens the conversation; sending one again changes nothing on WhatsApp.
+ * Messages without a WhatsApp id (older ones) are skipped.
+ */
+export function unreadCustomerMessageIds(
+  messages: Array<{ author: string; externalId: string | null; delivery?: string | null }>,
+  max = 50,
+): string[] {
+  const ids: string[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    // A team reply that didn't go out isn't an answer the customer got.
+    const answered = m.author === "BOT" || (m.author === "STAFF" && m.delivery !== "FAILED");
+    if (answered) break;
+    if (m.author === "CUSTOMER" && m.externalId) ids.unshift(m.externalId);
+  }
+  return ids.slice(-max);
+}

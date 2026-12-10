@@ -82,7 +82,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "atendimento", "atendimentos", "estagiário", "estagiario", "whatsapp do cliente", "cliente no whatsapp", "chat do cliente",
       "protocolo", "número de atendimento", "assumir atendimento", "assumir", "encerrar atendimento", "devolver ao estagiário",
-      "cliente pediu atendimento", "falar com a equipe", "responder cliente", "assinatura", "despedida", "modo cliente", "testar estagiário", "avaliar estagiário", "conversas do estagiário", "sla", "tempo de espera", "chatwoot", "inbox",
+      "cliente pediu atendimento", "falar com a equipe", "responder cliente", "assinatura", "despedida", "modo cliente", "testar estagiário", "digitando", "visto", "lido", "tracinhos azuis", "mensagem lida", "avaliar estagiário", "conversas do estagiário", "sla", "tempo de espera", "chatwoot", "inbox",
     ],
     text: [
       "O cliente escreve para o mesmo número do bot (o estagiário). Ele se apresenta como \"Estagiário\" e faz o que o portal faz, só da conta da pessoa: cobranças e link para pagar, extrato do aluguel, reembolso, pedido de manutenção, troca de óleo (quando é por conta dele), notas fiscais e chave pix. Pedido que grava algo (reembolso, manutenção, óleo, chave pix) só sai depois do \"sim\" do cliente, com km e foto do painel como no portal.",
@@ -91,6 +91,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Operação › Atendimento (link: {gestao}/atendimento): a lista com o que está com o estagiário, aguardando a equipe e os seus. Abra a conversa e toque em \"Assumir\": a partir daí o estagiário fica quieto nessa conversa, e o grupo recebe \"Fulano assumiu\".",
       "Atendimento assumido é só de quem assumiu: some da lista dos outros (inclusive dos administradores) e ninguém toma o atendimento de outra pessoa.",
       "Responda pela caixa de texto: a mensagem sai pelo número do estagiário. Escrever num atendimento que não é de ninguém já o assume. Se a ponte falhar, a mensagem fica marcada com erro na conversa.",
+      "Enquanto você escreve na caixa de texto, o cliente vê \"digitando…\" no WhatsApp (some uns segundos depois que você para). As mensagens dele ficam com os tracinhos azuis (lidas) quando alguém abre a conversa na tela, nunca só porque chegaram; o que o estagiário responde ele mesmo marca como lido.",
       "Resposta pela tela sai assinada com o seu primeiro nome em negrito (\"*Karina, disse:*\"), para o cliente saber que agora é uma pessoa e não o estagiário.",
       "A aba \"Estagiário\" mostra para toda a equipe tudo o que o estagiário atendeu sozinho, aberto ou já encerrado, sem ninguém ter assumido. É ali que dá para ler as conversas e avaliar como ele está indo; o indicador \"Resolvidos pelo estagiário\" dá a porcentagem.",
       "\"Devolver ao estagiário\" continua o mesmo protocolo com o bot, visível de novo para todos. \"Encerrar\" fecha (com observação opcional) e, com \"Enviar despedida ao cliente\" ligado (padrão), o estagiário agradece a conversa e diz que é só chamar; a próxima mensagem do cliente abre um protocolo novo.",

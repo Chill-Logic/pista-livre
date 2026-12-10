@@ -7,6 +7,7 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
   let cfg: WhatsAppConfig | null =
     initial === null ? null : { bridgeUrl: "http://bridge", botKey: "wbk_x", backendUrl: "", serviceClientId: "", ...initial };
   const patches: WhatsAppBotPatch[] = [];
+  const bridgeCalls: unknown[][] = [];
   let bot: WhatsAppBot = {
     name: "Livrinho", connector: "locari-chat", backendUrl: null, hasBackendToken: false,
     allowedGroupIds: [], triggers: ["livrinho,"], active: true, directMessages: true, number: null, state: "none",
@@ -31,6 +32,12 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
     sendMessage: async () => {},
     memberGroups: async (phone) => (phone === "5521993710218" ? [{ id: "1@g.us", subject: "Movimentações" }, { id: "2@g.us", subject: "Livreto" }] : []),
     sendDirect: async () => ({ messageId: null }),
+    presence: async (phone, chatId, state) => {
+      bridgeCalls.push(["presence", phone, chatId, state]);
+    },
+    markRead: async (phone, chatId, ids) => {
+      bridgeCalls.push(["markRead", phone, chatId, ids]);
+    },
     groupMessages: async (chatId, phone, opts) => ({
       id: chatId,
       subject: chatId === "1@g.us" ? "Movimentações" : "Livreto",
@@ -61,7 +68,7 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
   };
   const service = new WhatsAppService(bridge, store, oauth, "http://app/");
   return {
-    service, patches, created, rotated,
+    service, patches, created, rotated, bridgeCalls,
     cfg: () => cfg,
     forget: () => { existing = new Set(); },
   };
@@ -72,6 +79,17 @@ describe("WhatsAppService", () => {
     const { service } = setup(null);
     assert.deepEqual(await service.status(), { configured: false, linked: false, bot: null });
     await assert.rejects(service.connect(), /integração do WhatsApp/);
+  });
+
+  it("digitando e lido: telefone só com dígitos; lista vazia nem chama a ponte", async () => {
+    const { service, bridgeCalls } = setup();
+    await service.presence("(21) 90000-0777", "1@lid", "typing");
+    await service.markRead("21 90000-0777", null, []);
+    await service.markRead("21 90000-0777", null, ["A"]);
+    assert.deepEqual(bridgeCalls, [
+      ["presence", "21900000777", "1@lid", "typing"],
+      ["markRead", "21900000777", null, ["A"]],
+    ]);
   });
 
   it("a 1ª conexão cria o app de serviço e entrega o token à ponte", async () => {
