@@ -1051,7 +1051,7 @@ Recurso de outro cliente responde **404**, igual a inexistente.
   os do cliente); flags `closed`, `financialVisible`,
   `operationalVisible`)
 - `GET /me/charges` → `{ items: [{ id, title, methodLabel, dueDate, status, open, amounts, situation, paidAt, meta,
-  invoiceUrl, pix{encodedImage,payload,expirationDate,expired}, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, discount, isPaid}` é **o mesmo número
+  invoiceUrl, pix{encodedImage,payload,expirationDate,expired,expiresAt}, attachments }] }`. `amounts{amount, principal, surcharge, shortfall, discount, isPaid}` é **o mesmo número
   da gestão** (`/rentals/:id/charges`): com cobrança nossa por trás, multa/juros pela config gravada nela (10%/1% por
   padrão); só cai no número do Asaas sem linha local ou quando ela está defasada (pago × aberto). ⚠️ Cobrança
   antiga criada no Asaas sem multa/juros: o pix/fatura de lá cobra só o principal, então pode ser MENOR que o

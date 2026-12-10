@@ -22,8 +22,12 @@ export function chargeSituation(
   return isPaymentOverdue({ status, dueDate: charge.dueDate }, todayCalendarInBrasilia(now)) ? "overdue" : "open";
 }
 
-/** A pix QR with whether it can still be paid (the invoice always can). */
-export type PixView = PixQrCode & { expired: boolean };
+/**
+ * A pix QR with whether it can still be paid (the invoice always can) and the
+ * exact instant it lapses (ISO, with zone) — a screen left open flips at that
+ * instant without reading the provider's zoneless time itself.
+ */
+export type PixView = PixQrCode & { expired: boolean; expiresAt: string | null };
 
 /**
  * The provider's expiration is a Brasília wall-clock time ("2026-12-10
@@ -40,5 +44,5 @@ export function pixExpiresAt(expirationDate: string | null): Date | null {
 export function pixView(pix: PixQrCode | null | undefined, now: Date = new Date()): PixView | null {
   if (!pix) return null;
   const at = pixExpiresAt(pix.expirationDate);
-  return { ...pix, expired: at != null && at.getTime() <= now.getTime() };
+  return { ...pix, expired: at != null && at.getTime() <= now.getTime(), expiresAt: at?.toISOString() ?? null };
 }

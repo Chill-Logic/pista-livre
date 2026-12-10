@@ -22,6 +22,7 @@ test("pix expiration is Brasília wall-clock time", () => {
   const pix = { encodedImage: "x", payload: "y", expirationDate: "2026-12-09 23:59:59" };
   // 22h in Brasília: still valid (read as UTC it would look expired).
   assert.equal(pixView(pix, NIGHT)?.expired, false);
+  assert.equal(pixView(pix, NIGHT)?.expiresAt, "2026-12-10T02:59:59.000Z");
   assert.equal(pixView(pix, new Date("2026-12-10T03:00:00Z"))?.expired, true);
   assert.equal(pixView({ ...pix, expirationDate: null }, NIGHT)?.expired, false);
   assert.equal(pixView(null), null);
