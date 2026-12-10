@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { fixedTermsView } from "@/core/partners/partner-fixed-terms";
 import { apiRoute, preflight, requireBearerPartner } from "@/lib/api-v1";
 import { partnerProposals, partnerScope, visibleRentals } from "./partner-portal";
 
@@ -13,7 +14,9 @@ export const OPTIONS = preflight;
  * the latest version, to accept or refuse), partner{name, tradeName, documentType, email, phone,
  * pixKey}, contracts[{id, code, type, status, contributionType,
  * contributionAmount, contributionDate, shareBase, sharePercent,
- * adminFeePercent, adminFeeFixed, payoutFrequency, payoutDay, payoutWeekday,
+ * adminFeePercent, adminFeeFixed, payoutMode, fixedPayout, maintenanceFeePercent,
+ * maintenanceMode, netFixedPayout (FIXED: the cap minus the company's fee, else
+ * null), maintenanceRule (FIXED: the rule in words, else null), payoutFrequency, payoutDay, payoutWeekday,
  * costs{maintenance, insurance, tracker, taxes, fines: COMPANY|PARTNER|RENTER},
  * startDate, endDate, hasDocument, vehicles[{vehicleId, plate, label, status,
  * acquisitionValue, offerRate, offerRatePeriod, joinedAt, leftAt,
@@ -54,6 +57,7 @@ export const GET = apiRoute(async (req) => {
       fixedPayout: c.fixedPayout,
       maintenanceFeePercent: c.maintenanceFeePercent,
       maintenanceMode: c.maintenanceMode,
+      ...fixedTermsView(c),
       payoutFrequency: c.payoutFrequency,
       payoutDay: c.payoutDay,
       payoutWeekday: c.payoutWeekday,

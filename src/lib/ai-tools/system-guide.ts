@@ -131,7 +131,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Na locação, card Situação › \"Registrar retirada\": informe o dia em que o cliente levou o veículo (vem hoje). A locação fica Ativa e o veículo passa a Alugado. Depois de assinado e antes da retirada, o veículo fica Reservado.",
       "A vistoria de saída é opcional: o botão \"Fazer vistoria de saída\" abre a vistoria da locação; se ela já foi feita, fica ligada à retirada sozinha.",
       "Errou a data? Com a locação ativa, o mesmo card tem \"Corrigir retirada\". A 1ª cobrança proporcional e o acerto do aluguel usam essa data.",
-      "Dá para registrar a retirada antes da assinatura do contrato, ou com data anterior a ela. Nesse caso a locação mostra um aviso em amarelo (\"Veículo entregue sem o contrato assinado\" ou \"antes da assinatura\") até terminar.",
+      "Dá para registrar a retirada antes da assinatura do contrato, ou com data anterior a ela. Nesse caso, ao salvar, o sistema avisa e a locação mostra um aviso em amarelo (\"Veículo entregue sem o contrato assinado\" ou \"antes da assinatura\") até terminar.",
     ].join("\n"),
   },
   {

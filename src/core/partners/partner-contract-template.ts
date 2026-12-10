@@ -2,6 +2,7 @@ import type { CompanyVars } from "../contracts/company-vars";
 import { money, short } from "../contracts/variable-format";
 import { formatCnpj } from "../shared/cnpj";
 import type { Partner, PartnerContract, PartnerInstrumentKind } from "./partner.entity";
+import { netFixedPayout } from "./partner-fixed-terms";
 
 /** A motorcycle of the contract, as the document describes it. */
 export interface PartnerContractVehicleDoc {
@@ -199,7 +200,7 @@ function fixedPayoutClause(
   r: FixedPayoutRoles = { n: 2, company: "ADMINISTRADORA", partner: "PROPRIETÁRIO", costs: "Terceira" },
 ): string {
   const fee = contract.adminFeePercent ?? 0;
-  const net = (contract.fixedPayout ?? 0) * (1 - fee / 100);
+  const net = netFixedPayout(contract.fixedPayout ?? 0, fee);
   const pct = contract.maintenanceFeePercent ?? 0;
   const maintenance =
     contract.maintenanceMode === "COST_PLUS_FEE"
