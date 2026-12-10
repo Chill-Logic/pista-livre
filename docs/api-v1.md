@@ -569,7 +569,10 @@ recebe eventos; cai na expiração do token).
   `{mode:"EXISTING", maintenanceId}` (mesmo veículo, sem outro pedido vivo) · `{mode:"NEW", maintenance:{vehicleId?
   (só sem locação), type, performedAt, services[], serviceDetails?, mileage?, cost? (padrão = valor pedido), provider?,
   description?}}` (cria a manutenção na locação do pedido e COPIA os anexos do pedido para ela) · `{mode:"NONE",
-  reason}` ("Não é manutenção"). Só PENDING (senão 422).
+  reason}` ("Não é manutenção"). Só PENDING (senão 422). **`paid` opcional** (2026-12-09) `{ paidAt (YYYY-MM-DD),
+  paidAmount, note? }` = "Já paguei por fora": aprova E registra o pagamento na mesma gravação (`status: "PAID"`, a
+  resposta traz `paidAt`/`paidAmount`); valor/data inválidos dão 422 antes de gravar qualquer coisa (nem a manutenção
+  nova). Substitui o par approve + paid do webapp, que podia deixar aprovado sem o pagamento.
 - `POST /reimbursements/:id/paid` `{ paidAt (YYYY-MM-DD), paidAmount, note? }` → `{ id, status: "PAID", paidAt,
   paidAmount, paidNote, reviewedAt }`. **Registro** de reembolso pago POR FORA (pix no Asaas/banco à mão) — nada sai
   daqui. Só APPROVED sem transferência (aprovar antes) ou FAILED (senão **409**). O valor pode diferir do pedido.

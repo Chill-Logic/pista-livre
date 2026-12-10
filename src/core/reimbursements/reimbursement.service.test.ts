@@ -80,6 +80,29 @@ describe("reembolso: aprovar com vínculo, depois marcar como pago", () => {
   });
 });
 
+describe("reembolso: aprovar já pago (uma escrita só)", () => {
+  it("aprova e marca como pago na mesma gravação, com um aviso só", async () => {
+    const { service, events, db } = setup([request()]);
+    const r = await service.approve("r1", "u1", { maintenanceId: "m1" }, { paidAt: new Date("2026-12-09"), paidAmount: 52, note: " pix " });
+    assert.equal(r.status, "PAID");
+    assert.equal(r.maintenanceId, "m1");
+    assert.equal(r.approvedByUserId, "u1");
+    assert.equal(r.paidAmount, 52);
+    assert.equal(r.paidNote, "pix");
+    assert.equal(db.get("r1")?.status, "PAID");
+    assert.deepEqual(events, ["reimbursement.updated"]);
+  });
+
+  it("valor de pagamento inválido não aprova nada", async () => {
+    const { service, db } = setup([request()]);
+    await assert.rejects(
+      service.approve("r1", "u1", { maintenanceId: "m1" }, { paidAt: new Date("2026-12-09"), paidAmount: 0 }),
+      (e: { details?: Record<string, string> }) => Boolean(e.details?.paidAmount),
+    );
+    assert.equal(db.get("r1")?.status, "PENDING");
+  });
+});
+
 describe("reembolso: aviso só com o envio concluído", () => {
   function withSubmit(rows: ReimbursementRequest[], staleIds: string[] = []) {
     const { service, events } = setup(rows);

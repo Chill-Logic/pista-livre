@@ -37,6 +37,26 @@ export type ReimbursementLink =
   | { notMaintenanceReason: string };
 
 /** Throws unless the request can still be approved (PENDING). */
+/** A refund paid outside the system: when, how much, a note. */
+export interface PaidCommand {
+  /** Calendar date (midnight UTC). */
+  paidAt: Date;
+  paidAmount: number;
+  note?: string | null;
+}
+
+/** The payment data, checked (field errors for the screen). */
+export function checkPaid(command: PaidCommand): { paidAt: Date; paidAmount: number; paidNote: string | null } {
+  const paidAmount = Number(command.paidAmount);
+  if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+    throw new ValidationError("Dados inválidos", { paidAmount: "Informe o valor pago" });
+  }
+  if (!(command.paidAt instanceof Date) || Number.isNaN(command.paidAt.getTime())) {
+    throw new ValidationError("Dados inválidos", { paidAt: "Informe a data do pagamento" });
+  }
+  return { paidAt: command.paidAt, paidAmount, paidNote: command.note?.trim() || null };
+}
+
 export function assertApprovable(request: ReimbursementRequest): void {
   if (!isReviewable(request.status)) {
     throw new ValidationError(
@@ -173,12 +193,18 @@ export class ReimbursementService {
    * bank, then "Marcar como pago"). The link is REQUIRED — the customer always
    * says why they ask, so the staff can tell: the maintenance it paid for, or
    * why it isn't one. Only PENDING requests.
+   *
+   * `paid` ("Já paguei por fora"): approved AND recorded as paid in the same
+   * write — never an approval left without its payment because a second call
+   * failed. The payment data is checked before anything is written.
    */
   async approve(
     id: string,
     userId: string,
     link: ReimbursementLink,
+    paid: PaidCommand | null = null,
   ): Promise<ReimbursementRequest> {
+    const payment = paid ? checkPaid(paid) : null;
     const request = await this.mustFind(id);
     assertApprovable(request);
     const maintenanceId = "maintenanceId" in link ? link.maintenanceId.trim() : null;
@@ -199,13 +225,14 @@ export class ReimbursementService {
 
     const now = new Date();
     const updated = await this.repo.update(id, {
-      status: "APPROVED",
+      status: payment ? "PAID" : "APPROVED",
       maintenanceId,
       notMaintenanceReason: maintenanceId ? null : notMaintenanceReason,
       approvedAt: now,
       approvedByUserId: userId,
       reviewedByUserId: userId,
       reviewedAt: now,
+      ...(payment ?? {}),
     });
     this.publishUpdated(updated);
     return updated;
@@ -258,23 +285,11 @@ export class ReimbursementService {
             : "Este reembolso não pode mais ser marcado como pago",
       );
     }
-    const paidAmount = Number(command.paidAmount);
-    if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
-      throw new ValidationError("Dados inválidos", {
-        paidAmount: "Informe o valor pago",
-      });
-    }
-    if (Number.isNaN(command.paidAt.getTime())) {
-      throw new ValidationError("Dados inválidos", {
-        paidAt: "Informe a data do pagamento",
-      });
-    }
+    const payment = checkPaid(command);
 
     const updated = await this.repo.update(id, {
       status: "PAID",
-      paidAt: command.paidAt,
-      paidAmount,
-      paidNote: command.note?.trim() || null,
+      ...payment,
       reviewedByUserId: userId,
       reviewedAt: new Date(),
     });
