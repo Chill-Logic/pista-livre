@@ -516,6 +516,9 @@ export class ContractService {
       renderedHtml: html,
       variables,
       documentId: document.id,
+      // Every contract generated here is the rental contract (its PDF goes in
+      // as "Contrato de Locação"); retyping the document later doesn't change it.
+      kind: "RENTAL",
       status: "DRAFT",
       generatedByUserId: input.byUserId ?? null,
       reviewedByUserId: input.byUserId ?? null,

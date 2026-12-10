@@ -9,8 +9,12 @@ export interface UnsignedRental {
 
 /**
  * Active rentals (vehicle already with the customer) that have NO signed
- * contract: no Contract SIGNED and no rental document of a "Contrato…" type
- * that is signed (Clicksign) or typed "...assinado" (uploaded by hand).
+ * contract. Signed = a RENTAL Contract (generated here) SIGNED — or REVOKED,
+ * which means a newer one replaced it, so there is one signed anyway — or a
+ * contract that came signed from OUTSIDE the system: a rental document of a
+ * "Contrato…" type that is not the PDF of any generated contract, signed by a
+ * signature request (signedAt) or typed "…assinado" when uploaded by hand.
+ * A standalone term generated here (Contract OTHER) never counts.
  * Retroactive rentals (MANUAL) are left out — their contract lives outside.
  * Feeds the daily digest, the "Hoje" panel and the flag on the rentals list.
  */
@@ -29,10 +33,10 @@ export async function activeRentalsWithoutSignedContract(
   });
   if (!rentals.length) return [];
   const ids = rentals.map((r) => r.id);
-  const [signedContracts, docs] = await Promise.all([
+  const [contracts, docs] = await Promise.all([
     db.contract.findMany({
-      where: { rentalId: { in: ids }, status: "SIGNED" },
-      select: { rentalId: true },
+      where: { rentalId: { in: ids } },
+      select: { rentalId: true, kind: true, status: true, documentId: true },
     }),
     db.document.findMany({
       where: {
@@ -40,11 +44,18 @@ export async function activeRentalsWithoutSignedContract(
         ownerId: { in: ids },
         category: { slug: { startsWith: "contrato" } },
       },
-      select: { ownerId: true, signedAt: true, category: { select: { slug: true } } },
+      select: { id: true, ownerId: true, signedAt: true, category: { select: { slug: true } } },
     }),
   ]);
-  const signed = new Set(signedContracts.map((c) => c.rentalId));
+  const signed = new Set(
+    contracts
+      .filter((c) => c.kind === "RENTAL" && (c.status === "SIGNED" || c.status === "REVOKED"))
+      .map((c) => c.rentalId),
+  );
+  // PDFs of generated contracts are decided by their Contract above, not by type.
+  const generated = new Set(contracts.map((c) => c.documentId).filter((id): id is string => Boolean(id)));
   for (const d of docs) {
+    if (generated.has(d.id)) continue;
     if (d.signedAt || d.category?.slug.endsWith("-assinado")) signed.add(d.ownerId);
   }
   return rentals

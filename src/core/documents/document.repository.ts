@@ -38,10 +38,6 @@ export interface DocumentRepository {
     ownerType: DocumentOwnerType,
     ownerIds: string[],
   ): Promise<Document[]>;
-  findByExternalId(
-    provider: string,
-    externalId: string,
-  ): Promise<Document | null>;
   update(id: string, data: UpdateDocumentData): Promise<Document>;
   markSigned(id: string, signedAt: Date): Promise<Document>;
   delete(id: string): Promise<void>;

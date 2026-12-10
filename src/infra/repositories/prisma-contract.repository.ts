@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import type { Contract, ContractStatus, StoredAiReview } from "@/core/contracts/contract.entity";
+import type { Contract, ContractKind, ContractStatus, StoredAiReview } from "@/core/contracts/contract.entity";
 import type {
   ContractRepository,
   CreateContractData,
@@ -20,10 +20,8 @@ function toEntity(row: Row): Contract {
     renderedHtml: row.renderedHtml,
     variables: (row.variables as Record<string, unknown>) ?? {},
     documentId: row.documentId,
+    kind: row.kind as ContractKind,
     status: row.status as ContractStatus,
-    provider: row.provider,
-    externalId: row.externalId,
-    signUrl: row.signUrl,
     signedAt: row.signedAt,
     revokedAt: row.revokedAt,
     generatedByUserId: row.generatedByUserId,
@@ -73,25 +71,9 @@ export class PrismaContractRepository implements ContractRepository {
     return rows.map(toEntity);
   }
 
-  async findByExternalId(externalId: string): Promise<Contract | null> {
-    const row = await this.db.contract.findFirst({ where: { externalId } });
-    return row ? toEntity(row) : null;
-  }
-
   async findByDocumentId(documentId: string): Promise<Contract | null> {
     const row = await this.db.contract.findFirst({ where: { documentId } });
     return row ? toEntity(row) : null;
-  }
-
-  async setSignature(
-    id: string,
-    data: { provider: string; externalId: string; signUrl: string | null },
-  ): Promise<Contract> {
-    const row = await this.db.contract.update({
-      where: { id },
-      data: { ...data, status: "SENT" },
-    });
-    return toEntity(row);
   }
 
   async markSigned(id: string, signedAt: Date): Promise<Contract> {
@@ -103,42 +85,16 @@ export class PrismaContractRepository implements ContractRepository {
   }
 
   async revokePreviousOfSameKind(contract: Contract, at: Date): Promise<number> {
-    const rows = await this.db.contract.findMany({
-      where: { rentalId: contract.rentalId },
-      select: { id: true, status: true, documentId: true },
-    });
-    const docIds = rows.map((r) => r.documentId).filter((id): id is string => Boolean(id));
-    const docs = await this.db.document.findMany({
-      where: { id: { in: docIds } },
-      select: { id: true, category: { select: { slug: true } } },
-    });
-    const slugOf = new Map(docs.map((d) => [d.id, d.category?.slug ?? null]));
-    const kind = (documentId: string | null) => contractKind(documentId ? slugOf.get(documentId) ?? null : null);
-    const mine = kind(contract.documentId);
-    const others = rows.filter(
-      (r) => r.id !== contract.id && r.status === "SIGNED" && kind(r.documentId) === mine,
-    );
-    if (!others.length) return 0;
-    await this.db.contract.updateMany({
-      where: { id: { in: others.map((r) => r.id) } },
+    // Only the rental contract is reissued; a standalone term never replaces it.
+    if (contract.kind !== "RENTAL") return 0;
+    const { count } = await this.db.contract.updateMany({
+      where: { rentalId: contract.rentalId, id: { not: contract.id }, kind: "RENTAL", status: "SIGNED" },
       data: { status: "REVOKED", revokedAt: at, revokedByContractId: contract.id },
     });
-    return others.length;
+    return count;
   }
 
   async delete(id: string): Promise<void> {
     await this.db.contract.delete({ where: { id } });
   }
-}
-
-/**
- * The kind of a contract by its document type. Everything the system
- * generated so far is the RENTAL contract ("Contrato", "Contrato de Locação",
- * or no type); any other type ("Termo de acordo"…) is its own kind, signed or
- * not ("-assinado" is the same kind).
- */
-function contractKind(slug: string | null): string {
-  if (!slug) return "locacao";
-  const base = slug.replace(/-assinado$/, "");
-  return base === "contrato" || base === "contrato-de-locacao" ? "locacao" : base;
 }

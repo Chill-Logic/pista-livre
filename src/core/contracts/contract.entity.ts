@@ -9,6 +9,14 @@ export interface StoredAiReview extends AiReviewResult {
 export const CONTRACT_STATUSES = ["DRAFT", "SENT", "SIGNED", "VOID", "REVOKED"] as const;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 
+/**
+ * What the contract is, stamped when it is generated (it used to be read from
+ * the slug of the PDF's document type). Only a RENTAL contract replaces
+ * (revokes) the previous RENTAL one when signed; OTHER never revokes anything.
+ */
+export const CONTRACT_KINDS = ["RENTAL", "OTHER"] as const;
+export type ContractKind = (typeof CONTRACT_KINDS)[number];
+
 /** Caução clause HTML per CautionType (fills the {{{caucaoClause}}} slot). */
 export type CaucaoClauses = Record<string, string>;
 
@@ -34,10 +42,8 @@ export interface Contract {
   renderedHtml: string;
   variables: Record<string, unknown>;
   documentId: string | null;
+  kind: ContractKind;
   status: ContractStatus;
-  provider: string | null;
-  externalId: string | null;
-  signUrl: string | null;
   signedAt: Date | null;
   /** Replaced by a newer signed contract of the same kind (status REVOKED). */
   revokedAt: Date | null;

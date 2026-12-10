@@ -77,6 +77,13 @@ enum ContractStatus {
   REVOKED // a newer contract of the same kind was signed (reissued)
 }
 
+/// Tipo do contrato gerado (09/12/2026), gravado ao gerar — antes vinha do
+/// tipo (slug da categoria) do documento. Só RENTAL revoga RENTAL ao assinar.
+enum ContractKind {
+  RENTAL // o contrato de locação
+  OTHER // outro documento (termo avulso…): nunca revoga o contrato de locação
+}
+
 enum PaymentStatus {
   PENDING
   CONFIRMED
@@ -1015,9 +1022,14 @@ model Contract {
   renderedHtml        String
   variables           Json
   documentId          String? // the PDF stored as a Document(RENTAL)
+  kind                ContractKind   @default(RENTAL)
   status              ContractStatus @default(DRAFT)
+  /// deprecated (09/12/2026): assinatura antiga, ninguém lê nem grava — o elo
+  /// com o provedor vive no SignatureRequest. Drop numa limpeza futura.
   provider            String?
+  /// deprecated (09/12/2026): ver `provider`.
   externalId          String? // signature-provider document id
+  /// deprecated (09/12/2026): ver `provider`.
   signUrl             String?
   signedAt            DateTime?
   // Substituído: outro contrato do mesmo tipo foi assinado depois (reemitido).
