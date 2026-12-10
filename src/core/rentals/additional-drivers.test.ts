@@ -62,9 +62,11 @@ describe("condutor adicional", () => {
     const fees = await t.service.takeForNewRentCharge("r1");
     assert.equal(fees?.amount, 50);
     assert.deepEqual(fees?.lines, ["Condutor adicional — PAI DO CLEITON: R$ 50,00"]);
-    await fees!.commit({ id: "p1" } as never);
-    assert.equal(t.get().additionalDrivers[0].feeStatus, "APPLIED");
-    assert.equal(t.get().additionalDrivers[0].feePaymentId, "p1");
+    // Read only: the charge reservation takes it (same transaction as the charge).
+    assert.deepEqual(fees?.driverIds, [t.get().additionalDrivers[0].id]);
+    assert.equal(t.get().additionalDrivers[0].feeStatus, "PENDING");
+    // Taken by a charge: never again.
+    t.get().additionalDrivers = t.get().additionalDrivers.map((d) => ({ ...d, feeStatus: "APPLIED", feePaymentId: "p1" }));
     assert.equal(await t.service.takeForNewRentCharge("r1"), null);
   });
   it("taxa zero não entra em cobrança", async () => {
@@ -94,8 +96,7 @@ describe("dispensar a taxa do condutor", () => {
   it("a já cobrada não se dispensa por aqui", async () => {
     const { service, get } = setup();
     await service.add("r1", { customerId: "pai" }, "u1");
-    const taken = await service.takeForNewRentCharge("r1");
-    await taken!.commit({ id: "pay1" } as never);
+    get().additionalDrivers = get().additionalDrivers.map((d) => ({ ...d, feeStatus: "APPLIED", feePaymentId: "pay1" }));
     await assert.rejects(service.waiveFee("r1", get().additionalDrivers[0].id, "u2"), /já entrou numa cobrança/);
   });
 });

@@ -204,8 +204,7 @@ const payLink: CustomerReadTool = {
   async run(input, ctx) {
     const q = parse(z.object({ cobranca_id: z.string().trim().min(1).max(60) }), input);
     const charge = await container.billing.findPaymentById(q.cobranca_id);
-    let owner = charge?.customerId ?? null;
-    if (charge && !owner && charge.rentalId) owner = (await container.rentals.getById(charge.rentalId)).customer.id;
+    const owner = charge?.customerId ?? null;
     if (!charge || owner !== ctx.customerId) throw new NotFoundError("Cobrança", q.cobranca_id);
     const link = await container.paymentLinks.linkForCharge(q.cobranca_id, null);
     return { link: `${env.SPA_CLIENTE_URL.replace(/\/+$/, "")}/pagar/${link.token}` };

@@ -1,4 +1,4 @@
-import { paymentAmounts } from "@/core/payments/payment.entity";
+import { isRentLike, paymentAmounts } from "@/core/payments/payment.entity";
 import { dueChangePlan, type DueChangeInput } from "@/core/rentals/due-change";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
@@ -18,7 +18,7 @@ export async function dueChangeView(rentalId: string, input: DueChangeInput) {
   const overdue = charges
     .filter(
       (c) =>
-        c.purpose === "RENT" &&
+        isRentLike(c.purpose) &&
         (c.status === "OVERDUE" ||
           (c.status === "PENDING" && c.dueDate != null && c.dueDate < today)),
     )

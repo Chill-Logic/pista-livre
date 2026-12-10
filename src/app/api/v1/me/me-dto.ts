@@ -61,6 +61,8 @@ export function toPortalChargeDto(
     status: row.status,
     open: row.open,
     amounts: row.amounts,
+    /** paid | partial | overdue | open (server's rule; "hoje" em Brasília). */
+    situation: row.situation,
     paidAt: row.paidAt,
     /** "Fora do Asaas · LOC-…" or the rental code. */
     meta: row.meta,

@@ -28,4 +28,10 @@ export interface PaymentLinkRepository {
    * (PIX e cartão ao mesmo tempo) recebe false e não registra de novo.
    */
   claimPaid(id: string, data: Partial<PaymentLink>): Promise<boolean>;
+  /**
+   * Trava o link para cobrar um cartão (atômico): só se estiver OPEN e sem
+   * outra cobrança de cartão em andamento (ou a trava venceu — `staleBefore`).
+   */
+  claimCardProcessing(id: string, now: Date, staleBefore: Date): Promise<boolean>;
+  releaseCardProcessing(id: string): Promise<void>;
 }

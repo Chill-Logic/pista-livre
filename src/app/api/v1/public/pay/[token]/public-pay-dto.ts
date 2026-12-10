@@ -11,6 +11,8 @@ export async function toPublicPaymentDto(view: PublicPaymentLink) {
     amount: view.amount,
     expiresAt: view.expiresAt,
     pix: view.pix ? { payload: view.pix.payload, encodedImage: view.pix.encodedImage } : null,
+    /** O PIX não carregou agora (Asaas fora do ar): a página avisa. null = ok. */
+    pixError: view.pixError,
     cardOptions: view.cardOptions,
     cardBlocked: view.cardBlocked,
     paidMethod: view.paidMethod,

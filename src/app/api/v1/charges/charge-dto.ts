@@ -5,6 +5,7 @@ import {
   paymentAmounts,
   type Payment,
 } from "@/core/payments/payment.entity";
+import { chargeSituation, pixView } from "@/core/payments/charge-situation";
 import { container } from "@/infra/container";
 import { rentDiscountsFor } from "@/lib/rent-discounts";
 
@@ -16,6 +17,8 @@ import { rentDiscountsFor } from "@/lib/rent-discounts";
  * the SPA never re-implements money rules.
  */
 export function toChargeDto(c: Payment, attachments: Document[], discount = 0) {
+  const now = new Date();
+  const amounts = paymentAmounts(c, now, discount);
   return {
     id: c.id,
     rentalId: c.rentalId,
@@ -41,9 +44,14 @@ export function toChargeDto(c: Payment, attachments: Document[], discount = 0) {
     cardPassFees: c.cardPassFees,
     cardPassInstallmentFee: c.cardPassInstallmentFee,
     cardPassAnticipation: c.cardPassAnticipation,
-    amounts: paymentAmounts(c, new Date(), discount),
+    amounts,
+    /** paid | partial | overdue | open — "hoje" em Brasília (`chargeSituation`). */
+    situation: chargeSituation({ amounts, status: c.status, dueDate: c.dueDate }, now),
+    /** A cobrança está reservada aqui e o Asaas não confirmou ("Sincronizar do Asaas"). */
+    sendPending: c.sendPending ?? false,
     invoiceUrl: c.invoiceUrl,
-    pix: c.pix ?? null,
+    /** QR do pix com `expired` (validade lida no horário de Brasília). */
+    pix: pixView(c.pix, now),
     attachments: attachments
       .filter((d) => d.ownerId === c.id)
       .map((d) => ({

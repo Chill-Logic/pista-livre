@@ -16,10 +16,7 @@ export const POST = apiRoute<{ params: Promise<{ paymentId: string }> }>(async (
   const customer = await requireBearerCustomer(req);
   const { paymentId } = await params;
   const charge = await container.billing.findPaymentById(paymentId);
-  let owner = charge?.customerId ?? null;
-  if (charge && !owner && charge.rentalId) {
-    owner = (await container.rentals.getById(charge.rentalId)).customer.id;
-  }
+  const owner = charge?.customerId ?? null;
   // Cobrança de outra pessoa = não existe (não revela que existe).
   if (!charge || owner !== customer.id) throw new NotFoundError("Cobrança", paymentId);
   const link = await container.paymentLinks.linkForCharge(paymentId, null);

@@ -140,7 +140,7 @@ export class PrismaSearchSource implements SearchSource {
 
     for (const p of payments) {
       const rental = p.rentalId ? rentalById.get(p.rentalId) : undefined;
-      const c = customerById.get(p.customerId ?? rental?.customerId ?? "");
+      const c = customerById.get(p.customerId ?? "");
       const v = rental ? vehicleById.get(rental.vehicleId) : undefined;
       const amount = num(p.amount);
       const paid = num(p.paidValue);

@@ -3,20 +3,19 @@ import {
   cautionChargeLabels,
   cautionParcelsToEmit,
   matchCautionCharges,
-  planCautionCharges,
-} from "@/core/rentals/caution-plan";
+  planCautionCharges, CAUTION_LOOKAHEAD_DAYS } from "@/core/rentals/caution-plan";
 import { isPendingFirstChargeDue, plannedRentCharges } from "@/core/rentals/rent-schedule";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { emitFirstRentCharge } from "@/lib/rentals/first-rent-charge";
 import { weekdayLabel } from "@/lib/labels";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
+import { isDuplicateRentCharge } from "@/core/shared/errors";
 
 /**
  * Caução: quantos DIAS antes de vencer a parcela sai. O aluguel tem antecedência
  * por periodicidade (`rentLeadDays`: diária no dia, semanal 3, mensal 10).
  */
-const LOOKAHEAD_DAYS = 3;
 
 /**
  * Teto por locação por execução. Segura os dois cenários ruins: um horizonte mal
@@ -71,7 +70,7 @@ export async function runRentBillingJob(
 
 /**
  * Caução on automatic: each rental emits the parcels due in the next
- * LOOKAHEAD_DAYS that were not charged yet (same match as "Emitir cobrança":
+ * CAUTION_LOOKAHEAD_DAYS that were not charged yet (same match as "Emitir cobrança":
  * same day or same amount). Through the rental's channel (Asaas or manual).
  * A rental failing does not stop the others; the team gets a notice.
  */
@@ -94,7 +93,7 @@ async function runCautionAutoBilling(now: Date): Promise<number> {
       // Numbered as the button numbers them ("Parcela 2/4", "Entrada").
       const labels = cautionChargeLabels(plan, charges);
       const rows = plan.map((item, n) => ({ ...item, label: labels[n] }));
-      const due = cautionParcelsToEmit(rows, matchCautionCharges(plan, charges), today, LOOKAHEAD_DAYS);
+      const due = cautionParcelsToEmit(rows, matchCautionCharges(plan, charges), today, CAUTION_LOOKAHEAD_DAYS);
       for (const item of due) {
         const label = item.label ?? undefined;
         await container.billing.createCharge({
@@ -170,7 +169,7 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
     // Dedup pela vigência: a cobrança empurrada de domingo/feriado guarda o
     // vencimento nominal como "referente a".
     if (await container.billing.hasRentChargeOn(rental.id, cycle.nominalDue)) continue;
-    await container.billing.createCharge({
+    const created = await container.billing.createCharge({
       // Canal da locação: ASAAS emite no gateway; MANUAL cria a cobrança só
       // no nosso banco (o cliente paga no nosso pix, o staff dá a baixa).
       channel: rental.billingChannel,
@@ -190,8 +189,16 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
         vehicle: rental.vehicle,
         code: rental.code,
       }),
-    });
-    issued++;
+    }).then(
+      () => true,
+      (error: unknown) => {
+        // A concurrent run (or a click) took the day first: the database holds
+        // one series charge per day, so this one is simply not needed.
+        if (isDuplicateRentCharge(error)) return false;
+        throw error;
+      },
+    );
+    if (created) issued++;
   }
 
   if (skippedPast > 0) {

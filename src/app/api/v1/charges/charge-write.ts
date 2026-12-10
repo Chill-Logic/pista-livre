@@ -1,5 +1,5 @@
 import {
-  PAYMENT_PURPOSES,
+  ISSUABLE_PAYMENT_PURPOSES,
   type PaymentPurpose,
 } from "@/core/payments/payment.entity";
 import type { PaymentMethod } from "@/core/ports/payment-gateway.port";
@@ -51,7 +51,7 @@ export function method(value: unknown, field = "method"): PaymentMethod {
 
 export function purpose(value: unknown, field = "purpose"): PaymentPurpose {
   const v = String(value ?? "OTHER").toUpperCase();
-  if (!(PAYMENT_PURPOSES as readonly string[]).includes(v)) fail(field, "Finalidade inválida");
+  if (!(ISSUABLE_PAYMENT_PURPOSES as readonly string[]).includes(v)) fail(field, "Finalidade inválida");
   return v as PaymentPurpose;
 }
 

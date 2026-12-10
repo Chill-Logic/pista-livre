@@ -68,12 +68,57 @@ export class ProviderError extends DomainError {
 }
 
 /**
+ * The provider call may or may not have taken effect (timeout, connection cut,
+ * 5xx): a write may exist on the provider side. Never retry blindly — find
+ * out first (e.g. a charge by its externalReference).
+ */
+export class ProviderUncertainError extends DomainError {
+  readonly code = "PROVIDER_UNCERTAIN";
+  readonly httpStatus = 502;
+}
+
+/** By code (class identity doesn't cross Next's module graphs). */
+/** Duck-typed (never instanceof: bundles differ) — any error carrying the code. */
+function codeOf(error: unknown): unknown {
+  return typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+}
+
+export function isProviderUncertain(error: unknown): boolean {
+  return codeOf(error) === "PROVIDER_UNCERTAIN";
+}
+
+/** A definite refusal or failure of the provider (nothing written there). */
+export function isProviderRefusal(error: unknown): boolean {
+  return codeOf(error) === "PROVIDER_ERROR";
+}
+
+/**
  * The provider ACCEPTED (e.g. the charge exists in Asaas) but our own record
  * failed. The "Sincronizar do Asaas" backfill brings it in by externalReference.
  */
 export class NotRecordedError extends DomainError {
   readonly code = "NOT_RECORDED";
   readonly httpStatus = 500;
+}
+
+/** Code a ConflictError carries when a series rent charge already exists for the day. */
+export const DUPLICATE_RENT_CHARGE = "DUPLICATE_RENT_CHARGE";
+
+/** The rental already has a series rent charge for that day (unique index). */
+export function duplicateRentChargeError(day: string): ConflictError {
+  const [y, m, d] = day.split("-");
+  return new ConflictError(
+    `Já existe cobrança de aluguel para ${d}/${m}/${y}. Se esta é de outro dia, informe em "Referente a".`,
+    { reason: DUPLICATE_RENT_CHARGE, day },
+  );
+}
+
+export function isDuplicateRentCharge(error: unknown): boolean {
+  return (
+    isDomainError(error) &&
+    error.code === "CONFLICT" &&
+    (error as { details?: Record<string, string> }).details?.reason === DUPLICATE_RENT_CHARGE
+  );
 }
 
 /**

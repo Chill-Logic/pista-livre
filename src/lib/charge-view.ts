@@ -8,8 +8,8 @@ import {
 } from "@/core/payments/payment.entity";
 import type {
   AsaasChargeRef,
-  PixQrCode,
 } from "@/core/ports/payment-read.port";
+import { chargeSituation, pixView, type ChargeSituation, type PixView } from "@/core/payments/charge-situation";
 import { formatCalendarDate } from "./format";
 import { paymentMethodLabel, paymentPurposeLabel } from "./labels";
 
@@ -27,12 +27,14 @@ export interface ChargeRowView {
   dueDate: Date | string | null;
   status: PaymentStatus;
   amounts: ChargeAmounts;
+  /** paid | partial | overdue | open — the one rule (`chargeSituation`). */
+  situation: ChargeSituation;
   paidAtLabel: string | null;
   /** Settlement date (calendar), from the provider or from our row. */
   paidAt: Date | string | null;
   meta: string | null;
   invoiceUrl: string | null;
-  pix: PixQrCode | null;
+  pix: PixView | null;
   open: boolean;
   /** Vencimento em ms — só para ordenar. */
   dueTime: number;
@@ -77,6 +79,7 @@ export function asaasChargeRow(
   discount = 0,
 ): ChargeRowView {
   const status = mapAsaasStatus(c.status);
+  const amounts = rowAmounts(c, status, local, discount);
   return {
     key: c.id,
     title: c.description,
@@ -89,12 +92,13 @@ export function asaasChargeRow(
           : "A definir",
     dueDate: c.dueDate,
     status,
-    amounts: rowAmounts(c, status, local, discount),
+    amounts,
+    situation: chargeSituation({ amounts, status, dueDate: c.dueDate }),
     paidAtLabel: c.paidDate ? formatCalendarDate(new Date(c.paidDate)) : null,
     paidAt: c.paidDate ?? local?.paidAt ?? null,
     meta: rentalCode ?? null,
     invoiceUrl: c.invoiceUrl,
-    pix: c.pix ?? null,
+    pix: pixView(c.pix),
     open: isOpenStatus(status),
     dueTime: c.dueDate ? Date.parse(c.dueDate) : 0,
     payment: local ?? null,
@@ -107,6 +111,7 @@ export function manualChargeRow(
   rentalCode?: string | null,
   discount = 0,
 ): ChargeRowView {
+  const amounts = paymentAmounts(p, new Date(), discount);
   return {
     key: p.id,
     // A observação do staff ("pix na conta C6") é o rótulo mais útil; sem ela,
@@ -115,7 +120,8 @@ export function manualChargeRow(
     methodLabel: paymentMethodLabel(p.method),
     dueDate: p.dueDate,
     status: p.status,
-    amounts: paymentAmounts(p, new Date(), discount),
+    amounts,
+    situation: chargeSituation({ amounts, status: p.status, dueDate: p.dueDate }),
     paidAtLabel: p.paidAt ? formatCalendarDate(p.paidAt) : null,
     paidAt: p.paidAt,
     // Deixa explícito que o dinheiro não passou pelo Asaas — não há fatura,

@@ -130,7 +130,7 @@ function toPayment(row: PaymentRow): Payment {
   };
 }
 
-const ownerOf = (row: PaymentRow) => row.customerId ?? row.rental?.customerId ?? null;
+const ownerOf = (row: PaymentRow) => row.customerId;
 
 const chargeFact = (row: PaymentRow): ChargeFact => ({
   customerId: ownerOf(row),
@@ -366,7 +366,7 @@ export const FINANCE_TOOLS: AiTool[] = [
         // Said another way ("William" for Willamys): the closest, to offer.
         if (customers.length === 0) return customerNotFound(q.cliente);
         const ids = customers.map((c) => c.id);
-        where.push({ OR: [{ customerId: { in: ids } }, { rental: { customerId: { in: ids } } }] });
+        where.push({ customerId: { in: ids } });
       }
       if (q.situacao === "OVERDUE") {
         where.push({ OR: [{ status: "OVERDUE" }, { status: "PENDING", dueDate: { lt: today } }] });

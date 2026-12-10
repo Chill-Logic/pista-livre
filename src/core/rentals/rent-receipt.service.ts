@@ -5,6 +5,8 @@ import {
 } from "../payments/payment.entity";
 import type { PaymentRepository } from "../payments/payment.repository";
 import { NotFoundError, ValidationError } from "../shared/errors";
+import { todayCalendarInBrasilia } from "../shared/date";
+import { openStatusOn } from "../payments/overdue";
 import { allocateReceipts, type RentReceipt } from "./rent-receipt.entity";
 import type { RentReceiptRepository } from "./rent-receipt.repository";
 import type { RentalRepository } from "./rental.repository";
@@ -28,6 +30,7 @@ export class RentReceiptService {
     private readonly payments: PaymentRepository,
     private readonly rentals: RentalRepository,
     private readonly events: EventBus,
+    private readonly now: () => Date = () => new Date(),
   ) {}
 
   /** Os pix da locação e o crédito que sobra depois de todas as cobranças. */
@@ -85,6 +88,7 @@ export class RentReceiptService {
     ]);
     const target = allocatable(charges);
     if (!receipts.length && !target.some((c) => c.settledByReceipt)) return;
+    const today = todayCalendarInBrasilia(this.now());
 
     const settled = new Map(
       allocateReceipts(target, receipts).settlements.map((s) => [s.chargeId, s]),
@@ -104,7 +108,9 @@ export class RentReceiptService {
             settledByReceipt: true,
           }
         : {
-            status: "PENDING" as const,
+            // Sem pix que a cubra: volta a ABERTA — vencida, se o dia passou
+            // (nunca "pendente" com o vencimento no passado).
+            status: openStatusOn(charge.dueDate, today),
             paidValue: null,
             netValue: null,
             paidAt: null,

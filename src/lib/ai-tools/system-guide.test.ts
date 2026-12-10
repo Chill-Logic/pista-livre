@@ -170,3 +170,14 @@ describe("manual: revisão do contrato por IA", () => {
     assert.equal(first("apontamento da ia"), "gerar-contrato");
   });
 });
+
+describe("manual: link de pagamento e emissão sem resposta do Asaas", () => {
+  it("explica a baixa no cartão, a agrupada que não sai e a reserva da emissão", () => {
+    const link = SYSTEM_GUIDE.find((s) => s.id === "cobrar-saldo-devedor")!.text;
+    assert.match(link, /recebida/);
+    assert.match(link, /o link sai SEM o valor dela/);
+    const emit = SYSTEM_GUIDE.find((s) => s.id === "nova-cobranca")!.text;
+    assert.match(emit, /fica reservada aqui/);
+    assert.match(emit, /Emitir mesmo assim/);
+  });
+});

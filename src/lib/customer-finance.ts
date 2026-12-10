@@ -1,5 +1,6 @@
 import type { Document } from "@/core/documents/document.entity";
 import { isManualPayment, type Payment } from "@/core/payments/payment.entity";
+import { rentalIdOfReference } from "@/core/payments/charge-reference";
 import type {
   AsaasChargeRef,
   AsaasInvoiceRef,
@@ -100,11 +101,11 @@ export async function loadCustomerFinance(
     scope || !ref ? null : rentalCodeById.get(ref);
   const chargeRows = sortChargeRows([
     ...charges
-      .filter((c) => chargeVisible(c.externalReference))
+      .filter((c) => chargeVisible(rentalIdOfReference(c.externalReference)))
       .map((c) =>
         asaasChargeRow(
           c,
-          codeOf(c.externalReference),
+          codeOf(rentalIdOfReference(c.externalReference)),
           localByExternalId.get(c.id),
           discountOf(localByExternalId.get(c.id)),
         ),

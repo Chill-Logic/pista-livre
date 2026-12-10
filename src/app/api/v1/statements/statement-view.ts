@@ -1,4 +1,4 @@
-import { paymentAmounts } from "@/core/payments/payment.entity";
+import { isRentLike, paymentAmounts } from "@/core/payments/payment.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import {
   closingLegend,
@@ -100,7 +100,7 @@ async function nextOpenRentCharge(rentalId: string) {
   const open = (await container.billing.listStoredChargesByRental(rentalId))
     .filter(
       (c) =>
-        c.purpose === "RENT" &&
+        isRentLike(c.purpose) &&
         (c.status === "PENDING" || c.status === "OVERDUE") &&
         c.dueDate != null &&
         new Date(c.dueDate) >= today,

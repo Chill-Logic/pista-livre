@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  cautionEmitOn,
   cautionChargeDue,
   cautionChargeLabels,
   cautionParcelsToEmit,
@@ -171,5 +172,21 @@ describe("caução vence no próximo dia útil (mesma regra do aluguel)", () => 
       matchCautionCharges(plan, [{ amount: 100, dueDate: "2026-11-20", status: "PENDING" }]),
       [true, false],
     );
+  });
+});
+
+describe("caução automática: quando a parcela sai (emitOn)", () => {
+  it("3 dias antes do vencimento", () => {
+    assert.equal(cautionEmitOn({ dueDate: "2026-12-20" }, false, "2026-12-09"), "2026-12-17");
+  });
+  it("perto demais: sai hoje (próxima rodada)", () => {
+    assert.equal(cautionEmitOn({ dueDate: "2026-12-10" }, false, "2026-12-09"), "2026-12-09");
+  });
+  it("conta do dia em que cai (domingo/feriado empurrado)", () => {
+    assert.equal(cautionEmitOn({ dueDate: "2026-12-20", chargeDueDate: "2026-12-21" }, false, "2026-12-09"), "2026-12-18");
+  });
+  it("já cobrada ou já vencida: a automação não emite", () => {
+    assert.equal(cautionEmitOn({ dueDate: "2026-12-20" }, true, "2026-12-09"), null);
+    assert.equal(cautionEmitOn({ dueDate: "2026-12-08" }, false, "2026-12-09"), null);
   });
 });

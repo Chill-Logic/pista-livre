@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import {
   ProviderError,
+  ProviderUncertainError,
   UnauthorizedError,
   ValidationError,
 } from "@/core/shared/errors";
@@ -225,6 +226,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        clientPaymentDate?: string;
+        confirmedDate?: string;
         netValue?: number;
         originalValue?: number | null;
       }>;
@@ -246,13 +249,15 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      clientPaymentDate: p.clientPaymentDate ?? null,
+      confirmedDate: p.confirmedDate ?? null,
       netValue: p.netValue ?? null,
       originalValue: p.originalValue ?? null,
     }));
   }
 
   async listAllCharges(
-    params: { offset?: number; limit?: number } = {},
+    params: { offset?: number; limit?: number; externalReference?: string } = {},
   ): Promise<{
     items: (AsaasChargeRef & { asaasCustomerId: string | null })[];
     hasMore: boolean;
@@ -271,6 +276,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         invoiceUrl?: string;
         externalReference?: string;
         paymentDate?: string;
+        clientPaymentDate?: string;
+        confirmedDate?: string;
         netValue?: number;
         originalValue?: number | null;
         customer?: string;
@@ -281,6 +288,7 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       query: {
         offset: String(params.offset ?? 0),
         limit: String(params.limit ?? 100),
+        ...(params.externalReference ? { externalReference: params.externalReference } : {}),
       },
     });
 
@@ -297,6 +305,8 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       invoiceUrl: p.invoiceUrl ?? null,
       externalReference: p.externalReference ?? null,
       paidDate: p.paymentDate ?? null,
+      clientPaymentDate: p.clientPaymentDate ?? null,
+      confirmedDate: p.confirmedDate ?? null,
       netValue: p.netValue ?? null,
       originalValue: p.originalValue ?? null,
       asaasCustomerId: p.customer ?? null,
@@ -813,6 +823,11 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
         dueDate?: string;
         paymentDate?: string;
         clientPaymentDate?: string;
+        confirmedDate?: string;
+        interestValue?: number;
+        invoiceUrl?: string;
+        fine?: { value?: number; type?: string };
+        interest?: { value?: number };
       };
       transfer?: {
         id: string;
@@ -851,6 +866,20 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
             body.payment.paymentDate ?? body.payment.clientPaymentDate ?? null,
           paidValue: body.payment.value ?? null,
           netValue: body.payment.netValue ?? null,
+          charge: {
+            status: body.payment.status,
+            value: body.payment.value ?? null,
+            originalValue: body.payment.originalValue ?? null,
+            interestValue: body.payment.interestValue ?? null,
+            dueDate: body.payment.dueDate ?? null,
+            netValue: body.payment.netValue ?? null,
+            paymentDate: body.payment.paymentDate ?? null,
+            clientPaymentDate: body.payment.clientPaymentDate ?? null,
+            confirmedDate: body.payment.confirmedDate ?? null,
+            invoiceUrl: body.payment.invoiceUrl ?? null,
+            finePercent: body.payment.fine ? normalizeFinePercent(body.payment.fine, body.payment.originalValue ?? body.payment.value ?? 0) : null,
+            interestPercent: body.payment.interest?.value ?? null,
+          },
         },
       };
     }
@@ -903,8 +932,10 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       url.searchParams.set(key, value);
     }
 
+    const method = options.method ?? "POST";
+    const writes = method !== "GET";
     const res = await fetch(url, {
-      method: options.method ?? "POST",
+      method,
       signal: AbortSignal.timeout(30_000),
       headers: {
         "Content-Type": "application/json",
@@ -916,8 +947,15 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // Next's Data Cache (it would replay stale results, incl. old errors).
       cache: "no-store",
     }).catch((error: unknown) => {
-      // Network down / timeout: nothing reached Asaas — safe to retry.
       console.error("[asaas] request failed", path, error);
+      // A timeout or a cut connection does NOT mean nothing reached Asaas: a
+      // write may have taken effect there. The caller must find out before
+      // retrying (a charge: by its externalReference).
+      if (writes) {
+        throw new ProviderUncertainError(
+          "O Asaas não respondeu a tempo: não dá para saber se a operação foi feita. Confira antes de repetir.",
+        );
+      }
       throw new ProviderError("Asaas indisponível no momento. Tente de novo.");
     });
 
@@ -927,6 +965,12 @@ export class AsaasGateway implements PaymentGateway, PaymentReadPort {
       // description (e.g. "A chave informada não foi encontrada.") so staff sees
       // a clean message instead of raw JSON; fall back to the raw body.
       const description = parseAsaasErrors(detail);
+      // 5xx on a write: Asaas may have done it anyway.
+      if (writes && res.status >= 500) {
+        throw new ProviderUncertainError(
+          description ?? `O Asaas falhou (${res.status}) e não dá para saber se a operação foi feita. Confira antes de repetir.`,
+        );
+      }
       throw new ProviderError(
         description ?? `Falha na comunicação com o Asaas (${res.status})`,
       );

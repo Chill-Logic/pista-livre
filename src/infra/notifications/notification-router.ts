@@ -408,11 +408,11 @@ export class NotificationRouter {
         dueDate: true,
         provider: true,
         customerId: true,
-        rental: { select: { id: true, code: true, customerId: true } },
+        rental: { select: { id: true, code: true } },
       },
     });
     if (!p) return;
-    const who = await this.customerName(p.customerId ?? p.rental?.customerId ?? null);
+    const who = await this.customerName(p.customerId);
     const what = [paymentPurposeLabel(p.purpose), p.rental?.code].filter(Boolean).join(" · ");
     const url = p.rental ? GESTAO.rental(p.rental.id) : p.customerId ? GESTAO.customer(p.customerId) : GESTAO.finance;
     if (kind === "payment.created") {

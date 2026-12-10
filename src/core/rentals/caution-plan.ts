@@ -101,6 +101,29 @@ export function planCautionCharges(rental: Rental): CautionChargePlanItem[] {
  * `lookaheadDays` ahead. Overdue and never charged stays with the team — the
  * automation never emits in the past (same rule as the rent).
  */
+/** Caução on automatic: parcels go out this many days before they are due. */
+export const CAUTION_LOOKAHEAD_DAYS = 3;
+
+/**
+ * When the automatic caução emits a parcel (yyyy-mm-dd): `CAUTION_LOOKAHEAD_DAYS`
+ * before the day it falls due, or today if that is already past (the next
+ * hourly run). null = the automation will not emit it — already charged, or
+ * already past due (those are emitted by "Emitir cobrança", never by the job).
+ * The same window `cautionParcelsToEmit` uses, so the screen says what the job does.
+ */
+export function cautionEmitOn(
+  item: Pick<CautionChargePlanItem, "dueDate"> & { chargeDueDate?: string },
+  emitted: boolean,
+  today: string,
+): string | null {
+  const due = item.chargeDueDate ?? item.dueDate;
+  if (emitted || due < today) return null;
+  const from = new Date(`${due}T00:00:00.000Z`);
+  from.setUTCDate(from.getUTCDate() - CAUTION_LOOKAHEAD_DAYS);
+  const day = from.toISOString().slice(0, 10);
+  return day > today ? day : today;
+}
+
 export function cautionParcelsToEmit<
   T extends Pick<CautionChargePlanItem, "dueDate"> & { chargeDueDate?: string },
 >(

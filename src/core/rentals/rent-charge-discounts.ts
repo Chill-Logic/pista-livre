@@ -1,4 +1,4 @@
-import type { Payment } from "../payments/payment.entity";
+import { isRentLike, type Payment } from "../payments/payment.entity";
 import type { Rental } from "./rental.entity";
 import type { ReceiptLike } from "./rent-reconciliation";
 import { buildRentStatement } from "./rent-statement";
@@ -32,7 +32,7 @@ export function rentChargeDiscounts(input: {
   const short = input.charges
     .filter(
       (c) =>
-        c.purpose === "RENT" &&
+        isRentLike(c.purpose) &&
         c.dueDate != null &&
         isSettled(c) &&
         (c.paidValue ?? c.amount) < c.amount - CENT,

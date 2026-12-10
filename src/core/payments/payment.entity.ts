@@ -22,9 +22,26 @@ export const PAYMENT_PURPOSES = [
   "SETTLEMENT",
   "CLAIM",
   "OTHER",
+  "BALANCE",
 ] as const;
 
 export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+
+/**
+ * Finalidades que a equipe emite à mão. `BALANCE` (a cobrança do link do saldo
+ * devedor) só nasce pelo link.
+ */
+export const ISSUABLE_PAYMENT_PURPOSES = PAYMENT_PURPOSES.filter((p) => p !== "BALANCE");
+
+/**
+ * Cobrança que PAGA aluguel: a da série (`RENT`) e a do link do saldo devedor
+ * (`BALANCE`, que paga aluguel em atraso). Use onde se conta dinheiro de
+ * aluguel (pago, cobrado, NF do mês); a SÉRIE (última cobrança, dedup por dia,
+ * próxima a vencer na automação) olha só `RENT`.
+ */
+export function isRentLike(purpose: string): boolean {
+  return purpose === "RENT" || purpose === "BALANCE";
+}
 
 /**
  * Default late fee (multa, % of the charge) and monthly interest (juros, % ao
@@ -68,7 +85,8 @@ export function isSurchargeFreeCharge(
  * A cobrança foi emitida SEM multa/juros (ex.: diária). Lido da própria
  * cobrança, não da locação: uma locação que já foi semanal tem cobranças
  * antigas com multa de verdade, e a periodicidade de hoje não diz nada delas.
- * Ausente (null) = default da casa, que tem multa.
+ * Ausente (null) = desconhecida (importada sem os percentuais): não é tratada
+ * como livre de multa.
  */
 export function isSurchargeFreePayment(p: {
   finePercent: number | null;
@@ -137,6 +155,13 @@ export interface Payment {
   cardPassAnticipation: boolean;
   /** Multa/juros embutidos no valor (link do saldo): não abatem aluguel. */
   surchargeIncluded?: number | null;
+  /** Taxas avulsas somadas ao valor (condutor adicional): não são aluguel. */
+  feesIncluded?: number | null;
+  /**
+   * Reservada aqui e ainda sem resposta do provedor (timeout ao emitir): não
+   * tem externalId; o "Sincronizar do Asaas" confirma ou libera.
+   */
+  sendPending?: boolean;
   createdAt: Date;
   /** Transient (read-through): pix QR for open charges, attached on read. */
   pix?: PixQrCode | null;
@@ -281,11 +306,14 @@ export function paymentAmounts(
       isPaid: true,
     };
   }
+  // The charge's own percents. Unknown (null: imported from the provider
+  // without them) = none — the house default is for what WE emit, never
+  // invented on read.
   const surcharge = accruedSurcharge(
     p.amount,
     p.dueDate,
-    p.finePercent ?? DEFAULT_FINE_PERCENT,
-    p.interestPercent ?? DEFAULT_INTEREST_PERCENT,
+    p.finePercent ?? 0,
+    p.interestPercent ?? 0,
     now,
   );
   return {

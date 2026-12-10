@@ -3,6 +3,7 @@ import { container } from "@/infra/container";
 import { buildChargeDescription } from "@/lib/charge-description";
 import { paymentPurposeLabel } from "@/lib/labels";
 import { idempotent } from "@/lib/api-idempotency";
+import { isDuplicateRentCharge } from "@/core/shared/errors";
 import {
   ApiError,
   apiErrorResponse,
@@ -83,25 +84,36 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
               code: rental.code,
             });
 
-      const payment = await container.billing.createCharge({
-        rentalId: id,
-        customerId: rental.customer.id,
-        method: method(body.method),
-        amount,
-        dueDate,
-        purpose: p,
-        description,
-        referenceDate,
-        channel,
-        finePercent: percent(body.finePercent, "finePercent"),
-        interestPercent: percent(body.interestPercent, "interestPercent"),
-        // Link de pagamento com cartão (juros do pagador): desligado por padrão.
-        acceptsCard: body.acceptsCard === true,
-        cardInstallments: body.cardInstallments === true,
-        cardPassFees: body.cardPassFees !== false,
-        cardPassInstallmentFee: body.cardPassInstallmentFee !== false,
-        cardPassAnticipation: body.cardPassAnticipation === true,
-      });
+      const payment = await container.billing
+        .createCharge({
+          rentalId: id,
+          customerId: rental.customer.id,
+          method: method(body.method),
+          amount,
+          dueDate,
+          purpose: p,
+          description,
+          referenceDate,
+          channel,
+          finePercent: percent(body.finePercent, "finePercent"),
+          interestPercent: percent(body.interestPercent, "interestPercent"),
+          // Link de pagamento com cartão (juros do pagador): desligado por padrão.
+          acceptsCard: body.acceptsCard === true,
+          cardInstallments: body.cardInstallments === true,
+          cardPassFees: body.cardPassFees !== false,
+          cardPassInstallmentFee: body.cardPassInstallmentFee !== false,
+          cardPassAnticipation: body.cardPassAnticipation === true,
+          // "Emitir mesmo assim": a second charge for a day that has one.
+          allowSameDay: p === "RENT" && body.confirmDuplicate === true,
+        })
+        .catch((error: unknown) => {
+          // Lost the race to another emission of the same day (the database
+          // holds one series charge per day): the same 409 as the check above.
+          if (isDuplicateRentCharge(error)) {
+            throw new ApiError("DUPLICATE_RENT", 409, (error as Error).message);
+          }
+          throw error;
+        });
       return NextResponse.json(await chargeDtoById(payment.id), { status: 201 });
     }, apiErrorResponse);
   },
