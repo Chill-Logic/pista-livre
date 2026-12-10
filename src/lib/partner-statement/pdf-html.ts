@@ -56,7 +56,7 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
     ["Contrato", `${doc.contract.code} · ${doc.contract.typeLabel}`],
     ["Competência", `${doc.month.label} (${doc.month.periodLabel})`],
     ["Situação", `<span class="status ${doc.status.tone}">${esc(doc.status.label)}</span>${doc.status.detail ? ` · ${esc(doc.status.detail)}` : ""}`],
-    ["Fechamento", doc.closed ? `Mês fechado em ${doc.closed.at}` : "Mês aberto (valores podem mudar até o fechamento)"],
+    ["Fechamento", doc.closingLabel],
     ["Emitido em", doc.issuedAt],
   ];
   const vehicles = doc.vehicles

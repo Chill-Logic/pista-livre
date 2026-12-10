@@ -66,6 +66,8 @@ export interface PartnerStatementDocument {
     detail: string | null;
   };
   closed: { at: string } | null;
+  /** The "Fechamento" field, the same on screen and in the PDF. */
+  closingLabel: string;
   draft: boolean;
   vehicles: StatementVehicleBlock[];
   summary: StatementSummaryLine[];
@@ -299,7 +301,11 @@ export function partnerStatementDocument(
     s.rule,
     "Dias ainda não pagos pelo locatário não geram repasse até serem pagos; aí entram no mês em que o dinheiro chegar.",
     ...(maintenances.length && !s.vehicles.some((v) => v.maintenanceShare) ? ["As manutenções do mês não saem do repasse."] : []),
-    ...(month.closed ? ["Mês fechado: os valores deste extrato não mudam mais. Uma correção posterior entra como ajuste no mês seguinte."] : []),
+    ...(month.closed
+      ? ["Mês fechado: os valores deste extrato não mudam mais. Uma correção posterior entra como ajuste no mês seguinte."]
+      : month.status === "RUNNING"
+        ? []
+        : [`Aguardando o repasse: ainda entram aqui lançamentos de ${month.monthLabel} feitos depois (ex.: uma manutenção do mês registrada depois). O mês congela quando o repasse for registrado; daí em diante, uma correção vira ajuste no mês seguinte.`]),
     ...s.warnings,
   ];
 
@@ -311,6 +317,11 @@ export function partnerStatementDocument(
     month: { year: month.year, month: month.month, label: month.monthLabel, periodLabel: `${br(s.from)} a ${br(s.through)}` },
     status: { code: month.status, label: ACCOUNT_STATUS_LABELS[month.status], tone, detail: statusDetail },
     closed: month.closedAt ? { at: br(month.closedAt) } : null,
+    closingLabel: month.closedAt
+      ? `Mês fechado em ${br(month.closedAt)}`
+      : month.status === "RUNNING"
+        ? "Mês em andamento"
+        : "Aguardando o repasse (congela quando ele for registrado)",
     draft: s.draft,
     vehicles,
     summary,
