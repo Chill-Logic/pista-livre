@@ -32,10 +32,14 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
     if (!Number.isFinite(n) || n < 0) throw new ValidationError("Taxa inválida", { feeAmount: "Informe um valor (0 = sem taxa)" });
     feeAmount = n;
   }
-  await container.additionalDrivers.add(
+  const { warning } = await container.additionalDrivers.add(
     id,
     { customerId, startsAt: optIsoDate(body.startsAt, "startsAt"), feeAmount },
     staff.id,
   );
-  return NextResponse.json(await additionalDriversView(id), { status: 201 });
+  // Body stays the list (older webapps); the warning rides a header.
+  return NextResponse.json(await additionalDriversView(id), {
+    status: 201,
+    headers: warning ? { "X-Warning": encodeURIComponent(warning) } : undefined,
+  });
 });

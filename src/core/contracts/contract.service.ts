@@ -59,6 +59,13 @@ export interface ContractReviewOutcome {
 // The signature block is authoritative and must never pass through the editor
 // (TipTap drops the `<div class="signatures">` wrapper → signatures stack). We
 // split it off the merged HTML and re-attach it at render time (server-side).
+// Contract (kept on purpose instead of a separate template column, which would
+// need a migration of every saved template and of the template editor): a
+// template's signature block is everything from its FIRST
+// `<div class="signatures">` to the end of `bodyHtml`. Nothing of the body may
+// come after it; the block is merged with the same variables (one line per
+// party, additional drivers included) and never edited by hand. The review
+// flags a text with extra signature lines and a missing driver.
 const SIGNATURES_RE = /<div\s+class\s*=\s*["']signatures["']/i;
 function splitAtSignatures(html: string): { body: string; signatures: string } {
   const m = SIGNATURES_RE.exec(html);
@@ -148,6 +155,7 @@ export class ContractService {
       vehicleLabel: `${rental.vehicle.plate} · ${rental.vehicle.brand} ${rental.vehicle.model}`,
       maintenanceRule: rental.maintenanceRule,
       partyNames: [rental.customer.name, ...driverNames],
+      additionalDriverNames: driverNames,
       expectedSigners,
     };
     const text = contractText(fullHtml);

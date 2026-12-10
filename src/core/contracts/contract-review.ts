@@ -32,6 +32,11 @@ export interface ContractReviewFacts {
   maintenanceRule?: string | null;
   /** Names of everyone who signs as a person (customer + additional drivers). */
   partyNames?: string[];
+  /**
+   * Additional drivers of the rental: each must be named in the text (a draft
+   * frozen before the driver went in would be signed without him).
+   */
+  additionalDriverNames?: string[];
   /** How many signature lines the contract must have (company + people); omitted = not checked. */
   expectedSigners?: number;
 }
@@ -55,6 +60,7 @@ export interface ContractIssue {
     | "empty_field"
     | "name_case"
     | "maintenance_rule"
+    | "missing_driver"
     | "signatures";
   message: string;
 }
@@ -231,6 +237,15 @@ export function checkContractText(text: string, facts: ContractReviewFacts): Con
     }
   }
 
+  const plain = foldName(text);
+  const missing = (facts.additionalDriverNames ?? []).filter((n) => n.trim() && !plain.includes(foldName(n)));
+  if (missing.length) {
+    issues.push({
+      code: "missing_driver",
+      message: `${missing.length === 1 ? "O condutor adicional" : "Os condutores adicionais"} ${missing.map((n) => `"${n}"`).join(", ")} não ${missing.length === 1 ? "aparece" : "aparecem"} no contrato. Refaça o rascunho a partir do modelo (ou inclua no texto) antes de gerar.`,
+    });
+  }
+
   if (facts.expectedSigners != null) {
     const lines = (text.match(/_{8,}/g) ?? []).length;
     const reps = (text.match(/\bRep\.\s*por\s*:/gi) ?? []).length;
@@ -243,6 +258,11 @@ export function checkContractText(text: string, facts: ContractReviewFacts): Con
   }
 
   return issues;
+}
+
+/** Case, accents and spacing out, to find a name in the text. */
+function foldName(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /** Name particles that are written in lowercase. */

@@ -79,6 +79,22 @@ describe("condutor adicional", () => {
   });
 });
 
+describe("rascunho não refeito", () => {
+  it("a inclusão vale, e a falha volta como aviso (não some no log)", async () => {
+    const t = setup();
+    (t.service as unknown as { deps: { afterAdd: () => Promise<void> } }).deps.afterAdd = async () => {
+      throw new Error("pdf");
+    };
+    const out = await t.service.add("r1", { customerId: "pai" }, "u1");
+    assert.equal(t.get().additionalDrivers.length, 1);
+    assert.match(out.warning ?? "", /não foi refeito/);
+  });
+  it("sem falha, sem aviso", async () => {
+    const out = await setup().service.add("r1", { customerId: "pai" }, "u1");
+    assert.equal(out.warning, null);
+  });
+});
+
 describe("dispensar a taxa do condutor", () => {
   it("a pendente vira dispensada e não entra na cobrança", async () => {
     const { service, get } = setup();
