@@ -187,6 +187,8 @@ export async function seedConfig(
     DEBT: ["Comprovante", "Contrato", "Nota promissória", "Outro"],
     // O que prova que devolvemos o dinheiro ao credor (débitos da empresa).
     DEBT_PAYMENT: ["Comprovante", "Recibo", "Nota Fiscal", "Outro"],
+    // Comprovante do repasse pago ao parceiro (por fora do sistema).
+    PARTNER_PAYOUT_PAYMENT: ["Comprovante", "Recibo", "Outro"],
     // O que formaliza o débito do CLIENTE com a gente (termo de acordo, B.O.).
     CUSTOMER_DEBT: ["Termo de acordo", "Orçamento", "Boletim de ocorrência", "Outro"],
     // O que prova uma despesa da operação (conta do mês ou avulsa).
