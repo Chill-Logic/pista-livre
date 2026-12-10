@@ -68,6 +68,18 @@ export interface SendForSignatureInput {
   remindInterval?: number;
   /** Finalizar o documento sozinho após a última assinatura. */
   autoClose?: boolean;
+  /**
+   * Envelope left behind by an earlier attempt that died half-way. The
+   * provider checks it BEFORE creating another one: an envelope that already
+   * went out is recovered (never duplicated); a half-built one is discarded.
+   */
+  existingEnvelopeId?: string;
+  /**
+   * Called as soon as the envelope exists at the provider — before documents,
+   * signers and activation — so the caller can persist its id and a retry
+   * finds it through `existingEnvelopeId`.
+   */
+  onEnvelopeCreated?: (envelopeId: string) => Promise<void>;
 }
 
 export interface SendForSignatureResult {

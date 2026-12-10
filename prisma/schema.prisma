@@ -1927,6 +1927,7 @@ enum SignatureRequestSource {
 
 enum SignatureRequestStatus {
   DRAFT // configurando do nosso lado; nada foi ao provedor
+  SENDING // envio ao provedor em andamento (trava contra envio duplo; falha volta a DRAFT)
   SENT // envelope criado e ativado no provedor
   SIGNED // todos assinaram
   REFUSED // algum signatário recusou

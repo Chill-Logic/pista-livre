@@ -212,6 +212,48 @@ export class PrismaSignatureRequestRepository
     await this.db.signatureRequest.update({ where: { id }, data: { sentByUserId: userId } });
   }
 
+  async claimForSending(
+    id: string,
+    staleBefore: Date,
+  ): Promise<SignatureRequest | null> {
+    // One UPDATE … WHERE status = DRAFT: the database decides who wins a
+    // double click, never a read-then-write in the service.
+    const { count } = await this.db.signatureRequest.updateMany({
+      where: {
+        id,
+        OR: [
+          { status: "DRAFT" },
+          { status: "SENDING", updatedAt: { lt: staleBefore } },
+        ],
+      },
+      data: { status: "SENDING" },
+    });
+    return count ? this.findById(id) : null;
+  }
+
+  async releaseToDraft(id: string): Promise<SignatureRequest> {
+    await this.db.signatureRequest.updateMany({
+      where: { id, status: "SENDING" },
+      data: { status: "DRAFT" },
+    });
+    const row = await this.db.signatureRequest.findUniqueOrThrow({
+      where: { id },
+      include: withSigners,
+    });
+    return toEntity(row);
+  }
+
+  async setEnvelope(
+    id: string,
+    provider: string,
+    externalId: string,
+  ): Promise<void> {
+    await this.db.signatureRequest.update({
+      where: { id },
+      data: { provider, externalId },
+    });
+  }
+
   async markSent(
     id: string,
     data: {

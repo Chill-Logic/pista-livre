@@ -250,10 +250,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     id: "assinatura",
     area: "Locação e contrato",
     title: "Mandar o contrato para assinatura",
-    keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários"],
+    keywords: ["assinatura", "assinar", "clicksign", "enviar para assinatura", "assinado", "signatários", "enviando para assinatura", "envio falhou"],
     text: [
       "Com o contrato gerado: na locação, seção Contratos, botão \"Enviar para assinatura\" no contrato. Abre a revisão (o combinado e o que o texto diz de diferente), a escolha de como o cliente recebe (WhatsApp por padrão quando tem telefone, ou e-mail) e \"Revisei os termos\"; depois, no pedido, inclua quem mais assina e solicite. Fica registrado quem revisou e quem enviou. Contrato em que a revisão acha problema não é enviado (nem pelo pedido de assinatura): gere um novo depois de corrigir.",
       "O acompanhamento de todos os pedidos fica em Operação › Assinaturas (reenviar, cancelar, ver quem já assinou).",
+      "Enquanto o pedido aparece \"Enviando para assinatura\", o sistema está falando com o Clicksign: clicar de novo não manda duas vezes. Se o envio falhar, o pedido volta para \"Rascunho\" com o motivo; corrija e clique em \"Enviar\" de novo (o envelope que já tinha sido criado é aproveitado, sem duplicar).",
       "Quando todos assinam, o contrato fica \"Assinado\" na locação e o veículo passa a \"Alugado\".",
     ].join("\n"),
   },

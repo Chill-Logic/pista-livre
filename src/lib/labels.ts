@@ -593,6 +593,7 @@ export function documentOwnerLabel(ownerType: string): string {
 
 export const SIGNATURE_REQUEST_STATUS_LABELS: Record<string, string> = {
   DRAFT: "Rascunho",
+  SENDING: "Enviando para assinatura",
   SENT: "Aguardando assinatura",
   SIGNED: "Assinado",
   REFUSED: "Recusado",

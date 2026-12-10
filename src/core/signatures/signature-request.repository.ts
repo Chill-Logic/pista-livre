@@ -55,6 +55,16 @@ export interface SignatureRequestRepository {
   setReviewed(id: string, userId: string, at: Date): Promise<void>;
   /** Records who sent the request to the provider. */
   setSentBy(id: string, userId: string): Promise<void>;
+  /**
+   * Conditional DRAFT → SENDING (or takes over a SENDING lock older than
+   * `staleBefore`). Atomic in the database: of two concurrent clicks only one
+   * gets the request back; the other gets null.
+   */
+  claimForSending(id: string, staleBefore: Date): Promise<SignatureRequest | null>;
+  /** SENDING → DRAFT after a failed send (keeps `externalId` for the retry). */
+  releaseToDraft(id: string): Promise<SignatureRequest>;
+  /** Persists the provider envelope as soon as it exists (status untouched). */
+  setEnvelope(id: string, provider: string, externalId: string): Promise<void>;
   markSent(
     id: string,
     data: {

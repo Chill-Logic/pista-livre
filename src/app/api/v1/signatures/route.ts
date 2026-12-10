@@ -22,7 +22,7 @@ const querySchema = z.object({
 });
 
 /**
- * GET /api/v1/signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&ownerType=&ownerId=&page=&pageSize=
+ * GET /api/v1/signatures?status=DRAFT|SENDING|SENT|SIGNED|REFUSED|CANCELED&q=&ownerType=&ownerId=&page=&pageSize=
  * → {items:[{id, name, status, source, signerCount, signedCount,
  * document{…, ownerType, ownerId}|null, deadlineAt, sentAt, signedAt,
  * createdAt, updatedAt}], total, page, pageSize}, newest first. The Next screen groups by status with drafts first

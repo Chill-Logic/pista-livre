@@ -1,5 +1,7 @@
 export const SIGNATURE_REQUEST_STATUSES = [
   "DRAFT",
+  /** Being sent to the provider right now (lock against a double send). */
+  "SENDING",
   "SENT",
   "SIGNED",
   "REFUSED",
@@ -53,8 +55,16 @@ export type SignatureSignerStatus = (typeof SIGNATURE_SIGNER_STATUSES)[number];
  */
 export const LIVE_SIGNATURE_STATUSES: readonly SignatureRequestStatus[] = [
   "DRAFT",
+  "SENDING",
   "SENT",
 ];
+
+/**
+ * How long a SENDING lock is trusted. A send that crashed mid-way (process
+ * restart, timeout) leaves the request in SENDING; past this age a new "Enviar"
+ * may take it over (and reuses the envelope the dead attempt created).
+ */
+export const SENDING_LOCK_MS = 10 * 60 * 1000;
 
 export function isLiveSignatureStatus(status: SignatureRequestStatus): boolean {
   return LIVE_SIGNATURE_STATUSES.includes(status);

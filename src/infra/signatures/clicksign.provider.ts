@@ -45,6 +45,29 @@ const EXPIRED_EVENTS = new Set(["deadline"]);
 // JSON:API — a v3 exige este content-type nas duas pontas.
 const JSON_API = "application/vnd.api+json";
 
+/** One entry of the JSON:API `errors` array (developers.clicksign.com/docs/mensagens-de-erro). */
+interface ClicksignApiErrorEntry {
+  code?: string;
+  status?: string;
+  title?: string;
+  detail?: string;
+}
+
+/**
+ * A non-2xx answer from the provider, keeping the HTTP status and the parsed
+ * `errors` so callers decide on structure, not on the message text. Still a
+ * ValidationError (422 to the operator), exactly as before.
+ */
+export class ClicksignApiError extends ValidationError {
+  constructor(
+    readonly status: number,
+    readonly apiErrors: ClicksignApiErrorEntry[],
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 interface JsonApiResource {
   id: string;
   attributes?: Record<string, unknown>;
@@ -84,6 +107,13 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       throw new ValidationError("Informe ao menos um signatário");
     }
 
+    // An earlier attempt died half-way and left an envelope: look at it
+    // BEFORE creating another one (never two envelopes for one request).
+    if (input.existingEnvelopeId) {
+      const recovered = await this.resumeEnvelope(input.existingEnvelopeId, input);
+      if (recovered) return recovered;
+    }
+
     const envelope = await this.request<JsonApiResource>(
       "POST",
       "/api/v3/envelopes",
@@ -110,6 +140,8 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       },
     );
     const envelopeId = envelope.data.id;
+    // Persisted right away: if anything below fails, the retry finds it.
+    await input.onEnvelopeCreated?.(envelopeId);
 
     const document = await this.request<JsonApiResource>(
       "POST",
@@ -191,20 +223,86 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       },
     });
 
-    // Convida SÓ o primeiro grupo da ordem de assinatura, e só quem pediu para
-    // ser avisado. Notificar todos de uma vez furaria a ordem (o grupo 2 seria
-    // chamado antes de o grupo 1 assinar), e notificar quem está em `none`
-    // quebraria a promessa da tela.
-    const firstGroup = Math.min(...input.signers.map((s) => s.order));
+    await this.notifyFirstGroup(envelopeId, input.signers, signerExternalIds);
+
+    return { externalId: envelopeId, documentExternalId: documentId, signerExternalIds };
+  }
+
+  /**
+   * Convida SÓ o primeiro grupo da ordem de assinatura, e só quem pediu para
+   * ser avisado. Notificar todos de uma vez furaria a ordem (o grupo 2 seria
+   * chamado antes de o grupo 1 assinar), e notificar quem está em `none`
+   * quebraria a promessa da tela.
+   */
+  private async notifyFirstGroup(
+    envelopeId: string,
+    signers: SignatureSigner[],
+    signerExternalIds: string[],
+  ): Promise<void> {
+    const firstGroup = Math.min(...signers.map((s) => s.order));
     await Promise.all(
-      input.signers.map((signer, index) =>
+      signers.map((signer, index) =>
         signer.order === firstGroup && signer.notify !== "none"
           ? this.notifySigner(envelopeId, signerExternalIds[index])
           : Promise.resolve(),
       ),
     );
+  }
 
-    return { externalId: envelopeId, documentExternalId: documentId, signerExternalIds };
+  /**
+   * Decides what to do with the envelope a previous, interrupted attempt left:
+   * - gone (404) → null: create a new one;
+   * - `draft` (died before activation, possibly with half the documents or
+   *   signers) → delete it and return null: rebuilding is safer than patching
+   *   an unknown partial state, and nobody was invited yet;
+   * - `running` (activated — it died at the invitations or when we recorded
+   *   the result) → recover its ids and NEVER create a second envelope. The
+   *   first group is invited again: a repeated invite e-mail is harmless, a
+   *   missing one is a silent failure;
+   * - anything else (closed/canceled) → a clear error for the operator.
+   */
+  private async resumeEnvelope(
+    envelopeId: string,
+    input: SendForSignatureInput,
+  ): Promise<SendForSignatureResult | null> {
+    let envelope: RemoteEnvelope | null;
+    try {
+      envelope = await this.getEnvelope(envelopeId);
+    } catch (error) {
+      if (error instanceof ClicksignApiError && error.status === 404) return null;
+      throw error;
+    }
+    if (!envelope) return null;
+
+    if (envelope.status === "draft") {
+      await this.request("DELETE", `/api/v3/envelopes/${envelopeId}`);
+      return null;
+    }
+    if (envelope.status !== "running") {
+      throw new ValidationError(
+        `O envelope criado numa tentativa anterior está "${envelope.status}" no Clicksign. Confira no painel do Clicksign; se ele não vale mais, cancele este pedido e crie outro.`,
+      );
+    }
+
+    const [documents, remoteSigners] = await Promise.all([
+      this.listDocuments(envelopeId),
+      this.listSigners(envelopeId),
+    ]);
+    const main =
+      documents.find((d) => d.filename === `${input.documentName}.pdf`) ??
+      documents[0];
+    const signerExternalIds = input.signers.map((signer) => {
+      const email = signer.email.trim().toLowerCase();
+      return remoteSigners.find((r) => r.email?.trim().toLowerCase() === email)?.id;
+    });
+    if (!main || signerExternalIds.some((id) => !id)) {
+      throw new ValidationError(
+        "O envelope de uma tentativa anterior já está em andamento no Clicksign, mas não confere com este pedido (documento ou signatários diferentes). Confira no painel do Clicksign antes de enviar de novo.",
+      );
+    }
+    const ids = signerExternalIds as string[];
+    await this.notifyFirstGroup(envelopeId, input.signers, ids);
+    return { externalId: envelopeId, documentExternalId: main.id, signerExternalIds: ids };
   }
 
   async notifySigner(envelopeId: string, signerId: string): Promise<void> {
@@ -230,8 +328,7 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       await this.request("DELETE", `/api/v3/envelopes/${envelopeId}`);
       return { removed: true };
     } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (/draft/i.test(message)) return { removed: false };
+      if (isNotDraftRefusal(error)) return { removed: false };
       throw error;
     }
   }
@@ -394,7 +491,9 @@ export class ClicksignProvider implements SignatureProvider, SignatureReadPort {
       // A mensagem chega ao operador na tela ("Testar conexão", erro de envio),
       // então extraímos o `detail` do erro JSON:API em vez de despejar o JSON
       // cru com a URL codificada.
-      throw new ValidationError(
+      throw new ClicksignApiError(
+        res.status,
+        parseApiErrors(body),
         `Clicksign (${res.status}): ${explainError(body)}`,
       );
     }
@@ -452,6 +551,33 @@ function outcomeOf(eventName: string): SignatureOutcome {
 
 function formatCpf(digits: string): string {
   return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9)}`;
+}
+
+function parseApiErrors(body: string): ClicksignApiErrorEntry[] {
+  try {
+    const parsed = JSON.parse(body) as { errors?: ClicksignApiErrorEntry[] };
+    return Array.isArray(parsed.errors) ? parsed.errors : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * "This envelope is no longer a draft, so it can't be deleted" (verified in
+ * the sandbox, 2026-09-18: 403, detail "envelope não está com status draft").
+ *
+ * Why the text is still read: the API's machine-readable `code` is generic
+ * (`forbidden`/`bad_request`… — developers.clicksign.com/docs/mensagens-de-erro)
+ * and 403 ALSO means "the token lacks permission". Status alone would turn a
+ * credentials problem into "cancel it in the panel"; so it must be a 403 AND
+ * the provider's own detail/title must name the draft status. Anything else
+ * still throws.
+ */
+export function isNotDraftRefusal(error: unknown): boolean {
+  if (!(error instanceof ClicksignApiError) || error.status !== 403) return false;
+  return error.apiErrors.some((e) =>
+    /draft/i.test(`${e.detail ?? ""} ${e.title ?? ""}`),
+  );
 }
 
 /** Mensagem legível a partir do corpo de erro JSON:API do provedor. */

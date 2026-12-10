@@ -885,7 +885,7 @@ Arquivos = Documento com `ownerType=NOTE`, `ownerId` = id da nota (o `/api/files
   `fields.reason`) — com lead, nota na trilha · `DELETE /proposals/:id` → 204 (o PDF vai junto).
 - `POST /proposals/:id/convert-to-lead` `{ name, phone, email? }` → 201 `{ leadId }` (só avulsa; já ligada → 422).
 
-- `GET /signatures?status=DRAFT|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
+- `GET /signatures?status=DRAFT|SENDING|SENT|SIGNED|REFUSED|CANCELED&q=&page=&pageSize=` → lista paginada `{ items: [{ id,
   name, status, source (SYSTEM|IMPORTED), signerCount, signedCount, document{…, ownerType, ownerId}|null (null = o
   PDF sumiu), deadlineAt, sentAt, signedAt, createdAt, updatedAt }], total, page, pageSize }`, mais novo primeiro.
   A gestão agrupa por status com os rascunhos primeiro (com paginação, filtre por `status` para montar os grupos).
