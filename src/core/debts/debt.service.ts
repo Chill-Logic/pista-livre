@@ -5,8 +5,11 @@ import type { UserRepository } from "../users/user.repository";
 import type { VehicleRepository } from "../vehicles/vehicle.repository";
 import { debtPaymentSchema, debtSchema, type DebtInput, type DebtPaymentInput } from "./debt.dto";
 import { parseBoletoCode } from "../payments/boleto-code";
+import { todayCalendarInBrasilia } from "../shared/date";
+import { splitDebtPayment, type DebtPaymentSplit } from "./debt-payment-split";
 import {
   debtBalance,
+  debtInstallments,
   paymentAmortization,
   summarizeDebts,
   withBalance,
@@ -135,15 +138,75 @@ export class DebtService {
   }
 
   /**
+   * A prévia de um pagamento (o diálogo mostra enquanto a pessoa digita) — a
+   * MESMA conta do `addPayment`: a parte que foi multa/juros (o que passa da
+   * parcela escolhida, quando ninguém digitou a multa), o que abate e o que
+   * sobra. A tela só exibe.
+   */
+  async previewPayment(
+    debtId: string,
+    input: { amount: number; surcharge?: number | null; discount?: number | null; installment?: number | null },
+    today: Date = todayCalendarInBrasilia(),
+  ): Promise<
+    DebtPaymentSplit & {
+      installmentDue: number | null;
+      outstanding: number;
+      amortized: number;
+      remaining: number;
+      settles: boolean;
+      exceeds: boolean;
+    }
+  > {
+    const debt = await this.getById(debtId);
+    const installmentDue = this.installmentDue(debt, input.installment ?? null, today);
+    const amount = Number(input.amount) || 0;
+    const split = splitDebtPayment({ amount, surcharge: input.surcharge, installmentDue });
+    const amortized = paymentAmortization({ amount, surcharge: split.surcharge, discount: Number(input.discount) || 0 });
+    const outstanding = debt.balance.outstanding;
+    const remaining = Math.round((outstanding - amortized) * 100) / 100;
+    return {
+      ...split,
+      installmentDue,
+      outstanding,
+      amortized,
+      remaining: Math.max(0, remaining),
+      settles: remaining <= 0.01,
+      exceeds: amortized > outstanding + 0.01,
+    };
+  }
+
+  /**
+   * O que ainda falta na parcela N do plano (o valor sugerido no diálogo);
+   * null quando não é parcela ("outro valor") ou ela já está paga.
+   */
+  private installmentDue(debt: DebtWithBalance, installment: number | null, today: Date): number | null {
+    if (installment == null || !Number.isInteger(installment)) return null;
+    const item = debtInstallments(debt, debt.balance, today).find((i) => i.number === installment);
+    if (!item || item.status === "PAID") return null;
+    return Math.max(0, Math.round((item.amount - item.paid) * 100) / 100);
+  }
+
+  /**
    * Registra um pagamento ao credor. Pagar mais do que se deve é erro de
    * digitação, não crédito — barramos dizendo quanto falta.
+   *
+   * `installment` = a parcela que está sendo paga; sem a multa digitada
+   * (`surcharge` ausente), o que passar dela vira multa/juros — a regra mora
+   * aqui, não na tela.
    */
   async addPayment(
-    input: DebtPaymentInput,
+    input: Omit<DebtPaymentInput, "surcharge"> & { surcharge?: number | null; installment?: number | null },
     createdByUserId: string | null,
   ): Promise<DebtPayment> {
-    const data = debtPaymentSchema.parse(input);
-    const debt = await this.getById(data.debtId);
+    const { installment, surcharge: typedSurcharge, ...rest } = input;
+    const current = await this.getById(rest.debtId);
+    const { surcharge } = splitDebtPayment({
+      amount: Number(rest.amount),
+      surcharge: typedSurcharge,
+      installmentDue: this.installmentDue(current, installment ?? null, todayCalendarInBrasilia()),
+    });
+    const data = debtPaymentSchema.parse({ ...rest, surcharge });
+    const debt = current;
     if (debt.balance.settled) {
       throw new ValidationError("Esta dívida já está quitada.");
     }
