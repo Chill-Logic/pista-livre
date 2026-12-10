@@ -15,6 +15,7 @@
  * frota: o denominador delas é o da frota inteira no período.
  */
 import { fromCents, toCents } from "./customer-result";
+import type { MaintenancePayer } from "../maintenances/maintenance-payer";
 
 export const ANALYSIS_DIMENSIONS = [
   "vehicle",
@@ -42,11 +43,8 @@ const ATTRIBUTE_DIMENSIONS: ReadonlySet<AnalysisDimension> = new Set([
 
 export const isFleetWideDimension = (d: AnalysisDimension) => ATTRIBUTE_DIMENSIONS.has(d);
 
-export type MaintenancePayer =
-  | "COMPANY"
-  | "CUSTOMER_REIMBURSED"
-  | "CUSTOMER_PENDING"
-  | "CUSTOMER_NOT_REIMBURSED";
+// Who paid: derived in ONE place (core/maintenances/maintenance-payer.ts).
+export type { MaintenancePayer };
 
 export interface AnalysisVehicle {
   id: string;

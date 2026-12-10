@@ -10,7 +10,7 @@ import { prisma } from "@/infra/db/prisma";
 import { PrismaRentalRepository } from "@/infra/repositories/prisma-rental.repository";
 import { PrismaPaymentRepository } from "@/infra/repositories/prisma-payment.repository";
 import { PrismaRentReceiptRepository } from "@/infra/repositories/prisma-rent-receipt.repository";
-import { payerOf } from "@/infra/analytics/maintenance-analysis-source";
+import { maintenancePayer, type MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
 import { maintenanceServiceLabel } from "@/lib/labels";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
@@ -55,7 +55,7 @@ export async function loadPartnerPayout(
         cost: true,
         description: true,
         services: true,
-        performedByCustomerId: true,
+        paidBy: true,
         reimbursementRequests: { select: { status: true } },
       },
     }),
@@ -102,7 +102,7 @@ export async function loadPartnerPayout(
     vehicleId: m.vehicleId,
     performedAt: m.performedAt,
     cost: m.cost?.toNumber() ?? null,
-    payer: payerOf(m.performedByCustomerId, m.reimbursementRequests.map((r) => r.status)),
+    payer: maintenancePayer(m.paidBy as MaintenancePaidBy, m.reimbursementRequests.map((r) => r.status)),
     description: m.description ?? (m.services.length ? m.services.map(maintenanceServiceLabel).join(", ") : null),
   }));
 

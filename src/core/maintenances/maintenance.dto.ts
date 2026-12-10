@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAINTENANCE_SERVICES, MAINTENANCE_TYPES } from "./maintenance.entity";
+import { MAINTENANCE_PAID_BY } from "./maintenance-payer";
 
 const optText = (max: number) =>
   z
@@ -51,6 +52,12 @@ export const createMaintenanceSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
+  // Who paid the shop. Every creation path sets it; absent = COMPANY (the
+  // staff screen's default) — never guessed from who registered.
+  paidBy: z
+    .enum(MAINTENANCE_PAID_BY, { errorMap: () => ({ message: "Quem pagou inválido" }) })
+    .optional()
+    .transform((v) => v ?? "COMPANY"),
 });
 
 export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;
@@ -64,8 +71,13 @@ export const updateMaintenanceSchema = createMaintenanceSchema
     rentalId: true,
     performedByUserId: true,
     performedByCustomerId: true,
+    paidBy: true,
   })
   .extend({
+    /** undefined = keeps who paid. */
+    paidBy: z
+      .enum(MAINTENANCE_PAID_BY, { errorMap: () => ({ message: "Quem pagou inválido" }) })
+      .optional(),
     rentalId: z
       .string()
       .nullable()

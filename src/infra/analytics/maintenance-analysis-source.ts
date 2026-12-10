@@ -14,22 +14,12 @@ import {
   type AnalysisRevenue,
   type AnalysisVehicle,
   type MaintenanceAnalysis,
-  type MaintenancePayer,
 } from "@/core/analytics/maintenance-analysis";
+import { maintenancePayer, type MaintenancePaidBy } from "@/core/maintenances/maintenance-payer";
 
 /** Locações que de fato rodaram (o veículo saiu com o cliente). */
 const RAN = ["ACTIVE", "RETURNED"] as const;
 const SETTLED = ["RECEIVED", "CONFIRMED"] as const;
-
-export function payerOf(
-  performedByCustomerId: string | null,
-  statuses: string[],
-): MaintenancePayer {
-  if (!performedByCustomerId) return "COMPANY";
-  if (statuses.includes("PAID")) return "CUSTOMER_REIMBURSED";
-  if (statuses.some((s) => s === "PENDING" || s === "APPROVED")) return "CUSTOMER_PENDING";
-  return "CUSTOMER_NOT_REIMBURSED";
-}
 
 const minDate = (dates: (Date | null | undefined)[]) =>
   dates.reduce<Date | null>((acc, d) => (d && (!acc || d < acc) ? d : acc), null);
@@ -92,7 +82,7 @@ export async function loadMaintenanceAnalysis(
           mileage: true,
           provider: true,
           description: true,
-          performedByCustomerId: true,
+          paidBy: true,
           reimbursementRequests: { select: { status: true } },
         },
       }),
@@ -132,7 +122,7 @@ export async function loadMaintenanceAnalysis(
     cost: m.cost?.toNumber() ?? null,
     provider: m.provider,
     description: m.description,
-    payer: payerOf(m.performedByCustomerId, m.reimbursementRequests.map((r) => r.status)),
+    payer: maintenancePayer(m.paidBy as MaintenancePaidBy, m.reimbursementRequests.map((r) => r.status)),
   }));
 
   const readings: AnalysisReading[] = [

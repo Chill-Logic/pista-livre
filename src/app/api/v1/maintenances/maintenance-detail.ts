@@ -38,6 +38,7 @@ export async function maintenanceDetail(id: string) {
     performedByUserId: m.performedByUserId,
     performedByCustomerId: m.performedByCustomerId,
     registeredBy: m.performedByCustomerId ? "CUSTOMER" : "STAFF",
+    paidBy: m.paidBy,
     performedByName,
     createdAt: m.createdAt,
     vehicle: {

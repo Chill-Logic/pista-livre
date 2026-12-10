@@ -217,6 +217,8 @@ export async function approveReimbursement(
     provider: m.provider ?? undefined,
     description,
     performedByUserId: userId,
+    // The customer paid the shop; this reimbursement pays him back.
+    paidBy: "CUSTOMER_REIMBURSABLE",
   });
   const approved = await container.reimbursements.approve(id, userId, { maintenanceId: created.id });
   await closeMaintenanceRequest(maintenanceRequestId, created.id, userId);

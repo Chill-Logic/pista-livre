@@ -577,6 +577,8 @@ const registerOil: CustomerWriteTool = {
       cost: null,
       description: "Troca de óleo (registrada pelo cliente no WhatsApp)",
       performedByCustomerId: ctx.customerId,
+      // CUSTOMER_OIL rule: the customer pays the oil, no reimbursement.
+      paidBy: "CUSTOMER",
     });
     await copyFile(photo, { ownerType: "MAINTENANCE", ownerId: maintenance.id, categorySlug: "painel-hodometro" }, ctx.customerId);
     for (const id of p.receiptIds) {

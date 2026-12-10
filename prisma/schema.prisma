@@ -1450,6 +1450,13 @@ model InspectionItem {
 // it happened (may differ from createdAt → supports retroactive records).
 // `services` holds the work done (fluid change, parts…). Receipts/invoices are
 // polymorphic Documents (ownerType=MAINTENANCE).
+/// Quem pagou a manutenção (09/12/2026).
+enum MaintenancePaidBy {
+  COMPANY // a empresa pagou a oficina
+  CUSTOMER // o cliente pagou e não é reembolsado (ex.: óleo na regra CUSTOMER_OIL)
+  CUSTOMER_REIMBURSABLE // o cliente pagou e pode ser reembolsado (o estado vem do reembolso)
+}
+
 model Maintenance {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
@@ -1469,6 +1476,9 @@ model Maintenance {
   // Cliente do portal que registrou a manutenção que ELE pagou (habilita pedir
   // reembolso). null = registro do staff. NÃO unifica com performedByUserId.
   performedByCustomerId String?
+  /// Quem pagou a oficina (09/12/2026) — antes era deduzido de quem registrou.
+  /// O estado do reembolso continua vindo do ReimbursementRequest ligado.
+  paidBy                MaintenancePaidBy @default(COMPANY)
   createdAt             DateTime        @default(now())
 
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)

@@ -1,3 +1,4 @@
+import { MAINTENANCE_PAID_BY_LABELS } from "@/core/maintenances/maintenance-payer";
 import { z } from "zod";
 import { ValidationError } from "@/core/shared/errors";
 import { monthKeyOf } from "@/core/shared/month";
@@ -202,6 +203,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
           km: m.mileage,
           custo: money(m.cost),
           registrada_por: m.performedByCustomerId ? "Cliente (portal)" : "Equipe",
+          quem_pagou: MAINTENANCE_PAID_BY_LABELS[m.paidBy],
         })),
       };
     },
@@ -244,6 +246,7 @@ export const OPERATIONS_TOOLS: AiTool[] = [
         veiculo: { id: vehicle.id, descricao: vehicleText(vehicle) },
         locacao: rental ? { id: rental.id, codigo: rental.code, cliente: rental.customer.name } : null,
         registrada_por: m.performedByCustomerId ? "Cliente (portal)" : "Equipe",
+        quem_pagou: MAINTENANCE_PAID_BY_LABELS[m.paidBy],
         quem_registrou: nameOf({ userId: m.performedByUserId, customerId: m.performedByCustomerId }),
         registrada_em: brDay(m.createdAt),
         anexos: documents.length,

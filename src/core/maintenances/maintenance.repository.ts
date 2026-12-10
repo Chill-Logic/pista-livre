@@ -1,4 +1,5 @@
 import type { Maintenance, MaintenanceType } from "./maintenance.entity";
+import type { MaintenancePaidBy } from "./maintenance-payer";
 
 export interface CreateMaintenanceData {
   vehicleId: string;
@@ -13,13 +14,16 @@ export interface CreateMaintenanceData {
   description: string | null;
   performedByUserId: string | null;
   performedByCustomerId: string | null;
+  paidBy: MaintenancePaidBy;
 }
 
 /** Editable fields (vehicle/rental/who are immutable). */
 export type UpdateMaintenanceData = Omit<
   CreateMaintenanceData,
-  "vehicleId" | "rentalId" | "performedByUserId" | "performedByCustomerId"
+  "vehicleId" | "rentalId" | "performedByUserId" | "performedByCustomerId" | "paidBy"
 > & {
+  /** undefined = keeps who paid. */
+  paidBy?: MaintenancePaidBy;
   /** undefined = keeps the rental; null = unlinks. Always one of the SAME vehicle. */
   rentalId?: string | null;
 };
@@ -41,6 +45,7 @@ export interface MaintenanceListItem {
   performedAt: Date;
   /** Portal customer who registered it (null = staff). */
   performedByCustomerId: string | null;
+  paidBy: MaintenancePaidBy;
 }
 
 export interface MaintenanceRepository {

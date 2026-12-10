@@ -51,6 +51,7 @@ export const GET = apiRoute(async (req) => {
       mileage: m.mileage,
       provider: m.provider,
       registeredBy: m.performedByCustomerId ? "CUSTOMER" : "STAFF",
+      paidBy: m.paidBy,
       vehicle: { id: m.vehicleId, plate: m.plate, label: m.vehicleLabel },
       rental: m.rentalId ? { id: m.rentalId, code: m.rentalCode } : null,
     })),

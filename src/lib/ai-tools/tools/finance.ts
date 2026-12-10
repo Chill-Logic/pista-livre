@@ -800,7 +800,7 @@ export const FINANCE_TOOLS: AiTool[] = [
         prisma.maintenance.findMany({
           where: {
             rentalId: { not: null },
-            performedByCustomerId: null, // the customer's own goes through a reimbursement
+            paidBy: "COMPANY", // what the customer paid goes through a reimbursement
             cost: { not: null },
             ...(range ? { performedAt: range } : {}),
           },
