@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/infra/db/prisma";
 import bcrypt from "bcryptjs";
 import { slugify } from "../src/core/shared/slug";
 import { seedConfig } from "./seed-config";
@@ -6,7 +6,7 @@ import { seedConfig } from "./seed-config";
 // Dev/demo seed: config (via seedConfig) + admin de teste + marcas/modelos e
 // veículos de exemplo. Em produção rode apenas `db:seed:config` (sem demo).
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 const vehicles = [
   { id: 1, categoryId: 1, type: "carro", brand: "Volkswagen", model: "Polo TSI", year: 2024 },

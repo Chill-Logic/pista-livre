@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/infra/db/prisma";
 import { slugify } from "../src/core/shared/slug";
 import { env } from "../src/infra/config/env";
 import { fieldCipher } from "../src/infra/crypto/field-cipher";
@@ -97,43 +98,9 @@ export async function seedConfig(
     webhookSecret: env.CLICKSIGN_WEBHOOK_SECRET,
   });
 
-  // Multi-tenant Fatia 3: aponta as linhas existentes das tabelas de escopo de
-  // empresa para a empresa única. Idempotente (só onde companyId ainda é NULL).
-  const COMPANY_SCOPED_TABLES = [
-    "users",
-    "customers",
-    "vehicles",
-    "rentals",
-    "contracts",
-    "contract_templates",
-    "payments",
-    "debts",
-    "customer_debts",
-    "reimbursement_requests",
-    "documents",
-    "inspections",
-    "maintenances",
-    "maintenance_requests",
-    "suppliers",
-    "inspection_requirements",
-    "inspection_policy",
-    "plans",
-    "questionnaire_sessions",
-    "statement_notes",
-    "statement_exports",
-    "partners",
-    "partner_contracts",
-    "payment_cards",
-    "notes",
-  ];
-  let scoped = 0;
-  for (const table of COMPANY_SCOPED_TABLES) {
-    scoped += await prisma.$executeRawUnsafe(
-      `UPDATE "${table}" SET "companyId" = $1 WHERE "companyId" IS NULL`,
-      company.id,
-    );
-  }
-  if (scoped > 0) console.log(`Config: backfilled companyId em ${scoped} linhas`);
+  // companyId: every create gets it from the Prisma extension
+  // (infra/tenancy/company-scoped-create.ts); the old rows were filled by the
+  // migration 20261209130006_company_id_backfill. No backfill on boot anymore.
 
   const typeIdBySeedId = new Map<number, string>();
   for (const t of vehicleTypes) {
@@ -451,7 +418,7 @@ export async function seedConfig(
 
 // Standalone runner (prod: `npm run db:seed:config`).
 async function main() {
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient();
   try {
     await seedConfig(prisma);
     console.log("Config seed done.");

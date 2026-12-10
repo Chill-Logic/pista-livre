@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "../src/infra/db/prisma";
 import type { Customer } from "../src/core/customers/customer.entity";
 import type { Rental } from "../src/core/rentals/rental.entity";
 import { container } from "../src/infra/container";
@@ -19,7 +19,7 @@ import { container } from "../src/infra/container";
 // - Idempotente pelo marcador: se o 1º cliente demo existe, não faz nada
 //   (para refazer, apague os dados demo antes).
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const DEMO_DOMAIN = "demo.pistalivre.dev";
 
 /** CPF com dígitos verificadores válidos (base aleatória). */
