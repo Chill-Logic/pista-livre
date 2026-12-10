@@ -127,3 +127,51 @@ describe("previsto no extrato (cobrança a vencer)", () => {
     assert.equal(doc.closingLabel, null);
   });
 });
+
+describe("extrato por cobrança", () => {
+  it("cada cobrança vira uma linha: paga rende no mês, a vencer é previsto, a de janeiro só avisa", () => {
+    // Weekly from 01/12, R$ 450/week; today 10/12: 01–07 paid on 02/12, 08–14 not due yet.
+    const cyc = (start: string, end: string, due: string, state: "PAID" | "UPCOMING", paidAt: string | null) => ({
+      start: d(start), end: d(end), due: d(due), daily: false, amount: 450, paid: state === "PAID" ? 450 : 0, state, paidAt: paidAt ? d(paidAt) : null,
+    });
+    const tag = (list: ReturnType<typeof days>, start: string, due: string, extra: object = {}) =>
+      list.map((x) => ({ ...x, cycleStart: d(start), due: d(due), ...extra }));
+    const account = partnerAccount({
+      ...input,
+      maintenances: [],
+      rentals: [
+        {
+          id: "r1",
+          code: "LOC-1",
+          customerName: "Carlos",
+          vehicleId: "v1",
+          days: [
+            ...tag(days("2026-12-01", "2026-12-07", "PAID", "2026-12-02"), "2026-12-01", "2026-12-07"),
+            ...tag(days("2026-12-08", "2026-12-10", "UPCOMING"), "2026-12-08", "2026-12-14"),
+            ...tag(days("2026-12-11", "2026-12-14", "UPCOMING"), "2026-12-08", "2026-12-14", { projected: true }),
+            ...tag(days("2026-12-29", "2026-12-31", "UPCOMING"), "2026-12-29", "2027-01-04", { projected: true }),
+          ],
+          receipts: [{ paidAt: d("2026-12-02"), amount: 450 }],
+          cycles: [
+            cyc("2026-12-01", "2026-12-07", "2026-12-07", "PAID", "2026-12-02"),
+            cyc("2026-12-08", "2026-12-14", "2026-12-14", "UPCOMING", null),
+            cyc("2026-12-29", "2027-01-04", "2027-01-04", "UPCOMING", null),
+          ],
+        },
+      ],
+    });
+    const dec = account.months.find((m) => m.month === 12)!;
+    const doc = partnerStatementDocument(account, dec, header, "partner");
+    const rows = doc.vehicles[0].rentals[0].charges;
+    assert.equal(doc.vehicles[0].rentals[0].customer, "Carlos");
+    assert.deepEqual(
+      rows.map((r) => [r.period, r.due, r.amount, r.situation, r.payout, r.forecast, r.note]),
+      [
+        ["01/12 a 07/12", "07/12", 450, "Paga em 02/12", 677.42, false, null], // 7 × 3000/31
+        ["08/12 a 14/12", "14/12", 450, "A vencer", 677.42, true, "previsto"],
+        ["29/12 a 04/01", "04/01", 450, "A vencer", null, false, "entra em janeiro"],
+      ],
+    );
+    assert.match(doc.headline, /^Dezembro: R\$\s677,42 já recebidos/);
+  });
+});

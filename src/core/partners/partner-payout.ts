@@ -39,6 +39,47 @@ export interface PayoutDay {
   due?: Date | null;
   /** A day still to come this month (forecast only; the rental's rules, not the real statement). */
   projected?: boolean;
+  /** Start of the day's cycle: which charge it belongs to (see `PayoutRental.cycles`). */
+  cycleStart?: Date;
+}
+
+/**
+ * A charge of the rental (its cycle: the day, the week, the month) as the
+ * customer sees it: period, due day, rent (no fine nor interest) and what was
+ * paid. The statement is told charge by charge (owner, 10/12/2026: "não
+ * entendi nada desse extrato"), the money still counted day by day.
+ */
+export interface PayoutCycle {
+  start: Date;
+  end: Date;
+  due: Date;
+  daily: boolean;
+  /** Rent of the charge (no fine nor interest). */
+  amount: number;
+  /** Rent paid (no fine nor interest). */
+  paid: number;
+  state: "PAID" | "PARTIAL" | "OPEN" | "WAIVED" | "UPCOMING";
+  /** Last payment that went into it. */
+  paidAt: Date | null;
+}
+
+/** One charge in a month's statement and what it gives the partner THIS month. */
+export interface PayoutChargeLine extends PayoutCycle {
+  /** Billable days of the charge. */
+  days: number;
+  /** Days counted this month (paid) and their value (FIXED, before the fee). */
+  countedDays: number;
+  value: number;
+  /** Days expected this month (not due yet) and their value. */
+  forecastDays: number;
+  forecastValue: number;
+  /** Days of this month that go to a later month's payout (paid or due then). */
+  laterDays: number;
+  laterMonth: Date | null;
+  /** Days of this month overdue (enter when paid). */
+  overdueDays: number;
+  /** Days of this charge counted in an EARLIER month's payout. */
+  earlierDays: number;
 }
 
 export interface PayoutRental {
@@ -50,6 +91,8 @@ export interface PayoutRental {
   days: PayoutDay[];
   /** Rent received (cash), without discounts nor late surcharges. */
   receipts: { paidAt: Date; amount: number }[];
+  /** The rental's charges, oldest first (absent on old data: the statement falls back to day runs). */
+  cycles?: PayoutCycle[];
 }
 
 export interface PayoutVehicle {
@@ -167,6 +210,8 @@ export interface PayoutRentalLine {
   forecastValue: number;
   /** The days above as runs of consecutive days, oldest first. */
   periods: PayoutPeriod[];
+  /** The charges that matter this month, oldest first (absent on old snapshots). */
+  charges?: PayoutChargeLine[];
 }
 
 export interface PayoutMaintenanceLine {
@@ -370,12 +415,35 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         periods: [],
       };
       const tagged: { date: Date; kind: PayoutPeriodKind; ref?: Date | null }[] = [];
+      // Per charge (cycle): what each one gives the partner this month.
+      const perCharge = new Map<number, Omit<PayoutChargeLine, keyof PayoutCycle>>();
+      const charge = (d: PayoutDay) => {
+        const key = d.cycleStart?.getTime();
+        if (key == null) return null;
+        let c = perCharge.get(key);
+        if (!c) {
+          c = { days: 0, countedDays: 0, value: 0, forecastDays: 0, forecastValue: 0, laterDays: 0, laterMonth: null, overdueDays: 0, earlierDays: 0 };
+          perCharge.set(key, c);
+        }
+        return c;
+      };
       for (const d of r.days) {
         if (!inContract(d.date)) continue;
         const own = monthIndex(d.date);
+        const c = d.state === "WAIVED" || d.state === "OFF" ? null : charge(d);
+        if (c) c.days += 1;
+        const dayValue = fixed / daysInMonthOf(d.date);
         if (d.state === "PAID" && !d.discountOnly) {
           const paid = d.paidOn ? monthIndex(d.paidOn) : own;
           const counted = Math.max(own, paid);
+          if (c && counted === idx) {
+            c.countedDays += 1;
+            c.value += dayValue;
+          } else if (c && counted < idx) c.earlierDays += 1;
+          else if (c && own === idx) {
+            c.laterDays += 1;
+            c.laterMonth = d.paidOn ? firstOfMonth(d.paidOn) : null;
+          }
           if (counted === idx) {
             if (own === idx) line.paidDays += 1;
             else line.latePaidDays += 1;
@@ -391,6 +459,13 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
           // Not due yet: expected in the month its charge is due (never
           // before the day's own month). Forecast only, outside the payout.
           const expected = Math.max(own, d.due ? monthIndex(d.due) : own);
+          if (c && expected === idx) {
+            c.forecastDays += 1;
+            c.forecastValue += dayValue;
+          } else if (c && expected > idx && own === idx) {
+            c.laterDays += 1;
+            c.laterMonth = new Date(Date.UTC(Math.floor(expected / 12), expected % 12, 1));
+          }
           if (expected === idx) {
             line.forecastDays += 1;
             line.forecastValue += fixed / daysInMonthOf(d.date);
@@ -405,6 +480,7 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
           line.discountDays += 1;
           tagged.push({ date: d.date, kind: "DISCOUNT" });
         } else if (d.state === "OPEN" || d.state === "PARTIAL") {
+          if (c) c.overdueDays += 1;
           line.unpaidDays += 1;
           tagged.push({ date: d.date, kind: "UNPAID", ref: d.due ?? null });
         } else if (d.state === "WAIVED" || d.state === "OFF") {
@@ -415,6 +491,14 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         }
       }
       line.periods = toPeriods(tagged);
+      if (r.cycles) {
+        line.charges = r.cycles.flatMap((cy) => {
+          const c = perCharge.get(cy.start.getTime());
+          if (!c || c.countedDays + c.forecastDays + c.laterDays + c.overdueDays === 0) return [];
+          // Unrounded: a run of daily charges is summed before rounding.
+          return [{ ...cy, ...c }];
+        });
+      }
       line.received = r.receipts
         .filter((p) => monthIndex(p.paidAt) === idx && inContract(p.paidAt))
         .reduce((s, p) => s + p.amount, 0);

@@ -20,6 +20,7 @@ import {
   partnerPayoutStatement,
   type PartnerPayoutStatement,
   type PayoutInput,
+  type PayoutCycle,
   type PayoutMaintenance,
   type PayoutRental,
   type PayoutVehicle,
@@ -97,12 +98,33 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
     // statement's last one are taken, never as paid.
     const lastDay = statement.days.at(-1)?.date ?? today;
     const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
-    const projected =
+    const future =
       rental.status === "ACTIVE" && lastDay < monthEnd
-        ? (buildRentStatement({ rental, charges, receipts: [], today: monthEnd, mode: "OLDEST" })?.days ?? []).filter(
-            (d) => d.date > lastDay && d.date <= monthEnd && d.state !== "WAIVED" && d.state !== "OFF" && d.rate > 0,
-          )
-        : [];
+        ? buildRentStatement({ rental, charges, receipts: [], today: monthEnd, mode: "OLDEST" })
+        : null;
+    const projected = (future?.days ?? []).filter(
+      (d) => d.date > lastDay && d.date <= monthEnd && d.state !== "WAIVED" && d.state !== "OFF" && d.rate > 0,
+    );
+    // The charges (cycles) the statement shows line by line: the real ones,
+    // then the ones still to come this month (never paid).
+    const lastStart = statement.cycles.at(-1)?.start.getTime() ?? 0;
+    const cycles: PayoutCycle[] = [
+      ...statement.cycles,
+      ...(future?.cycles ?? []).filter((c) => c.start.getTime() > lastStart && c.start <= monthEnd),
+    ].map((c, i) => {
+      const real = i < statement.cycles.length;
+      const pays = real ? c.paidBy.filter((p) => p.kind === "payment") : [];
+      return {
+        start: c.start,
+        end: c.end,
+        due: c.due,
+        daily: c.period === "DAILY",
+        amount: c.amount,
+        paid: real ? c.paid : 0,
+        state: real ? c.state : "UPCOMING",
+        paidAt: pays.length ? pays.reduce((m, p) => (p.at > m ? p.at : m), pays[0].at) : null,
+      };
+    });
     rentals.push({
       id: rental.id,
       code: rental.code,
@@ -114,6 +136,7 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
           state: d.state,
           paidOn: d.paidOn,
           due: d.period === "DAILY" ? null : d.cycleDue,
+          cycleStart: d.cycleStart,
           discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
         })),
         ...projected.map((d) => ({
@@ -121,10 +144,12 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
           state: "UPCOMING" as const,
           paidOn: null,
           due: d.period === "DAILY" ? null : d.cycleDue,
+          cycleStart: d.cycleStart,
           discountOnly: false,
           projected: true,
         })),
       ],
+      cycles,
       receipts: statement.payments
         .filter((p) => p.kind === "payment" && p.amount > 0)
         .map((p) => ({ paidAt: p.paidAt, amount: p.amount })),

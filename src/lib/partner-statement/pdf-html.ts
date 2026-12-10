@@ -6,7 +6,7 @@
  * the right, notes at the end. Pure (no I/O), so it can be checked without
  * Chromium.
  */
-import type { PartnerStatementDocument, StatementLine } from "./document";
+import type { PartnerStatementDocument, StatementChargeRow, StatementLine } from "./document";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -45,14 +45,23 @@ h2 { font-size: 9.5pt; margin: 12px 0 4px; text-transform: uppercase; letter-spa
 .notes { font-size: 7.5pt; color: #555; margin: 0; padding-left: 14px; }
 .notes li { margin-bottom: 2px; }
 .foot { margin-top: 10px; font-size: 7pt; color: #888; }
+.headline { font-size: 11pt; font-weight: bold; margin: 2px 0 10px; }
+tr.cu td { font-weight: bold; font-size: 8.5pt; padding-top: 6px; }
+.tone-success { color: #1d7a3a; } .tone-warning { color: #a15c00; } .tone-danger { color: #b3121a; }
 `;
 
+/** Other lines (fee, maintenance, waived days; old frozen months: day runs) in the 5 columns. */
 function lineRow(l: StatementLine): string {
   const desc = `${esc(l.description)}${l.detail ? `<span class="detail">${esc(l.detail)}</span>` : ""}`;
   const qty = l.quantity != null ? `${l.quantity}${l.unitLabel ? ` ${esc(l.unitLabel)}` : ""}` : "";
-  const unit = l.unitValue != null ? money(l.unitValue) : "";
+  const unit = l.unitValue != null ? `${money(l.unitValue)}/dia` : "";
   const amount = l.amount == null ? "" : l.kind === "FORECAST" ? money(l.amount) : `<span class="${l.amount < 0 ? "deduct" : ""}">${signed(l.amount)}</span>`;
-  return `<tr class="${l.kind === "INFO" ? "info" : l.kind === "FORECAST" ? "forecast" : ""}"><td>${desc}</td><td class="n">${qty}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
+  return `<tr class="${l.kind === "INFO" ? "info" : l.kind === "FORECAST" ? "forecast" : ""}"><td colspan="2">${desc}</td><td class="n">${qty}</td><td>${unit}</td><td class="n">${amount}</td></tr>`;
+}
+
+function chargeRow(c: StatementChargeRow): string {
+  const payout = c.payout == null ? "" : money(c.payout);
+  return `<tr class="${c.forecast ? "forecast" : ""}"><td>${esc(c.period)}</td><td>${c.due ?? ""}</td><td class="n">${money(c.amount)}</td><td><span class="tone-${c.tone}">${esc(c.situation)}</span></td><td class="n">${payout}${c.note ? `<span class="detail">${esc(c.note)}</span>` : ""}</td></tr>`;
 }
 
 export function partnerStatementHtml(doc: PartnerStatementDocument): string {
@@ -67,9 +76,10 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   const vehicles = doc.vehicles
     .map(
       (v) => `
-      <tbody class="vb"><tr class="vh"><td>${esc(v.title)} · ${esc(v.plate)}<span class="detail">${esc(v.contractLabel)}</span></td><td></td><td></td><td></td></tr>
+      <tbody class="vb"><tr class="vh"><td colspan="5">${esc(v.title)} · ${esc(v.plate)}<span class="detail">${esc(v.contractLabel)}</span></td></tr>
+      ${v.rentals.map((g) => `<tr class="cu"><td colspan="5">${esc(g.customer)}</td></tr>${g.charges.map(chargeRow).join("")}`).join("")}
       ${v.lines.map(lineRow).join("")}
-      <tr class="sub"><td>Repasse do veículo</td><td></td><td></td><td class="n">${money(v.subtotal)}</td></tr></tbody>`,
+      <tr class="sub"><td colspan="4">Repasse do veículo${v.forecast ? `<span class="detail">+ ${money(v.forecast)} previsto</span>` : ""}</td><td class="n">${money(v.subtotal)}</td></tr></tbody>`,
     )
     .join("");
   const summary = doc.summary
@@ -94,10 +104,11 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   <div class="top"><div><h1>Extrato de repasse ao proprietário</h1><div>${esc(doc.month.label)}</div></div>
   <div class="co">${esc(doc.company.name)}${doc.company.document ? `<br>CNPJ ${esc(doc.company.document)}` : ""}</div></div>
   ${doc.draft ? '<div class="flag">Contrato em rascunho: simulação.</div>' : ""}
+  <div class="headline">${esc(doc.headline)}</div>
   <div class="grid">${head.map(([k, v]) => `<div><b>${k}</b><span>${k === "Situação" ? v : esc(v)}</span></div>`).join("")}</div>
   <h2>Demonstrativo por veículo</h2>
-  <table><thead><tr><th>Descrição</th><th class="n">Qtd.</th><th class="n">Valor por dia</th><th class="n">Valor</th></tr></thead>
-  ${vehicles || '<tbody><tr class="info"><td colspan="4">Nenhum veículo no contrato neste mês.</td></tr></tbody>'}</table>
+  <table><thead><tr><th>Cobrança</th><th>Vence</th><th class="n">Valor</th><th>Situação</th><th class="n">Repasse</th></tr></thead>
+  ${vehicles || '<tbody><tr class="info"><td colspan="5">Nenhum veículo no contrato neste mês.</td></tr></tbody>'}</table>
   <div class="keep"><h2>Resumo do mês</h2>
   <table class="sum"><tbody>${summary}</tbody></table></div>
   ${maint}
