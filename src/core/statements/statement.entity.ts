@@ -16,8 +16,18 @@ export function statementSourceSlug(source: StatementSourceKind): string {
  * (escrita pela gestão) e `suggestion` (derivada de um pix que nós emitimos).
  */
 export interface StatementLine {
-  /** Chave estável da transação na origem — é por ela que a nota é casada. */
+  /**
+   * Chave estável da transação na origem — é por ela que a nota é casada. No
+   * Asaas é o id; no Inter, `inter:<idTransacao>` (ou `inter:e2e:<endToEndId>`)
+   * quando o banco devolve, e a chave composta só como último recurso.
+   */
   key: string;
+  /**
+   * A chave composta antiga da mesma linha (Inter), quando `key` é a estável.
+   * Notas, dispensas e avisos gravados antes de dez/2026 usam ela: a leitura
+   * procura pelas duas (`indexAnnotations`). null = a linha só tem uma chave.
+   */
+  legacyKey: string | null;
   /** Data de calendário (YYYY-MM-DD) ou null quando a origem não devolveu. */
   date: string | null;
   /** Código de tipo da origem (PIX, TRANSFER, PAGAMENTO…). */
@@ -30,6 +40,14 @@ export interface StatementLine {
    * dos textos da linha, e mexer neles orfanaria toda descrição já salva.
    */
   counterparty: string | null;
+  /**
+   * Só o NOME de quem pagou/recebeu, estruturado (a conciliação casa por ele).
+   * `counterparty` é o texto de tela ("Nome · documento") e não deve ser lido
+   * de volta.
+   */
+  counterpartyName: string | null;
+  /** Identificador fim-a-fim do pix, quando o banco informa (casa com o webhook). */
+  endToEndId: string | null;
   /** Nossa descrição persistida, se já escreveram uma. */
   note: string | null;
   /**
@@ -148,9 +166,13 @@ export interface StatementNote {
   id: string;
   source: StatementSourceKind;
   transactionKey: string;
+  /** A chave composta antiga, quando a nota foi passada para a chave estável. */
+  legacyKey: string | null;
   note: string;
   /** null = ninguém classificou; false = o operador disse que não é interna. */
   internal: boolean | null;
+  /** A marca `internal` foi gravada pelo sistema (não por uma pessoa). */
+  internalAuto: boolean;
   createdByUserId: string | null;
   updatedAt: Date;
 }
@@ -172,12 +194,12 @@ export interface StatementExport {
 }
 
 /**
- * Chave estável de uma linha do Inter. O extrato v2 do banco não devolve id de
- * transação, então a chave é composta pelo que identifica o lançamento (dia,
- * sentido, valor em centavos, tipo e textos) mais a posição entre lançamentos
- * IDÊNTICOS do mesmo dia — dois pix iguais no mesmo dia continuam sendo duas
- * linhas distintas. É determinística: o passado não muda no extrato, então a
- * mesma consulta recompõe as mesmas chaves e reencontra as descrições.
+ * Chave COMPOSTA de uma linha do Inter — a única que existia até dez/2026 e
+ * hoje só o último recurso (`interStableKey` vem primeiro). É montada pelo que
+ * identifica o lançamento (dia, sentido, valor em centavos, tipo e textos) mais
+ * a posição entre lançamentos IDÊNTICOS do mesmo dia. Frágil: se o banco muda
+ * um texto (o detalhe do completo que chega depois), a chave muda junto. Não
+ * mude a fórmula: notas, dispensas e avisos antigos estão gravados com ela.
  */
 export function interTransactionKey(
   t: {
@@ -200,6 +222,82 @@ export function interTransactionKey(
     t.description ?? "",
   ];
   return `${parts.join("|")}#${occurrence}`;
+}
+
+/** Prefixo das chaves estáveis do Inter (a composta começa por data ou "|"). */
+export const INTER_STABLE_PREFIX = "inter:";
+
+/**
+ * A chave estável de uma linha do Inter: o `idTransacao` do extrato completo
+ * ou, sem ele, o endToEndId do pix. null quando o banco não devolveu nenhum
+ * dos dois (o extrato simples) — aí só resta a chave composta.
+ */
+export function interStableKey(t: {
+  transactionId?: string | null;
+  endToEndId?: string | null;
+}): string | null {
+  const id = t.transactionId?.trim();
+  if (id) return `${INTER_STABLE_PREFIX}${id}`;
+  const e2e = t.endToEndId?.trim();
+  if (e2e) return `${INTER_STABLE_PREFIX}e2e:${e2e}`;
+  return null;
+}
+
+/**
+ * As chaves de cada linha do extrato do Inter, na ordem recebida: a estável
+ * (quando há) e a composta antiga, sempre calculada — é por ela que se acham
+ * as notas/dispensas/avisos gravados antes da chave estável existir.
+ *
+ * A composta numera lançamentos idênticos do mesmo dia (`#n`), como sempre fez.
+ * Um id repetido na mesma resposta (não deveria acontecer) ganha `#n` também,
+ * para duas linhas nunca dividirem a mesma nota.
+ */
+export function interLineKeys(
+  items: {
+    date: string | null;
+    type: string | null;
+    operation: "C" | "D" | null;
+    amount: number;
+    title: string | null;
+    description: string | null;
+    transactionId?: string | null;
+    endToEndId?: string | null;
+  }[],
+): { key: string; legacyKey: string | null }[] {
+  const seenLegacy = new Map<string, number>();
+  const seenStable = new Map<string, number>();
+  return items.map((t) => {
+    const base = interTransactionKey(t, 0);
+    const occurrence = seenLegacy.get(base) ?? 0;
+    seenLegacy.set(base, occurrence + 1);
+    const legacy = interTransactionKey(t, occurrence);
+
+    const stable = interStableKey(t);
+    if (!stable) return { key: legacy, legacyKey: null };
+    const repeat = seenStable.get(stable) ?? 0;
+    seenStable.set(stable, repeat + 1);
+    return { key: repeat === 0 ? stable : `${stable}#${repeat}`, legacyKey: legacy };
+  });
+}
+
+/**
+ * Acha a anotação de uma linha entre as gravadas, aceitando as duas chaves:
+ * 1. a gravada sob a chave atual da linha (a estável, quando há);
+ * 2. a gravada sob a chave antiga (antes de dez/2026);
+ * 3. a que já foi passada para a chave estável e guardou a antiga em
+ *    `legacyKey` — é o caso da linha que hoje só tem a composta (o extrato
+ *    completo caiu e veio o simples).
+ */
+export function indexAnnotations<
+  T extends { transactionKey: string; legacyKey: string | null },
+>(notes: T[]): (line: { key: string; legacyKey: string | null }) => T | undefined {
+  const byKey = new Map(notes.map((n) => [n.transactionKey, n]));
+  const byLegacy = new Map<string, T>();
+  for (const n of notes) if (n.legacyKey) byLegacy.set(n.legacyKey, n);
+  return (line) =>
+    byKey.get(line.key) ??
+    (line.legacyKey ? byKey.get(line.legacyKey) : undefined) ??
+    byLegacy.get(line.legacyKey ?? line.key);
 }
 
 /** Um pix que NÓS emitimos (transferência ou reembolso), para casar no extrato. */

@@ -16,7 +16,8 @@ import {
   buildStatementFileName,
   buildSuggestionIndex,
   effectiveDescription,
-  interTransactionKey,
+  indexAnnotations,
+  interLineKeys,
   statementSourceSlug,
   suggestionFor,
   summarizeStatement,
@@ -68,7 +69,15 @@ interface RawStatement {
   truncated: boolean;
   /** CPF/CNPJ de pagador e recebedor por chave, quando a origem informa (Inter). */
   parties: Map<string, LineParties>;
+  /** O que veio incompleto (o extrato completo caiu, o saldo não veio…). */
+  warnings: string[];
 }
+
+/** A linha que a marcação automática de "interna" grava (ver `persistAutoInternal`). */
+type AutoInternalLine = Pick<
+  StatementLine,
+  "key" | "legacyKey" | "date" | "amount" | "originalDescription"
+>;
 
 /** Teto de segurança do extrato do Asaas: 50 páginas × 100 = 5.000 linhas. */
 const MAX_PAGES = 50;
@@ -89,6 +98,12 @@ export interface StatementView {
   truncated: boolean;
   /** Mensagem quando a origem não respondeu (fora do ar / não configurada). */
   error: string | null;
+  /**
+   * O extrato veio, mas INCOMPLETO em algum ponto (sem quem pagou, sem as
+   * transferências internas conferidas, sem saldo…). A tela mostra cada aviso:
+   * um total que pode estar distorcido não pode parecer completo.
+   */
+  warnings: string[];
 }
 
 /** `YYYY-MM-DD` → Date à meia-noite UTC (data de calendário, sem deslizar dia). */
@@ -141,13 +156,14 @@ export class StatementService {
     period: StatementPeriod,
   ): Promise<StatementView> {
     try {
-      const { lines, truncated } = await this.fetchLines(source, period);
+      const { lines, truncated, warnings } = await this.fetchLines(source, period);
       return {
         source,
         lines,
         totals: summarizeStatement(lines),
         truncated,
         error: null,
+        warnings,
       };
     } catch (error) {
       const message =
@@ -160,14 +176,20 @@ export class StatementService {
         totals: summarizeStatement([]),
         truncated: false,
         error: message,
+        warnings: [],
       };
     }
   }
 
-  /** Grava (ou apaga, quando o texto fica vazio) a nossa descrição da linha. */
+  /**
+   * Grava (ou apaga, quando o texto fica vazio) a nossa descrição da linha.
+   * `legacyKey` = a chave antiga da linha (vem no GET): a nota gravada sob ela
+   * é passada para a chave nova antes, senão a antiga reapareceria ao apagar.
+   */
   async saveNote(input: {
     source: StatementSourceKind;
     transactionKey: string;
+    legacyKey?: string | null;
     note: string;
     transactionDate: string | null;
     amount: number | null;
@@ -194,6 +216,7 @@ export class StatementService {
   async setInternal(input: {
     source: StatementSourceKind;
     transactionKey: string;
+    legacyKey?: string | null;
     internal: boolean;
     transactionDate: string | null;
     amount: number | null;
@@ -214,14 +237,17 @@ export class StatementService {
   private lineRef(input: {
     source: StatementSourceKind;
     transactionKey: string;
+    legacyKey?: string | null;
     transactionDate: string | null;
     amount: number | null;
     originalDescription: string | null;
     userId: string | null;
   }) {
+    const legacy = input.legacyKey?.trim() || null;
     return {
       source: input.source,
       transactionKey: input.transactionKey,
+      legacyKey: legacy && legacy !== input.transactionKey.trim() ? legacy : null,
       transactionDate:
         input.transactionDate && isIsoDate(input.transactionDate)
           ? calendarDate(input.transactionDate)
@@ -291,13 +317,13 @@ export class StatementService {
       userName: string | null;
     },
   ): Promise<StatementExport> {
-    const { lines, truncated } = await this.fetchLines(source, input.period);
+    const { lines, truncated, warnings } = await this.fetchLines(source, input.period);
     const buffer = await this.spreadsheet.write([
       {
         name: source === "ASAAS" ? "Asaas" : "Inter",
         columns: this.columnsFor(source),
         rows: this.rowsFor(source, lines),
-        footerRows: this.footerRowsFor(source, lines, truncated),
+        footerRows: this.footerRowsFor(source, lines, truncated, warnings),
       },
     ]);
 
@@ -373,50 +399,107 @@ export class StatementService {
     }
   }
 
-  /** Busca a origem ao vivo e aplica nota + sugestão. Propaga falha do provedor. */
+  /**
+   * Busca a origem ao vivo e aplica nota + sugestão. Propaga falha do provedor;
+   * o que falha EM VOLTA (dados da empresa, pix emitidos, conferência no Inter,
+   * saldo) não derruba o extrato, mas volta em `warnings` — nunca em silêncio,
+   * porque cada um deles muda o que a linha diz ou o total do período.
+   */
   private async fetchLines(
     source: StatementSourceKind,
     period: StatementPeriod,
-  ): Promise<{ lines: StatementLine[]; truncated: boolean }> {
+  ): Promise<{ lines: StatementLine[]; truncated: boolean; warnings: string[] }> {
     this.assertPeriod(period);
-    const company = await this.getCompany().catch(() => null);
+    const warnings: string[] = [];
+    const company = await this.getCompany().catch((error: unknown) => {
+      warn("dados da empresa", error);
+      warnings.push(
+        "Não foi possível ler os dados da empresa: as transferências entre as nossas contas não foram reconhecidas sozinhas — os totais podem incluí-las.",
+      );
+      return null;
+    });
     const raw =
       source === "ASAAS"
         ? await this.fetchAsaas(period)
         : await this.fetchInter(period, { company });
+    warnings.push(...raw.warnings);
 
     const [notes, emitted] = await Promise.all([
-      this.repo.notesByKeys(
-        source,
-        raw.lines.map((l) => l.key),
-      ),
-      this.listEmittedPix().catch(() => [] as EmittedPix[]),
+      this.repo.notesByKeys(source, keysOf(raw.lines)),
+      this.listEmittedPix().catch((error: unknown) => {
+        warn("pix emitidos", error);
+        warnings.push(
+          "Não foi possível ler os pix que o sistema emitiu: as sugestões de descrição das saídas não aparecem agora.",
+        );
+        return [] as EmittedPix[];
+      }),
     ]);
-    const byKey = new Map(notes.map((n) => [n.transactionKey, n]));
+    const annotationOf = indexAnnotations(notes);
     const suggestions = buildSuggestionIndex(emitted);
     const pairedWithInter =
       source === "ASAAS"
         ? await this.asaasTransfersConfirmedByInter(raw.lines, period, company)
-        : new Set<string>();
+        : { paired: new Set<string>(), warning: null };
+    if (pairedWithInter.warning) warnings.push(pairedWithInter.warning);
 
+    const autoInternal: { line: AutoInternalLine; noteId: string | null }[] = [];
     const lines = raw.lines.map((line) => {
-      const annotation = byKey.get(line.key);
+      const annotation = annotationOf(line);
       const looksInternal = this.looksInternal(line, company);
       // A decisão do operador vale sempre (inclusive "não é interna"); só a
       // linha que ninguém classificou recebe a marcação automática.
-      const internal =
-        annotation?.internal ??
-        (pairedWithInter.has(line.key) ||
+      const decided = annotation?.internal ?? null;
+      const auto =
+        decided === null &&
+        (pairedWithInter.paired.has(line.key) ||
           this.isSureInternal(line.amount, raw.parties.get(line.key) ?? null, company));
+      if (auto) autoInternal.push({ line, noteId: annotation?.id ?? null });
       return {
         ...line,
         note: annotation?.note ? annotation.note : null,
         suggestion: suggestionFor(suggestions, source, line.date, line.amount),
-        internal,
+        internal: decided ?? auto,
         internalSuggested: looksInternal,
       };
     });
-    return { lines, truncated: raw.truncated };
+    await this.persistAutoInternal(source, autoInternal);
+    return { lines, truncated: raw.truncated, warnings };
+  }
+
+  /**
+   * A marcação automática de transferência interna é GRAVADA na primeira
+   * leitura em que ela acontece: antes ela era recalculada a cada consulta e
+   * dependia de tudo estar de pé naquele momento (o Inter para confirmar o
+   * saque do Asaas, os dados da empresa) — um dia fora do ar e o mesmo período
+   * mudava de total. Gravada, a linha fica interna; a pessoa ainda desmarca
+   * (o `false` dela vence). Só o `true` é gravado: nunca grava "não é interna"
+   * por conta própria. Falha aqui não muda o que a tela mostra agora.
+   */
+  private async persistAutoInternal(
+    source: StatementSourceKind,
+    items: { line: AutoInternalLine; noteId: string | null }[],
+  ): Promise<void> {
+    if (items.length === 0) return;
+    try {
+      await this.repo.markAutoInternal({
+        source,
+        noteIds: items.flatMap((i) => (i.noteId ? [i.noteId] : [])),
+        create: items
+          .filter((i) => !i.noteId)
+          .map(({ line }) => ({
+            source,
+            transactionKey: line.key,
+            legacyKey: line.legacyKey,
+            transactionDate:
+              line.date && isIsoDate(line.date) ? calendarDate(line.date) : null,
+            amount: line.amount,
+            originalDescription: line.originalDescription || null,
+            createdByUserId: null,
+          })),
+      });
+    } catch (error) {
+      warn("gravar transferência interna automática", error);
+    }
   }
 
   /**
@@ -425,40 +508,44 @@ export class StatementService {
    * Inter de mesmo valor, no mesmo dia ou no seguinte, que o Inter atesta ter
    * vindo do nosso CNPJ (`isSureInternal`) e que o operador não desmarcou.
    * Assim a regra dos dois lados vale também aqui — só que provada pelo banco
-   * que recebeu. Inter fora do ar = nada marcado (a pista continua).
+   * que recebeu. Inter fora do ar = nada marcado, e a tela é avisada (os
+   * saques ainda não gravados como internos contam como saída).
    */
   private async asaasTransfersConfirmedByInter(
     lines: StatementLine[],
     period: StatementPeriod,
     company: CompanyLike | null,
-  ): Promise<Set<string>> {
-    if (!company?.document) return new Set();
+  ): Promise<{ paired: Set<string>; warning: string | null }> {
+    const none = { paired: new Set<string>(), warning: null };
+    if (!company?.document) return none;
     const outflows = lines.filter(
       (l) => l.type === "TRANSFER" && l.amount < 0 && this.looksInternal(l, company),
     );
-    if (outflows.length === 0) return new Set();
+    if (outflows.length === 0) return none;
     try {
       // Um dia a mais no fim: o pix do dia 31 às 23h59 pode cair no dia 1.
       const inter = await this.fetchInter(
         { start: period.start, end: nextCalendarDay(period.end) },
         { withBalance: false, company },
       );
-      const notes = await this.repo.notesByKeys(
-        "INTER",
-        inter.lines.map((l) => l.key),
-      );
-      const decided = new Map(notes.map((n) => [n.transactionKey, n.internal]));
+      const notes = await this.repo.notesByKeys("INTER", keysOf(inter.lines));
+      const annotationOf = indexAnnotations(notes);
       // A entrada vale como prova se alguém a marcou como interna OU se o banco
       // atesta o nosso CNPJ e ninguém a desmarcou.
       const confirmed = inter.lines.filter(
         (l) =>
           l.amount > 0 &&
-          (decided.get(l.key) ??
+          (annotationOf(l)?.internal ??
             this.isSureInternal(l.amount, inter.parties.get(l.key) ?? null, company)),
       );
-      return pairOwnTransfers(outflows, confirmed);
-    } catch {
-      return new Set();
+      return { paired: pairOwnTransfers(outflows, confirmed), warning: null };
+    } catch (error) {
+      warn("conferir saques do Asaas no Inter", error);
+      return {
+        paired: new Set(),
+        warning:
+          "Não foi possível conferir no Inter os saques do Asaas para a nossa conta: os que ainda não estavam marcados como transferência interna contam como saída.",
+      };
     }
   }
 
@@ -520,10 +607,13 @@ export class StatementService {
           key: t.id,
           date: t.date ? t.date.slice(0, 10) : null,
           type: t.type,
+          legacyKey: null,
           originalDescription: t.description ?? "",
           // O extrato do Asaas não diz quem pagou (a cobrança diz, e ela vive
           // noutra tela) — a coluna fica vazia nesta origem.
           counterparty: null,
+          counterpartyName: null,
+          endToEndId: null,
           note: null,
           suggestion: null,
           internal: false,
@@ -535,47 +625,46 @@ export class StatementService {
       if (!hasMore) break;
       truncated = page === MAX_PAGES - 1;
     }
-    return { lines, truncated, parties: new Map() };
+    return { lines, truncated, parties: new Map(), warnings: [] };
   }
 
   private async fetchInter(
     period: StatementPeriod,
     opts: { withBalance?: boolean; company?: CompanyLike | null } = {},
   ): Promise<RawStatement> {
-    const { items } = await this.bank.getStatement({
+    const { items, warnings = [] } = await this.bank.getStatement({
       start: period.start,
       end: period.end,
     });
-    // Lançamentos idênticos no mesmo dia são distinguidos pela ocorrência — é
-    // o que a chave composta usa para não fundir dois pix iguais numa nota só.
-    const seen = new Map<string, number>();
+    const keys = interLineKeys(
+      items.map((t) => ({ ...t, endToEndId: t.counterparty?.endToEndId ?? null })),
+    );
     const parties = new Map<string, LineParties>();
-    const lines = items.map((t) => {
-      const base = interTransactionKey(t, 0);
-      const occurrence = seen.get(base) ?? 0;
-      seen.set(base, occurrence + 1);
+    const lines = items.map((t, index) => {
+      const { key, legacyKey } = keys[index];
       const title = t.title?.trim() ?? "";
       const detail = t.description?.trim() ?? "";
       const originalDescription =
         detail && detail !== title ? [title, detail].filter(Boolean).join(" — ") : title;
-      const key = interTransactionKey(t, occurrence);
       if (t.parties) parties.set(key, t.parties);
+      const party = ownDocumentOff(
+        // Saída sem o recebedor no `detalhes`: a descrição do Inter já É o
+        // recebedor ("HINOVA PAY…") — melhor que deixar vazio. O documento
+        // não vem junto: sem o recebedor, o que sobrou é o do pagador (nós).
+        t.operation === "D" && !t.counterparty?.name && detail
+          ? { name: detail, document: null }
+          : t.counterparty,
+        opts.company ?? null,
+      );
       return {
         key,
+        legacyKey,
         date: t.date ? t.date.slice(0, 10) : null,
         type: t.type,
         originalDescription,
-        counterparty: counterpartyLabel(
-          ownDocumentOff(
-            // Saída sem o recebedor no `detalhes`: a descrição do Inter já É o
-            // recebedor ("HINOVA PAY…") — melhor que deixar vazio. O documento
-            // não vem junto: sem o recebedor, o que sobrou é o do pagador (nós).
-            t.operation === "D" && !t.counterparty?.name && detail
-              ? { name: detail, document: null }
-              : t.counterparty,
-            opts.company ?? null,
-          ),
-        ),
+        counterparty: counterpartyLabel(party),
+        counterpartyName: party?.name?.trim() || null,
+        endToEndId: t.counterparty?.endToEndId ?? null,
         note: null,
         suggestion: null,
         internal: false,
@@ -592,19 +681,26 @@ export class StatementService {
       (a, b) =>
         new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime(),
     );
-    const closing =
-      opts.withBalance === false ? null : await this.interClosingBalance(period.end);
+    const all = [...warnings];
+    let closing: number | null = null;
+    if (opts.withBalance !== false) {
+      closing = await this.interClosingBalance(period.end);
+      if (closing === null && lines.length > 0) {
+        all.push("O saldo do Inter não veio: a coluna Saldo fica vazia.");
+      }
+    }
     return {
       lines: withRunningBalance(lines, closing),
       truncated: false,
       parties,
+      warnings: all,
     };
   }
 
   /**
    * Saldo no fim do período, âncora do saldo corrido. Período que vai até hoje
    * (ou além) usa o saldo de agora. Falhar aqui não derruba o extrato: a coluna
-   * só fica vazia.
+   * só fica vazia (e a tela é avisada).
    */
   private async interClosingBalance(end: string): Promise<number | null> {
     const today = new Date().toLocaleDateString("en-CA", {
@@ -613,7 +709,8 @@ export class StatementService {
     try {
       const balance = await this.bank.getBalance(end >= today ? {} : { date: end });
       return balance?.total ?? null;
-    } catch {
+    } catch (error) {
+      warn("saldo do Inter", error);
       return null;
     }
   }
@@ -647,6 +744,7 @@ export class StatementService {
     source: StatementSourceKind,
     lines: StatementLine[],
     truncated: boolean,
+    warnings: string[] = [],
   ): (string | number | null)[][] {
     const totals = summarizeStatement(lines);
     // O rótulo cai na coluna imediatamente à esquerda de "Valor", para o número
@@ -676,6 +774,13 @@ export class StatementService {
         row("Transferências entre contas (saídas)", -totals.internalOut),
       );
     }
+    // What came incomplete goes with the file: the accountant must not read a
+    // degraded statement as a complete one.
+    for (const warning of warnings) {
+      const cells: (string | number | null)[] = new Array(width).fill(null);
+      cells[labelAt] = `Atenção: ${warning}`;
+      rows.push(cells);
+    }
     return rows;
   }
 
@@ -699,8 +804,18 @@ export class StatementService {
   }
 }
 
+/** Log de diagnóstico do que falhou em volta do extrato (a tela recebe o aviso). */
+function warn(what: string, error: unknown): void {
+  console.warn(`[extrato] ${what}:`, error instanceof Error ? error.message : error);
+}
+
 /** "2026-09-01" → "01/09/2026" (a planilha é lida por brasileiros). */
 function formatBrDate(iso: string): string {
   const [year, month, day] = iso.slice(0, 10).split("-");
   return `${day}/${month}/${year}`;
+}
+
+/** As chaves para procurar anotações: a atual de cada linha e a antiga, quando há. */
+function keysOf(lines: { key: string; legacyKey: string | null }[]): string[] {
+  return [...lines.map((l) => l.key), ...lines.flatMap((l) => (l.legacyKey ? [l.legacyKey] : []))];
 }

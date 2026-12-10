@@ -7,9 +7,11 @@ export const OPTIONS = preflight;
 
 /**
  * PATCH /api/v1/finance/statement/annotation {source (ASAAS|INTER),
- * transactionKey, note?, internal?, date?, amount?, originalDescription?} → 204.
- * Our annotation of ONE statement line, matched by `transactionKey` (the
- * line's `key` in GET /finance/statement). `note`: our description ("" deletes
+ * transactionKey, legacyKey?, note?, internal?, date?, amount?,
+ * originalDescription?} → 204. Our annotation of ONE statement line, matched
+ * by `transactionKey` (the line's `key` in GET /finance/statement). Send the
+ * line's `legacyKey` too when it has one: a note saved under the old composite
+ * key moves to the stable key instead of becoming a second note. `note`: our description ("" deletes
  * it; ≤ 500 chars). `internal`: true/false marks a transfer between OUR accounts
  * (out of the period totals, reported apart) — independent of the note. Send at
  * least one of them. `date`/`amount`/`originalDescription` are the line's
@@ -31,6 +33,7 @@ export const PATCH = apiRoute(async (req) => {
   const ref = {
     source,
     transactionKey: String(body.transactionKey ?? ""),
+    legacyKey: typeof body.legacyKey === "string" ? body.legacyKey.slice(0, 500) : null,
     transactionDate: typeof body.date === "string" ? body.date.trim() || null : null,
     amount: amount != null && Number.isFinite(amount) ? amount : null,
     originalDescription:

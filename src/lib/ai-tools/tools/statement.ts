@@ -95,6 +95,7 @@ const totalsOf = (views: Awaited<ReturnType<typeof loadLines>>["views"]) =>
     transferencias_internas_saida: v.totals.internalOut,
     incompleto: v.truncated,
     erro: v.error,
+    avisos: v.warnings.length ? v.warnings : undefined,
   }));
 
 /** A linha como a IA vê: com a chave (para descrever) e as duas descrições. */
@@ -299,6 +300,7 @@ type DescribePayload = {
   items: {
     source: StatementSourceKind;
     key: string;
+    legacyKey: string | null;
     note: string;
     date: string | null;
     amount: number;
@@ -472,7 +474,9 @@ export const STATEMENT_WRITE_TOOLS: AiTool[] = [
         const dates = wanted.map((w) => w.data).sort();
         const view = await container.statements.load(source, { start: dates[0], end: dates[dates.length - 1] });
         if (view.error) throw new ValidationError(`${accountName(source)}: ${view.error}`);
+        // The old composite key still finds its line (an older conversation may carry it).
         const byKey = new Map(view.lines.map((l) => [l.key, l]));
+        for (const l of view.lines) if (l.legacyKey && !byKey.has(l.legacyKey)) byKey.set(l.legacyKey, l);
         for (const w of wanted) {
           const line = byKey.get(w.chave);
           if (!line) {
@@ -483,6 +487,7 @@ export const STATEMENT_WRITE_TOOLS: AiTool[] = [
           items.push({
             source,
             key: line.key,
+            legacyKey: line.legacyKey,
             note: w.descricao,
             date: line.date,
             amount: line.amount,
@@ -504,6 +509,7 @@ export const STATEMENT_WRITE_TOOLS: AiTool[] = [
         await container.statements.saveNote({
           source: item.source,
           transactionKey: item.key,
+          legacyKey: item.legacyKey ?? null,
           note: item.note,
           transactionDate: item.date,
           amount: item.amount,

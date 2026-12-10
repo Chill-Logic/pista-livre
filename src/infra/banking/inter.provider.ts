@@ -244,15 +244,22 @@ export class InterBankProvider
   async getStatement(range: {
     start: string;
     end: string;
-  }): Promise<{ items: BankTransaction[] }> {
+  }): Promise<{ items: BankTransaction[]; warnings?: string[] }> {
     try {
       return await this.getDetailedStatement(range);
     } catch (error) {
-      console.warn(
-        "[inter] extrato completo indisponível, usando o simples:",
-        error instanceof Error ? error.message : error,
-      );
-      return this.getSimpleStatement(range);
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn("[inter] extrato completo indisponível, usando o simples:", reason);
+      const simple = await this.getSimpleStatement(range);
+      // Not silent: without the detailed statement there is no payer/payee and
+      // no transaction id (the line falls back to the composite key), so the
+      // screen says the statement is degraded instead of looking complete.
+      return {
+        ...simple,
+        warnings: [
+          "O extrato completo do Inter não respondeu; as linhas vieram do extrato simples, sem quem pagou/recebeu. A conciliação dos pix fica parada até ele voltar.",
+        ],
+      };
     }
   }
 
@@ -270,12 +277,15 @@ export class InterBankProvider
           `Falha ao consultar o extrato no Inter (${res.status}).`,
       );
     }
+    let b: { transacoes?: RawInterTransaction[] };
     try {
-      const b = JSON.parse(res.body) as { transacoes?: RawInterTransaction[] };
-      return { items: (b.transacoes ?? []).map(toBankTransaction) };
+      b = JSON.parse(res.body) as { transacoes?: RawInterTransaction[] };
     } catch {
-      return { items: [] };
+      // An unreadable answer is a failure, not "no movement": an empty list
+      // would show the period with zero in and zero out.
+      throw new ValidationError("O Inter devolveu um extrato ilegível. Tente de novo em alguns minutos.");
     }
+    return { items: (b.transacoes ?? []).map(toBankTransaction) };
   }
 
   /**

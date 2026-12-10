@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { StatementService } from "./statement.service";
 import type { BankReadPort, BankTransaction } from "../ports/bank-read.port";
-import type { StatementRepository } from "./statement.repository";
-import type { StatementNote } from "./statement.entity";
+import type { MarkAutoInternalData, StatementRepository } from "./statement.repository";
+import { interTransactionKey, type StatementNote } from "./statement.entity";
 
 const CNPJ = "66792258000186";
 const company = { legalName: "PISTA LIVRE LOCACOES LTDA", document: "66.792.258/0001-86" };
@@ -18,18 +18,37 @@ const tx = (patch: Partial<BankTransaction>): BankTransaction => ({
   ...patch,
 });
 
+/** What the fake repository received from the automatic "internal" mark. */
+const autoMarks: MarkAutoInternalData[] = [];
+
 function service(
   items: BankTransaction[],
   notes: Partial<StatementNote>[] = [],
   asaasItems: Record<string, unknown>[] = [],
+  opts: {
+    warnings?: string[];
+    getCompany?: () => Promise<typeof company | null>;
+    listEmittedPix?: () => Promise<never[]>;
+    failStatement?: boolean;
+  } = {},
 ) {
   const bank = {
     getBalance: async () => ({ available: 592.11, total: 592.11 }),
-    getStatement: async () => ({ items }),
+    getStatement: async () => {
+      if (opts.failStatement) throw new Error("inter fora");
+      return { items, warnings: opts.warnings };
+    },
   } as unknown as BankReadPort;
   const repo = {
     notesByKeys: async (_source: string, keys: string[]) =>
-      notes.filter((n) => keys.includes(n.transactionKey as string)),
+      notes
+        .map((n) => ({ legacyKey: null, ...n }))
+        .filter(
+          (n) => keys.includes(n.transactionKey as string) || keys.includes(n.legacyKey as string),
+        ),
+    markAutoInternal: async (data: MarkAutoInternalData) => {
+      autoMarks.push(data);
+    },
   } as unknown as StatementRepository;
   const asaas = {
     listTransactions: async () => ({ items: asaasItems, hasMore: false }),
@@ -40,8 +59,8 @@ function service(
     bank,
     {} as never,
     {} as never,
-    async () => [],
-    async () => company,
+    opts.listEmittedPix ?? (async () => []),
+    opts.getCompany ?? (async () => company),
     (c) => c ?? "",
   );
 }
@@ -173,5 +192,114 @@ describe("StatementService.load (Inter) — empresa só de um lado", () => {
     assert.equal(view.lines[0].internalSuggested, true);
     assert.equal(view.lines[0].internal, true);
     assert.ok(view.lines[0].counterparty?.includes(CNPJ));
+  });
+});
+
+describe("StatementService.load (Inter) — chave estável e chave antiga", () => {
+  const period = { start: "2026-12-01", end: "2026-12-31" };
+  const pix = tx({ date: "2026-12-05", amount: 150, description: "Fulano de Tal",
+    transactionId: "abc-123",
+    counterparty: { name: "Fulano de Tal", document: "***.456.789-**", endToEndId: "E0001" } });
+  const legacy = interTransactionKey(pix, 0);
+
+  it("usa o idTransacao como chave e guarda a composta antiga", async () => {
+    const view = await service([pix]).load("INTER", period);
+    assert.equal(view.lines[0].key, "inter:abc-123");
+    assert.equal(view.lines[0].legacyKey, legacy);
+    assert.equal(view.lines[0].counterpartyName, "Fulano de Tal");
+    assert.equal(view.lines[0].endToEndId, "E0001");
+  });
+
+  it("acha a nota gravada pela chave antiga (antes de dez/2026)", async () => {
+    const view = await service([pix], [
+      { id: "n1", transactionKey: legacy, note: "Aluguel do Fulano", internal: null },
+    ]).load("INTER", period);
+    assert.equal(view.lines[0].note, "Aluguel do Fulano");
+  });
+
+  it("a nota já na chave nova vence a antiga", async () => {
+    const view = await service([pix], [
+      { id: "n1", transactionKey: legacy, note: "antiga", internal: null },
+      { id: "n2", transactionKey: "inter:abc-123", legacyKey: legacy, note: "nova", internal: null },
+    ]).load("INTER", period);
+    assert.equal(view.lines[0].note, "nova");
+  });
+
+  it("sem o extrato completo (sem id), acha pela antiga a nota já passada para a nova", async () => {
+    const simple = { ...pix, transactionId: null, counterparty: null };
+    const view = await service([simple], [
+      { id: "n2", transactionKey: "inter:abc-123", legacyKey: legacy, note: "nova", internal: null },
+    ]).load("INTER", period);
+    assert.equal(view.lines[0].key, legacy);
+    assert.equal(view.lines[0].legacyKey, null);
+    assert.equal(view.lines[0].note, "nova");
+  });
+});
+
+describe("StatementService.load — falhas em volta viram aviso", () => {
+  const period = { start: "2026-10-01", end: "2026-10-31" };
+
+  it("repassa o aviso do banco (extrato completo caiu)", async () => {
+    const view = await service(october, [], [], { warnings: ["extrato simples"] }).load("INTER", period);
+    assert.equal(view.error, null);
+    assert.deepEqual(view.warnings, ["extrato simples"]);
+  });
+
+  it("dados da empresa fora do ar: avisa que as internas não foram reconhecidas", async () => {
+    const view = await service(october, [], [], {
+      getCompany: async () => {
+        throw new Error("db");
+      },
+    }).load("INTER", period);
+    assert.equal(view.warnings.length, 1);
+    assert.match(view.warnings[0], /transferências entre as nossas contas/);
+    assert.equal(view.totals.internalCount, 0);
+  });
+
+  it("pix emitidos fora do ar: avisa, e o extrato continua", async () => {
+    const view = await service(october, [], [], {
+      listEmittedPix: async () => {
+        throw new Error("db");
+      },
+    }).load("INTER", period);
+    assert.equal(view.lines.length, 4);
+    assert.match(view.warnings.join(" "), /pix que o sistema emitiu/);
+  });
+
+  it("Inter fora do ar na conferência do Asaas: avisa que os saques contam como saída", async () => {
+    const asaasItems = [
+      { id: "t540", date: "2026-10-26", type: "TRANSFER", value: -540, balance: 10,
+        description: "Transação via Pix com chave para PISTA LIVRE LOCACOES LTDA" },
+    ];
+    const view = await service([], [], asaasItems, { failStatement: true }).load("ASAAS", period);
+    assert.equal(view.error, null);
+    assert.equal(view.lines[0].internal, false);
+    assert.match(view.warnings.join(" "), /conferir no Inter/);
+  });
+});
+
+describe("StatementService.load — marca interna automática é gravada", () => {
+  const period = { start: "2026-10-01", end: "2026-10-31" };
+
+  it("grava a marca na primeira leitura de quem ninguém classificou", async () => {
+    autoMarks.length = 0;
+    const view = await service(october).load("INTER", period);
+    const line = view.lines.find((l) => l.amount === 540)!;
+    assert.equal(line.internal, true);
+    assert.equal(autoMarks.length, 1);
+    assert.deepEqual(autoMarks[0].noteIds, []);
+    assert.deepEqual(autoMarks[0].create.map((c) => c.transactionKey), [line.key]);
+  });
+
+  it("nota sem classificação recebe a marca; a decisão da pessoa não é tocada", async () => {
+    const first = await service(october).load("INTER", period);
+    const key = first.lines.find((l) => l.amount === 540)!.key;
+    autoMarks.length = 0;
+    await service(october, [{ id: "n1", transactionKey: key, note: "texto", internal: null }]).load("INTER", period);
+    assert.deepEqual(autoMarks[0].noteIds, ["n1"]);
+    assert.deepEqual(autoMarks[0].create, []);
+    autoMarks.length = 0;
+    await service(october, [{ id: "n1", transactionKey: key, note: "", internal: false }]).load("INTER", period);
+    assert.equal(autoMarks.length, 0);
   });
 });
