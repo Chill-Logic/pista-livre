@@ -456,12 +456,17 @@ export class InterBankProvider
    */
   async parsePixReceivedWebhook(
     rawBody: string,
-  ): Promise<{ received: number }> {
+  ): Promise<{ received: number; endToEndIds: string[] }> {
     try {
       const b = JSON.parse(rawBody) as { pix?: unknown[] };
-      return { received: Array.isArray(b.pix) ? b.pix.length : 0 };
+      const pix = Array.isArray(b.pix) ? b.pix : [];
+      const endToEndIds = pix.flatMap((p) => {
+        const id = (p as { endToEndId?: unknown } | null)?.endToEndId;
+        return typeof id === "string" && id.trim() ? [id.trim()] : [];
+      });
+      return { received: pix.length, endToEndIds };
     } catch {
-      return { received: 0 };
+      return { received: 0, endToEndIds: [] };
     }
   }
 

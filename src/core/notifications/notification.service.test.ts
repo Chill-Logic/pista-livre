@@ -38,8 +38,9 @@ function memoryRepo() {
       for (const [type, value] of Object.entries(settings)) byType.set(type, value);
       prefs.set(userId, byType);
     },
-    create: async (input) => {
-      if (input.dedupKey && notifications.some((n) => n.userId === input.userId && n.dedupKey === input.dedupKey)) {
+    create: async ({ dedupAliases = [], ...input }) => {
+      const keys = [input.dedupKey, ...dedupAliases].filter(Boolean);
+      if (keys.length && notifications.some((n) => n.userId === input.userId && keys.includes(n.dedupKey))) {
         return null;
       }
       const record = { ...input, id: `n${notifications.length + 1}`, readAt: null, createdAt: new Date() };
@@ -151,6 +152,7 @@ function memoryGroupStore(initial: import("./group-notices").GroupNoticeSettings
     },
     claimGroupNotice: async (key) => (rows.has(key) ? false : (rows.set(key, { status: "SENT", attempts: 0, error: null }), true)),
     startGroupNotice: async (draft) => {
+      if ((draft.aliasKeys ?? []).some((k) => rows.has(k))) return false;
       const row = rows.get(draft.key);
       if (row && row.status !== "FAILED") return false;
       rows.set(draft.key, { status: "SENDING", draft, attempts: row?.attempts ?? 0, error: row?.error ?? null });
@@ -266,6 +268,28 @@ describe("primeira rodada de uma fonte nova no grupo", () => {
     await service.notify({ type: "bank.credit", title: "Transação recebida", body: "A", dedupKey: "credit:a" });
     await service.notify({ type: "bank.credit", title: "Transação recebida", body: "B", dedupKey: "credit:b" });
     assert.deepEqual(sent, ["🔔 *Transação recebida*\nB"]);
+  });
+});
+
+describe("linha do banco já avisada pela chave antiga", () => {
+  it("não avisa de novo no sininho nem no grupo quando ganha a chave nova", async () => {
+    const { repo, notifications } = memoryRepo();
+    const sent: string[] = [];
+    const service = new NotificationService(repo, null, () => undefined, {
+      store: memoryGroupStore({ groupId: "g@g.us", types: ["bank.credit"], dueSoonMonthlyDays: 3, dueSoonWeeklyDays: 1, dueSoonMonthlyEvery: null, dueSoonWeeklyEvery: null }).store,
+      send: async (_c, text) => void sent.push(text),
+      appUrl: null,
+    });
+    const notice = { type: "bank.credit", title: "Transação recebida", body: "Ruan: pix de R$ 100,00" };
+    await service.notify({ ...notice, dedupKey: "credit:2026-12-05|C|10000|PIX|Pix recebido|Ruan#0" });
+    const again = await service.notify({
+      ...notice,
+      dedupKey: "credit:inter:abc",
+      dedupAliases: ["credit:2026-12-05|C|10000|PIX|Pix recebido|Ruan#0"],
+    });
+    assert.equal(again, 0);
+    assert.equal(notifications.length, 2); // one per staff member, the first time only
+    assert.equal(sent.length, 1);
   });
 });
 

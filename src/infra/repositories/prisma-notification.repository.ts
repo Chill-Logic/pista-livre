@@ -72,6 +72,13 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
   }
 
   async startGroupNotice(draft: GroupNoticeDraft): Promise<boolean> {
+    if (draft.aliasKeys?.length) {
+      // Told before under an older key of the same event (a bank line's old key).
+      const told = await this.db.groupNotice.count({
+        where: { dedupKey: { in: draft.aliasKeys.map((k) => k.slice(0, 300)) } },
+      });
+      if (told > 0) return false;
+    }
     const fields = { chatId: draft.chatId, type: draft.type, title: draft.title.slice(0, 300), text: draft.text };
     try {
       await this.db.groupNotice.create({
@@ -176,9 +183,17 @@ export class PrismaNotificationRepository implements NotificationRepository, Gro
     body: string | null;
     url: string | null;
     dedupKey: string | null;
+    dedupAliases?: string[];
   }): Promise<NotificationRecord | null> {
+    const { dedupAliases, ...data } = input;
+    if (dedupAliases?.length) {
+      const told = await this.db.notification.count({
+        where: { userId: input.userId, dedupKey: { in: dedupAliases } },
+      });
+      if (told > 0) return null;
+    }
     try {
-      return toRecord(await this.db.notification.create({ data: input }));
+      return toRecord(await this.db.notification.create({ data }));
     } catch (error) {
       // Same person + same dedup key: already told.
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null;

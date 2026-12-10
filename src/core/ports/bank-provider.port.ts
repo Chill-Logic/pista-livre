@@ -55,8 +55,9 @@ export interface BankProvider {
   getPixInWebhook(): Promise<{ url: string | null; hasKey: boolean }>;
 
   /**
-   * Extract how many pix were received from an inbound pix-recebimento callback.
-   * Never throws; a malformed body yields 0.
+   * Extract how many pix were received from an inbound pix-recebimento callback,
+   * with their endToEndIds (to know when each shows up in the statement).
+   * Never throws; a malformed body yields 0 and no ids.
    */
-  parsePixReceivedWebhook(rawBody: string): Promise<{ received: number }>;
+  parsePixReceivedWebhook(rawBody: string): Promise<{ received: number; endToEndIds: string[] }>;
 }

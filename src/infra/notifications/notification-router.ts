@@ -23,6 +23,15 @@ export const MAINTENANCE_REQUEST_NOTICE_DELAY_MS = 8_000;
 /** Time for the portal to send the request's receipts before the notice counts them. */
 export const REIMBURSEMENT_NOTICE_DELAY_MS = 45_000;
 
+/**
+ * After an Inter pix webhook: when to look at the statement again (ms after
+ * the webhook), until every pix of the webhook shows up there. The webhook
+ * body has no payer name and the line only exists once the "extrato
+ * completo" has it, which lags the webhook by seconds to a couple of
+ * minutes. Past the last try, the 30-min job still catches it.
+ */
+export const BANK_CHECK_DELAYS_MS = [10_000, 30_000, 60_000, 120_000, 300_000];
+
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -241,15 +250,22 @@ export class NotificationRouter {
         body: `${s.customer.name}: pix de ${money(s.credit.amount)} — confira e dê baixa.`,
         url: GESTAO.finance,
         dedupKey: `recon:${s.credit.key}`,
+        // Told before Dec/2026 under the line's old composite key: not again.
+        dedupAliases: s.credit.legacyKey ? [`recon:${s.credit.legacyKey}`] : [],
       });
     }
     return delivered;
   }
 
-  /** "Transação recebida" / "Transação enviada": each line of today's Inter statement, once. */
-  async checkBankCredits(): Promise<number> {
+  /**
+   * "Transação recebida" / "Transação enviada": each line of today's Inter
+   * statement, once. Returns the endToEndIds seen (the webhook waits for its
+   * own pix to show up).
+   */
+  async checkBankCredits(): Promise<{ delivered: number; seen: Set<string> }> {
     const lines = await this.reconciliation().todayMovements();
-    const keyOf = (c: (typeof lines)[number]) => `${c.direction === "in" ? "credit" : "debit"}:${c.key}`;
+    const prefix = (c: (typeof lines)[number]) => (c.direction === "in" ? "credit" : "debit");
+    const keyOf = (c: (typeof lines)[number]) => `${prefix(c)}:${c.key}`;
     // First round in a group: today's lines count as told (no flood of the whole day).
     await this.notifications.primeGroupOnce("bank", lines.map(keyOf));
     let delivered = 0;
@@ -262,30 +278,55 @@ export class NotificationRouter {
         body: `${who}: ${c.pix ? "pix de " : ""}${money(c.amount)}${c.pix ? "" : incoming ? " recebidos" : " enviados"}.`,
         url: GESTAO.finance,
         dedupKey: keyOf(c),
+        // The same line told under its old composite key (before Dec/2026).
+        dedupAliases: c.legacyKey ? [`${prefix(c)}:${c.legacyKey}`] : [],
       });
     }
-    return delivered;
+    return { delivered, seen: new Set(lines.flatMap((c) => (c.endToEndId ? [c.endToEndId] : []))) };
   }
 
   /**
-   * The Inter told us a pix landed: check the statement now and again a bit
-   * later (the "extrato completo" can lag the webhook). Debounced: a burst of
-   * webhooks schedules one round.
+   * The Inter told us a pix landed: look at the statement until that pix is
+   * there, then tell. The webhook body has no payer name, and the line (with
+   * its stable key) only exists once the "extrato completo" has it — it lags
+   * the webhook by seconds to minutes. So instead of guessing two fixed
+   * moments, each round checks whether the webhook's endToEndIds already show
+   * up and stops as soon as they all do (`BANK_CHECK_DELAYS_MS`). Without
+   * endToEndIds (an unexpected body) it does two rounds, as before.
+   * Debounced: webhooks in a burst join the round already scheduled.
    */
-  scheduleBankCheck(): void {
-    const g = globalThis as unknown as { __bankCheckTimer?: ReturnType<typeof setTimeout> };
-    if (g.__bankCheckTimer) return;
-    const run = async () => {
-      await this.checkBankCredits().catch((e: unknown) => console.warn("[notifications] transação recebida:", String(e)));
+  scheduleBankCheck(endToEndIds: string[] = []): void {
+    const g = globalThis as unknown as { __bankCheck?: BankCheckState };
+    const state = (g.__bankCheck ??= { pending: new Set(), attempt: 0, timer: null, blind: 0 });
+    for (const id of endToEndIds) state.pending.add(id);
+    if (endToEndIds.length === 0) state.blind = Math.max(state.blind, 2);
+    if (state.timer) return;
+    state.attempt = 0;
+
+    const round = async () => {
+      state.timer = null;
+      let seen = new Set<string>();
+      try {
+        seen = (await this.checkBankCredits()).seen;
+      } catch (e) {
+        console.warn("[notifications] transação recebida:", String(e));
+      }
       await this.checkReconciliation().catch((e: unknown) => console.warn("[notifications] pix para conciliar:", String(e)));
+      for (const id of seen) state.pending.delete(id);
+      state.blind = Math.max(0, state.blind - 1);
+      state.attempt += 1;
+      const next = BANK_CHECK_DELAYS_MS[state.attempt];
+      if ((state.pending.size > 0 || state.blind > 0) && next !== undefined) {
+        state.timer = setTimeout(() => void round(), next - BANK_CHECK_DELAYS_MS[state.attempt - 1]);
+        return;
+      }
+      if (state.pending.size > 0) {
+        console.warn(`[notifications] ${state.pending.size} pix do webhook ainda fora do extrato; o job de 30 min confere.`);
+      }
+      state.pending.clear();
+      state.blind = 0;
     };
-    g.__bankCheckTimer = setTimeout(() => {
-      void run();
-      setTimeout(() => {
-        g.__bankCheckTimer = undefined;
-        void run();
-      }, 90_000);
-    }, 15_000);
+    state.timer = setTimeout(() => void round(), BANK_CHECK_DELAYS_MS[0]);
   }
 
   /** "Reembolso pedido": who, which rental/vehicle, how much, why, how many files, linked or not. */
@@ -569,4 +610,14 @@ export class NotificationRouter {
     });
     return r ? { customer: r.customer?.name ?? "cliente", vehicle: r.vehicle?.plate ?? "veículo" } : null;
   }
+}
+
+/** The pending check after Inter pix webhooks (globalThis: one per process, across module graphs). */
+interface BankCheckState {
+  /** endToEndIds of webhook pix not yet seen in the statement. */
+  pending: Set<string>;
+  attempt: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** Rounds still owed to a webhook without endToEndIds. */
+  blind: number;
 }
