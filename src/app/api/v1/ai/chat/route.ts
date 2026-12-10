@@ -7,21 +7,21 @@ import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
 import { sanitizeContractHtml } from "@/infra/ai/llm-contract-assistant.adapter";
 import { container } from "@/infra/container";
 import { type AiPendingActionView, cancelAction, confirmAction, pendingWithForm } from "@/lib/ai-tools/actions";
-import { type AiToolOutcome, runAiTool } from "@/lib/ai-tools/runner";
+import { runAiTool } from "@/lib/ai-tools/runner";
 import {
-  CANCEL_PENDING_TOOL,
-  CONFIRM_PENDING_TOOL,
   choicesAsText,
   conversationKeyOf,
   decidedActionsContext,
-  mayDecideFor,
   noticeRefsContext,
-  pendingActionTools,
-  pendingActionsContext,
-  pendingIdFrom,
   quotedMessageContext,
   whatsappRules,
 } from "@/lib/ai-tools/whatsapp-surface";
+import {
+  approvalFooter,
+  approvalReply,
+  decideApproval,
+  discardedActionsContext,
+} from "@/lib/ai-tools/whatsapp-approval";
 import { apiErrorResponse, apiRoute, preflight, resolveStaffOrServiceCaller } from "@/lib/api-v1";
 import { customerModeFor } from "@/lib/support/customer-mode";
 import { handleCustomerChat } from "@/lib/support/support-chat";
@@ -400,13 +400,14 @@ export const POST = apiRoute(async (req) => {
   const meta = requestMeta(req);
   const page = typeof body.page === "string" ? body.page.slice(0, 200) : "";
   const conversation = await withAttachments(readHistory(body.history), attachmentIds);
-  // What waits for a "sim": in private, what this person asked; in a group,
-  // what anyone asked in THIS group that this person may decide (same level
-  // or above, tool granted to them too).
-  const pending = surface === "whatsapp" ? await decidablePending(staff, conversationKey, allowed) : [];
-  // A group message that only continues the conversation never approves (a
-  // "sim" to a colleague mustn't run anything): reply to the bot or call it.
-  const canDecide = addressed;
+  // WhatsApp approvals are decided HERE, never by the model: only this
+  // person's own pending writes, and only by this — their next — message
+  // being an exact "sim" (or the code under the preview). Whatever else they
+  // say discards them ("pronto, pode montar" once recorded a maintenance).
+  const pending = surface === "whatsapp" ? await ownPending(staff, conversationKey) : [];
+  const approval = decideApproval(message, pending, { userId: staff.id }, new Date(), repliedTo);
+  const approved = await runApproved(approval.confirm, pending, staff, allowed, meta);
+  const discarded = await discardPending(approval.discard, pending, staff.id, meta);
   const decided = surface === "whatsapp" ? await recentlyDecided(staff, conversationKey) : [];
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
@@ -428,7 +429,7 @@ export const POST = apiRoute(async (req) => {
       ? `Arquivos do WhatsApp que não deu para ler (diga isso se forem necessários): ${whatsappFiles.skipped.join("; ")}.`
       : "",
     decidedActionsContext(decided),
-    pendingActionsContext(pending, { canDecide, repliedTo }),
+    discardedActionsContext(discarded),
     partnerContractId && `Contrato de parceiro aberto: id ${partnerContractId} (use ver_contrato_de_parceiro se tiver).`,
     rentalId && `Locação aberta: id ${rentalId}.`,
     draft && `O contrato aberto no editor é o rascunho ${draft.id}: edite-o sem passar rascunho_id.`,
@@ -439,43 +440,10 @@ export const POST = apiRoute(async (req) => {
     .join(" ");
 
   const titles = new Map(tools.map((t) => [t.name, t.title]));
-  /**
-   * WhatsApp: the person approved (or refused) by talking. Only an action of the
-   * list above — this person's, asked through this app, pending, unexpired —
-   * and `confirmAction` checks all of it again (and runs it at most once).
-   */
-  const decidePending = async (name: string, input: unknown): Promise<AiToolOutcome> => {
-    const actionId = pendingIdFrom(input, pending);
-    if (!actionId) {
-      return { ok: false, result: null, content: "Esse acao_id não está entre as ações aguardando a aprovação desta pessoa." };
-    }
-    const onBehalf = conversationKey ? { conversationKey, approverRole: staff.role } : undefined;
-    try {
-      if (name === CANCEL_PENDING_TOOL) {
-        await cancelAction(actionId, staff.id, meta, onBehalf);
-        return { ok: true, result: { cancelada: true }, content: JSON.stringify({ cancelada: true, nada_foi_feito: true }) };
-      }
-      const done = await confirmAction(
-        { id: actionId },
-        { channel: "chat", userId: staff.id, clientId: staff.clientId, allowed },
-        meta,
-        { onBehalf },
-      );
-      return {
-        ok: true,
-        result: done.result,
-        content: JSON.stringify({
-          feito: true,
-          resumo: done.summary,
-          resultado: done.result,
-          ...(done.requestedBy ? { pedida_por: done.requestedBy, aprovada_por: staff.name } : {}),
-        }),
-      };
-    } catch (e) {
-      return { ok: false, result: null, content: isDomainError(e) ? e.message : "Não consegui concluir a ação." };
-    }
-  };
   const work = async (emit: (event: ChatEvent) => void) => {
+  // The message was the confirmation: the backend ran the actions; the reply
+  // is fixed (no model call, nothing it could add or misread).
+  if (approved.length > 0) return approvalResponse(approved, html, staff, meta, message, started);
   let call = 0;
   // In parallel with the answer: did the person ask where the data is, or to
   // be guided? (any wording — the model reads the intent; billed like the chat)
@@ -497,12 +465,8 @@ export const POST = apiRoute(async (req) => {
     attachments: conversation.attachments,
     tools: [
       ...tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
-      ...(pending.length > 0 && canDecide ? pendingActionTools() : []),
     ],
     execute: async (name, input) => {
-      if (name === CONFIRM_PENDING_TOOL || name === CANCEL_PENDING_TOOL) {
-        return decidePending(name, input);
-      }
       const id = String(++call);
       emit({ type: "tool", id, tool: name, title: titles.get(name) ?? name, status: "running" });
       const outcome = await runAiTool(name, input, ctx, allowed, meta);
@@ -596,8 +560,13 @@ export const POST = apiRoute(async (req) => {
     /** Options the AI offered as buttons (a click sends the option's text). */
     choices: confirmation?.choices ?? choicesOffered(reads),
   };
-  // No buttons on WhatsApp: the options go numbered in the text itself.
-  if (surface === "whatsapp") response.reply = choicesAsText(response.reply, response.choices);
+  // No buttons on WhatsApp: the options go numbered in the text itself, and
+  // how to confirm a proposed write is said in fixed words under the reply.
+  if (surface === "whatsapp") {
+    response.reply = choicesAsText(response.reply, response.choices);
+    const footer = approvalFooter(confirmation ? [] : actions);
+    if (footer) response.reply = [response.reply, footer].filter(Boolean).join("\n\n");
+  }
   await container.aiPermissions.audit({
     channel: "chat",
     method: "message",
@@ -658,45 +627,102 @@ export const POST = apiRoute(async (req) => {
 });
 
 /**
- * The pending writes this message may decide. Private (no group): the
- * person's own, as always. Group: anyone's asked in this group, when the
- * person may decide for them (`mayDecideFor`) and holds the tool too — the
- * same rules `confirmAction` checks again.
+ * The pending writes this WhatsApp message may decide: only the sender's own,
+ * asked through this same app, in this same conversation (a group, or the
+ * private chat), pending and unexpired. Someone else's message never decides.
  */
-async function decidablePending(
-  staff: { id: string; role: string; clientId: string | null },
-  conversationKey: string | null,
-  allowed: ReadonlySet<string>,
-) {
-  const select = { id: true, summary: true, expiresAt: true, createdAt: true, userId: true, tool: true };
-  const live = { status: "PENDING", expiresAt: { gt: new Date() } };
-  if (!conversationKey) {
-    const rows = await prisma.aiPendingAction.findMany({
-      where: { ...live, userId: staff.id, clientId: staff.clientId },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-      select,
-    });
-    return rows.map((r) => ({ ...r, requestedBy: null }));
-  }
-  const rows = await prisma.aiPendingAction.findMany({
-    where: { ...live, conversationKey },
+async function ownPending(staff: { id: string; clientId: string | null }, conversationKey: string | null) {
+  return prisma.aiPendingAction.findMany({
+    where: {
+      status: "PENDING",
+      expiresAt: { gt: new Date() },
+      userId: staff.id,
+      clientId: staff.clientId,
+      conversationKey: conversationKey ?? null,
+    },
     orderBy: { createdAt: "desc" },
     take: 10,
-    select,
+    select: { id: true, summary: true, expiresAt: true, createdAt: true, userId: true, tool: true },
   });
-  const people = await prisma.user.findMany({
-    where: { id: { in: [...new Set(rows.map((r) => r.userId))] } },
-    select: { id: true, name: true, role: true },
+}
+
+type PendingRow = Awaited<ReturnType<typeof ownPending>>[number];
+type ApprovedRun = { id: string; summary: string; ok: boolean; error?: string };
+
+/** Runs the actions this message confirmed (`confirmAction` checks everything again). */
+async function runApproved(
+  ids: string[],
+  pending: PendingRow[],
+  staff: { id: string; clientId: string | null },
+  allowed: ReadonlySet<string>,
+  meta: ReturnType<typeof requestMeta>,
+): Promise<ApprovedRun[]> {
+  const out: ApprovedRun[] = [];
+  for (const id of ids) {
+    const row = pending.find((p) => p.id === id);
+    if (!row) continue;
+    try {
+      const done = await confirmAction({ id }, { channel: "chat", userId: staff.id, clientId: staff.clientId, allowed }, meta);
+      out.push({ id, summary: done.summary, ok: true });
+    } catch (e) {
+      out.push({ id, summary: row.summary, ok: false, error: isDomainError(e) ? e.message : "erro inesperado" });
+    }
+  }
+  return out;
+}
+
+/** The person's next message did not confirm these: they are discarded. */
+async function discardPending(
+  ids: string[],
+  pending: PendingRow[],
+  userId: string,
+  meta: ReturnType<typeof requestMeta>,
+): Promise<string[]> {
+  const summaries: string[] = [];
+  for (const id of ids) {
+    try {
+      await cancelAction(id, userId, meta);
+      summaries.push(pending.find((p) => p.id === id)?.summary ?? "");
+    } catch {
+      // Already decided by a parallel request: nothing left to discard.
+    }
+  }
+  return summaries.filter(Boolean);
+}
+
+/** The reply when the message was the confirmation: fixed text, audited like any answer. */
+async function approvalResponse(
+  approved: ApprovedRun[],
+  html: string,
+  staff: { id: string; clientId: string | null },
+  meta: ReturnType<typeof requestMeta>,
+  message: string,
+  started: number,
+) {
+  const reply = approvalReply(approved);
+  await container.aiPermissions.audit({
+    channel: "chat",
+    method: "message",
+    userId: staff.id,
+    clientId: staff.clientId,
+    ...meta,
+    input: { message, aprovacao: approved.map((a) => a.id) },
+    output: { reply },
+    ok: approved.every((a) => a.ok),
+    durationMs: Date.now() - started,
   });
-  const byId = new Map(people.map((p) => [p.id, p]));
-  return rows
-    .filter((r) => {
-      const requester = byId.get(r.userId);
-      return !!requester && allowed.has(r.tool) && mayDecideFor(staff, requester, true);
-    })
-    .slice(0, 5)
-    .map((r) => ({ ...r, requestedBy: r.userId === staff.id ? null : (byId.get(r.userId)?.name ?? null) }));
+  return {
+    reply,
+    html,
+    changed: false,
+    steps: [],
+    actions: [],
+    stopReason: "end_turn",
+    draft: null,
+    sources: [],
+    offerSources: false,
+    choices: null,
+  };
 }
 
 /**

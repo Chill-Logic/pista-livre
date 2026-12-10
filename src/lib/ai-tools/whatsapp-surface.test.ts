@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  CANCEL_PENDING_TOOL,
-  CONFIRM_PENDING_TOOL,
   chatIdOfConversationKey,
   choicesAsText,
   conversationKeyOf,
   decidedActionsContext,
   groupReadScope,
   mayDecideFor,
-  pendingActionTools,
-  pendingActionsContext,
-  pendingIdFrom,
   quotedMessageContext,
   whatsappRules,
 } from "./whatsapp-surface";
@@ -19,48 +14,12 @@ import { noticeRefsContext } from "./whatsapp-surface";
 
 const at = (iso: string) => new Date(iso);
 
-describe("WhatsApp: ações aprovadas conversando", () => {
-  it("sem pendência, nada no contexto", () => {
-    assert.equal(pendingActionsContext([]), "");
-  });
-
-  it("lista as pendências da pessoa com o horário de Brasília e ensina a decidir", () => {
-    const text = pendingActionsContext([
-      {
-        id: "a1",
-        summary: "Lançar débito de R$ 150,00 para Fulano",
-        createdAt: at("2026-11-20T13:00:00Z"),
-        expiresAt: at("2026-11-20T13:10:00Z"),
-      },
-    ]);
-    assert.match(text, /acao_id a1: Lançar débito de R\$ 150,00 para Fulano/);
-    assert.match(text, /pedida às 10:00, vale até 10:10/);
-    assert.match(text, new RegExp(CONFIRM_PENDING_TOOL));
-    assert.match(text, new RegExp(CANCEL_PENDING_TOOL));
-    assert.match(text, /manda bala/);
-    // "100 reais" answering the preview is a change: cancel and re-propose in the same reply.
-    assert.match(text, /mesmo que venha só o dado/);
-    assert.match(text, /NA MESMA resposta, chame de novo a ferramenta/);
-  });
-
-  it("as duas ferramentas pedem o acao_id", () => {
-    const tools = pendingActionTools();
-    assert.deepEqual(tools.map((t) => t.name), [CONFIRM_PENDING_TOOL, CANCEL_PENDING_TOOL]);
-    for (const t of tools) assert.deepEqual(t.inputSchema.required, ["acao_id"]);
-  });
-
-  it("só aceita um acao_id que está na lista da pessoa", () => {
-    const pending = [{ id: "a1" }, { id: "a2" }];
-    assert.equal(pendingIdFrom({ acao_id: "a2" }, pending), "a2");
-    assert.equal(pendingIdFrom({ acao_id: "de-outra-pessoa" }, pending), null);
-    assert.equal(pendingIdFrom({}, pending), null);
-    assert.equal(pendingIdFrom(null, pending), null);
-  });
-
-  it("as regras do canal mandam aprovar conversando, não na tela", () => {
+describe("WhatsApp: regras do canal", () => {
+  it("as regras do canal não ensinam a confirmar (quem decide é o sistema)", () => {
     const rules = whatsappRules("Jhonathan");
     assert.match(rules, /falando com Jhonathan/);
-    assert.match(rules, /aprova AQUI, conversando/);
+    assert.match(rules, /o sistema acrescenta embaixo, sozinho, como confirmar/);
+    assert.doesNotMatch(rules, /manda bala/);
     assert.doesNotMatch(rules, /confirmar no sistema/);
     assert.match(rules, /não repita a pergunta/);
     assert.match(rules, /Nunca sugira outra pessoa/);
@@ -145,29 +104,6 @@ describe("WhatsApp: decidir no lugar de quem pediu", () => {
     assert.equal(conversationKeyOf("app1", undefined), null);
   });
 
-  it("no grupo, a lista diz quem pediu, marca a proposta respondida e pede os dois nomes", () => {
-    const text = pendingActionsContext(
-      [
-        { id: "a1", summary: "Anotar no cliente Fulano", requestedBy: "Jhonathan", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") },
-        { id: "a2", summary: "Lançar débito", requestedBy: null, createdAt: at("2026-11-21T13:01:00Z"), expiresAt: at("2026-11-21T13:11:00Z") },
-      ],
-      { repliedTo: ["a1"] },
-    );
-    assert.match(text, /NESTE GRUPO/);
-    assert.match(text, /acao_id a1: Anotar no cliente Fulano \(pedida por Jhonathan às 10:00/);
-    assert.match(text, /acao_id a1.*← a mensagem de agora responde a esta proposta/);
-    assert.doesNotMatch(text, /acao_id a2.*← a mensagem/);
-    assert.match(text, /Pedido por Fulano, aprovado por Beltrano/);
-  });
-
-  it("mensagem que só continua a conversa no grupo não decide", () => {
-    const text = pendingActionsContext(
-      [{ id: "a1", summary: "Anotar", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") }],
-      { canDecide: false },
-    );
-    assert.match(text, /NÃO PODE APROVAR/);
-    assert.doesNotMatch(text, new RegExp(CONFIRM_PENDING_TOOL));
-  });
 });
 
 describe("WhatsApp: o que já foi decidido na conversa", () => {
@@ -187,14 +123,6 @@ describe("WhatsApp: o que já foi decidido na conversa", () => {
     assert.match(text, /Abonar dia — CANCELADA às 00:31$/m);
   });
 
-  it("a mensagem que não pode decidir manda responder à proposta", () => {
-    const text = pendingActionsContext(
-      [{ id: "a1", summary: "Anotar", createdAt: at("2026-11-21T13:00:00Z"), expiresAt: at("2026-11-21T13:10:00Z") }],
-      { canDecide: false },
-    );
-    assert.match(text, /NÃO PODE APROVAR NEM RECUSAR/);
-    assert.match(text, /Não diga que entendeu como aprovação/);
-  });
 });
 
 describe("WhatsApp: ler grupos sem vazar para quem lê a resposta", () => {
