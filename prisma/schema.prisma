@@ -2990,3 +2990,21 @@ model SupportTicketEvent {
   @@index([ticketId, createdAt])
   @@map("support_ticket_events")
 }
+
+/// Short-lived request keys shared by every instance (they used to live in
+/// process memory and vanished on restart): `Idempotency-Key` of v1 writes
+/// (`kind` IDEMPOTENCY, `status` null while the first request runs, then the
+/// stored response) and service-app signatures already used (`kind`
+/// SIGNATURE, replay guard). Expired rows are swept by the jobs.
+model RequestKey {
+  key         String   @id
+  kind        String
+  status      Int?
+  body        String?
+  contentType String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+
+  @@index([expiresAt])
+  @@map("request_keys")
+}

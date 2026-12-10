@@ -7,6 +7,7 @@ import { setSocketServer } from "./src/infra/events/socket-registry";
 import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 import { runNotificationsJob } from "./src/infra/jobs/notifications.job";
+import { withJobLock } from "./src/infra/jobs/job-lock";
 import { container } from "./src/infra/container";
 
 const dev = env.NODE_ENV !== "production";
@@ -76,11 +77,13 @@ async function main() {
   // re-runs are harmless. De hora em hora porque em cobrança DIÁRIA o cliente
   // precisa do pix cedo — de 6 em 6h a cobrança do dia podia nascer à noite.
   // Only ACTIVE rentals with auto-billing enabled are touched.
+  // Every periodic job runs under a Postgres advisory lock: with two instances
+  // (or a deploy overlapping the old container) only one runs each tick.
   const runBilling = () =>
-    runRentBillingJob()
-      .then((r) =>
-        console.log(`[rent-billing] created=${r.created} skipped=${r.skipped}`),
-      )
+    withJobLock("rent-billing", runRentBillingJob)
+      .then((r) => {
+        if (r) console.log(`[rent-billing] created=${r.created} skipped=${r.skipped}`);
+      })
       .catch((error) => console.error("[rent-billing] failed:", error));
   // O primeiro tick espera o boot passar: migrate deploy, seeds e o backfill de
   // criptografia rodam juntos e são o pico de memória do container.
@@ -93,11 +96,13 @@ async function main() {
   // overdue) and pulls the text of new PDF receipts/invoices first.
   const runSearch = async () => {
     try {
-      const pdfs = await container.documentTexts.run();
-      const r = await container.searchIndex.sync();
-      if (r.written || r.removed || pdfs) {
-        console.log(`[search] pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
-      }
+      await withJobLock("search", async () => {
+        const pdfs = await container.documentTexts.run();
+        const r = await container.searchIndex.sync();
+        if (r.written || r.removed || pdfs) {
+          console.log(`[search] pdfs=${pdfs} written=${r.written} removed=${r.removed} total=${r.total} ${r.ms}ms`);
+        }
+      });
     } catch (error) {
       console.error("[search] sync failed:", error);
     }
@@ -108,9 +113,9 @@ async function main() {
   // Notifications: the daily digest (once a day, at the admin's hour in
   // Brasília) and new "Pix para conciliar" suggestions. Every 10 minutes.
   const runNotifications = () =>
-    runNotificationsJob()
+    withJobLock("notifications", () => runNotificationsJob())
       .then((r) => {
-        if (r.digest || r.pix || r.overdue) console.log(`[notifications] digest=${r.digest} pix=${r.pix} overdue=${r.overdue}`);
+        if (r && (r.digest || r.pix || r.overdue)) console.log(`[notifications] digest=${r.digest} pix=${r.pix} overdue=${r.overdue}`);
       })
       .catch((error) => console.error("[notifications] failed:", error));
   setTimeout(runNotifications, 60_000);

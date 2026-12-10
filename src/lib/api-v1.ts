@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { claimRequestKey } from "@/infra/http/request-keys";
 import { z, ZodError } from "zod";
 import {
   DomainError,
@@ -300,17 +301,12 @@ export type ActingStaff = StaffSession & {
 };
 
 /**
- * Signatures already used (replay guard), kept on `globalThis` (one process on
- * Railway; the route graphs don't share module scope).
+ * Signatures already used (replay guard), in Postgres so a captured request
+ * can't be replayed after a restart or against another instance. A signature
+ * is claimed once for twice its validity window.
  */
-const usedSignatures: Map<string, number> = ((globalThis as { __plUsedSignatures?: Map<string, number> })
-  .__plUsedSignatures ??= new Map());
-
-function claimSignature(signature: string, now: number): boolean {
-  for (const [sig, expires] of usedSignatures) if (expires < now) usedSignatures.delete(sig);
-  if (usedSignatures.has(signature)) return false;
-  usedSignatures.set(signature, now + SIGNATURE_MAX_AGE_MS * 2);
-  return true;
+async function claimSignature(signature: string, now: number): Promise<boolean> {
+  return claimRequestKey(`sig:${signature}`, "SIGNATURE", new Date(now + SIGNATURE_MAX_AGE_MS * 2));
 }
 
 /**
@@ -348,7 +344,7 @@ export async function verifyServiceRequest(req: Request): Promise<{ clientId: st
   );
   if (check === "expired") throw new UnauthorizedError("Assinatura expirada (confira o relógio do servidor)");
   if (check !== "ok") throw new UnauthorizedError("Assinatura inválida");
-  if (!claimSignature(signature, now)) throw new UnauthorizedError("Pedido repetido");
+  if (!(await claimSignature(signature, now))) throw new UnauthorizedError("Pedido repetido");
   return { clientId, phone };
 }
 
