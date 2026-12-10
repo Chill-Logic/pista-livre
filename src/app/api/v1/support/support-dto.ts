@@ -10,7 +10,8 @@ import { NotFoundError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { RENTAL_STATUS_LABELS } from "@/lib/labels";
-import { canSee, visibleToWhere } from "@/lib/support/tickets";
+import { canAct, canSee, visibleToWhere, type SupportViewer } from "@/lib/support/tickets";
+import { ConflictError } from "@/core/shared/errors";
 
 /** The event types as the timeline says them. */
 const EVENT_LABEL: Record<string, string> = {
@@ -27,6 +28,8 @@ const EVENT_LABEL: Record<string, string> = {
 
 export const STATUS_FILTERS: Record<string, Prisma.SupportTicketWhereInput> = {
   waiting: { status: "WAITING_TEAM" },
+  // "Meus atendimentos": mine, or taken from the bot's phone (nobody's in particular).
+  // Filled per viewer in `statusFilter` (an admin sees everyone's HUMAN ones under "Todos").
   human: { status: "HUMAN" },
   // Everything the Estagiário handled on its own (open with it, or closed without
   // anyone of the team taking it): visible to the whole team, to evaluate it.
@@ -35,6 +38,12 @@ export const STATUS_FILTERS: Record<string, Prisma.SupportTicketWhereInput> = {
   open: { status: { not: "CLOSED" } },
   all: {},
 };
+
+/** The tab's filter for this person ("Meus atendimentos" = theirs, even for an admin). */
+export function statusFilter(key: string, viewerId: string): Prisma.SupportTicketWhereInput {
+  if (key === "human") return { status: "HUMAN", OR: [{ assignedUserId: viewerId }, { assignedUserId: null }] };
+  return STATUS_FILTERS[key] ?? STATUS_FILTERS.open;
+}
 
 const topicsOf = (keys: string[]) => keys.map((topic) => ({ topic, label: SUPPORT_TOPICS[topic] ?? topic }));
 
@@ -98,15 +107,24 @@ export async function toListItems(tickets: SupportTicket[]) {
   });
 }
 
-/** One ticket for whoever is looking: someone else's assumed ticket doesn't exist for them. */
-export async function visibleTicket(id: string, userId: string) {
+/** One ticket for whoever is looking: someone else's assumed ticket doesn't exist for them (an admin sees it). */
+export async function visibleTicket(id: string, viewer: SupportViewer) {
   const ticket = await prisma.supportTicket.findUnique({ where: { id } });
-  if (!ticket || !canSee(ticket, userId)) throw new NotFoundError("SupportTicket", id);
+  if (!ticket || !canSee(ticket, viewer)) throw new NotFoundError("SupportTicket", id);
+  return ticket;
+}
+
+/** A ticket this person may act on: visible AND not someone else's (an admin only reads those). */
+export async function actionableTicket(id: string, viewer: SupportViewer) {
+  const ticket = await visibleTicket(id, viewer);
+  if (!canAct(ticket, viewer.id)) {
+    throw new ConflictError("Este atendimento está com outra pessoa da equipe: você pode ler, mas só quem assumiu responde.");
+  }
   return ticket;
 }
 
 /** The open conversation: messages (with files), timeline, the customer's rentals and earlier tickets. */
-export async function toDetail(ticket: SupportTicket, userId: string) {
+export async function toDetail(ticket: SupportTicket, viewer: SupportViewer) {
   const [item] = await toListItems([ticket]);
   const [messages, events, docs] = await Promise.all([
     prisma.supportMessage.findMany({ where: { ticketId: ticket.id }, orderBy: { createdAt: "asc" }, take: 500 }),
@@ -121,13 +139,15 @@ export async function toDetail(ticket: SupportTicket, userId: string) {
   ]);
   const rentals = ticket.customerId ? await container.rentals.listByCustomer(ticket.customerId) : [];
   const previous = await prisma.supportTicket.findMany({
-    where: { AND: [{ chatId: ticket.chatId, id: { not: ticket.id } }, visibleToWhere(userId)] },
+    where: { AND: [{ chatId: ticket.chatId, id: { not: ticket.id } }, visibleToWhere(viewer)] },
     orderBy: { openedAt: "desc" },
     take: 10,
     select: { id: true, protocol: true, status: true, openedAt: true, closedAt: true },
   });
   return {
     ...item,
+    /** Someone else's (an admin looking): read only — no reply box, no actions. */
+    readOnly: !canAct(ticket, viewer.id),
     firstBotReplyAt: ticket.firstBotReplyAt,
     assignedAt: ticket.assignedAt,
     firstStaffReplyAt: ticket.firstStaffReplyAt,

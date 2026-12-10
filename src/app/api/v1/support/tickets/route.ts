@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { visibleToWhere } from "@/lib/support/tickets";
-import { STATUS_FILTERS, toListItems } from "../support-dto";
+import { statusFilter, toListItems } from "../support-dto";
 
 export const OPTIONS = preflight;
 
@@ -11,7 +11,7 @@ export const OPTIONS = preflight;
  * GET /api/v1/support/tickets?status=open|waiting|human|bot|closed|all&q=&page=&pageSize=
  * → {items, total, counts}. Only what this person may see: unassigned tickets
  * and their own (someone else's assumed ticket is private to them — owner's
- * decision, 09/12). Waiting ones oldest-asked first; the rest newest first.
+ * decision, 09/12); an ADMIN sees all (10/12), reading others' only. Waiting ones oldest-asked first; the rest newest first.
  * `q` = protocol, phone, WhatsApp name or customer name.
  */
 export const GET = apiRoute(async (req) => {
@@ -21,7 +21,7 @@ export const GET = apiRoute(async (req) => {
   const q = (url.searchParams.get("q") ?? "").trim().slice(0, 80);
   const page = Math.max(1, Number(url.searchParams.get("page")) || 1);
   const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get("pageSize")) || 30));
-  const visible = visibleToWhere(staff.id);
+  const visible = visibleToWhere(staff);
   const digits = q.replace(/\D/g, "");
   const customerIds = q
     ? (
@@ -42,10 +42,10 @@ export const GET = apiRoute(async (req) => {
         ],
       }
     : null;
-  const filter = STATUS_FILTERS[status] ?? STATUS_FILTERS.open;
+  const filter = statusFilter(status, staff.id);
   const where: Prisma.SupportTicketWhereInput = { AND: [visible, filter, ...(search ? [search] : [])] };
   const countFor = (key: string) =>
-    prisma.supportTicket.count({ where: { AND: [visible, STATUS_FILTERS[key], ...(search ? [search] : [])] } });
+    prisma.supportTicket.count({ where: { AND: [visible, statusFilter(key, staff.id), ...(search ? [search] : [])] } });
   const [rows, total, waiting, human, bot, closed, open] = await Promise.all([
     prisma.supportTicket.findMany({
       where,

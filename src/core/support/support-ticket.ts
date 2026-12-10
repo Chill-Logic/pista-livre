@@ -401,3 +401,33 @@ export function unreadCustomerMessageIds(
   }
   return ids.slice(-max);
 }
+
+/** Who is looking at the Atendimento screen. */
+export type SupportViewer = { id: string; role: string };
+
+const isAdmin = (viewer: SupportViewer) => viewer.role === "ADMIN";
+
+/**
+ * Who sees a ticket. Once someone assumed it, it is theirs: the rest of the
+ * team stops seeing it (09/12: "senão vai parecer microgerenciamento").
+ * ADMIN sees every ticket (owner, 10/12) — but only reads someone else's:
+ * see `canAct`. Unassigned ones (with the bot, waiting, or taken from the
+ * bot's phone) are for everyone.
+ */
+export function visibleToWhere(viewer: SupportViewer): { OR?: Array<{ assignedUserId: string | null }> } {
+  if (isAdmin(viewer)) return {};
+  return { OR: [{ assignedUserId: null }, { assignedUserId: viewer.id }] };
+}
+
+export function canSee(ticket: { assignedUserId: string | null }, viewer: SupportViewer): boolean {
+  return isAdmin(viewer) || !ticket.assignedUserId || ticket.assignedUserId === viewer.id;
+}
+
+/**
+ * Acting on a ticket (answer, assume, give back, close, "digitando…", blue
+ * ticks) stays with who holds it: nobody takes over someone else's, not even
+ * an admin, who only reads it.
+ */
+export function canAct(ticket: { assignedUserId: string | null }, userId: string): boolean {
+  return !ticket.assignedUserId || ticket.assignedUserId === userId;
+}

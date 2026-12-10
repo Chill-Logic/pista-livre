@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
-import { staffTyping } from "@/lib/support/tickets";
+import { canAct, staffTyping } from "@/lib/support/tickets";
 import { visibleTicket } from "../../../support-dto";
 
 export const OPTIONS = preflight;
@@ -13,8 +13,8 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  await visibleTicket(id, staff.id);
+  const ticket = await visibleTicket(id, staff);
   const body = (await req.json().catch(() => ({}))) as { typing?: unknown };
-  await staffTyping(id, body.typing !== false);
+  if (canAct(ticket, staff.id)) await staffTyping(id, body.typing !== false);
   return NextResponse.json({ ok: true });
 });

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { returnToBot } from "@/lib/support/tickets";
-import { toDetail, visibleTicket } from "../../../support-dto";
+import { actionableTicket, toDetail } from "../../../support-dto";
 
 export const OPTIONS = preflight;
 
@@ -9,7 +9,7 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  await visibleTicket(id, staff.id);
+  await actionableTicket(id, staff);
   const ticket = await returnToBot(id, staff.id);
-  return NextResponse.json(await toDetail(ticket, staff.id));
+  return NextResponse.json(await toDetail(ticket, staff));
 });

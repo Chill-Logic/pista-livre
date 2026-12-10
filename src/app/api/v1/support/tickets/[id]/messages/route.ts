@@ -4,7 +4,7 @@ import { ValidationError } from "@/core/shared/errors";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { sendStaffMessage } from "@/lib/support/tickets";
-import { toDetail, visibleTicket } from "../../../support-dto";
+import { actionableTicket, toDetail } from "../../../support-dto";
 
 export const OPTIONS = preflight;
 
@@ -17,12 +17,12 @@ export const OPTIONS = preflight;
 export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  await visibleTicket(id, staff.id);
+  await actionableTicket(id, staff);
   const body = (await readJsonBody(req)) as { text?: unknown };
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text) throw new ValidationError("Escreva a mensagem", { text: "Escreva a mensagem" });
   if (text.length > 4000) throw new ValidationError("Mensagem longa demais", { text: "Até 4.000 caracteres" });
   await sendStaffMessage(id, staff.id, text);
   const ticket = await prisma.supportTicket.findUniqueOrThrow({ where: { id } });
-  return NextResponse.json(await toDetail(ticket, staff.id));
+  return NextResponse.json(await toDetail(ticket, staff));
 });

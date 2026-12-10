@@ -12,5 +12,5 @@ export const OPTIONS = preflight;
 export const GET = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { params }) => {
   const staff = await requireBearerStaff(req);
   const { id } = await params;
-  return NextResponse.json(await toDetail(await visibleTicket(id, staff.id), staff.id));
+  return NextResponse.json(await toDetail(await visibleTicket(id, staff), staff));
 });

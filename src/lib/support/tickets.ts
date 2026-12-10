@@ -27,19 +27,7 @@ export type Ticket = SupportTicket;
 
 const ticketUrl = (id: string) => `/gestao/atendimento?id=${id}`;
 
-/**
- * Who sees a ticket. Once someone assumed it, it is theirs alone (list,
- * conversation, history): the rest of the team, admins included, stops seeing
- * it — the owner didn't want it to feel like micromanagement. Unassigned ones
- * (with the bot, waiting, or taken from the bot's phone) are for everyone.
- */
-export function visibleToWhere(userId: string): Prisma.SupportTicketWhereInput {
-  return { OR: [{ assignedUserId: null }, { assignedUserId: userId }] };
-}
-
-export function canSee(ticket: Pick<SupportTicket, "assignedUserId">, userId: string): boolean {
-  return !ticket.assignedUserId || ticket.assignedUserId === userId;
-}
+export { canAct, canSee, visibleToWhere, type SupportViewer } from "@/core/support/support-ticket";
 
 /** The screens (list, open conversation, numbers) reload. */
 function publish(ticket: Pick<SupportTicket, "id" | "status">): void {

@@ -9,6 +9,9 @@ import {
   isGreeting,
   isMenuMessage,
   menuChoice,
+  canAct,
+  canSee,
+  visibleToWhere,
   asksForTeam,
   withNumberedMenu,
   menuText,
@@ -265,5 +268,27 @@ describe("unreadCustomerMessageIds", () => {
 
   it("no máximo as últimas `max`", () => {
     assert.deepEqual(unreadCustomerMessageIds([c("A"), c("B"), c("C")], 2), ["B", "C"]);
+  });
+});
+
+describe("quem vê e quem age no atendimento", () => {
+  const karina = { id: "karina", role: "AGENT" };
+  const admin = { id: "jhonathan", role: "ADMIN" };
+  const deKarina = { assignedUserId: "karina" };
+  const livre = { assignedUserId: null };
+
+  it("assumido é de quem assumiu; o ADMIN vê todos", () => {
+    assert.equal(canSee(deKarina, karina), true);
+    assert.equal(canSee(deKarina, { id: "leo", role: "AGENT" }), false);
+    assert.equal(canSee(deKarina, admin), true);
+    assert.equal(canSee(livre, { id: "leo", role: "AGENT" }), true);
+    assert.deepEqual(visibleToWhere(admin), {});
+    assert.deepEqual(visibleToWhere(karina), { OR: [{ assignedUserId: null }, { assignedUserId: "karina" }] });
+  });
+
+  it("o ADMIN só lê o de outra pessoa: responder, assumir e encerrar ficam com quem assumiu", () => {
+    assert.equal(canAct(deKarina, "jhonathan"), false);
+    assert.equal(canAct(deKarina, "karina"), true);
+    assert.equal(canAct(livre, "jhonathan"), true);
   });
 });
