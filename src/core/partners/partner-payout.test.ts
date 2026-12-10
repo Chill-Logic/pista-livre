@@ -233,7 +233,7 @@ describe("partnerPayoutStatement — SHARE", () => {
 });
 
 describe("períodos de cada locação", () => {
-  it("o caso real do Daniel: pagos de 14/11 a 27/11, ainda não vencidos de 28 a 30/11", () => {
+  it("o caso real do Daniel: pagos de 14/11 a 27/11; 28 a 30/11 previstos para dezembro (a cobrança vence lá)", () => {
     const s = partnerPayoutStatement({
       ...base,
       today: d("2026-12-01"),
@@ -246,25 +246,72 @@ describe("períodos de cada locação", () => {
           days: [
             ...days("2026-11-14", "2026-11-20", "PAID", "2026-11-19"),
             ...days("2026-11-21", "2026-11-27", "PAID", "2026-11-28"),
-            ...days("2026-11-28", "2026-11-30", "UPCOMING"),
+            ...days("2026-11-28", "2026-11-30", "UPCOMING").map((x) => ({ ...x, due: d("2026-12-02") })),
           ],
           receipts: [],
         },
       ],
     });
     const r = s.vehicles[0].rentals[0];
+    assert.equal(r.forecastDays, 0);
     assert.equal(r.paidDays, 14);
     assert.equal(s.totals.payout, 443.34);
     assert.deepEqual(
       r.periods.map((p) => [p.kind, p.from.toISOString().slice(0, 10), p.through.toISOString().slice(0, 10), p.days]),
       [
         ["PAID", "2026-11-14", "2026-11-27", 14],
-        ["UPCOMING", "2026-11-28", "2026-11-30", 3],
+        ["FORECAST_LATER", "2026-11-28", "2026-11-30", 3],
       ],
     );
     const text = partnerPayoutSummary(s, { code: "PAR-1", partnerName: "Italo" });
     assert.match(text, /Pagos: 14\/11 a 27\/11 \(14 dias\)/);
-    assert.match(text, /Ainda não vencidos: 28\/11 a 30\/11 \(3 dias\)/);
+    assert.match(text, /Previsto para o mês seguinte: 28\/11 a 30\/11 \(3 dias, vence 02\/12\)/);
+  });
+
+  it("no mês corrente, cada cobrança que falta vira uma linha prevista (fora do total a repassar)", () => {
+    // Weekly: the week due 09/12 is overdue on 10/12; 16/12 and 23/12 still to come; the last one is due in January.
+    const weekly = (from: string, through: string, due: string, state: PayoutDay["state"], projected = false) =>
+      days(from, through, state).map((x) => ({ ...x, due: d(due), ...(projected ? { projected: true } : {}) }));
+    const s = partnerPayoutStatement({
+      ...base,
+      year: 2026,
+      month: 12,
+      today: d("2026-12-10"),
+      rentals: [
+        {
+          id: "r1",
+          code: "LOC",
+          customerName: "Daniel",
+          vehicleId: "v1",
+          days: [
+            ...days("2026-11-28", "2026-11-30", "PAID", "2026-12-02").map((x) => ({ ...x, due: d("2026-12-02") })),
+            ...days("2026-12-01", "2026-12-04", "PAID", "2026-12-02").map((x) => ({ ...x, due: d("2026-12-02") })),
+            ...weekly("2026-12-05", "2026-12-11", "2026-12-09", "OPEN"),
+            ...weekly("2026-12-12", "2026-12-18", "2026-12-16", "UPCOMING", true),
+            ...weekly("2026-12-19", "2026-12-25", "2026-12-23", "UPCOMING", true),
+            ...weekly("2026-12-26", "2026-12-31", "2027-01-02", "UPCOMING", true),
+          ],
+          receipts: [],
+        },
+      ],
+    });
+    const r = s.vehicles[0].rentals[0];
+    // Two charges still to come in December; the last week is due in January.
+    assert.deepEqual(
+      r.periods.filter((p) => p.kind.startsWith("FORECAST") || p.kind === "UNPAID").map((p) => [p.kind, p.ref?.toISOString().slice(0, 10), p.days]),
+      [
+        ["UNPAID", "2026-12-09", 7],
+        ["FORECAST", "2026-12-16", 7],
+        ["FORECAST", "2026-12-23", 7],
+        ["FORECAST_LATER", "2027-01-02", 6],
+      ],
+    );
+    assert.equal(r.forecastDays, 14);
+    // Projected days are not "rented" yet.
+    assert.equal(r.rentedDays, 11);
+    // Paid: 3 November days (1000/30) + 4 December days (1000/31), minus the 5% fee; forecast too.
+    assert.equal(s.totals.payout, 217.58);
+    assert.equal(s.totals.forecast, 429.03);
   });
 
   it("separa os dias de outro mês pagos agora, os pagos depois e os em aberto, e um dia só diz \"1 dia\"", () => {

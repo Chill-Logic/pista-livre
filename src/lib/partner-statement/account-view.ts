@@ -60,6 +60,8 @@ export async function accountView(contract: PartnerContract) {
       tone: tone(m),
       payout: m.payout,
       runningPayout: m.status === "RUNNING" ? m.statement.totals.payout : null,
+      /** Running month: what is still expected until it ends (not paid yet). */
+      runningForecast: m.status === "RUNNING" ? (m.statement.totals.forecast ?? 0) : null,
       paid: m.paid,
       missing: m.missing,
       dueDate: day(m.dueDate),

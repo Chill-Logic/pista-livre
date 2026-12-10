@@ -13,6 +13,7 @@ import type { AccountMonth, PartnerAccount } from "@/core/partners/partner-accou
 import type {
   PartnerPayoutStatement,
   PayoutMaintenanceLine,
+  PayoutPeriod,
   PayoutPeriodKind,
   PayoutVehicleLine,
 } from "@/core/partners/partner-payout";
@@ -20,8 +21,11 @@ import type {
 export type StatementAudience = "staff" | "partner";
 
 export interface StatementLine {
-  /** EARN (+), DEDUCT (−) or INFO (no amount). */
-  kind: "EARN" | "DEDUCT" | "INFO";
+  /**
+   * EARN (+), DEDUCT (−), INFO (no amount) or FORECAST: not paid yet, the
+   * amount is what it will add when paid — shown apart, never in a total.
+   */
+  kind: "EARN" | "DEDUCT" | "INFO" | "FORECAST";
   description: string;
   /** Second line, smaller (rental, customer, dates). */
   detail: string | null;
@@ -83,6 +87,7 @@ const br = (d: Date) => d.toLocaleDateString("pt-BR", { timeZone: "UTC" });
 const ddmm = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
 const cents = (n: number) => Math.round(n * 100) / 100;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const daysInMonthUTC = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
 
 export const ACCOUNT_STATUS_LABELS: Record<AccountMonth["status"], string> = {
   RUNNING: "Mês em andamento",
@@ -115,12 +120,20 @@ const PAYER_LABEL: Record<string, string> = {
   CUSTOMER_NOT_REIMBURSED: "Locatário",
 };
 
-const INFO_PERIODS: Partial<Record<PayoutPeriodKind, (next: string) => string>> = {
-  PAID_LATER: (next) => `Pagos depois: entram no repasse do mês em que foram pagos (${next})`,
-  UPCOMING: () => "Ainda não venceram: entram no repasse do mês em que forem pagos",
-  UNPAID: () => "Em aberto: o locatário ainda não pagou; entram quando forem pagos",
-  WAIVED: () => "Abonados ou sem cobrança: não geram repasse",
-  DISCOUNT: () => "Quitados só com desconto: não houve recebimento, não geram repasse",
+const MONTH_NAMES = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+const monthNameOf = (d: Date) => MONTH_NAMES[d.getUTCMonth()];
+
+/** Short labels of the days that don't earn now (owner: no text pollution). */
+const INFO_PERIODS: Partial<Record<PayoutPeriodKind, (p: PayoutPeriod) => string>> = {
+  PAID_LATER: (p) => (p.ref ? `Pagos em ${monthNameOf(p.ref)}` : "Pagos no mês seguinte"),
+  FORECAST_LATER: (p) => (p.ref ? `Previsto para ${monthNameOf(p.ref)} · vence ${ddmm(p.ref)}` : "Previsto para o mês seguinte"),
+  UPCOMING: () => "A vencer",
+  UNPAID: (p) => (p.ref ? `Em atraso · venceu ${ddmm(p.ref)}` : "Em atraso"),
+  WAIVED: () => "Abonados ou sem cobrança",
+  DISCOUNT: () => "Pagos só com desconto",
 };
 
 function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience: StatementAudience, fixedPayout: number, adminFeePercent: number): StatementVehicleBlock {
@@ -134,7 +147,7 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
       if (r.paidDays > 0) {
         lines.push({
           kind: "EARN",
-          description: `Dias de ${monthName} locados e pagos`,
+          description: "Pagos",
           detail: `${who} · ${paidPeriods.join(", ")}`,
           quantity: r.paidDays,
           unitLabel: "dias",
@@ -146,7 +159,7 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
         const late = r.periods.filter((p) => p.kind === "LATE").map((p) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`));
         lines.push({
           kind: "EARN",
-          description: "Dias de meses anteriores pagos neste mês",
+          description: "Pagos agora, de mês anterior",
           detail: `${who} · ${late.join(", ")}`,
           quantity: r.latePaidDays,
           unitLabel: "dias",
@@ -165,24 +178,42 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
         amount: null,
       });
     }
+    const span = (p: PayoutPeriod) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`);
+    // In date order: overdue, then one line per charge still to come in the
+    // month (weekly: one per week), so the partner sees how many times the
+    // customer still pays.
     for (const p of r.periods) {
-      const text = INFO_PERIODS[p.kind];
-      if (!text) continue;
+      if (p.kind !== "FORECAST" && p.kind !== "FORECAST_LATE") {
+        const text = INFO_PERIODS[p.kind];
+        if (!text) continue;
+        lines.push({
+          kind: "INFO",
+          description: text(p),
+          detail: `${who} · ${span(p)}`,
+          quantity: p.days,
+          unitLabel: "dias",
+          unitValue: null,
+          amount: null,
+        });
+        continue;
+      }
+      const own = Date.UTC(p.from.getUTCFullYear(), p.from.getUTCMonth(), 1);
+      const value = s.mode === "FIXED" ? cents(fixedPayout / daysInMonthUTC(p.from)) : null;
       lines.push({
-        kind: "INFO",
-        description: text("mês seguinte"),
-        detail: `${who} · ${p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`}`,
+        kind: "FORECAST",
+        description: p.ref ? `Previsto · vence ${ddmm(p.ref)}` : "Previsto · diárias",
+        detail: `${who} · ${span(p)}${own < Date.UTC(s.from.getUTCFullYear(), s.from.getUTCMonth(), 1) ? ` (de ${monthNameOf(p.from)})` : ""}`,
         quantity: p.days,
         unitLabel: "dias",
-        unitValue: null,
-        amount: null,
+        unitValue: value,
+        amount: value == null ? null : cents(value * p.days * (1 - adminFeePercent / 100)),
       });
     }
   }
   if (!v.rentals.length) {
     lines.push({
       kind: "INFO",
-      description: "Veículo parado: sem locação no mês",
+      description: "Sem locação no mês",
       detail: null,
       quantity: v.contractDays,
       unitLabel: "dias",
@@ -207,8 +238,8 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
   if (v.maintenanceShare) {
     lines.push({
       kind: "DEDUCT",
-      description: "Manutenção (parte do proprietário)",
-      detail: `Manutenção paga pela empresa no mês: ${money(v.maintenanceCost)}`,
+      description: "Manutenção",
+      detail: `Custo no mês: ${money(v.maintenanceCost)}`,
       quantity: null,
       unitLabel: null,
       unitValue: null,
@@ -216,6 +247,7 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
     });
   }
   const contractLabel = `${plural(v.contractDays, "dia", "dias")} no contrato em ${monthName}`;
+  for (const l of lines) if (l.unitLabel === "dias" && l.quantity === 1) l.unitLabel = "dia";
   return { title: v.label, plate: v.plate, contractLabel, lines, subtotal: v.net };
 }
 
@@ -237,20 +269,28 @@ export function partnerStatementDocument(
   const vehicles = s.vehicles.map((v) => vehicleBlock(s, v, audience, header.contract.fixedPayout ?? 0, header.contract.adminFeePercent ?? 0));
 
   const summary: StatementSummaryLine[] = [];
-  summary.push({ label: "Repasse dos veículos", detail: plural(s.vehicles.length, "veículo", "veículos"), amount: s.totals.subtotal, strong: false });
+  const running = month.status === "RUNNING";
+  // The running month with nothing else in the closing block would repeat the same number.
+  if (!running || s.adjustments.length || s.totals.carryIn) {
+    summary.push({ label: "Repasse dos veículos", detail: plural(s.vehicles.length, "veículo", "veículos"), amount: s.totals.subtotal, strong: false });
+  }
   for (const a of s.adjustments) {
     summary.push({
       label: `Ajuste de ${a.monthLabel}`,
-      detail: "Mês já pago, recalculado depois (ex.: baixa corrigida); o mês pago não muda",
+      detail: null,
       amount: a.amount,
       strong: false,
     });
   }
   if (s.totals.carryIn) {
-    summary.push({ label: "Saldo a descontar de meses anteriores", detail: "Descontos maiores que o repasse de meses anteriores", amount: -s.totals.carryIn, strong: false });
+    summary.push({ label: "Desconto de meses anteriores", detail: null, amount: -s.totals.carryIn, strong: false });
   }
-  const running = month.status === "RUNNING";
-  summary.push({ label: running ? "Repasse até hoje (parcial)" : "Total a repassar", detail: null, amount: s.totals.payout, strong: true });
+  summary.push({ label: running ? "Recebido até hoje" : "Total a repassar", detail: null, amount: s.totals.payout, strong: true });
+  const forecast = s.totals.forecast ?? 0;
+  if (running && forecast > 0) {
+    summary.push({ label: "Previsto até o fim do mês", detail: null, amount: forecast, strong: false });
+    summary.push({ label: "Total previsto do mês", detail: null, amount: cents(s.totals.payout + forecast), strong: true });
+  }
   const payments = month.allocations.map((a) => ({
     paidAt: br(a.paidAt),
     amount: a.amount,
@@ -269,14 +309,14 @@ export function partnerStatementDocument(
     summary.push({ label: month.missing > 0 ? "Saldo em aberto" : "Saldo", detail: null, amount: month.missing, strong: true });
   }
   if (s.totals.carryOut) {
-    summary.push({ label: "Fica para descontar no próximo mês", detail: "Os descontos passaram do repasse", amount: s.totals.carryOut, strong: false });
+    summary.push({ label: "Fica para descontar no próximo mês", detail: null, amount: s.totals.carryOut, strong: false });
   }
 
   const statusDetail =
     month.status === "PAID"
       ? `Pago em ${payments.at(-1)?.paidAt ?? ""}`.trim()
       : month.status === "RUNNING"
-        ? `O mês termina em ${br(s.through)}; o valor cresce até lá`
+        ? `Até ${br(s.through)}`
         : month.dueDate
           ? `${month.overdue ? "Venceu" : "Vence"} em ${br(month.dueDate)}`
           : null;
@@ -299,14 +339,13 @@ export function partnerStatementDocument(
 
   const notes = [
     s.rule,
-    "Dias ainda não pagos pelo locatário não geram repasse até serem pagos; aí entram no mês em que o dinheiro chegar.",
-    ...(maintenances.length && !s.vehicles.some((v) => v.maintenanceShare) ? ["As manutenções do mês não saem do repasse."] : []),
-    ...(month.closed
-      ? ["Mês fechado: os valores deste extrato não mudam mais. Uma correção posterior entra como ajuste no mês seguinte."]
-      : month.status === "RUNNING"
-        ? []
-        : [`Aguardando o repasse: ainda entram aqui lançamentos de ${month.monthLabel} feitos depois (ex.: uma manutenção do mês registrada depois). O mês congela quando o repasse for registrado; daí em diante, uma correção vira ajuste no mês seguinte.`]),
-    ...s.warnings,
+    ...(vehicles.some((v) => v.lines.some((l) => l.kind === "FORECAST" || l.description.startsWith("Previsto")))
+      ? ["Previsto: entra no repasse quando o locatário pagar."]
+      : []),
+    ...(maintenances.length && !s.vehicles.some((v) => v.maintenanceShare) ? ["As manutenções não saem do repasse."] : []),
+    ...(month.closed ? ["Mês fechado: correções entram como ajuste no mês seguinte."] : []),
+    // The running month and the draft already show at the top.
+    ...s.warnings.filter((w) => !/ainda está correndo|rascunho/i.test(w)),
   ];
 
   return {
@@ -317,11 +356,7 @@ export function partnerStatementDocument(
     month: { year: month.year, month: month.month, label: month.monthLabel, periodLabel: `${br(s.from)} a ${br(s.through)}` },
     status: { code: month.status, label: ACCOUNT_STATUS_LABELS[month.status], tone, detail: statusDetail },
     closed: month.closedAt ? { at: br(month.closedAt) } : null,
-    closingLabel: month.closedAt
-      ? `Mês fechado em ${br(month.closedAt)}`
-      : month.status === "RUNNING"
-        ? "Mês em andamento"
-        : "Aguardando o repasse (congela quando ele for registrado)",
+    closingLabel: month.closedAt ? `Fechado em ${br(month.closedAt)}` : month.status === "RUNNING" ? "Mês em andamento" : "Em aberto",
     draft: s.draft,
     vehicles,
     summary,

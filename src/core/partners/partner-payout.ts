@@ -35,6 +35,10 @@ export interface PayoutDay {
   paidOn: Date | null;
   /** PAID: only discounts paid it (nothing was received). */
   discountOnly: boolean;
+  /** Due day of the day's cycle (the charge that pays it); null on a daily rental (one line, not one per day). */
+  due?: Date | null;
+  /** A day still to come this month (forecast only; the rental's rules, not the real statement). */
+  projected?: boolean;
 }
 
 export interface PayoutRental {
@@ -99,10 +103,24 @@ export interface PayoutInput {
  * What a run of days was, for the statement ("pagos de 14/11 a 27/11"):
  * PAID = of the month, counted now; LATE = of an earlier month, paid this
  * month (counted now); PAID_LATER = of the month, paid in a later month
- * (counted there); UNPAID; UPCOMING (cycle not due yet); WAIVED (waived or a
- * day that doesn't charge); DISCOUNT (paid only by a discount).
+ * (counted there); UNPAID (its charge is overdue); WAIVED (waived or a day
+ * that doesn't charge); DISCOUNT (paid only by a discount).
+ * Forecast (not due yet, never in the payout until paid): FORECAST = of the
+ * month, expected this month; FORECAST_LATE = of an earlier month, expected
+ * this month; FORECAST_LATER = of the month, expected in a later month (its
+ * charge is due then). UPCOMING = the old name, kept for frozen snapshots.
  */
-export type PayoutPeriodKind = "PAID" | "LATE" | "PAID_LATER" | "UNPAID" | "UPCOMING" | "WAIVED" | "DISCOUNT";
+export type PayoutPeriodKind =
+  | "PAID"
+  | "LATE"
+  | "PAID_LATER"
+  | "UNPAID"
+  | "UPCOMING"
+  | "FORECAST"
+  | "FORECAST_LATE"
+  | "FORECAST_LATER"
+  | "WAIVED"
+  | "DISCOUNT";
 
 export interface PayoutPeriod {
   kind: PayoutPeriodKind;
@@ -110,6 +128,11 @@ export interface PayoutPeriod {
   from: Date;
   through: Date;
   days: number;
+  /**
+   * FORECAST* / UNPAID: the due day of the charge that pays these days (one
+   * period per charge); PAID_LATER: the 1st of the month it was paid in.
+   */
+  ref?: Date | null;
 }
 
 export interface PayoutRentalLine {
@@ -138,6 +161,10 @@ export interface PayoutRentalLine {
   value: number;
   /** FIXED: of `value`, what the days of EARLIER months (paid late, now) are worth. */
   lateValue: number;
+  /** Days not due yet whose charge falls in this month (forecast, not in `value`). */
+  forecastDays: number;
+  /** FIXED: what they will be worth when paid (before the fee). */
+  forecastValue: number;
   /** The days above as runs of consecutive days, oldest first. */
   periods: PayoutPeriod[];
 }
@@ -173,6 +200,8 @@ export interface PayoutVehicleLine {
   maintenanceShare: number;
   /** gross − fee − maintenanceShare. */
   net: number;
+  /** FIXED: what the forecast days add when paid (after the fee); never in `net`. */
+  forecast: number;
   rentals: PayoutRentalLine[];
   maintenances: PayoutMaintenanceLine[];
 }
@@ -211,6 +240,8 @@ export interface PartnerPayoutStatement {
     payout: number;
     /** Carried to the next month. */
     carryOut: number;
+    /** Forecast still to be paid this month (FIXED), outside `payout`. */
+    forecast: number;
   };
   /**
    * Closed (already paid) months whose numbers changed after closing — e.g. a
@@ -254,20 +285,27 @@ const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curr
 export const monthLabelOf = (year: number, month: number) => `${MONTHS[month - 1]} de ${year}`;
 
 /** Consecutive days of the same kind become one period. */
-function toPeriods(days: { date: Date; kind: PayoutPeriodKind }[]): PayoutPeriod[] {
+function toPeriods(days: { date: Date; kind: PayoutPeriodKind; ref?: Date | null }[]): PayoutPeriod[] {
   const sorted = [...days].sort((a, b) => a.date.getTime() - b.date.getTime());
   const out: PayoutPeriod[] = [];
   for (const d of sorted) {
     const last = out.at(-1);
-    if (last && last.kind === d.kind && d.date.getTime() - last.through.getTime() === DAY_MS) {
+    const sameRef = (last?.ref?.getTime() ?? null) === (d.ref?.getTime() ?? null);
+    // A daily rental's forecast is one line through the days that don't
+    // charge (e.g. Sundays), which leave no tag between them.
+    const dailyForecast = d.kind.startsWith("FORECAST") && !d.ref;
+    const next = d.date.getTime() - (last?.through.getTime() ?? 0) === DAY_MS;
+    if (last && last.kind === d.kind && sameRef && (next || dailyForecast)) {
       last.through = d.date;
       last.days += 1;
     } else {
-      out.push({ kind: d.kind, from: d.date, through: d.date, days: 1 });
+      out.push({ kind: d.kind, from: d.date, through: d.date, days: 1, ...(d.ref ? { ref: d.ref } : {}) });
     }
   }
   return out;
 }
+
+const firstOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1));
 
 /** Company-paid maintenance (its cost reaches the partner's part). */
 const companyPaid = (p: MaintenancePayer) => p === "COMPANY" || p === "CUSTOMER_REIMBURSED";
@@ -327,9 +365,11 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
         received: 0,
         value: 0,
         lateValue: 0,
+        forecastDays: 0,
+        forecastValue: 0,
         periods: [],
       };
-      const tagged: { date: Date; kind: PayoutPeriodKind }[] = [];
+      const tagged: { date: Date; kind: PayoutPeriodKind; ref?: Date | null }[] = [];
       for (const d of r.days) {
         if (!inContract(d.date)) continue;
         const own = monthIndex(d.date);
@@ -344,31 +384,48 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
             tagged.push({ date: d.date, kind: own === idx ? "PAID" : "LATE" });
           } else if (own === idx) {
             line.paidLaterDays += 1;
-            tagged.push({ date: d.date, kind: "PAID_LATER" });
+            tagged.push({ date: d.date, kind: "PAID_LATER", ref: d.paidOn ? firstOfMonth(d.paidOn) : null });
+          }
+        }
+        if (d.state === "UPCOMING") {
+          // Not due yet: expected in the month its charge is due (never
+          // before the day's own month). Forecast only, outside the payout.
+          const expected = Math.max(own, d.due ? monthIndex(d.due) : own);
+          if (expected === idx) {
+            line.forecastDays += 1;
+            line.forecastValue += fixed / daysInMonthOf(d.date);
+            tagged.push({ date: d.date, kind: own === idx ? "FORECAST" : "FORECAST_LATE", ref: d.due ?? null });
+          } else if (own === idx) {
+            tagged.push({ date: d.date, kind: "FORECAST_LATER", ref: d.due ?? null });
           }
         }
         if (own !== idx) continue;
-        line.rentedDays += 1;
+        if (!d.projected) line.rentedDays += 1;
         if (d.state === "PAID" && d.discountOnly) {
           line.discountDays += 1;
           tagged.push({ date: d.date, kind: "DISCOUNT" });
         } else if (d.state === "OPEN" || d.state === "PARTIAL") {
           line.unpaidDays += 1;
-          tagged.push({ date: d.date, kind: "UNPAID" });
+          tagged.push({ date: d.date, kind: "UNPAID", ref: d.due ?? null });
         } else if (d.state === "WAIVED" || d.state === "OFF") {
           line.waivedDays += 1;
           tagged.push({ date: d.date, kind: "WAIVED" });
-        } else if (d.state === "UPCOMING") {
+        } else if (d.state === "UPCOMING" && !d.projected) {
           line.upcomingDays += 1;
-          tagged.push({ date: d.date, kind: "UPCOMING" });
         }
       }
       line.periods = toPeriods(tagged);
       line.received = r.receipts
         .filter((p) => monthIndex(p.paidAt) === idx && inContract(p.paidAt))
         .reduce((s, p) => s + p.amount, 0);
-      if (line.rentedDays + line.latePaidDays + line.received > 0) {
-        rentals.push({ ...line, received: cents(line.received), value: cents(line.value), lateValue: cents(line.lateValue) });
+      if (line.rentedDays + line.latePaidDays + line.forecastDays + line.received > 0 || line.periods.length > 0) {
+        rentals.push({
+          ...line,
+          received: cents(line.received),
+          value: cents(line.value),
+          lateValue: cents(line.lateValue),
+          forecastValue: cents(line.forecastValue),
+        });
       }
     }
 
@@ -407,6 +464,7 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
       maintenanceShare = terms.costs.maintenance === "PARTNER" ? maintenanceCost : 0;
     }
     const net = gross - fee - maintenanceShare;
+    const forecast = terms.payoutMode === "FIXED" ? rentals.reduce((s, r) => s + r.forecastValue, 0) * (1 - feePct) : 0;
 
     if (contractDays === 0 && rentals.length === 0 && maintenances.length === 0) continue;
     vehicles.push({
@@ -423,6 +481,7 @@ export function computeMonth(input: Omit<PayoutInput, "year" | "month">, idx: nu
       maintenanceCost: cents(maintenanceCost),
       maintenanceShare: cents(maintenanceShare),
       net: cents(net),
+      forecast: cents(forecast),
       rentals,
       maintenances,
     });
@@ -442,8 +501,8 @@ function ruleOf(terms: PayoutTerms): string {
         ? ` Desconta a manutenção do mês pelo custo + ${pct(terms.maintenanceFeePercent)}.`
         : ` Desconta ${pct(terms.maintenanceFeePercent)} da manutenção do mês.`;
     return (
-      `Repasse de até ${money(terms.fixedPayout ?? 0)} por veículo no mês${fee}: o valor ÷ dias do mês × dias alugados e pagos. ` +
-      `Dia pago em atraso entra no mês em que o dinheiro chegou; dia pago só com desconto não conta.${maint}`
+      `${money(terms.fixedPayout ?? 0)} por veículo no mês${fee}, proporcional aos dias alugados e pagos. ` +
+      `Dia pago em atraso entra no mês do pagamento.${maint}`
     );
   }
   if (terms.type === "INVESTMENT") {
@@ -529,6 +588,7 @@ export function monthStatement(
       adjustment,
       payout: Math.max(0, due),
       carryOut: due < 0 ? cents(-due) : 0,
+      forecast: sum((v) => v.forecast ?? 0),
     },
     adjustments: carry.adjustments,
     rule: ruleOf(terms),
@@ -554,11 +614,14 @@ export function partnerPayoutStatement(input: PayoutInput): PartnerPayoutStateme
 export const PAYOUT_PERIOD_LABELS: Record<PayoutPeriodKind, string> = {
   PAID: "Pagos",
   LATE: "De meses anteriores, pagos agora",
-  PAID_LATER: "Pagos depois (entram no mês do pagamento)",
-  UNPAID: "Em aberto",
-  UPCOMING: "Ainda não vencidos",
+  PAID_LATER: "Pagos no mês seguinte",
+  UNPAID: "Em atraso",
+  UPCOMING: "A vencer",
+  FORECAST: "Previsto",
+  FORECAST_LATE: "Previsto, de mês anterior",
+  FORECAST_LATER: "Previsto para o mês seguinte",
   WAIVED: "Abonados ou sem cobrança",
-  DISCOUNT: "Só com desconto (não entram)",
+  DISCOUNT: "Pagos só com desconto",
 };
 
 const ddmm = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
@@ -566,7 +629,8 @@ const ddmm = (d: Date) => d.toLocaleDateString("pt-BR", { day: "2-digit", month:
 /** "Pagos: 14/11 a 27/11 (14 dias)" — one day reads "Pagos: 30/11 (1 dia)". */
 export function periodText(p: PayoutPeriod): string {
   const span = p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`;
-  return `${PAYOUT_PERIOD_LABELS[p.kind]}: ${span} (${p.days} ${p.days === 1 ? "dia" : "dias"})`;
+  const due = p.ref && p.kind !== "PAID_LATER" ? `, vence ${ddmm(p.ref)}` : "";
+  return `${PAYOUT_PERIOD_LABELS[p.kind]}: ${span} (${p.days} ${p.days === 1 ? "dia" : "dias"}${due})`;
 }
 
 /** The statement as plain text (to copy to WhatsApp). */
@@ -584,7 +648,7 @@ export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: 
         r.latePaidDays ? `${r.latePaidDays} de meses anteriores pago(s) agora` : null,
         r.unpaidDays ? `${r.unpaidDays} em aberto` : null,
         r.paidLaterDays ? `${r.paidLaterDays} pago(s) depois (entram no mês do pagamento)` : null,
-        r.upcomingDays ? `${r.upcomingDays} ainda não vencido(s)` : null,
+        r.forecastDays ? `${r.forecastDays} previsto(s) no mês` : null,
       ].filter(Boolean);
       lines.push(`  ${r.code} · ${r.customerName}: ${parts.join(", ")}`);
       for (const p of r.periods) lines.push(`    ${periodText(p)}`);
@@ -601,6 +665,7 @@ export function partnerPayoutSummary(s: PartnerPayoutStatement, header: { code: 
   if (s.totals.carryIn) lines.push(`Saldo a descontar de meses anteriores: ${money(s.totals.carryIn)}`);
   lines.push(`Total do repasse: ${money(s.totals.payout)}`);
   if (s.totals.carryOut) lines.push(`Fica para o próximo mês: ${money(s.totals.carryOut)}`);
+  if (s.totals.forecast) lines.push(`Previsto até o fim do mês: ${money(s.totals.forecast)} (entra quando o locatário pagar)`);
   lines.push("");
   lines.push(s.rule);
   return lines.join("\n");

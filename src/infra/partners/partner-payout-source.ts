@@ -90,17 +90,41 @@ export async function loadPayoutFacts(contract: PartnerContract): Promise<Omit<P
     const [charges, receipts] = await Promise.all([paymentRepo.listByRental(id), receiptRepo.listByRental(id)]);
     const statement = buildRentStatement({ rental, charges, receipts, today, mode: "OLDEST" });
     if (!statement) continue;
+    // Forecast (owner, 10/12/2026: "quantas vezes aquele cliente ainda deve
+    // pagar"): the same rental's rules (and its charges already issued, which
+    // anchor the cycles) as if today were the last day of the month give the
+    // cycles still to come (dates + due day). Only the days after the real
+    // statement's last one are taken, never as paid.
+    const lastDay = statement.days.at(-1)?.date ?? today;
+    const monthEnd = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
+    const projected =
+      rental.status === "ACTIVE" && lastDay < monthEnd
+        ? (buildRentStatement({ rental, charges, receipts: [], today: monthEnd, mode: "OLDEST" })?.days ?? []).filter(
+            (d) => d.date > lastDay && d.date <= monthEnd && d.state !== "WAIVED" && d.state !== "OFF" && d.rate > 0,
+          )
+        : [];
     rentals.push({
       id: rental.id,
       code: rental.code,
       customerName: rental.customer.name,
       vehicleId: rental.vehicle.id,
-      days: statement.days.map((d) => ({
-        date: d.date,
-        state: d.state,
-        paidOn: d.paidOn,
-        discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
-      })),
+      days: [
+        ...statement.days.map((d) => ({
+          date: d.date,
+          state: d.state,
+          paidOn: d.paidOn,
+          due: d.period === "DAILY" ? null : d.cycleDue,
+          discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
+        })),
+        ...projected.map((d) => ({
+          date: d.date,
+          state: "UPCOMING" as const,
+          paidOn: null,
+          due: d.period === "DAILY" ? null : d.cycleDue,
+          discountOnly: false,
+          projected: true,
+        })),
+      ],
       receipts: statement.payments
         .filter((p) => p.kind === "payment" && p.amount > 0)
         .map((p) => ({ paidAt: p.paidAt, amount: p.amount })),

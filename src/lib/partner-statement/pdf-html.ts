@@ -31,6 +31,7 @@ td { padding: 3px 4px; border-bottom: 1px solid #ececec; vertical-align: top; }
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 tr.vh td { background: #f3f3f3; font-weight: bold; border-bottom: 1px solid #bbb; }
 tr.info td { color: #666; }
+tr.forecast td { color: #666; font-style: italic; }
 tr.sub td { font-weight: bold; border-bottom: 1px solid #1a1a1a; }
 .detail { display: block; font-size: 7.5pt; color: #777; }
 .deduct { color: #b3121a; }
@@ -46,8 +47,8 @@ function lineRow(l: StatementLine): string {
   const desc = `${esc(l.description)}${l.detail ? `<span class="detail">${esc(l.detail)}</span>` : ""}`;
   const qty = l.quantity != null ? `${l.quantity}${l.unitLabel ? ` ${esc(l.unitLabel)}` : ""}` : "";
   const unit = l.unitValue != null ? money(l.unitValue) : "";
-  const amount = l.amount != null ? `<span class="${l.amount < 0 ? "deduct" : ""}">${signed(l.amount)}</span>` : "";
-  return `<tr class="${l.kind === "INFO" ? "info" : ""}"><td>${desc}</td><td class="n">${qty}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
+  const amount = l.amount == null ? "" : l.kind === "FORECAST" ? money(l.amount) : `<span class="${l.amount < 0 ? "deduct" : ""}">${signed(l.amount)}</span>`;
+  return `<tr class="${l.kind === "INFO" ? "info" : l.kind === "FORECAST" ? "forecast" : ""}"><td>${desc}</td><td class="n">${qty}</td><td class="n">${unit}</td><td class="n">${amount}</td></tr>`;
 }
 
 export function partnerStatementHtml(doc: PartnerStatementDocument): string {
@@ -88,7 +89,7 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Extrato de repasse</title></head><body>
   <div class="top"><div><h1>Extrato de repasse ao proprietário</h1><div>${esc(doc.month.label)}</div></div>
   <div class="co">${esc(doc.company.name)}${doc.company.document ? `<br>CNPJ ${esc(doc.company.document)}` : ""}</div></div>
-  ${doc.draft ? '<div class="flag">Contrato ainda em rascunho: simulação com os dados reais.</div>' : ""}
+  ${doc.draft ? '<div class="flag">Contrato em rascunho: simulação.</div>' : ""}
   <div class="grid">${head.map(([k, v]) => `<div><b>${k}</b><span>${k === "Situação" ? v : esc(v)}</span></div>`).join("")}</div>
   <h2>Demonstrativo por veículo</h2>
   <table><thead><tr><th>Descrição</th><th class="n">Qtd.</th><th class="n">Valor por dia</th><th class="n">Valor</th></tr></thead>
@@ -98,6 +99,5 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   ${maint}
   <h2>Observações</h2>
   <ul class="notes">${doc.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
-  <div class="foot">O repasse é feito por fora do sistema; este extrato registra o que foi apurado e pago.</div>
   </body></html>`;
 }

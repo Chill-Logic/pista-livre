@@ -331,7 +331,7 @@ export function serializeStatement(s: PartnerPayoutStatement): unknown {
   return JSON.parse(JSON.stringify(s, (_k, v) => v));
 }
 
-const DATE_KEYS = new Set(["from", "through", "performedAt"]);
+const DATE_KEYS = new Set(["from", "through", "performedAt", "ref"]);
 
 /** Back from JSON: the date fields become Dates again. */
 export function reviveStatement(json: unknown): PartnerPayoutStatement {
