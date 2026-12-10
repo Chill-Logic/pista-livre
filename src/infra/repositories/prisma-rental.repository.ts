@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { ConflictError, ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
+import { isOpenRentalConflict } from "./rental-write-errors";
 import { paginate, type Page } from "@/core/shared/pagination";
 import type { RateSegment } from "@/core/rentals/rate-segments";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
@@ -118,13 +119,20 @@ function writeData<T extends { cautionInstallments: CautionInstallment[] | null 
   };
 }
 
-// A bad customerId/vehicleId surfaces as a foreign-key violation.
-function mapFkError(error: unknown): unknown {
+// A bad customerId/vehicleId surfaces as a foreign-key violation; a second
+// open rental of the vehicle as the partial unique index.
+function mapWriteError(error: unknown): unknown {
   if (
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === "P2003"
   ) {
     return new ValidationError("Cliente ou veículo inválido");
+  }
+  if (isOpenRentalConflict(error)) {
+    return new ConflictError(
+      "Este veículo já está em outra locação em andamento. Encerre ou cancele a outra antes.",
+      { vehicleId: "Veículo já está em outra locação em andamento" },
+    );
   }
   return error;
 }
@@ -154,7 +162,7 @@ export class PrismaRentalRepository implements RentalRepository {
       });
       return toEntity(row);
     } catch (error) {
-      throw mapFkError(error);
+      throw mapWriteError(error);
     }
   }
 
@@ -272,7 +280,7 @@ export class PrismaRentalRepository implements RentalRepository {
       });
       return toEntity(row);
     } catch (error) {
-      throw mapFkError(error);
+      throw mapWriteError(error);
     }
   }
 
@@ -296,12 +304,16 @@ export class PrismaRentalRepository implements RentalRepository {
   }
 
   async updateStatus(id: string, status: RentalStatus): Promise<Rental> {
-    const row = await this.db.rental.update({
-      where: { id },
-      data: { status },
-      include: rentalInclude,
-    });
-    return toEntity(row);
+    try {
+      const row = await this.db.rental.update({
+        where: { id },
+        data: { status },
+        include: rentalInclude,
+      });
+      return toEntity(row);
+    } catch (error) {
+      throw mapWriteError(error);
+    }
   }
 
   async setAutoBilling(

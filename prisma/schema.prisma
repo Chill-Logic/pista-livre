@@ -979,6 +979,9 @@ model Rental {
   maintenanceRequests   MaintenanceRequest[]
   reimbursementRequests ReimbursementRequest[]
 
+  // + índice único PARCIAL "rentals_one_open_per_vehicle" (vehicleId, só
+  // SYSTEM em status aberto) criado à mão na migration 20261209120003 — o
+  // Prisma não o representa: não remova ao gerar migration por diff.
   @@index([status])
   @@index([customerId])
   @@index([vehicleId])
