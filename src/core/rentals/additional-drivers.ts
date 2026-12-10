@@ -105,7 +105,13 @@ export class AdditionalDriverService {
       createdByUserId: userId,
       createdAt: (this.deps.now?.() ?? new Date()).toISOString(),
     };
-    const saved = await this.deps.rentals.setAdditionalDrivers(rental.id, [...rental.additionalDrivers, driver]);
+    const saved = await this.deps.rentals.updateJsonFields(rental.id, (fresh) => {
+      // Re-checked on the fresh row: the same person added twice at once.
+      if (fresh.additionalDrivers.some((d) => d.customerId === customer.id)) {
+        throw new ConflictError(`${customer.name} já é condutor adicional desta locação.`);
+      }
+      return { additionalDrivers: [...fresh.additionalDrivers, driver] };
+    });
     // A draft opened before had no driver: rebuilt so it is not signed without.
     await this.deps.afterAdd?.(rental.id, userId).catch((error) =>
       console.warn("[additional-drivers] rebuild drafts failed", error),
@@ -136,10 +142,11 @@ export class AdditionalDriverService {
       feeWaivedAt: (this.deps.now?.() ?? new Date()).toISOString(),
       feeWaivedByUserId: userId,
     };
-    await this.deps.rentals.setAdditionalDrivers(
-      rental.id,
-      rental.additionalDrivers.map((d) => (d.id === driverId ? waived : d)),
-    );
+    await this.deps.rentals.updateJsonFields(rental.id, (fresh) => ({
+      additionalDrivers: fresh.additionalDrivers.map((d) =>
+        d.id === driverId && d.feeStatus === "PENDING" ? waived : d,
+      ),
+    }));
     return waived;
   }
 
@@ -167,16 +174,13 @@ export class AdditionalDriverService {
       amount: round2(pending.reduce((s, d) => s + d.feeAmount, 0)),
       lines,
       commit: async (payment) => {
-        // Relê: outra inclusão pode ter entrado entre a leitura e a cobrança.
-        const fresh = await this.deps.rentals.findById(rentalId);
-        if (!fresh) return;
+        // Atomic on the fresh row: another inclusion may have come in between.
         const at = (this.deps.now?.() ?? new Date()).toISOString();
-        await this.deps.rentals.setAdditionalDrivers(
-          rentalId,
-          fresh.additionalDrivers.map((d) =>
+        await this.deps.rentals.updateJsonFields(rentalId, (fresh) => ({
+          additionalDrivers: fresh.additionalDrivers.map((d) =>
             ids.has(d.id) ? { ...d, feeStatus: "APPLIED", feePaymentId: payment.id, feeAppliedAt: at } : d,
           ),
-        );
+        }));
       },
     };
   }

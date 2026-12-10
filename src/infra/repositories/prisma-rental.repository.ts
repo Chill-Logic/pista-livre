@@ -1,9 +1,11 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { ConflictError, ValidationError } from "@/core/shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { isOpenRentalConflict } from "./rental-write-errors";
+import { optimisticUpdate } from "@/core/rentals/optimistic-update";
 import { paginate, type Page } from "@/core/shared/pagination";
-import type { RateSegment } from "@/core/rentals/rate-segments";
+import { currentRateOf, normalizeSegments, type RateSegment } from "@/core/rentals/rate-segments";
+import { todayISOInBrasilia } from "@/core/shared/date";
 import type { RatePeriod } from "@/core/vehicles/vehicle.entity";
 import type { ChargeChannel } from "@/core/payments/payment.entity";
 import type {
@@ -29,6 +31,7 @@ import type {
   TerminateRentalData,
   UpdateRentalData,
   RentalHandoverData,
+  RentalJsonPatch,
 } from "@/core/rentals/rental.repository";
 
 const rentalInclude = {
@@ -38,7 +41,20 @@ const rentalInclude = {
 
 type RentalRow = Prisma.RentalGetPayload<{ include: typeof rentalInclude }>;
 
+/**
+ * The stored segments (normalized) and the CURRENT rate/period derived from
+ * them for today in Brasília — the `rate`/`ratePeriod` columns are only a
+ * copy for SQL readers. No segment at all (very old row) = the columns.
+ */
+function rateOf(row: { rate: Prisma.Decimal; ratePeriod: string; rateSegments: Prisma.JsonValue }) {
+  const stored = { rate: row.rate.toNumber(), ratePeriod: row.ratePeriod as RatePeriod };
+  const segments = normalizeSegments((row.rateSegments as RateSegment[] | null) ?? [], stored.ratePeriod);
+  const current = segments.length ? currentRateOf(segments, todayISOInBrasilia()) : stored;
+  return { segments, current, stored };
+}
+
 function toEntity(row: RentalRow): Rental {
+  const { segments, current } = rateOf(row);
   return {
     id: row.id,
     code: row.code,
@@ -56,8 +72,8 @@ function toEntity(row: RentalRow): Rental {
     },
     startDate: row.startDate,
     endDate: row.endDate,
-    rate: row.rate.toNumber(),
-    ratePeriod: row.ratePeriod as RatePeriod,
+    rate: current.rate,
+    ratePeriod: current.ratePeriod,
     paymentMethod: (row.paymentMethod as PaymentMethod | null) ?? null,
     paymentWeekday: row.paymentWeekday,
     autoBillingEnabled: row.autoBillingEnabled,
@@ -77,7 +93,8 @@ function toEntity(row: RentalRow): Rental {
     billingWaivedDays: (row.billingWaivedDays as WaivedDay[] | null) ?? [],
     rentCredits: (row.rentCredits as RentCredit[] | null) ?? [],
     additionalDrivers: (row.additionalDrivers as AdditionalDriver[] | null) ?? [],
-    rateSegments: (row.rateSegments as RateSegment[] | null) ?? [],
+    rateSegments: segments,
+    version: row.version,
     rentReconcileFrom: row.rentReconcileFrom,
     handoverAt: row.handoverAt,
     cautionType: (row.cautionType as CautionType | null) ?? null,
@@ -136,6 +153,9 @@ function mapWriteError(error: unknown): unknown {
   }
   return error;
 }
+
+/** Optimistic writes of the Json lists: tries before giving up with 409. */
+const JSON_WRITE_ATTEMPTS = 4;
 
 export class PrismaRentalRepository implements RentalRepository {
   constructor(private readonly db: PrismaClient) {}
@@ -364,48 +384,53 @@ export class PrismaRentalRepository implements RentalRepository {
     return toEntity(row);
   }
 
-  async setRateSegments(
-    id: string,
-    segments: RateSegment[],
-    current: { rate: number; ratePeriod: RatePeriod },
-  ): Promise<Rental> {
-    const row = await this.db.rental.update({
-      where: { id },
-      data: {
-        rateSegments: segments as unknown as Prisma.InputJsonValue,
-        rate: current.rate,
-        ratePeriod: current.ratePeriod,
+  async updateJsonFields(id: string, mutate: (rental: Rental) => RentalJsonPatch | null): Promise<Rental> {
+    const { current, written } = await optimisticUpdate({
+      read: async () => {
+        const row = await this.db.rental.findUnique({ where: { id }, include: rentalInclude });
+        if (!row) throw new NotFoundError("Rental", id);
+        return toEntity(row);
       },
-      include: rentalInclude,
+      mutate,
+      write: async (version, patch) => {
+        const data: Prisma.RentalUpdateManyMutationInput = { version: { increment: 1 } };
+        if (patch.billingWaivedDays) data.billingWaivedDays = patch.billingWaivedDays as unknown as Prisma.InputJsonValue;
+        if (patch.rentCredits) data.rentCredits = patch.rentCredits as unknown as Prisma.InputJsonValue;
+        if (patch.additionalDrivers) data.additionalDrivers = patch.additionalDrivers as unknown as Prisma.InputJsonValue;
+        if (patch.rateSegments) {
+          // The stored copy of the current value goes in the SAME update.
+          const now = currentRateOf(patch.rateSegments, todayISOInBrasilia());
+          data.rateSegments = patch.rateSegments as unknown as Prisma.InputJsonValue;
+          data.rate = now.rate;
+          data.ratePeriod = now.ratePeriod;
+        }
+        const { count } = await this.db.rental.updateMany({ where: { id, version }, data });
+        return count === 1;
+      },
+      attempts: JSON_WRITE_ATTEMPTS,
     });
-    return toEntity(row);
+    if (!written) return current;
+    const saved = await this.db.rental.findUnique({ where: { id }, include: rentalInclude });
+    if (!saved) throw new NotFoundError("Rental", id);
+    return toEntity(saved);
   }
 
-  async setAdditionalDrivers(id: string, drivers: AdditionalDriver[]): Promise<Rental> {
-    const row = await this.db.rental.update({
+  async refreshStoredCurrentRate(id: string): Promise<{ ratePeriod: RatePeriod } | null> {
+    const row = await this.db.rental.findUnique({
       where: { id },
-      data: { additionalDrivers: drivers as unknown as Prisma.InputJsonValue },
-      include: rentalInclude,
+      select: { rate: true, ratePeriod: true, rateSegments: true, version: true },
     });
-    return toEntity(row);
-  }
-
-  async setRentCredits(id: string, credits: RentCredit[]): Promise<Rental> {
-    const row = await this.db.rental.update({
-      where: { id },
-      data: { rentCredits: credits as unknown as Prisma.InputJsonValue },
-      include: rentalInclude,
+    if (!row) return null;
+    const { segments, current, stored } = rateOf(row);
+    if (!segments.length) return null;
+    if (current.rate === stored.rate && current.ratePeriod === stored.ratePeriod) return null;
+    // Only if the segments are still the ones just read (no version bump: the
+    // Json lists don't change).
+    const { count } = await this.db.rental.updateMany({
+      where: { id, version: row.version },
+      data: { rate: current.rate, ratePeriod: current.ratePeriod },
     });
-    return toEntity(row);
-  }
-
-  async setBillingWaivedDays(id: string, days: WaivedDay[]): Promise<Rental> {
-    const row = await this.db.rental.update({
-      where: { id },
-      data: { billingWaivedDays: days as unknown as Prisma.InputJsonValue },
-      include: rentalInclude,
-    });
-    return toEntity(row);
+    return count === 1 && current.ratePeriod !== stored.ratePeriod ? { ratePeriod: current.ratePeriod } : null;
   }
 
   async setHandover(id: string, data: RentalHandoverData): Promise<Rental> {

@@ -53,13 +53,6 @@ function genRentalCode(): string {
 }
 
 /** Rental use cases. Depends only on ports. */
-/** Valor e periodicidade do trecho vigente hoje (Brasília). */
-function currentOf(segments: RateSegment[]): { rate: number; ratePeriod: RatePeriod } {
-  const today = todayISOInBrasilia();
-  let current = segments[0];
-  for (const seg of segments) if (seg.from <= today) current = seg;
-  return { rate: current.rate, ratePeriod: current.ratePeriod };
-}
 
 function isRatePeriod(value: string): value is RatePeriod {
   return (RATE_PERIODS as readonly string[]).includes(value);
@@ -187,31 +180,28 @@ export class RentalService {
 
     // A linha do tempo de valores nunca é reescrita pelo form: o valor novo
     // vale A PARTIR DE HOJE (trecho novo, ou o de hoje corrigido) e só o 1º
-    // trecho acompanha uma correção da data de início.
-    const segments = rateSegmentsOf(before);
+    // trecho acompanha uma correção da data de início. Compara com o que o
+    // form mandou (o `rate` da entidade é derivado dos trechos).
     const today = todayISOInBrasilia();
-    const startKey = updated.startDate.toISOString().slice(0, 10);
-    let next = segments;
-    if (segments[0].from === before.startDate.toISOString().slice(0, 10)) {
-      next = [{ ...segments[0], from: startKey }, ...segments.slice(1)];
-    }
-    if (
-      updated.rate !== before.rate ||
-      updated.ratePeriod !== before.ratePeriod
-    ) {
-      const last = next[next.length - 1];
-      const changed = {
-        ...last,
-        rate: updated.rate,
-        ratePeriod: updated.ratePeriod,
-      };
-      next =
-        last.from >= today
-          ? [...next.slice(0, -1), changed]
-          : [...next, { ...changed, from: today }];
-    }
-    if (JSON.stringify(next) === JSON.stringify(segments)) return updated;
-    return this.saveSegments(before, next);
+    const beforeStartKey = before.startDate.toISOString().slice(0, 10);
+    const rateChanged = data.rate !== before.rate || data.ratePeriod !== before.ratePeriod;
+    return this.mutateSegments(id, (fresh) => {
+      const segments = rateSegmentsOf(fresh);
+      const startKey = fresh.startDate.toISOString().slice(0, 10);
+      let next = segments;
+      if (segments[0].from === beforeStartKey) {
+        next = [{ ...segments[0], from: startKey }, ...segments.slice(1)];
+      }
+      if (rateChanged) {
+        const last = next[next.length - 1];
+        const changed = { ...last, rate: data.rate, ratePeriod: data.ratePeriod };
+        next =
+          last.from >= today
+            ? [...next.slice(0, -1), changed]
+            : [...next, { ...changed, from: today }];
+      }
+      return JSON.stringify(next) === JSON.stringify(segments) ? null : next;
+    });
   }
 
   /**
@@ -229,16 +219,8 @@ export class RentalService {
       debtSharePeriod: string;
     },
   ): Promise<Rental> {
-    const rental = await this.getById(id);
-    const segments = rateSegmentsOf(rental);
-    const last = segments[segments.length - 1];
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.from) || Number.isNaN(Date.parse(input.from))) {
       throw new ValidationError("Informe a partir de quando vale");
-    }
-    if (input.from <= last.from) {
-      throw new ValidationError(
-        "A data precisa ser depois do último valor — para corrigir o último, desfaça-o antes",
-      );
     }
     if (!(input.rate > 0)) throw new ValidationError("Informe o valor");
     if (!isRatePeriod(input.ratePeriod)) {
@@ -258,8 +240,15 @@ export class RentalService {
     if (share < 0 || (share > 0 && debtProportion(segment) >= 1)) {
       throw new ValidationError("A parte do débito precisa ser menor que o valor");
     }
-    const next = [...segments, segment];
-    return this.saveSegments(rental, next);
+    return this.mutateSegments(id, (rental) => {
+      const segments = rateSegmentsOf(rental);
+      if (input.from <= segments[segments.length - 1].from) {
+        throw new ValidationError(
+          "A data precisa ser depois do último valor — para corrigir o último, desfaça-o antes",
+        );
+      }
+      return [...segments, segment];
+    });
   }
 
   /**
@@ -268,13 +257,20 @@ export class RentalService {
    * que foi cobrado ou fechado se mexe.
    */
   async changeDue(id: string, plan: DueChangePlan): Promise<Rental> {
-    const rental = await this.getById(id);
-    const segments = rateSegmentsOf(rental);
-    if (plan.from <= segments[segments.length - 1].from) {
-      throw new ValidationError("A locação mudou: confira a prévia de novo");
-    }
-    const next = [...segments, plan.segment];
-    return this.saveSegments(rental, next);
+    return this.mutateSegments(id, (rental) => {
+      const segments = rateSegmentsOf(rental);
+      if (plan.from <= segments[segments.length - 1].from) {
+        throw new ValidationError("A locação mudou: confira a prévia de novo");
+      }
+      return [...segments, plan.segment];
+    });
+  }
+
+  /** Removes the leftover cycle cuts of an earlier enable (only called with no rent charge). */
+  async clearStaleRestarts(id: string): Promise<Rental> {
+    return this.mutateSegments(id, (rental) =>
+      rateSegmentsOf(rental).some((s) => s.restart) ? rateSegmentsOf(withoutStaleRestarts(rental)) : null,
+    );
   }
 
   /**
@@ -282,28 +278,18 @@ export class RentalService {
    * vencimento) e, se ninguém definiu, a conta passa a contar do início da
    * locação — assim o extrato vê o mesmo pedaço que foi cobrado.
    */
-  /** Removes the leftover cycle cuts of an earlier enable (only called with no rent charge). */
-  async clearStaleRestarts(id: string): Promise<Rental> {
-    const rental = await this.getById(id);
-    const segments = rateSegmentsOf(rental);
-    if (!segments.some((s) => s.restart)) return rental;
-    return this.saveSegments(rental, rateSegmentsOf(withoutStaleRestarts(rental)));
-  }
-
   async applyFirstChargeProration(
     id: string,
     proration: FirstChargeProration,
     opts: { fresh?: boolean } = {},
   ): Promise<Rental> {
-    const loaded = await this.getById(id);
-    // No rent charge yet: leftover cuts from an earlier enable are replaced.
-    const rental = opts.fresh ? withoutStaleRestarts(loaded) : loaded;
-    const segments = rateSegmentsOf(rental);
-    let updated = rental;
-    if (segments[segments.length - 1].from < proration.segment.from) {
-      const next = [...segments, proration.segment];
-      updated = await this.saveSegments(rental, next);
-    }
+    let updated = await this.mutateSegments(id, (loaded) => {
+      // No rent charge yet: leftover cuts from an earlier enable are replaced.
+      const rental = opts.fresh ? withoutStaleRestarts(loaded) : loaded;
+      const segments = rateSegmentsOf(rental);
+      if (segments[segments.length - 1].from < proration.segment.from) return [...segments, proration.segment];
+      return null;
+    });
     if (!updated.rentReconcileFrom) {
       updated = await this.repo.setRentReconcileFrom(id, new Date(proration.from));
     }
@@ -312,24 +298,29 @@ export class RentalService {
 
   /** Desfaz o último trecho (lançado errado). O primeiro não se desfaz. */
   async removeLastRateSegment(id: string): Promise<Rental> {
-    const rental = await this.getById(id);
-    const segments = rateSegmentsOf(rental);
-    if (segments.length < 2) {
-      throw new ValidationError("O valor inicial não pode ser desfeito");
-    }
-    const next = segments.slice(0, -1);
-    return this.saveSegments(rental, next);
+    return this.mutateSegments(id, (rental) => {
+      const segments = rateSegmentsOf(rental);
+      if (segments.length < 2) {
+        throw new ValidationError("O valor inicial não pode ser desfeito");
+      }
+      return segments.slice(0, -1);
+    });
   }
 
   /**
-   * Mantém `rate`/`ratePeriod` (os vigentes HOJE) em dia com a linha do tempo —
-   * um trecho marcado para o futuro passa a valer sozinho quando o dia chega.
+   * The day a value segment scheduled for the future starts, the stored copy
+   * of the current rate/period (for SQL readers and the Asaas notification
+   * templates) catches up — the segments themselves are never rewritten here
+   * (that used to be done with a stale snapshot). The domain already derives
+   * the current value on read.
    */
-  async syncCurrentRate(rental: Rental): Promise<void> {
-    const segments = rateSegmentsOf(rental);
-    const current = currentOf(segments);
-    if (current.rate !== rental.rate || current.ratePeriod !== rental.ratePeriod) {
-      await this.saveSegments(rental, segments);
+  async refreshStoredRate(rental: Rental): Promise<void> {
+    const changed = await this.repo.refreshStoredCurrentRate(rental.id);
+    if (changed) {
+      this.events.publish({
+        type: "rental.period_changed",
+        payload: { id: rental.id, code: rental.code, ratePeriod: changed.ratePeriod },
+      });
     }
   }
 
@@ -341,14 +332,23 @@ export class RentalService {
   }
 
   /**
-   * Saves the value timeline; when the periodicity in force today changes
+   * Changes the value timeline atomically (optimistic version, re-read and
+   * re-applied on a concurrent write — `next` must be a pure function of the
+   * rental it gets). When the periodicity in force today changes
    * (weekly → monthly…), says so — the customer's Asaas notifications follow
    * the periodicity (notification templates).
    */
-  private async saveSegments(rental: Rental, next: RateSegment[]): Promise<Rental> {
-    const current = currentOf(next);
-    const saved = await this.repo.setRateSegments(rental.id, next, current);
-    if (saved.ratePeriod !== rental.ratePeriod) {
+  private async mutateSegments(
+    id: string,
+    next: (rental: Rental) => RateSegment[] | null,
+  ): Promise<Rental> {
+    let periodBefore: RatePeriod | null = null;
+    const saved = await this.repo.updateJsonFields(id, (rental) => {
+      periodBefore = rental.ratePeriod;
+      const segments = next(rental);
+      return segments ? { rateSegments: segments } : null;
+    });
+    if (periodBefore && saved.ratePeriod !== periodBefore) {
       this.events.publish({
         type: "rental.period_changed",
         payload: { id: saved.id, code: saved.code, ratePeriod: saved.ratePeriod },
@@ -420,13 +420,13 @@ export class RentalService {
     today: Date,
     reasonFor: (weekday: number) => string,
   ): Promise<Rental> {
-    const rental = await this.getById(id); // 404 if missing
-    const extra = skippedWeekdaysToWaive(rental, today, reasonFor);
-    if (!extra.length) return rental;
-    const days = [...rental.billingWaivedDays, ...extra].sort((a, b) =>
-      a.date.localeCompare(b.date),
-    );
-    return this.repo.setBillingWaivedDays(id, days);
+    return this.repo.updateJsonFields(id, (rental) => {
+      const extra = skippedWeekdaysToWaive(rental, today, reasonFor);
+      if (!extra.length) return null;
+      return {
+        billingWaivedDays: [...rental.billingWaivedDays, ...extra].sort((a, b) => a.date.localeCompare(b.date)),
+      };
+    });
   }
 
   /**
@@ -437,32 +437,31 @@ export class RentalService {
     id: string,
     input: { date: string; reason?: string | null; showInReport?: boolean },
   ): Promise<Rental> {
-    const rental = await this.getById(id); // 404 if missing
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(input.date) ||
       Number.isNaN(Date.parse(input.date))
     ) {
       throw new ValidationError("Informe o dia a abonar");
     }
-    if (rental.billingWaivedDays.some((d) => d.date === input.date)) {
-      throw new ValidationError("Este dia já está abonado");
-    }
     const reason = input.reason?.trim() || null;
-    const days = [
-      ...rental.billingWaivedDays,
-      { date: input.date, reason, showInReport: input.showInReport === true },
-    ].sort(
-      (a, b) => a.date.localeCompare(b.date),
-    );
-    return this.repo.setBillingWaivedDays(id, days);
+    return this.repo.updateJsonFields(id, (rental) => {
+      if (rental.billingWaivedDays.some((d) => d.date === input.date)) {
+        throw new ValidationError("Este dia já está abonado");
+      }
+      return {
+        billingWaivedDays: [
+          ...rental.billingWaivedDays,
+          { date: input.date, reason, showInReport: input.showInReport === true },
+        ].sort((a, b) => a.date.localeCompare(b.date)),
+      };
+    });
   }
 
   /** Desconto em dinheiro no aluguel (conta como pagamento). */
   async addRentCredit(
     id: string,
     input: { date: string; amount: number; reason?: string | null; showInReport?: boolean },
-  ): Promise<Rental> {
-    const rental = await this.getById(id); // 404 if missing
+  ): Promise<{ rental: Rental; credit: RentCredit }> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || Number.isNaN(Date.parse(input.date))) {
       throw new ValidationError("Informe o dia do desconto");
     }
@@ -474,43 +473,40 @@ export class RentalService {
       reason: input.reason?.trim() || null,
       showInReport: input.showInReport === true,
     };
-    const credits = [...rental.rentCredits, credit].sort((a, b) =>
-      a.date.localeCompare(b.date),
-    );
-    return this.repo.setRentCredits(id, credits);
+    const rental = await this.repo.updateJsonFields(id, (current) => ({
+      rentCredits: [...current.rentCredits, credit].sort((a, b) => a.date.localeCompare(b.date)),
+    }));
+    // The id created here — callers never have to find it by diffing.
+    return { rental, credit };
   }
 
   /** Desfaz um desconto (lançado errado). */
   async removeRentCredit(id: string, creditId: string): Promise<Rental> {
-    const rental = await this.getById(id); // 404 if missing
-    if (rental.rentCredits.some((c) => c.id === creditId && c.debtId)) {
-      throw new ValidationError(
-        "Este desconto é o saldo transferido para um débito do cliente. Para desfazer, exclua o débito na ficha do cliente.",
-      );
-    }
-    return this.repo.setRentCredits(
-      id,
-      rental.rentCredits.filter((c) => c.id !== creditId),
-    );
+    return this.repo.updateJsonFields(id, (rental) => {
+      if (rental.rentCredits.some((c) => c.id === creditId && c.debtId)) {
+        throw new ValidationError(
+          "Este desconto é o saldo transferido para um débito do cliente. Para desfazer, exclua o débito na ficha do cliente.",
+        );
+      }
+      return { rentCredits: rental.rentCredits.filter((c) => c.id !== creditId) };
+    });
   }
 
   /** Desfaz o abono de um dia. */
   async removeBillingWaivedDay(id: string, date: string): Promise<Rental> {
-    const rental = await this.getById(id); // 404 if missing
-    // Dia da semana que a regra não cobra seria re-abonado na próxima rodada
-    // do job — quem decide esse dia é a regra, não o abono.
-    if (
-      rental.ratePeriod === "DAILY" &&
-      rental.billingSkipWeekdays.includes(new Date(`${date}T00:00:00Z`).getUTCDay())
-    ) {
-      throw new ValidationError(
-        "Este dia da semana não cobra pela regra da locação — para cobrar, altere os dias sem cobrança",
-      );
-    }
-    return this.repo.setBillingWaivedDays(
-      id,
-      rental.billingWaivedDays.filter((d) => d.date !== date),
-    );
+    return this.repo.updateJsonFields(id, (rental) => {
+      // Dia da semana que a regra não cobra seria re-abonado na próxima rodada
+      // do job — quem decide esse dia é a regra, não o abono.
+      if (
+        rental.ratePeriod === "DAILY" &&
+        rental.billingSkipWeekdays.includes(new Date(`${date}T00:00:00Z`).getUTCDay())
+      ) {
+        throw new ValidationError(
+          "Este dia da semana não cobra pela regra da locação — para cobrar, altere os dias sem cobrança",
+        );
+      }
+      return { billingWaivedDays: rental.billingWaivedDays.filter((d) => d.date !== date) };
+    });
   }
 
   /**

@@ -906,6 +906,10 @@ model Rental {
   terminationNotes          String?
   terminatedByUserId        String?
   terminationRecordedAt     DateTime?
+  // Cópia do trecho VIGENTE de `rateSegments` só para SQL/filtros: o domínio
+  // deriva o vigente na leitura (currentRateOf). Gravada junto com os trechos;
+  // o job diário só a refresca (sem tocar nos trechos) quando um trecho
+  // marcado para o futuro começa a valer.
   rate                      Decimal           @db.Decimal(10, 2) // valor recorrente
   ratePeriod                RatePeriod        @default(WEEKLY)
   paymentMethod             PaymentMethod?
@@ -933,6 +937,10 @@ model Rental {
   // abatida da semana): [{id, date, amount, reason, showInReport}]. Contam como
   // pagamento na conciliação e no extrato. Qualquer periodicidade.
   rentCredits               Json              @default("[]")
+  // Controle de concorrência otimista das listas Json desta linha
+  // (billingWaivedDays, rentCredits, additionalDrivers, rateSegments): toda
+  // escrita delas é condicional à versão lida e a incrementa (09/12/2026).
+  version                   Int               @default(0)
   // Linha do tempo de valores: [{from, rate, debtSharePerWeek}]. Cada dia usa
   // o valor vigente nele (mudar a diária não reescreve o passado). `rate`
   // acima é o vigente HOJE, para as telas e o contrato.

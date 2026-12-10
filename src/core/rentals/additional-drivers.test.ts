@@ -28,8 +28,9 @@ function setup(status: Rental["status"] = "ACTIVE") {
   const service = new AdditionalDriverService({
     rentals: {
       findById: async () => rental,
-      setAdditionalDrivers: async (_id: string, drivers: AdditionalDriver[]) => {
-        rental = { ...rental, additionalDrivers: drivers };
+      updateJsonFields: async (_id: string, mutate: (r: Rental) => { additionalDrivers?: AdditionalDriver[] } | null) => {
+        const patch = mutate(rental);
+        if (patch?.additionalDrivers) rental = { ...rental, additionalDrivers: patch.additionalDrivers };
         return rental;
       },
     } as never,

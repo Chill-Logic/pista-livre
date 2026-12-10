@@ -1,3 +1,4 @@
+import type { RentCredit } from "../rentals/rental.entity";
 import type {
   CustomerDebt,
   CustomerDebtOrigin,
@@ -27,6 +28,17 @@ export interface CustomerDebtRepository {
   byIds(ids: string[]): Promise<CustomerDebt[]>;
   listByCustomer(customerId: string): Promise<CustomerDebt[]>;
   delete(id: string): Promise<void>;
+  /**
+   * ONE transaction: creates the debt and appends to the rental the rent
+   * credit pointing at it (`credit.debtId` filled here). Either both or none.
+   */
+  createWithRentCredit(
+    data: CustomerDebtData,
+    rentalId: string,
+    credit: Omit<RentCredit, "debtId">,
+  ): Promise<CustomerDebt>;
+  /** ONE transaction: removes the rental's rent credit and deletes the debt. */
+  deleteWithRentCredit(id: string, rentalId: string, creditId: string): Promise<void>;
 
   addPayment(data: {
     debtId: string;

@@ -156,6 +156,8 @@ export interface Rental {
    * vigente nele. `rate` é o vigente hoje.
    */
   rateSegments: RateSegment[];
+  /** Optimistic-concurrency version of the Json lists (see RentalRepository.updateJsonFields). */
+  version: number;
   /**
    * De quando a conciliação da diária conta (data de calendário, meia-noite
    * UTC). Null = a partir da 1ª cobrança de aluguel.

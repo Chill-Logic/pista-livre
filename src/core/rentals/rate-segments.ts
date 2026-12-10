@@ -62,6 +62,29 @@ export function rateSegmentsOf(rental: Rental): RateSegment[] {
     .sort((a, b) => a.from.localeCompare(b.from));
 }
 
+/**
+ * Os trechos gravados, normalizados e em ordem (sem nenhum, lista vazia).
+ * `fallbackPeriod` só vale para trechos antigos sem periodicidade própria.
+ */
+export function normalizeSegments(raw: RateSegment[], fallbackPeriod: RatePeriod): RateSegment[] {
+  return [...raw].map((s) => normalizeSegment(s, fallbackPeriod)).sort((a, b) => a.from.localeCompare(b.from));
+}
+
+/**
+ * Valor e periodicidade VIGENTES no dia `todayKey` (yyyy-mm-dd, Brasília):
+ * o último trecho que já começou (antes do 1º, vale o 1º). É o que o domínio
+ * chama de `rental.rate`/`ratePeriod` — derivado na leitura, nunca uma cópia
+ * que um job precisa manter em dia.
+ */
+export function currentRateOf(
+  segments: RateSegment[],
+  todayKey: string,
+): { rate: number; ratePeriod: RatePeriod } {
+  let current = segments[0];
+  for (const seg of segments) if (seg.from <= todayKey) current = seg;
+  return { rate: current.rate, ratePeriod: current.ratePeriod };
+}
+
 /** Trecho gravado antes da periodicidade/unidade própria (`debtSharePerWeek`). */
 function normalizeSegment(
   s: RateSegment & { debtSharePerWeek?: number },
