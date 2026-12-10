@@ -517,6 +517,9 @@ export class ContractService {
       body: pdf,
     });
 
+    // The PDF (storage + document row) and the contract row are two writes:
+    // the file cannot join a DB transaction, so a failed contract row removes
+    // the PDF it would point to (no orphan "Contrato de Locação" left behind).
     return this.contracts.create({
       rentalId: input.rentalId,
       templateId: template?.id ?? null,
@@ -537,6 +540,11 @@ export class ContractService {
         findingLine(finding, dismissals.find((d) => d.findingId === finding.id)?.reason),
       ),
       aiReview: { ...ai, dismissals, ranAt: at },
+    }).catch(async (error: unknown) => {
+      await this.documents.delete(document.id).catch((cleanup: unknown) =>
+        console.error("[contracts] orphan contract PDF left behind", document.id, cleanup),
+      );
+      throw error;
     });
   }
 
