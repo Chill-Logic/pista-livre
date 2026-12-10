@@ -326,24 +326,27 @@ export async function verifyServiceRequest(req: Request): Promise<{ clientId: st
   if (!signature) return null;
   const clientId = req.headers.get("x-locari-client") ?? "";
   const phone = req.headers.get("x-acting-phone") ?? "";
-  const secret = clientId ? await container.oauth.serviceSecret(clientId) : null;
-  if (!secret) throw new UnauthorizedError("Aplicativo de serviço inválido ou bloqueado");
+  const secrets = clientId ? await container.oauth.serviceSecrets(clientId) : null;
+  if (!secrets) throw new UnauthorizedError("Aplicativo de serviço inválido ou bloqueado");
   const now = Date.now();
-  const check = verifyServiceSignature(
-    secret,
-    {
-      timestamp: req.headers.get("x-locari-timestamp") ?? "",
-      method: req.method,
-      path: new URL(req.url).pathname,
-      phone,
-      body: await req.clone().text(),
-    },
-    signature,
-    now,
-  );
+  const parts = {
+    timestamp: req.headers.get("x-locari-timestamp") ?? "",
+    method: req.method,
+    path: new URL(req.url).pathname,
+    phone,
+    body: await req.clone().text(),
+  };
+  // During a rotation the previous secret still works, until the app signs
+  // with the new one — then the previous one is revoked.
+  const withCurrent = verifyServiceSignature(secrets.current, parts, signature, now);
+  const check =
+    withCurrent === "bad" && secrets.previous
+      ? verifyServiceSignature(secrets.previous, parts, signature, now)
+      : withCurrent;
   if (check === "expired") throw new UnauthorizedError("Assinatura expirada (confira o relógio do servidor)");
   if (check !== "ok") throw new UnauthorizedError("Assinatura inválida");
   if (!(await claimSignature(signature, now))) throw new UnauthorizedError("Pedido repetido");
+  if (withCurrent === "ok" && secrets.previous) await container.oauth.confirmServiceSecret(clientId);
   return { clientId, phone };
 }
 

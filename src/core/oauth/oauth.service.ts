@@ -225,21 +225,34 @@ export class OAuthService {
     return { client, token: formatServiceToken(client.id, secret) };
   }
 
-  /** New token for a service app; the old one stops working at once. */
-  async rotateServiceSecret(id: string): Promise<string> {
+  /**
+   * New token for a service app. Without `graceMs` the old one stops at once
+   * (a leaked token). With it, the old one keeps working until the app signs a
+   * request with the new one (`confirmServiceSecret`) or the grace ends — so a
+   * delivery that fails halfway never leaves the app locked out.
+   */
+  async rotateServiceSecret(id: string, graceMs = 0): Promise<string> {
     const client = await this.repo.findClient(id);
     if (!client || client.kind !== "service") throw new NotFoundError("OAuthClient", id);
     const secret = randomBytes(32).toString("base64url");
-    await this.repo.setClientSecret(id, secret);
+    await this.repo.setClientSecret(id, secret, graceMs > 0 ? new Date(Date.now() + graceMs) : undefined);
     return formatServiceToken(id, secret);
   }
 
-  /** The signing secret of a service app that may call us (null = unknown/blocked). */
-  async serviceSecret(clientId: string): Promise<string | null> {
+  /**
+   * The signing secrets of a service app that may call us: the current one and,
+   * during a rotation, the previous one (null = unknown/blocked).
+   */
+  async serviceSecrets(clientId: string): Promise<{ current: string; previous: string | null } | null> {
     const found = await this.repo.findServiceSecret(clientId);
     if (!found || found.client.blocked) return null;
     await this.repo.touchClient(clientId);
-    return found.secret;
+    return { current: found.secret, previous: found.previous };
+  }
+
+  /** The app signed with the new secret: the previous one is revoked. */
+  async confirmServiceSecret(clientId: string): Promise<void> {
+    await this.repo.dropPreviousSecret(clientId);
   }
 
   // --- management (admin: everyone; a person: their own) ---

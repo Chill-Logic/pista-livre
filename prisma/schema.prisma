@@ -1593,6 +1593,11 @@ model OAuthClient {
   /// Só service: o segredo que assina os pedidos (HMAC), cifrado com o
   /// fieldCipher — o backend precisa lê-lo para conferir a assinatura.
   secretCipher String?
+  /// Só service, durante uma troca de segredo: o anterior (cifrado) continua
+  /// valendo até a ponte assinar com o novo ou até expirar — a ponte nunca
+  /// fica sem acesso se a entrega do novo falhar no meio.
+  previousSecretCipher    String?
+  previousSecretExpiresAt DateTime?
   createdAt    DateTime  @default(now())
   lastUsedAt   DateTime?
 

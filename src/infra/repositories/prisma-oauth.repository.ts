@@ -45,14 +45,40 @@ export class PrismaOAuthRepository implements OAuthRepository {
     return toClient(await this.db.oAuthClient.create({ data: { ...data, kind: "service", redirectUris: [] } }));
   }
 
-  async setClientSecret(id: string, secret: string): Promise<void> {
-    await this.db.oAuthClient.update({ where: { id }, data: { secretCipher: fieldCipher.encrypt(secret) } });
+  async setClientSecret(id: string, secret: string, keepPreviousUntil?: Date): Promise<void> {
+    await this.db.$transaction(async (tx) => {
+      const row = await tx.oAuthClient.findUnique({ where: { id }, select: { secretCipher: true } });
+      const keep = keepPreviousUntil && row?.secretCipher;
+      await tx.oAuthClient.update({
+        where: { id },
+        data: {
+          secretCipher: fieldCipher.encrypt(secret),
+          previousSecretCipher: keep ? row.secretCipher : null,
+          previousSecretExpiresAt: keep ? keepPreviousUntil : null,
+        },
+      });
+    });
   }
 
-  async findServiceSecret(id: string): Promise<{ client: OAuthClient; secret: string } | null> {
+  async findServiceSecret(
+    id: string,
+  ): Promise<{ client: OAuthClient; secret: string; previous: string | null } | null> {
     const row = await this.db.oAuthClient.findUnique({ where: { id } });
     if (!row || row.kind !== "service" || !row.secretCipher) return null;
-    return { client: toClient(row), secret: fieldCipher.decrypt(row.secretCipher) };
+    const previousValid =
+      row.previousSecretCipher && row.previousSecretExpiresAt && row.previousSecretExpiresAt.getTime() > Date.now();
+    return {
+      client: toClient(row),
+      secret: fieldCipher.decrypt(row.secretCipher),
+      previous: previousValid ? fieldCipher.decrypt(row.previousSecretCipher as string) : null,
+    };
+  }
+
+  async dropPreviousSecret(id: string): Promise<void> {
+    await this.db.oAuthClient.updateMany({
+      where: { id, previousSecretCipher: { not: null } },
+      data: { previousSecretCipher: null, previousSecretExpiresAt: null },
+    });
   }
 
   async findClient(id: string): Promise<OAuthClient | null> {
