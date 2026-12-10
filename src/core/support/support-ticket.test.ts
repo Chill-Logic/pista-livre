@@ -50,7 +50,7 @@ describe("quando o atendimento fecha sozinho", () => {
 
 describe("saudação vira menu; pedido vai para a IA", () => {
   it("reconhece saudações puras", () => {
-    for (const t of ["Oi", "oii", "Bom dia!", "oi, tudo bem?", "Olá, boa tarde", "E aí", "oi estagiário"]) {
+    for (const t of ["Oi", "oii", "Bom dia!", "oi, tudo bem?", "Olá, boa tarde", "E aí", "oi estagiário", "Oi Livrinho"]) {
       assert.equal(isGreeting(t), true, t);
     }
   });
@@ -77,7 +77,7 @@ describe("sim / não ao pedido montado", () => {
 describe("menu", () => {
   it("número escolhe a opção e o texto é reconhecido", () => {
     const text = menuText("Willamys");
-    assert.match(text, /^Oi, Willamys! Sou o Estagiário/);
+    assert.match(text, /^Oi, Willamys! Sou o Livrinho, assistente da Pista Livre\./);
     assert.equal(isMenuMessage(text), true);
     assert.equal(menuChoice("3"), "Pedir reembolso");
     assert.equal(menuChoice(" 6. "), "Falar com a equipe");

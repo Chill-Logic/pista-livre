@@ -141,13 +141,13 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     type: "support.requested",
     group: "Operação",
     title: "Atendimento solicitado",
-    description: "Um cliente pediu para falar com a equipe no WhatsApp do estagiário (ou escreveu um número sem cadastro).",
+    description: "Um cliente pediu para falar com a equipe no WhatsApp do Livrinho (ou escreveu um número sem cadastro).",
   },
   {
     type: "support.assumed",
     group: "Operação",
     title: "Atendimento assumido",
-    description: "Alguém da equipe assumiu um atendimento do WhatsApp, pela tela Atendimento ou pelo celular do estagiário.",
+    description: "Alguém da equipe assumiu um atendimento do WhatsApp, pela tela Atendimento ou pelo celular do Livrinho.",
   },
   {
     type: "support.closed",

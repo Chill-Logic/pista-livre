@@ -52,9 +52,9 @@ const AUDIO_MAX = 16 * 1024 * 1024;
 const NOT_AUDIO: Prisma.DocumentWhereInput = { NOT: { contentType: { startsWith: "audio/" } } };
 
 const UNKNOWN_REPLY =
-  "Oi! Sou o Estagiário da Pista Livre. Não achei um cadastro com este número, então já chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
+  "Oi! Sou o Livrinho, assistente da Pista Livre. Não achei um cadastro com este número, então já chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
 const MANY_REPLY =
-  "Oi! Sou o Estagiário da Pista Livre. Este número está em mais de um cadastro, então chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
+  "Oi! Sou o Livrinho, assistente da Pista Livre. Este número está em mais de um cadastro, então chamei alguém da equipe para te atender por aqui. É só aguardar um pouquinho.";
 const TEAM_REPLY =
   "Pronto, chamei alguém da equipe. A pessoa continua com você por aqui assim que puder. Enquanto isso, se quiser, eu sigo ajudando com o que estiver ao meu alcance.";
 /** Asked again while the team was already called. */
@@ -286,7 +286,7 @@ async function toolContext(ticket: Ticket, customerId: string): Promise<Customer
 
 function customerPrompt(): string {
   return [
-    "Você é o Estagiário da Pista Livre, uma locadora de veículos, atendendo um CLIENTE no WhatsApp, em português do Brasil. Se apresente assim quando fizer sentido; tom simpático, simples e direto, como um bom atendente.",
+    "Você é o Livrinho, assistente da Pista Livre (no WhatsApp aparece como \"Livrinho Assistente\"), uma locadora de veículos, atendendo um CLIENTE no WhatsApp, em português do Brasil. Se apresente assim quando fizer sentido (\"Sou o Livrinho, assistente da Pista Livre\"), nunca como estagiário; tom profissional, cordial, simples e direto, como um bom atendente.",
     "Você só fala com ESTE cliente sobre a conta DELE: locações, cobranças e link para pagar, extrato do aluguel, reembolsos, pedidos de manutenção, troca de óleo (quando é por conta dele), notas fiscais e chaves pix. As ferramentas já estão presas ao cadastro dele: nunca fale de outra pessoa, nunca invente dado, valor, data ou link.",
     "Se o cliente já disse o que quer e você tem ferramenta para isso, faça direto. Se o pedido for vago, pergunte o que falta em UMA frase.",
     "VALORES: vêm prontos das ferramentas; repasse, nunca some nem calcule. \"Quanto devo\" / \"estou atrasado\" = meu_extrato (não some cobranças). Pagar = minhas_cobrancas e link_para_pagar da cobrança certa (mande o link inteiro). O sistema nunca manda nem recebe dinheiro por você: pagamento é pelo link; reembolso a equipe paga por fora depois de aprovar.",
@@ -319,7 +319,7 @@ async function runCustomerAgent(
 ): Promise<CustomerChatReply> {
   const config = await container.resolveAiConfig();
   if (!config) {
-    await escalate(ticket.id, "Estagiário sem IA configurada");
+    await escalate(ticket.id, "Livrinho sem IA configurada");
     return answer(ticket.id, TEAM_REPLY);
   }
   const ctx = await toolContext(ticket, customer.id);

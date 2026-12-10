@@ -34,7 +34,7 @@ export async function customerModeFor(
       data: { whatsappCustomerModeUntil: new Date(now.getTime() + CUSTOMER_MODE_MS) },
     });
     return {
-      reply: `Modo cliente ligado por 2 horas. A partir da próxima mensagem quem responde é o Estagiário, do jeito que ele atende o cliente ${who.name} (só os dados desse cadastro). Para voltar, mande "modo equipe".`,
+      reply: `Modo cliente ligado por 2 horas. A partir da próxima mensagem o Livrinho te responde do jeito que atende o cliente ${who.name} (só os dados desse cadastro). Para voltar, mande "modo equipe".`,
     };
   }
   const current = await prisma.user.findUnique({ where: { id: user.id }, select: { whatsappCustomerModeUntil: true } });

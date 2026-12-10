@@ -220,8 +220,8 @@ export async function escalate(ticketId: string, reason: string, now = new Date(
       type: "support.requested",
       title: "Atendimento solicitado",
       body: updated.customerId
-        ? `${who} pediu para falar com a equipe no WhatsApp do estagiário. Motivo: ${reason}. Protocolo ${updated.protocol}.`
-        : `${who} escreveu para o WhatsApp do estagiário e precisa de alguém da equipe (${reason.toLowerCase()}). Protocolo ${updated.protocol}.`,
+        ? `${who} pediu para falar com a equipe no WhatsApp do Livrinho. Motivo: ${reason}. Protocolo ${updated.protocol}.`
+        : `${who} escreveu para o WhatsApp do Livrinho e precisa de alguém da equipe (${reason.toLowerCase()}). Protocolo ${updated.protocol}.`,
       url: ticketUrl(ticketId),
       dedupKey: `support-requested:${ticketId}:${now.getTime()}`,
     })
@@ -249,7 +249,7 @@ export async function assume(ticketId: string, userId: string | null, now = new 
   });
   await logEvent(ticketId, "ASSUMED", { userId, data: { via, from: ticket.assignedUserId } });
   publish(updated);
-  const name = (await userName(userId)) ?? "Alguém da equipe (pelo celular do estagiário)";
+  const name = (await userName(userId)) ?? "Alguém da equipe (pelo celular do Livrinho)";
   const waited = ticket.escalatedAt ? `, ${durationLabel((now.getTime() - ticket.escalatedAt.getTime()) / 60_000)} depois do pedido` : "";
   await container.notifications
     .notify({

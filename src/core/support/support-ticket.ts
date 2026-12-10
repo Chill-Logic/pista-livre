@@ -17,7 +17,7 @@ export const BOT_IDLE_MS = 2 * 60 * 60 * 1000;
 export const TEAM_IDLE_MS = 24 * 60 * 60 * 1000;
 
 export const SUPPORT_STATUS_LABEL: Record<SupportStatus, string> = {
-  BOT: "Estagiário atendendo",
+  BOT: "Livrinho atendendo",
   WAITING_TEAM: "Aguardando a equipe",
   HUMAN: "Com a equipe",
   CLOSED: "Encerrado",
@@ -25,7 +25,7 @@ export const SUPPORT_STATUS_LABEL: Record<SupportStatus, string> = {
 
 export const SUPPORT_CLOSE_REASON_LABEL: Record<SupportCloseReason, string> = {
   RESOLVED: "Encerrado pela equipe",
-  BOT_IDLE: "Resolvido pelo estagiário",
+  BOT_IDLE: "Resolvido pelo Livrinho",
   TIMEOUT: "Encerrado por inatividade",
 };
 
@@ -85,7 +85,7 @@ const fold = (text: string) =>
 
 const GREETING_WORDS = new Set([
   "oi", "oii", "oiii", "ola", "opa", "eai", "e ai", "salve", "bom dia", "boa tarde", "boa noite",
-  "tudo bem", "tudo bom", "blz", "beleza", "hello", "alo", "estagiario", "oi estagiario",
+  "tudo bem", "tudo bom", "blz", "beleza", "hello", "alo", "estagiario", "oi estagiario", "livrinho", "oi livrinho", "ola livrinho",
 ]);
 
 /**
@@ -146,7 +146,7 @@ const MENU_FOOTER = "É só responder com o número ou me dizer o que precisa.";
 /** The fixed menu (no AI): greeting, vague request, or "menu". */
 export function menuText(firstName: string | null): string {
   const hello = firstName ? `Oi, ${firstName}! ` : "Oi! ";
-  return [`${hello}Sou o Estagiário da Pista Livre. Posso te ajudar com:`, ...menuLines(), "", MENU_FOOTER].join("\n");
+  return [`${hello}Sou o Livrinho, assistente da Pista Livre. Posso te ajudar com:`, ...menuLines(), "", MENU_FOOTER].join("\n");
 }
 
 /** Where the AI wants the options shown: the system puts the numbered menu there. */

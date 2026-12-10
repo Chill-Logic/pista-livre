@@ -18,12 +18,12 @@ const EVENT_LABEL: Record<string, string> = {
   OPENED: "Atendimento aberto",
   ESCALATED: "Pediu para falar com a equipe",
   ASSUMED: "Atendimento assumido",
-  RETURNED: "Devolvido ao estagiário",
+  RETURNED: "Devolvido ao Livrinho",
   CLOSED: "Atendimento encerrado",
-  REQUESTED: "Estagiário montou um pedido",
+  REQUESTED: "Livrinho montou um pedido",
   CONFIRMED: "Cliente confirmou o pedido",
   CANCELLED: "Cliente desistiu do pedido",
-  TOOL: "Estagiário consultou",
+  TOOL: "Livrinho consultou",
 };
 
 export const STATUS_FILTERS: Record<string, Prisma.SupportTicketWhereInput> = {
@@ -174,7 +174,7 @@ export async function toDetail(ticket: SupportTicket, viewer: SupportViewer) {
             ? (users.get(m.userId) ?? null)
             : null
           : m.author === "BOT"
-            ? "Estagiário"
+            ? "Livrinho Assistente"
             : null,
       text: m.text,
       createdAt: m.createdAt,
