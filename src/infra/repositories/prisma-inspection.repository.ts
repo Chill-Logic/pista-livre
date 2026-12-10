@@ -10,8 +10,7 @@ import type {
   InspectionType,
 } from "@/core/inspections/inspection.entity";
 import type {
-  CreateInspectionData,
-  CreateInspectionItemData,
+  CreateCompleteInspectionData,
   CreateRequirementData,
   InspectionListItem,
   InspectionPolicyRepository,
@@ -127,17 +126,39 @@ function toInspection(row: InspectionRow): Inspection {
 export class PrismaInspectionRepository implements InspectionRepository {
   constructor(private readonly db: PrismaClient) {}
 
-  async create(data: CreateInspectionData): Promise<Inspection> {
-    const row = await this.db.inspection.create({
-      data,
-      include: inspectionInclude,
+  async createComplete(data: CreateCompleteInspectionData): Promise<string> {
+    return this.db.$transaction(async (tx) => {
+      const inspection = await tx.inspection.create({ data: data.inspection });
+      const items: Prisma.InspectionItemCreateManyInput[] = [];
+      for (const photo of data.photos) {
+        const doc = await tx.document.create({
+          data: {
+            ownerType: photo.document.ownerType,
+            ownerId: photo.document.ownerId,
+            categoryId: photo.document.categoryId ?? null,
+            filename: photo.document.filename,
+            contentType: photo.document.contentType,
+            size: photo.document.size,
+            storageKey: photo.document.storageKey,
+            url: photo.document.url,
+            provider: photo.document.provider ?? null,
+            externalId: photo.document.externalId ?? null,
+            uploadedByCustomerId: photo.document.uploadedByCustomerId ?? null,
+          },
+          select: { id: true },
+        });
+        items.push({
+          ...photo.item,
+          inspectionId: inspection.id,
+          documentId: doc.id,
+        });
+      }
+      for (const check of data.checks) {
+        items.push({ ...check, inspectionId: inspection.id, documentId: null });
+      }
+      if (items.length) await tx.inspectionItem.createMany({ data: items });
+      return inspection.id;
     });
-    return toInspection(row);
-  }
-
-  async addItems(items: CreateInspectionItemData[]): Promise<void> {
-    if (items.length === 0) return;
-    await this.db.inspectionItem.createMany({ data: items });
   }
 
   async findById(id: string): Promise<Inspection | null> {

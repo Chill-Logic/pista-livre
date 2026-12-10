@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import { slugify } from "../shared/slug";
 import type { DocumentService } from "../documents/document.service";
@@ -15,11 +16,12 @@ import type {
   InspectionType,
 } from "./inspection.entity";
 import type {
-  CreateInspectionItemData,
+  CreateCompleteInspectionData,
   InspectionListItem,
   InspectionPolicyRepository,
   InspectionRepository,
   InspectionRequirementRepository,
+  NewInspectionItemData,
 } from "./inspection.repository";
 
 /** CRUD for the per-vehicle-type inspection requirements. */
@@ -128,59 +130,75 @@ export class InspectionService {
       throw new ValidationError("Quilometragem inválida");
     }
 
-    const inspection = await this.repo.create({
-      vehicleId: input.vehicleId,
-      rentalId: input.rentalId ?? null,
-      type: input.type,
-      performedBy: input.performedBy,
-      performedByUserId: input.performedByUserId ?? null,
-      performedByCustomerId: input.performedByCustomerId ?? null,
-      mileage: input.mileage,
-      notes: input.notes ?? null,
-    });
-
-    const items: CreateInspectionItemData[] = [];
+    // The id is chosen up front so the photos can be uploaded under it
+    // BEFORE anything touches the database: storage can't join a database
+    // transaction, so the order is upload everything → write everything in
+    // one transaction → on failure, delete what was uploaded (compensation).
+    const inspectionId = randomUUID();
+    const uploadedKeys: string[] = [];
+    const photos: CreateCompleteInspectionData["photos"] = [];
     let position = 0;
 
-    for (const photo of input.photos) {
-      const doc = await this.documents.attach({
-        ownerType: "INSPECTION",
-        ownerId: inspection.id,
-        categoryId: null,
-        filename: photo.filename,
-        contentType: photo.contentType,
-        body: photo.body,
+    try {
+      for (const photo of input.photos) {
+        const document = await this.documents.storeFile({
+          ownerType: "INSPECTION",
+          ownerId: inspectionId,
+          categoryId: null,
+          filename: photo.filename,
+          contentType: photo.contentType,
+          body: photo.body,
+        });
+        uploadedKeys.push(document.storageKey);
+        photos.push({
+          document,
+          item: {
+            kind: "PHOTO",
+            key: photo.key,
+            label: photo.label,
+            numericValue: null,
+            textValue: null,
+            boolValue: null,
+            position: position++,
+          },
+        });
+      }
+
+      const checks: NewInspectionItemData[] = (input.checks ?? []).map(
+        (check) => ({
+          kind: "CHECK",
+          key: check.key,
+          label: check.label,
+          numericValue: null,
+          textValue: null,
+          boolValue: check.value,
+          position: position++,
+        }),
+      );
+
+      await this.repo.createComplete({
+        inspection: {
+          id: inspectionId,
+          vehicleId: input.vehicleId,
+          rentalId: input.rentalId ?? null,
+          type: input.type,
+          performedBy: input.performedBy,
+          performedByUserId: input.performedByUserId ?? null,
+          performedByCustomerId: input.performedByCustomerId ?? null,
+          mileage: input.mileage,
+          notes: input.notes ?? null,
+        },
+        photos,
+        checks,
       });
-      items.push({
-        inspectionId: inspection.id,
-        kind: "PHOTO",
-        key: photo.key,
-        label: photo.label,
-        numericValue: null,
-        textValue: null,
-        boolValue: null,
-        documentId: doc.id,
-        position: position++,
-      });
+    } catch (error) {
+      // An upload failed (nothing in the database yet) or the transaction
+      // rolled back: either way, no file may stay behind without its row.
+      await this.documents.discardStoredFiles(uploadedKeys);
+      throw error;
     }
 
-    for (const check of input.checks ?? []) {
-      items.push({
-        inspectionId: inspection.id,
-        kind: "CHECK",
-        key: check.key,
-        label: check.label,
-        numericValue: null,
-        textValue: null,
-        boolValue: check.value,
-        documentId: null,
-        position: position++,
-      });
-    }
-
-    if (items.length) await this.repo.addItems(items);
-
-    return this.getById(inspection.id);
+    return this.getById(inspectionId);
   }
 
   async delete(id: string): Promise<void> {
