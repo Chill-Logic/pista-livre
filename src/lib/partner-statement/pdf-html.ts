@@ -25,7 +25,9 @@ h1 { font-size: 13pt; margin: 0; letter-spacing: .2px; }
 .status { font-weight: bold; }
 .status.success { color: #1d7a3a; } .status.warning { color: #a15c00; } .status.danger { color: #b3121a; }
 .flag { border: 1px solid #a15c00; color: #a15c00; padding: 3px 6px; margin-bottom: 8px; font-size: 8.5pt; }
-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; page-break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+/* A vehicle's block never splits across pages; the table itself may. */
+tbody.vb, .sum, tr { break-inside: avoid; page-break-inside: avoid; }
 th { text-align: left; font-size: 8pt; color: #555; font-weight: bold; border-bottom: 1px solid #1a1a1a; padding: 3px 4px; }
 td { padding: 3px 4px; border-bottom: 1px solid #ececec; vertical-align: top; }
 td.n, th.n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -37,6 +39,8 @@ tr.sub td { font-weight: bold; border-bottom: 1px solid #1a1a1a; }
 .deduct { color: #b3121a; }
 .sum { width: 55%; margin-left: auto; }
 .sum td.strong { font-weight: bold; font-size: 10pt; border-top: 1px solid #1a1a1a; }
+.keep { break-inside: avoid; page-break-inside: avoid; }
+h2 { break-after: avoid; page-break-after: avoid; }
 h2 { font-size: 9.5pt; margin: 12px 0 4px; text-transform: uppercase; letter-spacing: .4px; color: #333; }
 .notes { font-size: 7.5pt; color: #555; margin: 0; padding-left: 14px; }
 .notes li { margin-bottom: 2px; }
@@ -57,15 +61,15 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
     ["Contrato", `${doc.contract.code} · ${doc.contract.typeLabel}`],
     ["Competência", `${doc.month.label} (${doc.month.periodLabel})`],
     ["Situação", `<span class="status ${doc.status.tone}">${esc(doc.status.label)}</span>${doc.status.detail ? ` · ${esc(doc.status.detail)}` : ""}`],
-    ["Fechamento", doc.closingLabel],
+    ...(doc.closingLabel ? [["Fechamento", doc.closingLabel]] : []),
     ["Emitido em", doc.issuedAt],
   ];
   const vehicles = doc.vehicles
     .map(
       (v) => `
-      <tr class="vh"><td>${esc(v.title)} · ${esc(v.plate)}<span class="detail">${esc(v.contractLabel)}</span></td><td></td><td></td><td></td></tr>
+      <tbody class="vb"><tr class="vh"><td>${esc(v.title)} · ${esc(v.plate)}<span class="detail">${esc(v.contractLabel)}</span></td><td></td><td></td><td></td></tr>
       ${v.lines.map(lineRow).join("")}
-      <tr class="sub"><td>Repasse do veículo</td><td></td><td></td><td class="n">${money(v.subtotal)}</td></tr>`,
+      <tr class="sub"><td>Repasse do veículo</td><td></td><td></td><td class="n">${money(v.subtotal)}</td></tr></tbody>`,
     )
     .join("");
   const summary = doc.summary
@@ -93,11 +97,11 @@ export function partnerStatementHtml(doc: PartnerStatementDocument): string {
   <div class="grid">${head.map(([k, v]) => `<div><b>${k}</b><span>${k === "Situação" ? v : esc(v)}</span></div>`).join("")}</div>
   <h2>Demonstrativo por veículo</h2>
   <table><thead><tr><th>Descrição</th><th class="n">Qtd.</th><th class="n">Valor por dia</th><th class="n">Valor</th></tr></thead>
-  <tbody>${vehicles || '<tr class="info"><td colspan="4">Nenhum veículo no contrato neste mês.</td></tr>'}</tbody></table>
-  <h2>Resumo do mês</h2>
-  <table class="sum"><tbody>${summary}</tbody></table>
+  ${vehicles || '<tbody><tr class="info"><td colspan="4">Nenhum veículo no contrato neste mês.</td></tr></tbody>'}</table>
+  <div class="keep"><h2>Resumo do mês</h2>
+  <table class="sum"><tbody>${summary}</tbody></table></div>
   ${maint}
-  <h2>Observações</h2>
-  <ul class="notes">${doc.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
+  <div class="keep"><h2>Observações</h2>
+  <ul class="notes">${doc.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>
   </body></html>`;
 }

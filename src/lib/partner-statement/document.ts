@@ -71,7 +71,7 @@ export interface PartnerStatementDocument {
   };
   closed: { at: string } | null;
   /** The "Fechamento" field, the same on screen and in the PDF. */
-  closingLabel: string;
+  closingLabel: string | null;
   draft: boolean;
   vehicles: StatementVehicleBlock[];
   summary: StatementSummaryLine[];
@@ -156,11 +156,13 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
         });
       }
       if (r.latePaidDays > 0) {
-        const late = r.periods.filter((p) => p.kind === "LATE").map((p) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`));
+        const latePeriods = r.periods.filter((p) => p.kind === "LATE");
+        const late = latePeriods.map((p) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`));
+        const lateMonths = [...new Set(latePeriods.map((p) => monthNameOf(p.from)))].join(" e ");
         lines.push({
           kind: "EARN",
-          description: "Pagos agora, de mês anterior",
-          detail: `${who} · ${late.join(", ")}`,
+          description: "Pagos",
+          detail: `${who} · ${late.join(", ")}${lateMonths ? ` (de ${lateMonths})` : ""}`,
           quantity: r.latePaidDays,
           unitLabel: "dias",
           unitValue: null,
@@ -178,6 +180,7 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
         amount: null,
       });
     }
+    const forecastByCharge = new Map<number, { line: StatementLine; from: Date }>();
     const span = (p: PayoutPeriod) => (p.days === 1 ? ddmm(p.from) : `${ddmm(p.from)} a ${ddmm(p.through)}`);
     // In date order: overdue, then one line per charge still to come in the
     // month (weekly: one per week), so the partner sees how many times the
@@ -199,15 +202,30 @@ function vehicleBlock(s: PartnerPayoutStatement, v: PayoutVehicleLine, audience:
       }
       const own = Date.UTC(p.from.getUTCFullYear(), p.from.getUTCMonth(), 1);
       const value = s.mode === "FIXED" ? cents(fixedPayout / daysInMonthUTC(p.from)) : null;
-      lines.push({
+      // From the exact value per day (as the payout counts it), not the rounded one shown.
+      const amount = value == null ? null : cents((fixedPayout / daysInMonthUTC(p.from)) * p.days * (1 - adminFeePercent / 100));
+      // One charge = one line, even when it covers two months (the days of
+      // each month are worth a different value per day).
+      const key = p.ref ? p.ref.getTime() : -1;
+      const same = forecastByCharge.get(key);
+      if (same) {
+        same.line.quantity = (same.line.quantity ?? 0) + p.days;
+        if (same.line.unitValue !== value) same.line.unitValue = null;
+        same.line.amount = same.line.amount == null || amount == null ? null : cents(same.line.amount + amount);
+        same.line.detail = `${who} · ${ddmm(same.from)} a ${ddmm(p.through)}`;
+        continue;
+      }
+      const line: StatementLine = {
         kind: "FORECAST",
         description: p.ref ? `Previsto · vence ${ddmm(p.ref)}` : "Previsto · diárias",
         detail: `${who} · ${span(p)}${own < Date.UTC(s.from.getUTCFullYear(), s.from.getUTCMonth(), 1) ? ` (de ${monthNameOf(p.from)})` : ""}`,
         quantity: p.days,
         unitLabel: "dias",
         unitValue: value,
-        amount: value == null ? null : cents(value * p.days * (1 - adminFeePercent / 100)),
-      });
+        amount,
+      };
+      lines.push(line);
+      forecastByCharge.set(key, { line, from: p.from });
     }
   }
   if (!v.rentals.length) {
@@ -356,7 +374,7 @@ export function partnerStatementDocument(
     month: { year: month.year, month: month.month, label: month.monthLabel, periodLabel: `${br(s.from)} a ${br(s.through)}` },
     status: { code: month.status, label: ACCOUNT_STATUS_LABELS[month.status], tone, detail: statusDetail },
     closed: month.closedAt ? { at: br(month.closedAt) } : null,
-    closingLabel: month.closedAt ? `Fechado em ${br(month.closedAt)}` : month.status === "RUNNING" ? "Mês em andamento" : "Em aberto",
+    closingLabel: month.closedAt ? `Fechado em ${br(month.closedAt)}` : month.status === "RUNNING" ? null : "Em aberto",
     draft: s.draft,
     vehicles,
     summary,

@@ -90,3 +90,40 @@ describe("extrato do parceiro (documento)", () => {
     assert.equal(earn.amount, 1400);
   });
 });
+
+describe("previsto no extrato (cobrança a vencer)", () => {
+  it("uma cobrança mensal que pega dois meses vira UMA linha prevista, fora do total", () => {
+    // Monthly, postpaid: 16/11–15/12 due 15/12 (the Cleiton case); today 10/12.
+    const due = (from: string, through: string, on: string) =>
+      days(from, through, "UPCOMING").map((x) => ({ ...x, due: d(on) }));
+    const account = partnerAccount({
+      ...input,
+      maintenances: [],
+      rentals: [
+        {
+          id: "r1",
+          code: "LOC-1",
+          customerName: "Cleiton",
+          vehicleId: "v1",
+          days: [
+            ...days("2026-11-01", "2026-11-15", "PAID", "2026-11-15"),
+            ...due("2026-11-16", "2026-12-10", "2026-12-15"),
+            ...due("2026-12-11", "2026-12-15", "2026-12-15").map((x) => ({ ...x, projected: true })),
+          ],
+          receipts: [],
+        },
+      ],
+    });
+    const dec = account.months.find((m) => m.month === 12)!;
+    const doc = partnerStatementDocument(account, dec, header, "staff");
+    const forecast = doc.vehicles[0].lines.filter((l) => l.kind === "FORECAST");
+    assert.equal(forecast.length, 1);
+    assert.equal(forecast[0].description, "Previsto · vence 15/12");
+    assert.equal(forecast[0].quantity, 30);
+    assert.equal(forecast[0].detail, "LOC-1 · Cleiton · 16/11 a 15/12");
+    assert.equal(forecast[0].unitValue, null); // 100,00/dia em novembro, 96,77 em dezembro
+    assert.equal(forecast[0].amount, 2951.61); // 15 × 100 + 15 × 3000/31
+    assert.equal(doc.summary.find((s) => s.label === "Recebido até hoje")?.amount, 0);
+    assert.equal(doc.closingLabel, null);
+  });
+});
