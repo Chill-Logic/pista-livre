@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  asksAnythingElse,
+  botAwaitsAnswer,
+  closesConversation,
   customerModeCommand,
   durationLabel,
   farewellText,
@@ -42,6 +45,12 @@ describe("quando o atendimento fecha sozinho", () => {
   it("com a equipe (pedida ou assumida): 24 h parado", () => {
     assert.equal(staleCloseReason({ status: "HUMAN", lastMessageAt: at("2026-12-09T09:00:00Z") }, now), null);
     assert.equal(staleCloseReason({ status: "WAITING_TEAM", lastMessageAt: at("2026-12-08T14:00:00Z") }, now), "TIMEOUT");
+  });
+  it("resolvido e perguntou \"mais alguma coisa?\": 30 min parado", () => {
+    const quiet = { status: "BOT" as const, lastMessageAt: at("2026-12-09T14:29:00Z"), wrappingUp: true };
+    assert.equal(staleCloseReason(quiet, now), "BOT_IDLE");
+    assert.equal(staleCloseReason({ ...quiet, lastMessageAt: at("2026-12-09T14:40:00Z") }, now), null);
+    assert.equal(staleCloseReason({ ...quiet, wrappingUp: false }, now), null);
   });
   it("encerrado não fecha de novo", () => {
     assert.equal(staleCloseReason({ status: "CLOSED", lastMessageAt: at("2026-01-01T00:00:00Z") }, now), null);
@@ -290,5 +299,41 @@ describe("quem vê e quem age no atendimento", () => {
     assert.equal(canAct(deKarina, "jhonathan"), false);
     assert.equal(canAct(deKarina, "karina"), true);
     assert.equal(canAct(livre, "jhonathan"), true);
+  });
+});
+
+describe("o cliente encerra a conversa com o Livrinho", () => {
+  const after = { afterAnythingElse: true, botAsked: false };
+  const free = { afterAnythingElse: false, botAsked: false };
+  const asked = { afterAnythingElse: false, botAsked: true };
+  it("agradecimento e \"só isso\" encerram", () => {
+    for (const t of ["Obrigado!", "valeu", "ok, obrigada", "Beleza, valeu pela ajuda", "era só isso", "Só isso, obrigado", "muito obrigado mesmo"]) {
+      assert.equal(closesConversation(t, free), true, t);
+    }
+  });
+  it("depois do \"mais alguma coisa?\" também \"não\", \"nada\", \"ok\" e 👍", () => {
+    for (const t of ["Não", "nao, obrigado", "nada", "Não precisa", "ok", "tudo certo", "👍", "🙏🏽"]) {
+      assert.equal(closesConversation(t, after), true, t);
+    }
+  });
+  it("\"não\" e \"ok\" soltos no meio da conversa não encerram", () => {
+    for (const t of ["não", "ok", "👍", "beleza"]) assert.equal(closesConversation(t, free), false, t);
+  });
+  it("com o Livrinho esperando resposta, nada encerra", () => {
+    for (const t of ["obrigado", "só isso"]) assert.equal(closesConversation(t, asked), false, t);
+  });
+  it("agradecer e pedir outra coisa continua", () => {
+    for (const t of ["obrigado, mas e o boleto?", "valeu, quero pedir manutenção também", "não, quero o extrato"]) {
+      assert.equal(closesConversation(t, after), false, t);
+    }
+  });
+  it("reconhece a pergunta de fechamento e quando o Livrinho espera resposta", () => {
+    assert.equal(asksAnythingElse("Pedido enviado.\n\nPosso ajudar em mais alguma coisa?"), true);
+    assert.equal(asksAnythingElse("Precisa de algo mais?"), true);
+    assert.equal(asksAnythingElse("Mande a foto do painel."), false);
+    assert.equal(botAwaitsAnswer("Mande a foto do painel."), true);
+    assert.equal(botAwaitsAnswer("Qual o km do painel?"), true);
+    assert.equal(botAwaitsAnswer("Pedido enviado.\n\nPosso ajudar em mais alguma coisa?"), false);
+    assert.equal(botAwaitsAnswer("Seu boleto vence em 12/12/2026."), false);
   });
 });

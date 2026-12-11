@@ -1,6 +1,11 @@
 import type { Prisma } from "@prisma/client";
 import {
+  ANYTHING_ELSE,
   MENU_MARKER,
+  asksAnythingElse,
+  botAwaitsAnswer,
+  closesConversation,
+  farewellText,
   MENU_OPTIONS,
   asksForTeam,
   isGreeting,
@@ -19,7 +24,16 @@ import { prisma } from "@/infra/db/prisma";
 import { loadAiAttachments, sniffAttachmentType } from "@/lib/ai-tools/attachments";
 import { hitRateLimit } from "@/lib/rate-limit";
 import { ASK_TEAM_TOOL, CUSTOMER_TOOLS, type CustomerToolContext } from "./customer-tools";
-import { addMessage, addTopic, escalate, messageByExternalId, openOrContinue, type Ticket } from "./tickets";
+import {
+  addMessage,
+  addTopic,
+  closeTicket,
+  escalate,
+  lastBotText,
+  messageByExternalId,
+  openOrContinue,
+  type Ticket,
+} from "./tickets";
 
 /**
  * The Estagiário for CUSTOMERS on WhatsApp (the same bot number the team
@@ -204,6 +218,8 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
   // The bridge retried the same message: answered already (or being answered).
   if (await messageByExternalId(ticket.id, input.messageId)) return SILENT;
 
+  // What the customer is answering (read before their message is stored).
+  const previousBot = isNew ? null : await lastBotText(ticket.id);
   const files = await saveFiles(ticket.id, customer?.id ?? null, input.files);
   const audioId = await saveAudio(ticket.id, customer?.id ?? null, input.audio, input.messageId);
   const text = input.text.trim() || (files.ids.length ? "[mandou anexo]" : audioId ? "[mandou áudio]" : "");
@@ -241,6 +257,21 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
     if (decision === "yes") return executePending(ticket, customer.id, pending);
   }
 
+  // "obrigado", "só isso", or "não" to the "mais alguma coisa?": the Livrinho
+  // says goodbye and closes (the next message opens a new protocol).
+  if (
+    !pending &&
+    ticket.status === "BOT" &&
+    previousBot &&
+    files.ids.length === 0 &&
+    !audioId &&
+    closesConversation(text, { afterAnythingElse: asksAnythingElse(previousBot), botAsked: botAwaitsAnswer(previousBot) })
+  ) {
+    const reply = await answer(ticket.id, farewellText(new Date()));
+    await closeTicket(ticket.id, { reason: "BOT_DONE", userId: null, note: null, notify: false });
+    return reply;
+  }
+
   // Pure greeting → the menu (the request itself goes straight to the AI).
   if (!pending && files.ids.length === 0 && isGreeting(text)) return answer(ticket.id, menuText(firstName));
 
@@ -266,7 +297,7 @@ async function executePending(ticket: Ticket, customerId: string, pending: Pendi
     const done = await tool.execute(pending.payload, ctx);
     await prisma.supportTicketEvent.create({ data: { ticketId: ticket.id, type: "CONFIRMED", data: { tool: tool.name } } });
     await addTopic(ticket.id, tool.topic);
-    return answer(ticket.id, done);
+    return answer(ticket.id, `${done}\n\n${ANYTHING_ELSE}`);
   } catch (error) {
     const message = isDomainError(error) ? error.message : "Não consegui enviar agora.";
     await prisma.supportTicketEvent.create({
@@ -296,6 +327,7 @@ function customerPrompt(): string {
     "Pedir uma pessoa, de QUALQUER jeito (humano, atendente, alguém da equipe, gerente, \"não quero falar com robô\"), é falar_com_a_equipe. NUNCA diga que não pode passar para uma pessoa nem que não fala com outras pessoas.",
     "FORA DO ESCOPO (assuntos que não são da locadora): diga em uma frase que só ajuda com a conta dele na Pista Livre. Pedir a equipe nunca é fora do escopo.",
     `MENU: nunca escreva você mesmo a lista do que pode fazer. Quando for mostrar as opções, ponha ${MENU_MARKER} sozinho numa linha: o sistema troca pelo menu numerado (o cliente responde com o número).`,
+    `FECHAMENTO: quando resolver o que ele pediu (mandou o link, mostrou o extrato, respondeu a dúvida), termine perguntando "${ANYTHING_ELSE}". Se ele responder que não, agradecer ou disser que era só isso, o sistema se despede e encerra sozinho.`,
     "Diga \"veículo\", nunca \"moto\" (a não ser que o cliente fale assim).",
     "FORMATAÇÃO: mensagem curta de WhatsApp; no máximo *negrito* e listas com \"- \". Sem títulos, tabelas ou blocos de código. Datas em dd/mm/aaaa.",
   ].join("\n");

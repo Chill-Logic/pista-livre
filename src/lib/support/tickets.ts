@@ -1,5 +1,6 @@
 import type { Prisma, SupportTicket } from "@prisma/client";
 import {
+  asksAnythingElse,
   durationLabel,
   farewellText,
   formatProtocol,
@@ -85,6 +86,22 @@ async function createWithProtocol(data: Omit<Prisma.SupportTicketUncheckedCreate
   throw new ConflictError("Não consegui gerar o protocolo do atendimento. Tente de novo.");
 }
 
+/** The bot's latest message on the ticket (what the customer is answering), or null. */
+export async function lastBotText(ticketId: string): Promise<string | null> {
+  const last = await prisma.supportMessage.findFirst({
+    where: { ticketId, author: { in: ["BOT", "STAFF", "CUSTOMER"] } },
+    orderBy: { createdAt: "desc" },
+    select: { author: true, text: true },
+  });
+  return last?.author === "BOT" ? last.text : null;
+}
+
+/** The Livrinho solved it and asked "mais alguma coisa?", and nobody wrote since. */
+async function wrappingUp(ticketId: string): Promise<boolean> {
+  const text = await lastBotText(ticketId);
+  return !!text && asksAnythingElse(text);
+}
+
 /**
  * The open ticket of this conversation, or a new one. One gone stale (2 h with
  * the bot, 24 h with the team) is closed first, so the next message is a new protocol.
@@ -105,7 +122,14 @@ export async function openOrContinue(
     orderBy: { openedAt: "desc" },
   });
   if (open) {
-    const reason = staleCloseReason({ status: open.status as SupportStatus, lastMessageAt: open.lastMessageAt }, now);
+    const reason = staleCloseReason(
+      {
+        status: open.status as SupportStatus,
+        lastMessageAt: open.lastMessageAt,
+        wrappingUp: open.status === "BOT" && (await wrappingUp(open.id)),
+      },
+      now,
+    );
     if (!reason) {
       // The customer registered meanwhile, or the WhatsApp name changed: keep it fresh.
       if ((input.customerId && !open.customerId) || (input.contactName && input.contactName !== open.contactName)) {
@@ -279,7 +303,10 @@ export async function returnToBot(ticketId: string, userId: string, now = new Da
   return updated;
 }
 
-/** Closes the ticket. RESOLVED (by someone) tells the team; the automatic ones are silent. */
+/**
+ * Closes the ticket. RESOLVED (by someone of the team, from any status — also
+ * while the Livrinho has it) tells the team; the automatic ones are silent.
+ */
 export async function closeTicket(
   ticketId: string,
   opts: { reason: SupportCloseReason; userId: string | null; note: string | null; notify?: boolean; farewell?: boolean },
@@ -336,7 +363,10 @@ export async function closeStaleTickets(now = new Date()): Promise<number> {
   });
   let closed = 0;
   for (const t of open) {
-    const reason = staleCloseReason({ status: t.status as SupportStatus, lastMessageAt: t.lastMessageAt }, now);
+    const reason = staleCloseReason(
+      { status: t.status as SupportStatus, lastMessageAt: t.lastMessageAt, wrappingUp: t.status === "BOT" && (await wrappingUp(t.id)) },
+      now,
+    );
     if (!reason) continue;
     await closeTicket(t.id, { reason, userId: null, note: null, notify: false }, now);
     closed++;

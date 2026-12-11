@@ -8,11 +8,17 @@
 export const SUPPORT_STATUSES = ["BOT", "WAITING_TEAM", "HUMAN", "CLOSED"] as const;
 export type SupportStatus = (typeof SUPPORT_STATUSES)[number];
 
-/** RESOLVED = a equipe encerrou; BOT_IDLE = a conversa com o estagiário parou; TIMEOUT = 24 h sem ninguém. */
-export type SupportCloseReason = "RESOLVED" | "BOT_IDLE" | "TIMEOUT";
+/**
+ * RESOLVED = a equipe encerrou; BOT_DONE = o cliente fechou a conversa com o
+ * Livrinho ("obrigado", "só isso"); BOT_IDLE = a conversa com o Livrinho parou;
+ * TIMEOUT = 24 h sem ninguém.
+ */
+export type SupportCloseReason = "RESOLVED" | "BOT_DONE" | "BOT_IDLE" | "TIMEOUT";
 
 /** Conversa só com o estagiário parada por 2 h: o atendimento fecha (a próxima mensagem abre outro). */
 export const BOT_IDLE_MS = 2 * 60 * 60 * 1000;
+/** O Livrinho resolveu e perguntou "mais alguma coisa?": sem resposta em 30 min, fecha. */
+export const BOT_WRAP_UP_MS = 30 * 60 * 1000;
 /** Com a equipe (pedida ou assumida) e parada por 24 h: fecha sozinho, para ninguém ficar preso. */
 export const TEAM_IDLE_MS = 24 * 60 * 60 * 1000;
 
@@ -25,6 +31,7 @@ export const SUPPORT_STATUS_LABEL: Record<SupportStatus, string> = {
 
 export const SUPPORT_CLOSE_REASON_LABEL: Record<SupportCloseReason, string> = {
   RESOLVED: "Encerrado pela equipe",
+  BOT_DONE: "Resolvido pelo Livrinho",
   BOT_IDLE: "Resolvido pelo Livrinho",
   TIMEOUT: "Encerrado por inatividade",
 };
@@ -61,16 +68,17 @@ export function protocolSequence(protocol: string): number {
 
 /**
  * Should this open ticket be closed before the new message (and a new one
- * opened)? A chat with the bot only closes after 2 h quiet; one with the team
- * (asked for or assumed) after 24 h — then it's TIMEOUT, so the SLA shows it.
+ * opened)? A chat with the bot only closes after 2 h quiet — 30 min when the
+ * bot already solved it and asked "mais alguma coisa?" (`wrappingUp`); one
+ * with the team (asked for or assumed) after 24 h — then it's TIMEOUT, so the SLA shows it.
  */
 export function staleCloseReason(
-  ticket: { status: SupportStatus; lastMessageAt: Date },
+  ticket: { status: SupportStatus; lastMessageAt: Date; wrappingUp?: boolean },
   now: Date,
 ): SupportCloseReason | null {
   if (ticket.status === "CLOSED") return null;
   const idle = now.getTime() - ticket.lastMessageAt.getTime();
-  if (ticket.status === "BOT") return idle >= BOT_IDLE_MS ? "BOT_IDLE" : null;
+  if (ticket.status === "BOT") return idle >= (ticket.wrappingUp ? BOT_WRAP_UP_MS : BOT_IDLE_MS) ? "BOT_IDLE" : null;
   return idle >= TEAM_IDLE_MS ? "TIMEOUT" : null;
 }
 
@@ -216,6 +224,56 @@ export function asksForTeam(text: string): boolean {
   return TEAM_ASK_PATTERNS.some((p) => p.test(t));
 }
 
+/** What the Livrinho asks when it solved something: the customer may close with a "não". */
+export const ANYTHING_ELSE = "Posso ajudar em mais alguma coisa?";
+
+/** Is this bot message the "posso ajudar em mais alguma coisa?" (its own words count too)? */
+export function asksAnythingElse(botText: string): boolean {
+  const lines = fold(botText).split(" ");
+  const tail = lines.slice(-12).join(" ");
+  return /\b(mais alguma coisa|algo mais|mais algo|outra coisa|mais alguma duvida|outra duvida)\b/.test(tail);
+}
+
+const ACK_WORDS = "ok|okay|certo|beleza|blz|show|perfeito|otimo|top|tranquilo|de boa|entendi|ta bom|ta certo|ta otimo|maravilha|tudo certo|tudo bem|combinado|fechado";
+const THANK_WORDS = "obrigad[oa]|obg|brigad[oa]|valeu|vlw|agradeco|grat[oa]|tmj";
+const AFTER_WORDS = "muito|mesmo|demais|ai|viu|livrinho|pela ajuda|por tudo|mais uma vez|entao|por enquanto|por hoje";
+/** "obrigado", "ok, valeu", "beleza obrigado pela ajuda". */
+const THANKS = new RegExp(`^((${ACK_WORDS}) )*(muito )?(${THANK_WORDS})( (${THANK_WORDS}|${AFTER_WORDS}))*$`);
+/** "só isso", "era só isso, obrigado", "resolvido". */
+const ONLY_THAT = new RegExp(
+  `^((e|era|eh|por enquanto|por hoje|entao) )*(e )?(so isso|nada mais|mais nada|e so|resolvido|ta resolvido|ja resolveu|era isso)( (${THANK_WORDS}|${AFTER_WORDS}))*$`,
+);
+/** Answers to "mais alguma coisa?": "não", "nada", "não, obrigado", "ok". */
+const NO_MORE = new RegExp(
+  `^((nao|n|nop|nada|so|nao precisa|tudo certo|${ACK_WORDS}) ?)+( (${THANK_WORDS}|${AFTER_WORDS}))*$`,
+);
+const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u200d\ufe0f]/gu;
+
+/**
+ * The bot's last message waits for something from the customer (a question,
+ * "mande a foto", "responda sim"): then a thanks is not a goodbye.
+ */
+export function botAwaitsAnswer(botText: string): boolean {
+  if (asksAnythingElse(botText)) return false;
+  const t = botText.trim();
+  return /\?\s*\S{0,3}$/.test(t) || /\b(mande|manda|envie|envia|me diga|me fala|responda|informe|confirme)\b/i.test(fold(t));
+}
+
+/**
+ * The customer closes the conversation with the Livrinho: "obrigado", "valeu",
+ * "só isso", "era só isso, obrigado". Right after the "mais alguma coisa?"
+ * (`afterAnythingElse`) also "não", "nada", "ok", 👍. While the bot waits for
+ * an answer (`botAsked`) nothing closes. "obrigado, mas e o boleto?" goes on.
+ */
+export function closesConversation(text: string, opts: { afterAnythingElse: boolean; botAsked: boolean }): boolean {
+  const t = fold(text.replace(EMOJI, " "));
+  const onlyEmoji = !t && /\p{Extended_Pictographic}/u.test(text);
+  if (t.length > 60) return false;
+  if (opts.afterAnythingElse) return onlyEmoji || (!!t && (NO_MORE.test(t) || THANKS.test(t) || ONLY_THAT.test(t)));
+  if (opts.botAsked || !t) return false;
+  return THANKS.test(t) || ONLY_THAT.test(t);
+}
+
 /** "3" (right after the menu) → the option's words, which the AI then handles. */
 export function menuChoice(text: string): string | null {
   const m = /^\s*([1-9])\s*[.)-]?\s*$/.exec(text);
@@ -355,7 +413,7 @@ function brasiliaHour(now: Date): number {
   return new Date(now.getTime() - 3 * 60 * 60 * 1000).getUTCHours();
 }
 
-/** The goodbye the Estagiário sends when the team closes the conversation. */
+/** The goodbye the Livrinho sends when the team closes the conversation, or when the customer does. */
 export function farewellText(now: Date): string {
   const h = brasiliaHour(now);
   const wish = h >= 5 && h < 12 ? "Um ótimo dia" : h >= 12 && h < 18 ? "Uma ótima tarde" : "Uma ótima noite";
