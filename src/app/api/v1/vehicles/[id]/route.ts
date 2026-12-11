@@ -8,6 +8,7 @@ import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import {
   activeRentalsByVehicle,
   currentMileageOf,
+  reportedMileageByVehicle,
   toVehicleDto,
 } from "../vehicle-dto";
 
@@ -30,10 +31,12 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
       container.suppliers.linksByVehicle(id),
       container.exchangeRates.table(),
     ]);
+    const reported = await reportedMileageByVehicle([id], new Map([[id, currentMileage]]));
 
     return NextResponse.json(await withSignatures({
       ...toVehicleDto(vehicle),
       currentMileage,
+      reportedMileage: reported.get(id) ?? null,
       activeRental: rentals.get(id) ?? null,
       documents: documents.map(toDocumentDto),
       /**

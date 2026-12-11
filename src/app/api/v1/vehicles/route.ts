@@ -13,6 +13,7 @@ import {
 import {
   activeRentalsByVehicle,
   currentMileageOf,
+  reportedMileageByVehicle,
   toVehicleDto,
 } from "./vehicle-dto";
 
@@ -54,11 +55,13 @@ export const GET = apiRoute(async (req) => {
     Promise.all(ids.map(currentMileageOf)),
     activeRentalsByVehicle(ids),
   ]);
+  const reported = await reportedMileageByVehicle(ids, new Map(ids.map((id, i) => [id, mileages[i]])));
 
   return NextResponse.json({
     items: page.items.map((vehicle, i) => ({
       ...toVehicleDto(vehicle),
       currentMileage: mileages[i],
+      reportedMileage: reported.get(vehicle.id) ?? null,
       activeRental: rentals.get(vehicle.id) ?? null,
     })),
     total: page.total,
