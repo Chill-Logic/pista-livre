@@ -54,6 +54,7 @@ export const NOT_FOUND_ENTITIES = [
   "PartnerPayoutMonth",
   "PartnerPayoutPayment",
   "PartnerContractExpense",
+  "PartnerSavingsEntry",
   "Payment",
   "PaymentCard",
   "PaymentLink",

@@ -1293,7 +1293,7 @@ model RentReceipt {
   createdByUserId String?
   createdAt       DateTime @default(now())
   /// Para a busca reindexar só o que mudou (desde 2026-12-09).
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt       DateTime @default(now()) @updatedAt
 
   rental Rental @relation(fields: [rentalId], references: [id], onDelete: Cascade)
 
@@ -1429,7 +1429,7 @@ model Document {
   signedAt             DateTime?
   createdAt            DateTime          @default(now())
   /// Para a busca reindexar só o que mudou (desde 2026-12-09).
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt            DateTime          @default(now()) @updatedAt
 
   category   DocumentCategory? @relation(fields: [categoryId], references: [id])
   /// Text extracted from the PDF for the universal search (receipts/NF only).
@@ -1505,7 +1505,7 @@ model Inspection {
   notes                 String?
   createdAt             DateTime        @default(now())
   /// Para a busca reindexar só o que mudou (desde 2026-12-09).
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt             DateTime        @default(now()) @updatedAt
 
   vehicle Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental  Rental?          @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1553,15 +1553,15 @@ model Maintenance {
   // Escopo de empresa (multi-tenant Fatia 3). Nullable + backfill à
   // empresa única; enforcement (NOT NULL, filtro em query) é Fatia 4.
   companyId             String?
-  id                    String          @id @default(cuid())
+  id                    String            @id @default(cuid())
   vehicleId             String
   rentalId              String?
-  type                  MaintenanceType @default(CORRECTIVE)
+  type                  MaintenanceType   @default(CORRECTIVE)
   performedAt           DateTime // dia da manutenção (permite retroativo)
   services              String[] // códigos de serviço (troca de fluidos, peças…)
   serviceDetails        Json? // especificação por serviço: { code: "Óleo 20w50" }
   mileage               Int? // odômetro no momento
-  cost                  Decimal?        @db.Decimal(10, 2)
+  cost                  Decimal?          @db.Decimal(10, 2)
   provider              String? // oficina/prestador
   description           String?
   performedByUserId     String? // staff que registrou (null se foi o cliente)
@@ -1571,9 +1571,9 @@ model Maintenance {
   /// Quem pagou a oficina (09/12/2026) — antes era deduzido de quem registrou.
   /// O estado do reembolso continua vindo do ReimbursementRequest ligado.
   paidBy                MaintenancePaidBy @default(COMPANY)
-  createdAt             DateTime        @default(now())
+  createdAt             DateTime          @default(now())
   /// Para a busca reindexar só o que mudou (desde 2026-12-09).
-  updatedAt DateTime @default(now()) @updatedAt
+  updatedAt             DateTime          @default(now()) @updatedAt
 
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
   rental                Rental?                @relation(fields: [rentalId], references: [id], onDelete: SetNull)
@@ -1662,24 +1662,24 @@ model AiUserGrant {
 // sozinho pelo OAuth (registro dinâmico, RFC 7591). Cliente público: sem
 // segredo, com PKCE obrigatório. O admin pode bloquear o aplicativo inteiro.
 model OAuthClient {
-  companyId    String?
-  id           String    @id @default(cuid()) // o client_id
-  name         String
-  redirectUris String[]
-  blocked      Boolean   @default(false)
+  companyId               String?
+  id                      String    @id @default(cuid()) // o client_id
+  name                    String
+  redirectUris            String[]
+  blocked                 Boolean   @default(false)
   /// oauth = app de uma pessoa (MCP, PKCE) | service = interface que age em nome
   /// de quem fala com ela (bot do WhatsApp): token próprio + telefone da pessoa.
-  kind         String    @default("oauth")
+  kind                    String    @default("oauth")
   /// Só service: o segredo que assina os pedidos (HMAC), cifrado com o
   /// fieldCipher — o backend precisa lê-lo para conferir a assinatura.
-  secretCipher String?
+  secretCipher            String?
   /// Só service, durante uma troca de segredo: o anterior (cifrado) continua
   /// valendo até a ponte assinar com o novo ou até expirar — a ponte nunca
   /// fica sem acesso se a entrega do novo falhar no meio.
   previousSecretCipher    String?
   previousSecretExpiresAt DateTime?
-  createdAt    DateTime  @default(now())
-  lastUsedAt   DateTime?
+  createdAt               DateTime  @default(now())
+  lastUsedAt              DateTime?
 
   grants OAuthGrant[]
 
@@ -2476,6 +2476,7 @@ model PartnerContract {
   payoutPayments        PartnerPayoutPayment[]
   payoutClosings        PartnerPayoutClosing[]
   expenses              PartnerContractExpense[]
+  savings               PartnerSavingsEntry[]
 
   @@index([partnerId])
   @@index([companyId])
@@ -2525,6 +2526,24 @@ model PartnerContractExpense {
   @@index([contractId])
   @@index([vehicleId])
   @@map("partner_contract_expenses")
+}
+
+// Caixinha do parceiro: dinheiro que a gestão SEPAROU (por fora, numa conta
+// ou caixinha) para não misturar com o da empresa. Só registro. O repasse pago
+// sai primeiro da caixinha; o que faltar, do caixa geral. Só a gestão vê.
+model PartnerSavingsEntry {
+  id              String          @id @default(cuid())
+  contractId      String
+  /// Dia em que separou (data de calendário).
+  savedAt         DateTime        @db.Date
+  amount          Decimal         @db.Decimal(12, 2)
+  notes           String?
+  createdByUserId String?
+  createdAt       DateTime        @default(now())
+  contract        PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([contractId])
+  @@map("partner_savings_entries")
 }
 
 // Mês do repasse FECHADO (congelado) quando um repasse pago o alcançou: o

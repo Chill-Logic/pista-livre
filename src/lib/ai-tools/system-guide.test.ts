@@ -192,3 +192,11 @@ describe("manual: link de pagamento e emissão sem resposta do Asaas", () => {
     assert.match(emit, /Emitir mesmo assim/);
   });
 });
+
+describe("manual: caixinha do parceiro", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("separar o dinheiro do parceiro"), "caixinha-do-parceiro");
+    assert.equal(first("caixinha"), "caixinha-do-parceiro");
+    assert.equal(first("quanto falta separar"), "caixinha-do-parceiro");
+  });
+});

@@ -709,6 +709,23 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "caixinha-do-parceiro",
+    area: "Parceiros",
+    title: "Caixinha do parceiro: separar o dinheiro dele para não misturar",
+    keywords: [
+      "caixinha", "caixinha do parceiro", "separar dinheiro", "separar o dinheiro do parceiro", "separar repasse", "guardar repasse",
+      "falta separar", "dinheiro do parceiro", "não misturar", "reservar repasse", "conta separada",
+    ],
+    text: [
+      "Operação › Parceiros › o contrato › \"Extrato\" › card \"Caixinha do parceiro\" (só a gestão vê; o parceiro não). Serve para tirar do caixa geral o dinheiro que é do parceiro, numa conta ou caixinha à parte.",
+      "\"Falta separar\" é o que os locatários já pagaram e é do parceiro (todos os meses, inclusive o que está em andamento), menos os repasses já pagos e o que já está na caixinha.",
+      "Toque em \"Separar\": o valor já vem com o que falta; informe o dia e, se quiser, uma observação. O sistema não move dinheiro: você transfere por fora e registra aqui.",
+      "Quando outro locatário pagar, o \"Falta separar\" mostra só a diferença do que entrou depois da última separação.",
+      "Ao registrar o repasse pago, ele sai primeiro da caixinha; o que faltar saiu do caixa geral (Asaas/Inter). O histórico mostra quanto veio de cada lado e quanto ficou guardado.",
+      "\"Separado a mais\" aparece quando a caixinha passa do que é do parceiro (ex.: um pagamento estornado depois). Separação lançada errada: exclua no histórico.",
+    ].join("\n"),
+  },
+  {
     id: "financeiro",
     area: "Cobrança e financeiro",
     title: "Financeiro",

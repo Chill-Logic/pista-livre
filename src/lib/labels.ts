@@ -829,6 +829,7 @@ export const NOT_FOUND_LABELS: Record<NotFoundEntity, string> = {
   PartnerPayoutMonth: "Mês do extrato não encontrado",
   PartnerPayoutPayment: "Repasse pago não encontrado",
   PartnerContractExpense: "Despesa do contrato não encontrada",
+  PartnerSavingsEntry: "Separação não encontrada",
   Payment: "Cobrança não encontrada",
   PaymentCard: "Cartão não encontrado",
   PaymentLink: "Link de pagamento não encontrado",
