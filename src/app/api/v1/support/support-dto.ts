@@ -7,6 +7,7 @@ import {
   type SupportStatus,
 } from "@/core/support/support-ticket";
 import { NotFoundError } from "@/core/shared/errors";
+import { canonicalPhone } from "@/core/shared/phone";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { RENTAL_STATUS_LABELS } from "@/lib/labels";
@@ -65,6 +66,18 @@ const person = (id: string | null, names: Map<string, string>) =>
   id ? { id, name: names.get(id) ?? "Usuário removido" } : null;
 
 /** Many tickets at once (the list), with their last message. */
+/** Partners by canonical phone, for the tickets without a customer. */
+async function partnersOf(phones: string[]): Promise<Map<string, { id: string; name: string }>> {
+  if (!phones.length) return new Map();
+  const rows = await prisma.partner.findMany({ where: { phone: { not: null } }, select: { id: true, name: true, phone: true } });
+  const out = new Map<string, { id: string; name: string }>();
+  for (const p of rows) {
+    const key = canonicalPhone(p.phone);
+    if (key && !out.has(key)) out.set(key, { id: p.id, name: p.name });
+  }
+  return out;
+}
+
 export async function toListItems(tickets: SupportTicket[]) {
   const lastByTicket = new Map(
     (
@@ -79,6 +92,7 @@ export async function toListItems(tickets: SupportTicket[]) {
   );
   const users = await namesOf([...tickets.map((t) => t.assignedUserId), ...[...lastByTicket.values()].map((m) => m.userId)]);
   const customers = await customersOf(tickets.map((t) => t.customerId));
+  const partners = await partnersOf(tickets.filter((t) => !t.customerId).map((t) => t.phone));
   return tickets.map((t) => {
     const last = lastByTicket.get(t.id);
     return {
@@ -89,6 +103,8 @@ export async function toListItems(tickets: SupportTicket[]) {
       phone: t.phone,
       contactName: t.contactName,
       customer: t.customerId ? { id: t.customerId, name: customers.get(t.customerId) ?? "Cliente removido" } : null,
+      /** Not a customer but a partner (payout notices): the screen says "Parceiro", not "Sem cadastro". */
+      partner: t.customerId ? null : (partners.get(canonicalPhone(t.phone) ?? "") ?? null),
       assignedUser: person(t.assignedUserId, users),
       openedAt: t.openedAt,
       lastMessageAt: t.lastMessageAt,
