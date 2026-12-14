@@ -45,6 +45,11 @@ describe("manual: novas seções", () => {
     assert.equal(first("arquivo docx"), "documentos");
     assert.equal(first("colar contrato no livrinho"), "documentos");
   });
+  it("acha a troca de vencimento de mensal para semanal", () => {
+    assert.equal(first("trocar vencimento de mensal para semanal"), "regras-do-aluguel");
+    const section = SYSTEM_GUIDE.find((s) => s.id === "regras-do-aluguel");
+    assert.match(section?.text ?? "", /ainda não teve nenhuma cobrança/);
+  });
   it("acha que o Livrinho vê o contrato e os termos juntos", () => {
     assert.equal(first("livrinho vê os termos"), "contrato-de-parceiro");
   });

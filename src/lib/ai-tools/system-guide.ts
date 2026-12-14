@@ -346,7 +346,7 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "- \"Dias abonados\": dias específicos que não cobram. Na diária some a diária; no semanal/mensal some a fração do dia (valor ÷ dias do ciclo). Ex.: locação mensal encerrada com o veículo devolvido cedo no último dia: abone esse dia.",
       "- \"Dias sem cobrança\": dias da semana que não cobram na diária (domingo, por padrão).",
       "- \"Descontos no aluguel\": valor abatido (ex.: manutenção paga pelo locatário).",
-      "- \"Trocar vencimento\": outro dia ou outro ciclo, com o período quebrado cobrado proporcional.",
+      "- \"Trocar vencimento\": outro dia ou outro ciclo, com o período quebrado cobrado proporcional. Locação que ainda não teve nenhuma cobrança de aluguel conta desde o início (nenhum dia fica de fora) e o ciclo novo pode começar ali: mensal desde terça 08/12 virando semanal de segunda = a semana de 08 a 14/12 vence na segunda 14/12. Com a cobrança automática ligada, o que já está devido sai na hora.",
       "- \"Valores da locação\": novo valor a partir de uma data.",
       "- \"Contar a partir de\": de quando a conciliação começa a contar.",
     ].join("\n"),

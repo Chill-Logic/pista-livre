@@ -5,12 +5,14 @@ import {
   firstUncoveredDay,
   isoDay,
   rateSegmentsOf,
+  rentCountStartOf,
   rentCyclesFrom,
   segmentOn,
   type LastRentCharge,
   type RateSegment,
   type RentCycle,
 } from "./rate-segments";
+import { rentChargeIssueDate } from "./rent-schedule";
 
 /**
  * Troca de vencimento: o cliente passa a pagar em outro dia (semanal de
@@ -28,6 +30,11 @@ import {
  *   há período quebrado: as diárias seguem até a véspera.
  * - O período quebrado nunca vence no passado (no pós-pago ele vence na
  *   véspera do ciclo novo, então o ciclo novo começa amanhã ou depois).
+ * - **Sem nenhuma cobrança de aluguel ainda**, o primeiro dia não cobrado é o
+ *   início da contagem (não hoje: senão os dias desde a retirada sumiam). E,
+ *   como não há passado cobrado para mexer, o ciclo novo pode começar ali
+ *   mesmo, desde que nada dele vença no passado (14/12/2026, LOC-ELEDGQ6M:
+ *   mensal desde 08/12 virando semanal de segunda = a semana 08–14 vence hoje).
  */
 export interface DueChangeInput {
   ratePeriod: RatePeriod;
@@ -52,6 +59,8 @@ export interface DueChangeCycle {
 }
 
 export interface DueChangePlan {
+  /** O primeiro dia ainda não cobrado (de onde a conta parte). */
+  since: string;
   /** Onde o trecho novo começa (o 1º dia do ciclo novo). */
   from: string;
   segment: RateSegment;
@@ -148,53 +157,107 @@ export function dueChangePlan(
   const timing = rental.rentBillingTiming;
   validate(input, timing);
   const todayDay = utcDay(today);
-  const firstUncovered = firstUncoveredDay(rental, last, todayDay);
+  const countStart = utcDay(rentCountStartOf(rental));
+  // Sem cobrança nenhuma, nada foi cobrado desde o início da contagem. A
+  // diária segue como sempre foi (as diárias passadas não se emitem aqui).
+  const fresh = !last && segmentOn(rental, countStart).ratePeriod !== "DAILY";
+  const firstUncovered = fresh ? countStart : firstUncoveredDay(rental, last, todayDay);
   const current = segmentOn(rental, firstUncovered);
   const fromDaily = current.ratePeriod === "DAILY";
-
-  // Nunca antes de hoje nem do que já foi cobrado. No pós-pago, o pedaço
-  // velho vence na véspera do ciclo novo: ele começa amanhã, no mínimo.
-  const minStart =
-    timing === "CYCLE_END" && !fromDaily ? addDays(todayDay, 1) : todayDay;
-  let base = firstUncovered > minStart ? firstUncovered : minStart;
   const wanted = input.notBefore ? new Date(`${input.notBefore}T00:00:00Z`) : null;
-  if (wanted && wanted > base) base = wanted;
-  const start = cycleStartFrom(base, input, timing);
-  const from = isoDay(start);
-
   const segments = rateSegmentsOf(rental);
   const lastSegment = segments[segments.length - 1];
-  if (from <= lastSegment.from) {
-    throw new ValidationError(
-      `Há um valor marcado para ${lastSegment.from.split("-").reverse().join("/")}: desfaça-o antes de trocar o vencimento`,
-    );
-  }
-  const segment: RateSegment = {
-    from,
-    rate: input.rate,
-    ratePeriod: input.ratePeriod,
-    debtShare: current.debtShare,
-    debtSharePeriod: current.debtSharePeriod,
-    restart: true,
+
+  const planFrom = (start: Date) => {
+    const from = isoDay(start);
+    const segment: RateSegment = {
+      from,
+      rate: input.rate,
+      ratePeriod: input.ratePeriod,
+      debtShare: current.debtShare,
+      debtSharePeriod: current.debtSharePeriod,
+      restart: true,
+    };
+    // A mesma conta que a cobrança automática fará, com o trecho já no lugar.
+    const planned: Rental = { ...rental, rateSegments: [...segments, segment] };
+    let bridge: DueChangePlan["bridge"] = null;
+    let uncharged = 0;
+    if (!fromDaily && start > firstUncovered) {
+      for (const cycle of rentCyclesFrom(planned, firstUncovered, timing, 400)) {
+        if (cycle.start >= start) break;
+        if (cycle.partial) bridge = toCycle(cycle);
+        else if (cycle.due < todayDay) uncharged += 1;
+      }
+    }
+    const [first] = rentCyclesFrom(planned, start, timing, 1);
+    return { from, segment, bridge, first: toCycle(first), uncharged };
   };
 
-  // A mesma conta que a cobrança automática fará, com o trecho já no lugar.
-  const planned: Rental = { ...rental, rateSegments: [...segments, segment] };
-  let bridge: DueChangePlan["bridge"] = null;
-  let uncharged = 0;
-  if (!fromDaily && start > firstUncovered) {
-    for (const cycle of rentCyclesFrom(planned, firstUncovered, timing, 400)) {
-      if (cycle.start >= start) break;
-      if (cycle.partial) bridge = toCycle(cycle);
-      else if (cycle.due < todayDay) uncharged += 1;
+  let plan: ReturnType<typeof planFrom> | null = null;
+  if (fresh) {
+    // Nada cobrado: o ciclo novo começa no 1º dia possível desde o início da
+    // contagem, se nada vencer no passado (nem o pedaço quebrado, nem ciclo).
+    const base = wanted && wanted > firstUncovered ? wanted : firstUncovered;
+    const candidate = planFrom(cycleStartFrom(base, input, timing));
+    const day = isoDay(todayDay);
+    if (
+      candidate.from > lastSegment.from &&
+      candidate.uncharged === 0 &&
+      (!candidate.bridge || candidate.bridge.due >= day) &&
+      candidate.first.due >= day
+    ) {
+      plan = candidate;
     }
   }
-  const [first] = rentCyclesFrom(planned, start, timing, 1);
+  if (!plan) {
+    // Nunca antes de hoje nem do que já foi cobrado. No pós-pago, o pedaço
+    // velho vence na véspera do ciclo novo: ele começa amanhã, no mínimo.
+    const minStart =
+      timing === "CYCLE_END" && !fromDaily ? addDays(todayDay, 1) : todayDay;
+    let base = firstUncovered > minStart ? firstUncovered : minStart;
+    if (wanted && wanted > base) base = wanted;
+    const start = cycleStartFrom(base, input, timing);
+    if (isoDay(start) <= lastSegment.from) {
+      throw new ValidationError(
+        `Há um valor marcado para ${lastSegment.from.split("-").reverse().join("/")}: desfaça-o antes de trocar o vencimento`,
+      );
+    }
+    plan = planFrom(start);
+  }
 
   // Sem pedaço quebrado, no mesmo ciclo e valor: as datas seriam as mesmas.
-  if (!bridge && current.ratePeriod === input.ratePeriod && current.rate === input.rate) {
+  if (!plan.bridge && current.ratePeriod === input.ratePeriod && current.rate === input.rate) {
     throw new ValidationError("Nada muda: a locação já vence assim");
   }
 
-  return { from, segment, bridge, first: toCycle(first), uncharged };
+  return { since: isoDay(firstUncovered), ...plan };
+}
+
+/**
+ * Locação SEM cobrança de aluguel: o que a cobrança automática emite logo
+ * depois da troca — os ciclos velhos que ficaram sem cobrar, o pedaço quebrado
+ * e o 1º ciclo novo, se ele já estiver na antecedência de sempre. Com cobrança
+ * anterior, quem decide é `plannedRentCharges` (a série segue dela).
+ * `rental` já com o trecho novo.
+ */
+export function dueChangeFirstCharges(
+  rental: Rental,
+  plan: DueChangePlan,
+  today: Date,
+  max = 10,
+): RentCycle[] {
+  const todayDay = utcDay(today);
+  const since = new Date(`${plan.since}T00:00:00Z`);
+  const out: RentCycle[] = [];
+  for (const cycle of rentCyclesFrom(rental, since, rental.rentBillingTiming, 400)) {
+    if (out.length >= max) break;
+    if (cycle.amount <= 0) continue;
+    if (isoDay(cycle.start) < plan.from) {
+      out.push(cycle);
+      continue;
+    }
+    if (rentChargeIssueDate(cycle.period, cycle.due) <= todayDay) out.push(cycle);
+    break;
+  }
+  return out;
 }

@@ -129,3 +129,47 @@ describe("extrato do repasse de dezembro com o mês pago adiantado", () => {
     assert.equal(s.vehicles[0].gross, 0);
   });
 });
+
+// LOC-ELEDGQ6M (14/12/2026): mensal de R$ 1.800 desde 08/12, sem nenhuma
+// cobrança; virou semanal de R$ 450 vencendo toda segunda a partir de 08/12.
+describe("repasse: mensal sem cobrança que virou semanal", () => {
+  const switched = {
+    ...rental,
+    id: "r2",
+    code: "LOC-ELEDGQ6M",
+    startDate: day("2026-12-07"),
+    handoverAt: day("2026-12-07"),
+    rentReconcileFrom: null,
+    rateSegments: [
+      { from: "2026-12-07", rate: 1800, ratePeriod: "MONTHLY", debtShare: 0, debtSharePeriod: "WEEKLY" },
+      { from: "2026-12-08", rate: 450, ratePeriod: "WEEKLY", debtShare: 0, debtSharePeriod: "WEEKLY", restart: true },
+    ],
+  } as unknown as Rental;
+  const monday = day("2026-12-14");
+  const week = (p: Partial<Payment>) => charge({ rentalId: "r2", amount: 450, dueDate: monday, ...p });
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+
+  it("as cobranças do mês são as semanas de segunda: 08–14, 15–21, 22–28", () => {
+    const facts = payoutRentalFacts({ rental: switched, charges: [week({})], receipts: [], today: monday })!;
+    assert.deepEqual(
+      facts.cycles!.slice(0, 3).map((c) => [iso(c.start), iso(c.end), iso(c.due), c.amount]),
+      [
+        ["2026-12-08", "2026-12-14", "2026-12-14", 450],
+        ["2026-12-15", "2026-12-21", "2026-12-21", 450],
+        ["2026-12-22", "2026-12-28", "2026-12-28", 450],
+      ],
+    );
+    // Nenhum dia desde a retirada fica fora do repasse.
+    assert.equal(iso(facts.days[0].date), "2026-12-08");
+  });
+
+  it("paga hoje: a semana 08–14 entra como paga, dia a dia", () => {
+    const paid = week({ status: "RECEIVED", paidValue: 450, paidAt: monday });
+    const facts = payoutRentalFacts({ rental: switched, charges: [paid], receipts: [], today: monday })!;
+    assert.equal(facts.cycles![0].state, "PAID");
+    const firstWeek = facts.days.filter((d) => iso(d.date) <= "2026-12-14");
+    assert.equal(firstWeek.length, 7);
+    assert.ok(firstWeek.every((d) => d.state === "PAID"));
+    assert.deepEqual(facts.receipts, [{ paidAt: monday, amount: 450 }]);
+  });
+});

@@ -4,6 +4,8 @@ import {
   cautionParcelsToEmit,
   matchCautionCharges,
   planCautionCharges, CAUTION_LOOKAHEAD_DAYS } from "@/core/rentals/caution-plan";
+import { dueChangeFirstCharges, type DueChangePlan } from "@/core/rentals/due-change";
+import type { RentCycle } from "@/core/rentals/rate-segments";
 import { isPendingFirstChargeDue, plannedRentCharges } from "@/core/rentals/rent-schedule";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { buildChargeDescription } from "@/lib/charge-description";
@@ -171,6 +173,37 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
     max: MAX_CHARGES_PER_RENTAL,
   });
 
+  const issued = await issueRentCycles(rental, cycles);
+
+  if (skippedPast > 0) {
+    // Só acontece se o serviço ficou fora do ar por mais que a janela. O
+    // aluguel desses dias é devido — mas quem emite retroativo é o staff.
+    console.warn(
+      `[rent-billing] ${rental.code}: ${skippedPast} vencimento(s) no passado não emitidos — verifique se precisa cobrar manualmente`,
+    );
+  }
+  return issued;
+}
+
+/**
+ * Logo depois de "Trocar vencimento" numa locação que ainda não tinha nenhuma
+ * cobrança de aluguel: a 1ª cobrança guardada para "perto do vencimento" era do
+ * ciclo velho e sai de cena; emite o que a troca deixou devido (pedaço
+ * quebrado, ciclos velhos sem cobrar) e o 1º ciclo novo, se já estiver na
+ * antecedência. Daí em diante a série segue da última cobrança, como sempre.
+ */
+export async function billAfterDueChange(
+  rental: Rental,
+  plan: DueChangePlan,
+  now = new Date(),
+): Promise<number> {
+  if (rental.pendingFirstCharge) await container.rentals.clearPendingFirstCharge(rental.id);
+  const cycles = dueChangeFirstCharges(rental, plan, todayCalendarInBrasilia(now), MAX_CHARGES_PER_RENTAL);
+  return issueRentCycles(rental, cycles);
+}
+
+/** Emite os ciclos de aluguel (dedup pela vigência); devolve quantos saíram. */
+async function issueRentCycles(rental: Rental, cycles: RentCycle[]): Promise<number> {
   let issued = 0;
   for (const cycle of cycles) {
     // Dedup pela vigência: a cobrança empurrada de domingo/feriado guarda o
@@ -206,14 +239,6 @@ export async function billRental(rental: Rental, now = new Date()): Promise<numb
       },
     );
     if (created) issued++;
-  }
-
-  if (skippedPast > 0) {
-    // Só acontece se o serviço ficou fora do ar por mais que a janela. O
-    // aluguel desses dias é devido — mas quem emite retroativo é o staff.
-    console.warn(
-      `[rent-billing] ${rental.code}: ${skippedPast} vencimento(s) no passado não emitidos — verifique se precisa cobrar manualmente`,
-    );
   }
   return issued;
 }

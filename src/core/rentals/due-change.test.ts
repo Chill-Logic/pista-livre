@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { dueChangePlan } from "./due-change";
+import { dueChangeFirstCharges, dueChangePlan } from "./due-change";
 import type { Rental } from "./rental.entity";
 import { rentCyclesFrom } from "./rate-segments";
 import { plannedRentCharges } from "./rent-schedule";
@@ -140,5 +140,63 @@ describe("dueChangePlan", () => {
         }),
       (error: { details?: { weekday?: string } }) => /Domingo/.test(error.details?.weekday ?? ""),
     );
+  });
+
+  describe("sem nenhuma cobrança de aluguel ainda", () => {
+    // LOC-ELEDGQ6M: mensal pós-pago desde 07/12 (conta de 08/12), nada cobrado;
+    // em 14/12 (segunda) o cliente quer semanal vencendo toda segunda.
+    const monthly = () =>
+      rental({
+        startDate: day("2026-12-07"),
+        rate: 1800,
+        ratePeriod: "MONTHLY",
+        paymentWeekday: null,
+        rateSegments: [{ from: "2026-12-07", rate: 1800, ratePeriod: "MONTHLY", debtShare: 0, debtSharePeriod: "WEEKLY" }],
+      } as unknown as Partial<Rental>);
+    const monday = day("2026-12-14");
+    const weekly = { ratePeriod: "WEEKLY" as const, weekday: 1, rate: 450 };
+
+    it("o ciclo novo começa no início da contagem: a semana 08–14 vence hoje", () => {
+      const plan = dueChangePlan(monthly(), null, monday, weekly);
+      assert.equal(plan.since, "2026-12-08");
+      assert.equal(plan.from, "2026-12-08");
+      assert.equal(plan.bridge, null);
+      assert.deepEqual(plan.first, { start: "2026-12-08", end: "2026-12-14", due: "2026-12-14", amount: 450 });
+    });
+
+    it("a cobrança automática emite essa semana na hora", () => {
+      const r = monthly();
+      const plan = dueChangePlan(r, null, monday, weekly);
+      const after = { ...r, rateSegments: [...r.rateSegments, plan.segment] };
+      const cycles = dueChangeFirstCharges(after, plan, monday);
+      assert.deepEqual(
+        cycles.map((c) => [c.start.toISOString().slice(0, 10), c.due.toISOString().slice(0, 10), c.amount]),
+        [["2026-12-08", "2026-12-14", 450]],
+      );
+    });
+
+    it("vencimento que deixaria pedaço no passado: os dias desde a contagem entram no pedaço", () => {
+      // Quinta: o ciclo começaria na sexta 11/12 e o pedaço 08–10 venceria no
+      // passado — então vale a regra de sempre, mas o pedaço parte de 08/12.
+      const plan = dueChangePlan(monthly(), null, monday, { ...weekly, weekday: 4 });
+      assert.equal(plan.from, "2026-12-18");
+      assert.deepEqual(plan.bridge, { start: "2026-12-08", end: "2026-12-17", due: "2026-12-17", amount: 580.65 });
+      assert.equal(plan.first.due, "2026-12-24");
+    });
+
+    it("o pedaço sai na hora; o ciclo novo espera a antecedência", () => {
+      const r = monthly();
+      const plan = dueChangePlan(r, null, monday, { ...weekly, weekday: 4 });
+      const after = { ...r, rateSegments: [...r.rateSegments, plan.segment] };
+      const cycles = dueChangeFirstCharges(after, plan, monday);
+      assert.deepEqual(cycles.map((c) => [c.due.toISOString().slice(0, 10), c.amount]), [["2026-12-17", 580.65]]);
+    });
+
+    it("\"a partir de\" ainda adia", () => {
+      const plan = dueChangePlan(monthly(), null, monday, { ...weekly, notBefore: "2026-12-20" });
+      assert.equal(plan.from, "2026-12-22");
+      assert.equal(plan.bridge?.start, "2026-12-08");
+      assert.equal(plan.bridge?.due, "2026-12-21");
+    });
   });
 });

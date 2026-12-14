@@ -36,6 +36,8 @@ export async function dueChangeView(rentalId: string, input: DueChangeInput) {
   return {
     rental,
     plan,
+    /** Nenhuma cobrança de aluguel antes da troca. */
+    noRentCharge: !last,
     overdue,
     autoBilling: rental.autoBillingEnabled && rental.status === "ACTIVE",
   };
