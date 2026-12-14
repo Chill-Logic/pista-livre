@@ -1,6 +1,6 @@
 import type { OAuthService } from "../oauth/oauth.service";
 import { ValidationError } from "../shared/errors";
-import type { WhatsAppBot, WhatsAppBridgePort, WhatsAppGroup, WhatsAppGroupLine, WhatsAppMemberGroup, WhatsAppQr } from "./whatsapp-bridge.port";
+import type { WhatsAppBot, WhatsAppBridgePort, WhatsAppGroup, WhatsAppGroupLine, WhatsAppMediaFile, WhatsAppMemberGroup, WhatsAppQr } from "./whatsapp-bridge.port";
 import { pickGroups } from "./group-pick";
 
 /** The integration's stored config (Empresa › Integrações › WhatsApp). */
@@ -138,6 +138,12 @@ export class WhatsAppService {
   async sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }> {
     await this.required();
     return this.bridge.sendDirect(phone.replace(/\D/g, ""), text, chatId);
+  }
+
+  /** A file (receipt, statement PDF) in private, through the bot's number. */
+  async sendDirectMedia(phone: string, file: WhatsAppMediaFile, chatId?: string | null): Promise<{ messageId: string | null }> {
+    await this.required();
+    return this.bridge.sendDirectMedia(phone.replace(/\D/g, ""), file, chatId);
   }
 
   /** "digitando…" to a customer while someone of the team writes (the support screen). */

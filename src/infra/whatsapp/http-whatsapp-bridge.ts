@@ -6,11 +6,14 @@ import type {
   WhatsAppConnectionState,
   WhatsAppGroup,
   WhatsAppGroupLine,
+  WhatsAppMediaFile,
   WhatsAppMemberGroup,
   WhatsAppQr,
 } from "@/core/whatsapp/whatsapp-bridge.port";
 
 const TIMEOUT_MS = 20_000;
+/** A file goes up to the bridge and then to WhatsApp: more time than a text. */
+const MEDIA_TIMEOUT_MS = 60_000;
 const STATES: WhatsAppConnectionState[] = ["open", "connecting", "close", "none", "unknown"];
 
 type BridgeBot = {
@@ -58,7 +61,7 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
     } | null>,
   ) {}
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
     const cfg = await this.config();
     if (!cfg) throw new ValidationError("Configure a integração do WhatsApp (endereço da ponte e chave do bot).");
     let res: Response;
@@ -73,7 +76,7 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
             : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new ProviderError("A ponte do WhatsApp não respondeu. Confira o endereço e se ela está no ar.");
@@ -136,6 +139,23 @@ export class HttpWhatsAppBridge implements WhatsAppBridgePort {
       text,
       ...privateChat(chatId),
     });
+    return { messageId: typeof data?.messageId === "string" ? data.messageId : null };
+  }
+
+  async sendDirectMedia(phone: string, file: WhatsAppMediaFile, chatId?: string | null): Promise<{ messageId: string | null }> {
+    const data = await this.call<{ messageId?: unknown }>(
+      "POST",
+      "/direct-media",
+      {
+        phone,
+        media: file.bytes.toString("base64"),
+        fileName: file.fileName,
+        mimeType: file.mimeType,
+        ...(file.caption ? { caption: file.caption } : {}),
+        ...privateChat(chatId),
+      },
+      MEDIA_TIMEOUT_MS,
+    );
     return { messageId: typeof data?.messageId === "string" ? data.messageId : null };
   }
 

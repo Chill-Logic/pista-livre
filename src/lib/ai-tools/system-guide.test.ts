@@ -50,6 +50,10 @@ describe("manual: novas seções", () => {
     const section = SYSTEM_GUIDE.find((s) => s.id === "regras-do-aluguel");
     assert.match(section?.text ?? "", /ainda não teve nenhuma cobrança/);
   });
+  it("acha o aviso de pagamento no WhatsApp", () => {
+    assert.match(SYSTEM_GUIDE.map((s) => s.text).join("\n"), /Avisar o cliente no WhatsApp/);
+    assert.match(SYSTEM_GUIDE.map((s) => s.text).join("\n"), /Avisar o parceiro no WhatsApp/);
+  });
   it("acha que o Livrinho vê o contrato e os termos juntos", () => {
     assert.equal(first("livrinho vê os termos"), "contrato-de-parceiro");
   });

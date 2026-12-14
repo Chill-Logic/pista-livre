@@ -53,6 +53,14 @@ export interface WhatsAppGroupLine {
   sentAt: string;
 }
 
+/** A file sent in private (a receipt, a statement PDF). */
+export interface WhatsAppMediaFile {
+  fileName: string;
+  mimeType: string;
+  bytes: Buffer;
+  caption?: string;
+}
+
 export interface WhatsAppBotPatch {
   backendUrl?: string;
   backendToken?: string;
@@ -76,6 +84,8 @@ export interface WhatsAppBridgePort {
   /** Sends a text to a person, in private (the support screen's replies) → the WhatsApp message id. */
   /** A private message to a customer (the team, from the Atendimento screen). `chatId` = the WhatsApp chat when known (may be an @lid). */
   sendDirect(phone: string, text: string, chatId?: string | null): Promise<{ messageId: string | null }>;
+  /** A file (PDF/image) to a person, in private, with an optional caption → the WhatsApp message id. */
+  sendDirectMedia(phone: string, file: WhatsAppMediaFile, chatId?: string | null): Promise<{ messageId: string | null }>;
   /** "digitando…" for the customer while someone of the team writes on the screen (fades ~8 s after the last `typing`). */
   presence(phone: string, chatId: string | null, state: "typing" | "stopped"): Promise<void>;
   /** The blue ticks: someone of the team saw these customer messages (WhatsApp ids). */

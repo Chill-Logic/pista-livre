@@ -43,6 +43,7 @@ function toEntity(row: Row): ReimbursementRequest {
     paidAt: row.paidAt,
     paidAmount: row.paidAmount?.toNumber() ?? null,
     paidNote: row.paidNote,
+    notifiedAt: row.notifiedAt ?? null,
     createdAt: row.createdAt,
     customerName: row.customer?.name,
     rentalCode: row.rental?.code ?? null,

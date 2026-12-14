@@ -92,6 +92,7 @@ const paidSchema = z.object({
   data: isoDay,
   valor: z.number().positive().max(1_000_000).optional(),
   observacao: z.string().trim().max(500).optional(),
+  avisar_no_whatsapp: z.boolean().optional(),
 });
 
 const MISSING_CODES = REIMBURSEMENT_MISSING_ITEMS.map((i) => i.code) as [string, ...string[]];
@@ -369,6 +370,7 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
         data: { type: "string", description: "AAAA-MM-DD do pix enviado" },
         valor: { type: "number", description: "Em reais (padrão: o valor pedido)" },
         observacao: { type: "string" },
+        avisar_no_whatsapp: { type: "boolean", description: "Avisa o cliente no WhatsApp (valor, data e os comprovantes já anexados). Padrão: sim" },
       },
       required: ["reembolso_id", "data"],
     },
@@ -396,18 +398,28 @@ export const REIMBURSEMENT_TOOLS: AiTool[] = [
           "Atenção — valor diferente do pedido": Math.abs(value - r.amount) >= 0.005 ? `pedido de ${brl(r.amount)}` : null,
           Data: data.data,
           Observação: data.observacao || null,
+          "Aviso no WhatsApp": data.avisar_no_whatsapp === false ? "não" : "sim, para o cliente",
         },
-        payload: { id: r.id, paidAt: data.data, paidAmount: value, note: data.observacao ?? null },
+        payload: { id: r.id, paidAt: data.data, paidAmount: value, note: data.observacao ?? null, notify: data.avisar_no_whatsapp !== false },
       };
     },
     async execute(payload, ctx) {
-      const p = payload as { id: string; paidAt: string; paidAmount: number; note: string | null };
+      const p = payload as { id: string; paidAt: string; paidAmount: number; note: string | null; notify?: boolean };
       const r = await container.reimbursements.markPaid(p.id, ctx.userId, {
         paidAt: new Date(`${p.paidAt}T00:00:00Z`),
         paidAmount: p.paidAmount,
         note: p.note,
       });
-      return { reembolso_id: r.id, situacao: "Pago", pago_em: day(r.paidAt), valor_pago: r.paidAmount };
+      let aviso: string | null = null;
+      if (p.notify) {
+        // The record stays even when WhatsApp fails: the screen has "Avisar no WhatsApp" to try again.
+        const { notifyReimbursementPaid } = await import("@/lib/paid-notices");
+        aviso = await notifyReimbursementPaid(r.id).then(
+          (n) => `cliente avisado no WhatsApp${n.files ? ` (com ${n.files} comprovante(s))` : ""}`,
+          (e: Error) => `não consegui avisar no WhatsApp: ${e.message}`,
+        );
+      }
+      return { reembolso_id: r.id, situacao: "Pago", pago_em: day(r.paidAt), valor_pago: r.paidAmount, aviso };
     },
   },
   {

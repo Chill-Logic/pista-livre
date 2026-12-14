@@ -93,6 +93,7 @@ export const GET = apiRoute(async (req) => {
       paidAt: r.paidAt,
       paidAmount: r.paidAmount,
       paidNote: r.paidNote,
+      notifiedAt: r.notifiedAt,
       reviewedAt: r.reviewedAt,
       createdAt: r.createdAt,
     };

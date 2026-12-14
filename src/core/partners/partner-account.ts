@@ -122,6 +122,8 @@ export interface PayoutPaymentRecord {
   referenceYear: number;
   referenceMonth: number;
   notes: string | null;
+  /** When the partner was told on WhatsApp (null/absent = not yet). */
+  notifiedAt?: Date | null;
   createdAt: Date;
 }
 

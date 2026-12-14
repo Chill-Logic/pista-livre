@@ -32,6 +32,7 @@ function setup(initial: Partial<WhatsAppConfig> | null = {}) {
     sendMessage: async () => {},
     memberGroups: async (phone) => (phone === "5521993710218" ? [{ id: "1@g.us", subject: "Movimentações" }, { id: "2@g.us", subject: "Livreto" }] : []),
     sendDirect: async () => ({ messageId: null }),
+    sendDirectMedia: async () => ({ messageId: null }),
     presence: async (phone, chatId, state) => {
       bridgeCalls.push(["presence", phone, chatId, state]);
     },

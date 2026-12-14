@@ -49,6 +49,7 @@ async function loadPayments(contractId: string): Promise<PayoutPaymentRecord[]> 
     referenceYear: r.referenceYear,
     referenceMonth: r.referenceMonth,
     notes: r.notes,
+    notifiedAt: r.notifiedAt,
     createdAt: r.createdAt,
   }));
 }

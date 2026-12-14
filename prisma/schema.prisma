@@ -1340,6 +1340,8 @@ model ReimbursementRequest {
   paidAt               DateTime?
   paidAmount           Decimal?            @db.Decimal(10, 2)
   paidNote             String?
+  /// When the customer was told on WhatsApp (value + receipts). null = not yet.
+  notifiedAt           DateTime?
   /// "Envio concluído": the portal says the receipts are all up (POST
   /// …/submit), or the job does it after a few minutes. Only then the team is
   /// told ("Reembolso pedido" with the files counted).
@@ -2499,6 +2501,8 @@ model PartnerPayoutPayment {
   notes           String?
   createdByUserId String?
   createdAt       DateTime        @default(now())
+  /// When the partner was told on WhatsApp (value + statement + receipts). null = not yet.
+  notifiedAt      DateTime?
   contract        PartnerContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
 
   @@index([contractId])

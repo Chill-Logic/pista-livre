@@ -45,6 +45,8 @@ export interface ReimbursementRequest {
   paidAt: Date | null;
   paidAmount: number | null;
   paidNote: string | null;
+  /** When the customer was told on WhatsApp (null = not yet). */
+  notifiedAt: Date | null;
   createdAt: Date;
   /** Enriched (read side): customer name + rental code, for the staff list. */
   customerName?: string;

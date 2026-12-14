@@ -337,6 +337,7 @@ export const PARTNER_TOOLS: AiTool[] = [
         valor: { type: "number", description: "Valor pago, em reais" },
         dia: { type: "string", description: "Dia do pagamento, AAAA-MM-DD" },
         observacao: { type: "string", description: "Ex.: pix para a chave do parceiro" },
+        avisar_no_whatsapp: { type: "boolean", description: "Avisa o parceiro no WhatsApp (valor e o extrato em PDF; o comprovante, se já anexado). Padrão: sim" },
       },
       required: ["id", "mes", "valor", "dia"],
     },
@@ -347,6 +348,7 @@ export const PARTNER_TOOLS: AiTool[] = [
           valor: z.number().positive(),
           dia: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
           observacao: z.string().max(500).optional(),
+          avisar_no_whatsapp: z.boolean().optional(),
         }),
         raw,
       );
@@ -368,15 +370,25 @@ export const PARTNER_TOOLS: AiTool[] = [
           "Saldo em aberto antes": money(account.totals.balance),
           "Meses que fecham": closing.length ? closing.map((m) => `${m.monthLabel} (${money(m.payout)})`).join(", ") : "nenhum (já fechados)",
           Observação: data.observacao || "—",
+          "Aviso no WhatsApp": data.avisar_no_whatsapp === false ? "não" : "sim, para o parceiro (com o extrato em PDF)",
         },
-        payload: { contractId: c.id, ...ref, amount: data.valor, paidAt: data.dia, notes: data.observacao ?? null },
+        payload: { contractId: c.id, ...ref, amount: data.valor, paidAt: data.dia, notes: data.observacao ?? null, notify: data.avisar_no_whatsapp !== false },
       };
     },
     async execute(payload, ctx) {
-      const p = payload as { contractId: string; year: number; month: number; amount: number; paidAt: string; notes: string | null };
+      const p = payload as { contractId: string; year: number; month: number; amount: number; paidAt: string; notes: string | null; notify?: boolean };
       const contract = await container.partners.getContract(p.contractId);
       const result = await registerPartnerPayout(contract, p, ctx.userId ?? null);
-      return { ok: true, id: result.id, meses_fechados: result.closedMonths.map((m) => monthLabelOf(m.year, m.month)) };
+      let aviso: string | null = null;
+      if (p.notify) {
+        // The payout stays recorded even when WhatsApp fails: the screen has "Avisar no WhatsApp" to try again.
+        const { notifyPartnerPayout } = await import("@/lib/paid-notices");
+        aviso = await notifyPartnerPayout(contract, result.id).then(
+          (n) => `parceiro avisado no WhatsApp (${n.files} arquivo(s))`,
+          (e: Error) => `não consegui avisar no WhatsApp: ${e.message}`,
+        );
+      }
+      return { ok: true, id: result.id, meses_fechados: result.closedMonths.map((m) => monthLabelOf(m.year, m.month)), aviso };
     },
   },
   {

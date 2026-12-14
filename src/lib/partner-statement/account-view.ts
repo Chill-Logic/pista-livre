@@ -79,6 +79,7 @@ export async function accountView(contract: PartnerContract) {
       reference: `${p.referenceYear}-${String(p.referenceMonth).padStart(2, "0")}`,
       referenceLabel: p.referenceLabel,
       notes: p.notes,
+      notifiedAt: p.notifiedAt ?? null,
       allocations: p.allocations,
       credit: p.credit,
       closedMonths: p.closedMonths,
