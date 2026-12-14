@@ -43,6 +43,8 @@ export function payoutRentalFacts(input: {
   const ahead = paidAhead(rental, charges, receipts, statement, projected, today);
   const earlyDay = (date: Date) => ahead?.days.get(date.getTime());
   const earlyCycle = (start: Date) => ahead?.cycles.get(start.getTime());
+  /** Falls due today or later: not overdue yet, even when the statement counts it. */
+  const dueToday = (due: Date) => due.getTime() >= today.getTime();
   // The charges (cycles) the statement shows line by line: the real ones,
   // then the ones still to come this month.
   const lastStart = statement.cycles.at(-1)?.start.getTime() ?? 0;
@@ -61,12 +63,14 @@ export function payoutRentalFacts(input: {
       daily: c.period === "DAILY",
       amount: c.amount,
       paid: early ? early.paid : real ? c.paid : 0,
-      state: early ? early.state : real ? c.state : "UPCOMING",
+      state: early ? early.state : real ? (c.state === "OPEN" && dueToday(c.due) ? "UPCOMING" : c.state) : "UPCOMING",
       paidAt: pays.length ? pays.reduce((m, p) => (p.at > m ? p.at : m), pays[0].at) : null,
     };
   });
-  const dayFacts = (d: { date: Date; state: string; paidOn: Date | null; paidBy: { kind: string; payment: number }[] }, payments: { debtTransfer?: boolean }[]) => ({
-    state: d.state,
+  const dayFacts = (d: { date: Date; state: string; paidOn: Date | null; paidBy: { kind: string; payment: number }[]; cycleDue?: Date }, payments: { debtTransfer?: boolean }[]) => ({
+    // Due today and unpaid is not late (owner, 14/12/2026: "pagar no dia não
+    // é atraso"): the partner sees it as still to come, like the rest.
+    state: (d.state === "OPEN" || d.state === "PARTIAL") && d.cycleDue && dueToday(d.cycleDue) ? "UPCOMING" : d.state,
     paidOn: d.paidOn,
     discountOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => p.kind === "credit"),
     debtOnly: d.state === "PAID" && d.paidBy.length > 0 && d.paidBy.every((p) => payments[p.payment]?.debtTransfer),

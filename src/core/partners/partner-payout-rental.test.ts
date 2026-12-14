@@ -172,4 +172,18 @@ describe("repasse: mensal sem cobrança que virou semanal", () => {
     assert.ok(firstWeek.every((d) => d.state === "PAID"));
     assert.deepEqual(facts.receipts, [{ paidAt: monday, amount: 450 }]);
   });
+
+  it("vence hoje e não foi paga: a vencer, não em atraso", () => {
+    const facts = payoutRentalFacts({ rental: switched, charges: [week({})], receipts: [], today: monday })!;
+    assert.equal(facts.cycles![0].state, "UPCOMING");
+    const firstWeek = facts.days.filter((d) => iso(d.date) <= "2026-12-14");
+    assert.ok(firstWeek.every((d) => d.state === "UPCOMING"));
+  });
+
+  it("no dia seguinte sem pagar, aí sim em atraso", () => {
+    const tuesday = day("2026-12-15");
+    const facts = payoutRentalFacts({ rental: switched, charges: [week({})], receipts: [], today: tuesday })!;
+    assert.equal(facts.cycles![0].state, "OPEN");
+    assert.ok(facts.days.filter((d) => iso(d.date) <= "2026-12-14").every((d) => d.state === "OPEN"));
+  });
 });
