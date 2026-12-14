@@ -23,7 +23,7 @@ import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { loadAiAttachments, sniffAttachmentType } from "@/lib/ai-tools/attachments";
 import { hitRateLimit } from "@/lib/rate-limit";
-import { ASK_TEAM_TOOL, CUSTOMER_TOOLS, type CustomerToolContext } from "./customer-tools";
+import { ASK_TEAM_TOOL, CLOSE_TOOL, CUSTOMER_TOOLS, type CustomerToolContext } from "./customer-tools";
 import {
   addMessage,
   addTopic,
@@ -341,7 +341,7 @@ function customerPrompt(): string {
     "Pedir uma pessoa, de QUALQUER jeito (humano, atendente, alguém da equipe, gerente, \"não quero falar com robô\"), é falar_com_a_equipe. NUNCA diga que não pode passar para uma pessoa nem que não fala com outras pessoas.",
     "FORA DO ESCOPO (assuntos que não são da locadora): diga em uma frase que só ajuda com a conta dele na Pista Livre. Pedir a equipe nunca é fora do escopo.",
     `MENU: nunca escreva você mesmo a lista do que pode fazer. Quando for mostrar as opções, ponha ${MENU_MARKER} sozinho numa linha: o sistema troca pelo menu numerado (o cliente responde com o número).`,
-    `FECHAMENTO: quando resolver o que ele pediu (mandou o link, mostrou o extrato, respondeu a dúvida), termine perguntando "${ANYTHING_ELSE}". Se ele responder que não, agradecer ou disser que era só isso, o sistema se despede e encerra sozinho.`,
+    `FECHAMENTO: quando resolver o que ele pediu (mandou o link, mostrou o extrato, respondeu a dúvida), termine perguntando "${ANYTHING_ELSE}". Se ele responder que não, agradecer ou se despedir de qualquer jeito (obg, vlw, 👍…) sem pedir mais nada, despeça-se em uma frase e chame encerrar_atendimento.`,
     "Diga \"veículo\", nunca \"moto\" (a não ser que o cliente fale assim).",
     "FORMATAÇÃO: mensagem curta de WhatsApp; no máximo *negrito* e listas com \"- \". Sem títulos, tabelas ou blocos de código. Datas em dd/mm/aaaa.",
   ].join("\n");
@@ -421,7 +421,7 @@ async function runCustomerAgent(
     .filter(Boolean)
     .join("\n");
 
-  const state: { pending: Pending | null; escalated: boolean } = { pending: null, escalated: false };
+  const state: { pending: Pending | null; escalated: boolean; closing: boolean } = { pending: null, escalated: false, closing: false };
   try {
     const result = await runAgent(config, {
       system: customerPrompt(),
@@ -432,6 +432,7 @@ async function runCustomerAgent(
       tools: [
         ...CUSTOMER_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })),
         ASK_TEAM_TOOL,
+        CLOSE_TOOL,
       ],
       maxSteps: 8,
       execute: async (name, rawInput) => {
@@ -440,6 +441,10 @@ async function runCustomerAgent(
           await escalate(ticket.id, motivo);
           state.escalated = true;
           return { ok: true, content: JSON.stringify({ equipe_chamada: true }) };
+        }
+        if (name === CLOSE_TOOL.name) {
+          state.closing = true;
+          return { ok: true, content: JSON.stringify({ encerra_depois_da_sua_despedida: true }) };
         }
         const tool = CUSTOMER_TOOLS.find((t) => t.name === name);
         if (!tool) return { ok: false, content: "Ferramenta desconhecida." };
@@ -483,7 +488,12 @@ async function runCustomerAgent(
     // The team may have taken it while the AI thought: then the bot doesn't talk over them.
     const now = await prisma.supportTicket.findUnique({ where: { id: ticket.id }, select: { status: true } });
     if (now?.status === "HUMAN" || now?.status === "CLOSED") return SILENT;
-    return answer(ticket.id, reply);
+    const sent = await answer(ticket.id, reply);
+    // The customer said goodbye in their own words ("obgd", "tmj", 👍): the AI understood, the ticket closes.
+    if (state.closing && !state.pending && !state.escalated) {
+      await closeTicket(ticket.id, { reason: "BOT_DONE", userId: null, note: null, notify: false });
+    }
+    return sent;
   } catch (error) {
     console.warn("[support] estagiário falhou:", (error as Error).message);
     return answer(ticket.id, FAILED_REPLY);

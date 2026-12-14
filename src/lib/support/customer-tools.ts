@@ -658,3 +658,11 @@ export const ASK_TEAM_TOOL: { name: string; description: string; inputSchema: Ai
     required: ["motivo"],
   },
 };
+
+/** Closes the conversation (not a write: nothing to confirm). Handled in support-chat.ts. */
+export const CLOSE_TOOL: { name: string; description: string; inputSchema: AiToolInputSchema } = {
+  name: "encerrar_atendimento",
+  description:
+    "Encerra o atendimento depois da sua despedida. Use quando o cliente agradecer, se despedir ou disser que era só isso, DE QUALQUER JEITO (obrigado, obg, obgd, vlw, tmj, 👍, \"blz\", \"ok, valeu\", \"tá certo, brigado\"…), e não houver pergunta nem pedido em aberto. Não use se ele perguntar ou pedir algo junto (\"obrigado, e o boleto?\"), nem com pedido esperando o \"sim\". Depois de chamar, responda só com uma despedida curta e cordial.",
+  inputSchema: { type: "object", properties: {} },
+};
