@@ -8,7 +8,7 @@ import type { WhatsAppMediaFile } from "@/core/whatsapp/whatsapp-bridge.port";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { monthPdf } from "@/lib/partner-statement/account-view";
-import { addMessage } from "@/lib/support/tickets";
+import { addMessage, openOrContinue } from "@/lib/support/tickets";
 
 /**
  * "Avisar no WhatsApp": tells the customer a refund was paid, or the partner a
@@ -42,7 +42,12 @@ async function receiptFile(doc: Document): Promise<WhatsAppMediaFile | null> {
 }
 
 /** Sends the text and the files; the text failing fails the whole notice, a file failing is reported. */
-async function deliver(phone: string, text: string, files: WhatsAppMediaFile[]): Promise<number> {
+async function deliver(
+  phone: string,
+  text: string,
+  files: WhatsAppMediaFile[],
+  who: { customerId: string | null; name: string },
+): Promise<number> {
   const chatId = await knownChatId(phone);
   let messageId: string | null;
   try {
@@ -60,15 +65,21 @@ async function deliver(phone: string, text: string, files: WhatsAppMediaFile[]):
       failed.push(file.fileName);
     }
   }
-  // The open conversation on the Atendimento screen shows what the bot said.
-  const open = await prisma.supportTicket.findFirst({
-    where: { phone: { in: [phone, phone.replace(/^55/, "")] }, status: { not: "CLOSED" } },
-    orderBy: { openedAt: "desc" },
-    select: { id: true },
-  });
-  if (open) {
+  // The Atendimento screen shows what the bot said, and the answer ("obrigado") continues this
+  // conversation: the bot knows what it is about and says goodbye.
+  try {
+    const { ticket } = await openOrContinue({
+      clientId: null,
+      chatId: chatId ?? `${phone}@s.whatsapp.net`,
+      phone,
+      contactName: who.name,
+      customerId: who.customerId,
+      openedBy: "SYSTEM",
+    });
     const note = files.length ? `\n\n[${sent} arquivo(s) enviado(s)]` : "";
-    await addMessage(open.id, { author: "BOT", text: `${text}${note}`, externalId: messageId, delivery: "SENT" }).catch(() => {});
+    await addMessage(ticket.id, { author: "BOT", text: `${text}${note}`, externalId: messageId, delivery: "SENT" });
+  } catch (error) {
+    console.warn("[paid-notice] o aviso não ficou no atendimento:", (error as Error).message);
   }
   if (failed.length) {
     throw new ProviderError(`A mensagem saiu, mas ${failed.length === 1 ? "o arquivo" : "estes arquivos"} não: ${failed.join(", ")}. Tente avisar de novo.`);
@@ -80,7 +91,7 @@ export async function notifyReimbursementPaid(id: string): Promise<PaidNoticeRes
   const r = await prisma.reimbursementRequest.findUnique({
     where: { id },
     include: {
-      customer: { select: { name: true, phone: true, phoneKey: true } },
+      customer: { select: { id: true, name: true, phone: true, phoneKey: true } },
       rental: { select: { vehicle: { select: { plate: true } } } },
     },
   });
@@ -104,7 +115,7 @@ export async function notifyReimbursementPaid(id: string): Promise<PaidNoticeRes
     vehicle: r.rental?.vehicle?.plate ?? null,
     receipts: files.length,
   });
-  const sent = await deliver(phone, text, files);
+  const sent = await deliver(phone, text, files, { customerId: r.customer.id, name: r.customer.name });
   const notifiedAt = new Date();
   await prisma.reimbursementRequest.update({ where: { id }, data: { notifiedAt } });
   return { notifiedAt, phone, files: sent };
@@ -141,7 +152,7 @@ export async function notifyPartnerPayout(contract: PartnerContract, paymentId: 
     statements: statements.length,
     receipts: receipts.length,
   });
-  const sent = await deliver(phone, text, [...statements, ...receipts]);
+  const sent = await deliver(phone, text, [...statements, ...receipts], { customerId: null, name: partner.name });
   const notifiedAt = new Date();
   await prisma.partnerPayoutPayment.update({ where: { id: paymentId }, data: { notifiedAt } });
   return { notifiedAt, phone, files: sent };

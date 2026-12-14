@@ -233,6 +233,20 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
   // Someone of the team has it: the bot stays quiet, the screen shows the message.
   if (ticket.status === "HUMAN") return SILENT;
 
+  // A thanks to the bot's notice from someone who isn't a customer (a partner told of a payout): goodbye, not the team.
+  if (
+    !customer &&
+    ticket.status === "BOT" &&
+    previousBot &&
+    files.ids.length === 0 &&
+    !audioId &&
+    closesConversation(text, { afterAnythingElse: asksAnythingElse(previousBot), botAsked: botAwaitsAnswer(previousBot) })
+  ) {
+    const reply = await answer(ticket.id, farewellText(new Date()));
+    await closeTicket(ticket.id, { reason: "BOT_DONE", userId: null, note: null, notify: false });
+    return reply;
+  }
+
   if (!customer) {
     // A stranger (or a number in two registrations): the team, once; quiet afterwards.
     if (ticket.status === "WAITING_TEAM" && !isNew) return SILENT;

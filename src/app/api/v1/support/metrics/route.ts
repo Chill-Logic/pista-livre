@@ -23,7 +23,11 @@ export const GET = apiRoute(async (req) => {
   const period = new URL(req.url).searchParams.get("period") ?? "today";
   const since = startOfBrasiliaDay(period === "30d" ? 29 : period === "7d" ? 6 : 0);
   const rows = await prisma.supportTicket.findMany({
-    where: { OR: [{ openedAt: { gte: since } }, { status: { not: "CLOSED" } }] },
+    // A notice the bot sent (paid refund/payout) that nobody answered is not an atendimento.
+    where: {
+      OR: [{ openedAt: { gte: since } }, { status: { not: "CLOSED" } }],
+      NOT: { openedBy: "SYSTEM", customerMessages: 0 },
+    },
     select: {
       status: true,
       openedAt: true,

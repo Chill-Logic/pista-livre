@@ -235,7 +235,7 @@ export function asksAnythingElse(botText: string): boolean {
 }
 
 const ACK_WORDS = "ok|okay|certo|beleza|blz|show|perfeito|otimo|top|tranquilo|de boa|entendi|ta bom|ta certo|ta otimo|maravilha|tudo certo|tudo bem|combinado|fechado";
-const THANK_WORDS = "obrigad[oa]|obg|brigad[oa]|valeu|vlw|agradeco|grat[oa]|tmj";
+const THANK_WORDS = "obrigad[oa]|obgd[ao]?|obgdo|obg|brigadao|brigad[oa]|valeu|vlw|agradeco|grat[oa]|tmj";
 const AFTER_WORDS = "muito|mesmo|demais|ai|viu|livrinho|pela ajuda|por tudo|mais uma vez|entao|por enquanto|por hoje";
 /** "obrigado", "ok, valeu", "beleza obrigado pela ajuda". */
 const THANKS = new RegExp(`^((${ACK_WORDS}) )*(muito )?(${THANK_WORDS})( (${THANK_WORDS}|${AFTER_WORDS}))*$`);

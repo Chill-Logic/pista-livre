@@ -307,7 +307,7 @@ describe("o cliente encerra a conversa com o Livrinho", () => {
   const free = { afterAnythingElse: false, botAsked: false };
   const asked = { afterAnythingElse: false, botAsked: true };
   it("agradecimento e \"só isso\" encerram", () => {
-    for (const t of ["Obrigado!", "valeu", "ok, obrigada", "Beleza, valeu pela ajuda", "era só isso", "Só isso, obrigado", "muito obrigado mesmo"]) {
+    for (const t of ["Obrigado!", "valeu", "ok, obrigada", "Beleza, valeu pela ajuda", "era só isso", "Só isso, obrigado", "muito obrigado mesmo", "Obgd", "obgda", "Obgdo 👍"]) {
       assert.equal(closesConversation(t, free), true, t);
     }
   });

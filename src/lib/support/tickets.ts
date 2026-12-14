@@ -113,14 +113,23 @@ export async function openOrContinue(
     phone: string;
     contactName: string | null;
     customerId: string | null;
-    openedBy: "CUSTOMER" | "STAFF";
+    /** SYSTEM = the bot started it with a notice (paid refund/payout): stays with the bot. */
+    openedBy: "CUSTOMER" | "STAFF" | "SYSTEM";
   },
   now = new Date(),
 ): Promise<{ ticket: Ticket; isNew: boolean }> {
-  const open = await prisma.supportTicket.findFirst({
+  let open = await prisma.supportTicket.findFirst({
     where: { chatId: input.chatId, status: { not: "CLOSED" } },
     orderBy: { openedAt: "desc" },
   });
+  // A notice went to "<phone>@s.whatsapp.net" and the answer came from the real chat (an @lid): same conversation.
+  if (!open && input.openedBy === "CUSTOMER") {
+    const notice = await prisma.supportTicket.findFirst({
+      where: { phone: input.phone, openedBy: "SYSTEM", status: { not: "CLOSED" } },
+      orderBy: { openedAt: "desc" },
+    });
+    if (notice) open = await prisma.supportTicket.update({ where: { id: notice.id }, data: { chatId: input.chatId } });
+  }
   if (open) {
     const reason = staleCloseReason(
       {
@@ -200,7 +209,8 @@ export async function addMessage(
     data.lastCustomerMessageAt = now;
   } else if (msg.author === "BOT") {
     data.botMessages = { increment: 1 };
-    if (!current.firstBotReplyAt) data.firstBotReplyAt = now;
+    // A notice the bot sent first (paid refund/payout) is not a reply: only after the customer wrote.
+    if (!current.firstBotReplyAt && current.customerMessages > 0) data.firstBotReplyAt = now;
   } else if (msg.author === "STAFF" && msg.delivery !== "FAILED") {
     data.staffMessages = { increment: 1 };
     if (!current.firstStaffReplyAt) data.firstStaffReplyAt = now;
