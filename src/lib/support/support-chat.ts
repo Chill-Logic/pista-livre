@@ -90,6 +90,51 @@ export async function customerByPhone(phone: string): Promise<{ id: string; name
   return pick.length === 1 ? { id: pick[0].id, name: pick[0].name } : "many";
 }
 
+/** The partner with this WhatsApp number (they get payout notices from the bot). */
+export async function partnerByPhone(phone: string): Promise<{ id: string; name: string } | null> {
+  const key = canonicalPhone(phone);
+  if (!key) return null;
+  const partners = await prisma.partner.findMany({ where: { phone: { not: null } }, select: { id: true, name: true, phone: true } });
+  const match = partners.find((p) => canonicalPhone(p.phone) === key);
+  return match ? { id: match.id, name: match.name } : null;
+}
+
+const partnerReply = (name: string) =>
+  `Olá, ${name.trim().split(/\s+/)[0]}! Já chamei alguém da equipe para falar com você por aqui. É só aguardar um pouquinho.`;
+
+/** How long after a conversation ends a thanks still belongs to it. */
+const THANKS_AFTER_CLOSE_MS = 24 * 60 * 60_000;
+
+/**
+ * A plain thanks/goodbye with nothing open, within a day of the last conversation
+ * of this chat closing: kept on that conversation with a short goodbye. Not a new
+ * protocol, never the team (a partner thanking for the payout got "não achei um
+ * cadastro" and the team was called).
+ */
+async function thanksAfterClosed(input: CustomerChatInput): Promise<CustomerChatReply | null> {
+  if (input.files.length || input.audio) return null;
+  if (!closesConversation(input.text, { afterAnythingElse: false, botAsked: false })) return null;
+  const phone = input.phone.replace(/\D/g, "");
+  const open = await prisma.supportTicket.findFirst({
+    where: { OR: [{ chatId: input.chatId }, { phone }], status: { not: "CLOSED" } },
+    select: { id: true },
+  });
+  if (open) return null;
+  const last = await prisma.supportTicket.findFirst({
+    where: {
+      OR: [{ chatId: input.chatId }, { phone }],
+      status: "CLOSED",
+      closedAt: { gte: new Date(Date.now() - THANKS_AFTER_CLOSE_MS) },
+    },
+    orderBy: { closedAt: "desc" },
+    select: { id: true },
+  });
+  if (!last) return null;
+  if (await messageByExternalId(last.id, input.messageId)) return SILENT;
+  await addMessage(last.id, { author: "CUSTOMER", text: input.text.trim(), externalId: input.messageId });
+  return answer(last.id, "Por nada! Qualquer coisa, é só chamar por aqui.");
+}
+
 /** WhatsApp photos/PDFs → documents of the ticket (checked by their bytes). */
 async function saveFiles(ticketId: string, customerId: string | null, files: CustomerChatInput["files"]) {
   const ids: string[] = [];
@@ -205,6 +250,11 @@ async function answer(ticketId: string, text: string): Promise<CustomerChatReply
  * turned out not to be someone of the team.
  */
 export async function handleCustomerChat(input: CustomerChatInput): Promise<CustomerChatReply> {
+  // "Obrigado" to a conversation that just ended (the payout notice, a closed
+  // atendimento): answered on that same conversation — no new protocol, never the team.
+  const afterClosed = await thanksAfterClosed(input);
+  if (afterClosed) return afterClosed;
+
   const who = await customerByPhone(input.phone);
   const customer = typeof who === "object" ? who : null;
   const { ticket, isNew } = await openOrContinue({
@@ -250,6 +300,12 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
   if (!customer) {
     // A stranger (or a number in two registrations): the team, once; quiet afterwards.
     if (ticket.status === "WAITING_TEAM" && !isNew) return SILENT;
+    // A partner is not a stranger: the team, by name, without "não achei um cadastro".
+    const partner = who === "none" ? await partnerByPhone(input.phone) : null;
+    if (partner) {
+      await escalate(ticket.id, `Parceiro ${partner.name} escreveu`);
+      return answer(ticket.id, partnerReply(partner.name));
+    }
     await escalate(ticket.id, who === "many" ? "Número ligado a mais de um cadastro" : "Número sem cadastro");
     return answer(ticket.id, who === "many" ? MANY_REPLY : UNKNOWN_REPLY);
   }
