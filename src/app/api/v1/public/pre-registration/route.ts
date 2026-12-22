@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sweepSuspectsSoon } from "@/infra/crm/suspicion-sweep";
 import { DEFAULT_NATIONALITY, MARITAL_STATUSES } from "@/core/customers/customer.entity";
 import type { UploadedFile } from "@/core/questionnaire/questionnaire.service";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
@@ -144,5 +145,6 @@ export const POST = apiRoute(async (req) => {
     .handoff(done.token)
     .then((h) => buildHandoffLink(h).url)
     .catch(() => null);
+  sweepSuspectsSoon();
   return NextResponse.json({ whatsappUrl }, { status: 201 });
 });

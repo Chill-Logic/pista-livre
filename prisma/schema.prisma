@@ -726,6 +726,19 @@ model Customer {
   pwaInviteDismissedAt     DateTime?
   // Versão do Bearer do SPA: trocar a senha incrementa e revoga os tokens antigos.
   tokenVersion             Int            @default(0)
+  // Suspeito: o cadastro veio de um lead suspeito (nota, bloqueio ou descarte
+  // como inválido) e o cliente não tem locação. Os arquivos que ELE enviou
+  // ficam em quarentena. A equipe tira a marca em "Confiar" (trustedAt), e a
+  // varredura nunca mais remarca.
+  suspectAt                DateTime?
+  suspectReason            String?
+  suspectLeadId            String?
+  trustedAt                DateTime?
+  trustedByUserId          String?
+  // Acesso ao portal suspenso pela equipe (além da regra "só com locação").
+  portalBlockedAt          DateTime?
+  portalBlockedReason      String?
+  portalBlockedByUserId    String?
   // Quando true, as cobranças deste cliente NÃO entram nas métricas
   // (inadimplência, a receber, resumos) — mas o dinheiro dele é real (conta
   // no repasse do parceiro). Predicado: countsInMetrics (core/customers/
@@ -1453,6 +1466,14 @@ model Document {
   // Who uploaded it from the customer portal (null = staff/agent upload).
   // Lets the portal allow a customer to edit/delete only their own uploads.
   uploadedByCustomerId String?
+  // Quarentena: arquivo enviado pelo formulário público por um lead suspeito.
+  // Fica fora de toda leitura (telas, download, busca, Livrinho) até a equipe
+  // confiar no cliente (quarantineReleasedAt: a varredura não volta a prender).
+  quarantinedAt              DateTime?
+  quarantineReason           String?
+  quarantineLeadId           String?
+  quarantineReleasedAt       DateTime?
+  quarantineReleasedByUserId String?
   signedAt             DateTime?
   createdAt            DateTime          @default(now())
   /// Para a busca reindexar só o que mudou (desde 2026-12-09).

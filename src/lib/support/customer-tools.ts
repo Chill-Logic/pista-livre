@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertCustomerMayUsePix } from "@/lib/wallet-access";
 import type { AiToolInputSchema } from "@/core/ai-tools/ai-tool.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
 import { isRentalClosed } from "@/core/rentals/rental.entity";
@@ -609,6 +610,7 @@ const registerPix: CustomerWriteTool = {
   },
   async prepare(input, ctx) {
     const q = parse(pixInput, input);
+    await assertCustomerMayUsePix(ctx.customerId);
     // Same throttle as the portal (the lookup is free but rate-limited at the provider).
     if (!hitRateLimit(`dict:customer:${ctx.customerId}`, { limit: 15, windowMs: 60_000 }).allowed) {
       throw new ValidationError("Muitas consultas. Aguarde um instante.");

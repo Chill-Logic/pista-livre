@@ -5,6 +5,7 @@ import { toDocumentDto, withSignatures } from "@/app/api/v1/document-dto";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { toRentalListDto } from "../../rentals/rental-dto";
 import { toCustomerDetailDto } from "../customer-dto";
+import { customerSafety } from "@/infra/crm/suspicion-sweep";
 import { readCustomerBody, syncCustomerToAsaas } from "../customer-write";
 
 export const OPTIONS = preflight;
@@ -16,15 +17,18 @@ export const GET = apiRoute<{ params: Promise<{ id: string }> }>(
     const { id } = await params;
     const customer = await container.customers.getById(id); // 404 if missing
 
-    const [rentals, documents] = await Promise.all([
+    const [rentals, documents, safety] = await Promise.all([
       container.rentals.listByCustomer(id),
       container.documents.listByOwner("CUSTOMER", id),
+      customerSafety(id),
     ]);
 
     return NextResponse.json(await withSignatures({
       ...toCustomerDetailDto(customer),
       rentals: rentals.map(toRentalListDto),
       documents: documents.map(toDocumentDto),
+      /** Suspect mark, quarantined files (hidden) and portal access. */
+      safety,
     }));
   },
 );

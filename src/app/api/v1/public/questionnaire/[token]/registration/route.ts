@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sweepSuspectsSoon } from "@/infra/crm/suspicion-sweep";
 import { container } from "@/infra/container";
 import { ApiError, apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
@@ -54,6 +55,8 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     requestSignals(req.headers),
     parseClientSignals(form.get("signals")),
   );
+  // A suspect lead's customer and files go to quarantine (best effort).
+  sweepSuspectsSoon();
 
   try {
     const link = buildHandoffLink(await container.questionnaire.handoff(token));

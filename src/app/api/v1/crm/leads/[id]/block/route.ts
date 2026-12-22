@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { runSuspicionSweep } from "@/infra/crm/suspicion-sweep";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
 import { leadDetail } from "../../../lead-detail";
@@ -31,6 +32,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     reason: typeof body.reason === "string" ? body.reason.slice(0, 300) : null,
     userId: staff.id,
   });
+  await runSuspicionSweep().catch((error) => console.warn("[suspicion] varredura falhou", error));
   return NextResponse.json({ created: created.length, detail: await leadDetail(id) });
 });
 

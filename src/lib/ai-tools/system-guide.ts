@@ -609,7 +609,8 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     keywords: [
       "bloquear lead", "bloquear ip", "bloquear robô", "ataque", "ataque no formulário", "robô no site",
       "desbloquear", "captcha", "recaptcha", "turnstile", "não sou robô", "vpn", "leads falsos em massa",
-      "formulário público", "spam no site",
+      "formulário público", "spam no site", "cliente suspeito", "quarentena", "arquivo malicioso",
+      "confiar no cliente", "suspender portal", "bloquear portal", "acesso ao portal",
     ],
     text: [
       "Os formulários públicos (Quero alugar, questionário e pré-cadastro) têm quatro proteções: limite de envios por internet (3 a cada 10 minutos e 8 por dia), a verificação \"não sou robô\" da Cloudflare (quase sempre invisível), recusa de acesso por servidor ou VPN (a pessoa vê o aviso para desligar a VPN ou chamar no WhatsApp) e a lista de bloqueio da equipe.",
@@ -618,6 +619,11 @@ export const SYSTEM_GUIDE: GuideSection[] = [
       "Os leads bloqueados NÃO são apagados nem descartados: ficam como histórico. Descartar como Inválido continua sendo uma ação à parte.",
       "Para desbloquear: na mesma Ficha técnica, \"Desbloquear\". O bloqueio fica no histórico com quem desbloqueou.",
       "Quem volta pelo formulário com o mesmo nome e telefone continua o lead que já existe, mas a página mostra só o que a pessoa digitou naquela hora, nunca o nome completo ou o e-mail guardados no cadastro.",
+      "Cliente suspeito: o cliente criado pelo questionário ou pré-cadastro de um lead suspeito (nota Suspeito, bloqueado no site ou descartado como Inválido), e ainda sem locação, ganha o selo \"Suspeito\". Os arquivos que ele enviou ficam em quarentena: somem das telas, do download, da busca e do Livrinho, porque podem ser maliciosos.",
+      "Se o CPF digitado era de um cliente que já existia, esse cliente não vira suspeito, mas os arquivos enviados naquele formulário também ficam em quarentena.",
+      "Para liberar (só o administrador): na ficha do cliente, \"Confiar neste cliente\". O selo sai, os arquivos voltam e o sistema não marca de novo.",
+      "Portal do cliente: só entra quem tem locação. Quem só se cadastrou pelo site vê o aviso de que o portal abre quando a locação começar. Na ficha do cliente dá para \"Suspender acesso ao portal\" de alguém com locação; a sessão aberta cai na hora.",
+      "A carteira pix do portal (e o cadastro de chave pelo WhatsApp) só funciona com locação em andamento: a consulta da chave mostra o nome do dono e não pode virar uma busca aberta.",
     ].join("\n"),
   },
   {

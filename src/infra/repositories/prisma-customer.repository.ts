@@ -62,6 +62,7 @@ function toEntity(row: CustomerRow): Customer {
     pwaInstalledAt: row.pwaInstalledAt,
     excludeFromMetrics: row.excludeFromMetrics,
     isTest: row.isTest,
+    suspectAt: row.suspectAt,
     status: row.status,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,

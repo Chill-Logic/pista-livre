@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { runSuspicionSweep } from "@/infra/crm/suspicion-sweep";
 import { DISCARD_REASONS } from "@/core/crm/lead.entity";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -22,6 +23,7 @@ export const POST = apiRoute(async (req) => {
     fieldError("reason", "Motivo inválido");
   }
   const note = typeof body.note === "string" ? body.note : undefined;
+  await runSuspicionSweep().catch((error) => console.warn("[suspicion] varredura falhou", error));
   return NextResponse.json(
     await container.crm.discardLeads(ids, reason as (typeof DISCARD_REASONS)[number], note, staff.id),
   );

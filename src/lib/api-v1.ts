@@ -222,9 +222,19 @@ async function resolveBearer(req: Request): Promise<BearerIdentity | null> {
   if (payload.kind === "customer") {
     const customer = await prisma.customer.findUnique({
       where: { id: payload.id },
-      select: { id: true, name: true, email: true, tokenVersion: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        tokenVersion: true,
+        portalBlockedAt: true,
+        _count: { select: { rentals: true } },
+      },
     });
     if (!customer || customer.tokenVersion !== payload.ver) return null;
+    // Portal rule (2026-12-22): only with a rental, and not suspended by the
+    // team — an open session of someone who lost access falls here.
+    if (customer.portalBlockedAt || customer._count.rentals === 0) return null;
     return {
       kind: "customer",
       role: "CUSTOMER",

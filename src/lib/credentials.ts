@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
+import { ForbiddenError } from "@/core/shared/errors";
 import {
   clearRateLimit,
   peekRateLimit,
@@ -113,7 +114,27 @@ export async function verifyCustomerCredentials(
   }
 
   clearRateLimit(rlKey);
+  const denial = await portalAccessDenial(customer.id);
+  if (denial) throw new ForbiddenError(denial);
   return { id: customer.id, name: customer.name, email: customer.email };
+}
+
+/**
+ * Who may use the customer portal (decided with the owner on 2026-12-22):
+ * only who has a rental, and not suspended by the team. A sign-up through
+ * the site alone (as the fake ones of that day) never gets in.
+ */
+export async function portalAccessDenial(customerId: string): Promise<string | null> {
+  const row = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { portalBlockedAt: true, _count: { select: { rentals: true } } },
+  });
+  if (!row) return "Acesso indisponível.";
+  if (row.portalBlockedAt) return "Seu acesso ao portal está suspenso. Fale com a gente pelo WhatsApp.";
+  if (row._count.rentals === 0) {
+    return "O portal abre quando a sua locação começar. Qualquer dúvida, fale com a gente pelo WhatsApp.";
+  }
+  return null;
 }
 
 export interface VerifiedPartner {

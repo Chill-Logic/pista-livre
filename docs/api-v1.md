@@ -759,6 +759,18 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
   (`visitorId`) dos envios deste lead — e, com `includeLinked`, dos leads ligados por aparelho/IP (nunca por
   telefone/e-mail). Os leads não mudam. `DELETE /crm/leads/:id/block` → detail (levanta os bloqueios ativos das
   chaves dele, guardando quem). `GET /crm/public-blocks` → `{items[...]}` (todos os ativos).
+- **Cliente suspeito e quarentena (1.98.0)**: a varredura (`infra/crm/suspicion-sweep.ts`; depois do cadastro público,
+  de bloquear/descartar lead e a cada 30 min) segue cada lead suspeito (nota SUSPECT, bloqueado no site ou descartado
+  INVALID) até o que ele trouxe: o cliente que a sessão CRIOU, sem locação, ganha `suspectAt` e os arquivos que ele
+  enviou vão para quarentena (`Document.quarantinedAt`); cliente que já existia (CPF digitado) não é marcado, só os
+  arquivos daquela sessão. Arquivo em quarentena some de TODA leitura do repositório (telas, `/api/files`, busca,
+  Livrinho). `GET /customers/:id` traz `safety {suspect{at,reason,leadId}|null, trustedAt, quarantinedFiles,
+  portal{blocked{at,reason}|null, hasRental, allowed}}`; a lista traz `suspect`. `POST /customers/:id/trust` (ADMIN)
+  → `{released, safety}` tira a marca e devolve os arquivos (a varredura não volta a marcar).
+- **Portal só com locação (1.98.0)**: login e Bearer de cliente exigem ao menos uma locação e acesso não suspenso
+  (403 `FORBIDDEN` com a mensagem no login; sessão aberta cai em 401). `POST /customers/:id/portal-block {reason?}`
+  suspende (sobe o `tokenVersion`), `DELETE` reativa; ambos → `{safety}`. Carteira pix do cliente (`POST /me/wallet`,
+  `/me/wallet/preview` e a ferramenta do WhatsApp) só com locação ATIVA (403).
 - `POST /crm/leads/discard {ids[] (até 200), reason: INVALID|DUPLICATE, note?}` → `{discarded, skipped}`: cada lead
   ABERTO vira LOST com o motivo (mesma trilha do "perdido"); ganho/perdido é pulado. Descartados saem de
   `byStatus`/`bySource` do funil, que ganhou `discarded`.

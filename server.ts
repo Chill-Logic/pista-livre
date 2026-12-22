@@ -8,6 +8,7 @@ import { identifySocketHandshake } from "./src/lib/socket-auth";
 import { runRentBillingJob } from "./src/infra/jobs/rent-billing.job";
 import { runNotificationsJob } from "./src/infra/jobs/notifications.job";
 import { withJobLock } from "./src/infra/jobs/job-lock";
+import { runSuspicionSweep } from "./src/infra/crm/suspicion-sweep";
 import { container } from "./src/infra/container";
 import { claimRequestKey } from "./src/infra/http/request-keys";
 import { FULL_SWEEP_HOUR, hourInBrasilia } from "./src/core/search/search-index.service";
@@ -129,6 +130,15 @@ async function main() {
       .catch((error) => console.error("[notifications] failed:", error));
   setTimeout(runNotifications, 60_000);
   setInterval(runNotifications, 10 * 60 * 1000);
+
+  // Suspect leads → their customers marked and files in quarantine (the
+  // score changes as leads arrive). At boot and every 30 minutes.
+  const runSuspicion = () =>
+    withJobLock("suspicion", () => runSuspicionSweep()).catch((error) =>
+      console.error("[suspicion] failed:", error),
+    );
+  setTimeout(runSuspicion, 75_000);
+  setInterval(runSuspicion, 30 * 60 * 1000);
 }
 
 main().catch((error) => {

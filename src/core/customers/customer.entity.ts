@@ -119,6 +119,8 @@ export interface Customer {
   excludeFromMetrics: boolean;
   /** Test customer (hidden by default in the list; visibility, not metrics). */
   isTest: boolean;
+  /** Came from a suspect lead through the site (see infra/crm/suspicion-sweep). */
+  suspectAt?: Date | null;
   /** PROSPECT = cadastro; ACTIVE = assinou (ver CUSTOMER_STATUSES). */
   status: CustomerStatus;
   createdAt: Date;

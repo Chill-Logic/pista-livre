@@ -34,6 +34,14 @@ function toEntity(row: DocumentRow): Document {
   };
 }
 
+/**
+ * Files in quarantine (sent through a public form by a suspect lead) are
+ * left out of EVERY read here: screens, download (/api/files resolves by
+ * storageKey), search and the assistant never see them until the team trusts
+ * the customer. They may be malicious; nothing opens them meanwhile.
+ */
+const VISIBLE = { quarantinedAt: null } as const;
+
 export class PrismaDocumentRepository implements DocumentRepository {
   constructor(private readonly db: PrismaClient) {}
 
@@ -58,8 +66,8 @@ export class PrismaDocumentRepository implements DocumentRepository {
   }
 
   async findById(id: string): Promise<Document | null> {
-    const row = await this.db.document.findUnique({
-      where: { id },
+    const row = await this.db.document.findFirst({
+      where: { id, ...VISIBLE },
       include: documentInclude,
     });
     return row ? toEntity(row) : null;
@@ -67,7 +75,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
 
   async findByIds(ids: string[]): Promise<Document[]> {
     const rows = await this.db.document.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, ...VISIBLE },
       include: documentInclude,
     });
     return rows.map(toEntity);
@@ -75,7 +83,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
 
   async findByStorageKey(storageKey: string): Promise<Document | null> {
     const row = await this.db.document.findFirst({
-      where: { storageKey },
+      where: { storageKey, ...VISIBLE },
       include: documentInclude,
     });
     return row ? toEntity(row) : null;
@@ -83,6 +91,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
 
   async listAll(): Promise<Document[]> {
     const rows = await this.db.document.findMany({
+      where: VISIBLE,
       include: documentInclude,
       orderBy: { createdAt: "desc" },
     });
@@ -94,7 +103,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
     ownerId: string,
   ): Promise<Document[]> {
     const rows = await this.db.document.findMany({
-      where: { ownerType, ownerId },
+      where: { ownerType, ownerId, ...VISIBLE },
       include: documentInclude,
       orderBy: { createdAt: "desc" },
     });
@@ -107,7 +116,7 @@ export class PrismaDocumentRepository implements DocumentRepository {
   ): Promise<Document[]> {
     if (ownerIds.length === 0) return [];
     const rows = await this.db.document.findMany({
-      where: { ownerType, ownerId: { in: ownerIds } },
+      where: { ownerType, ownerId: { in: ownerIds }, ...VISIBLE },
       include: documentInclude,
       orderBy: { createdAt: "desc" },
     });

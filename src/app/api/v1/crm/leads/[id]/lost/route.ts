@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { runSuspicionSweep } from "@/infra/crm/suspicion-sweep";
 import { LEAD_LOST_REASONS } from "@/core/crm/lead.entity";
 import { container } from "@/infra/container";
 import { apiRoute, preflight, requireBearerStaff } from "@/lib/api-v1";
@@ -29,6 +30,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(
       typeof body.note === "string" ? body.note : undefined,
       staff.id,
     );
+    await runSuspicionSweep().catch((error) => console.warn("[suspicion] varredura falhou", error));
     return NextResponse.json(await leadDetail(id));
   },
 );

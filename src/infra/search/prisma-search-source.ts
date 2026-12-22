@@ -94,7 +94,7 @@ export class PrismaSearchSource implements SearchSource {
       db.rentReceipt.findMany(id).then((r) => ["receipt", r] as const),
       db.lead.findMany(id).then((r) => ["lead", r] as const),
       db.proposal.findMany(id).then((r) => ["proposal", r] as const),
-      db.document.findMany({ where: { ownerType: { notIn: [...SKIP_OWNERS] as never } }, select: { id: true } }).then((r) => ["document", r] as const),
+      db.document.findMany({ where: { ownerType: { notIn: [...SKIP_OWNERS] as never }, quarantinedAt: null }, select: { id: true } }).then((r) => ["document", r] as const),
       db.inspection.findMany(id).then((r) => ["inspection", r] as const),
       db.debt.findMany(id).then((r) => ["debt", r] as const),
       db.expense.findMany(id).then((r) => ["expense", r] as const),
@@ -148,11 +148,13 @@ export class PrismaSearchSource implements SearchSource {
         where: scope ? { OR: [ch, { leadId: ids(scope.lead) }, { vehicleId: ids(scope.vehicle) }] } : undefined,
         select: { id: true, companyId: true, leadId: true, recipientName: true, recipientPhone: true, recipientEmail: true, status: true, vehicleId: true, createdAt: true } }),
       db.document.findMany({
+        // Quarantined files never reach the search (see prisma-document.repository).
         where: scope
           ? {
+            quarantinedAt: null,
             OR: [ch, { searchText: { extractedAt: { gt: since as Date } } }, { ownerId: ids(scope.all) }],
           }
-          : undefined,
+          : { quarantinedAt: null },
         select: { id: true, companyId: true, ownerType: true, ownerId: true, filename: true, createdAt: true, category: { select: { name: true } }, searchText: { select: { text: true } } } }),
       db.inspection.findMany({
         where: scope ? { OR: [ch, { vehicleId: ids(scope.vehicle) }, { rentalId: ids(scope.rental) }] } : undefined,

@@ -10,6 +10,8 @@ export function toCustomerListDto(c: Customer) {
     document: c.document,
     status: c.status,
     isTest: c.isTest,
+    /** Came from a suspect lead through the site; its files are in quarantine. */
+    suspect: Boolean(c.suspectAt),
     /** Has a linked Asaas customer (billing/NF ready). */
     asaasLinked: Boolean(c.asaasCustomerId),
     lastLoginAt: c.lastLoginAt,

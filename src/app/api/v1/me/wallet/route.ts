@@ -3,6 +3,7 @@ import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
+import { assertCustomerMayUsePix } from "@/lib/wallet-access";
 import { assertDictBudget } from "../me-write";
 
 export const OPTIONS = preflight;
@@ -40,6 +41,7 @@ export const GET = apiRoute(async (req) => {
 export const POST = apiRoute(async (req) => {
   const customer = await requireBearerCustomer(req);
   const body = (await readJsonBody(req)) as Record<string, unknown>;
+  await assertCustomerMayUsePix(customer.id);
   assertDictBudget(customer.id);
   const method = await container.wallet.addPixMethod({
     customerId: customer.id,

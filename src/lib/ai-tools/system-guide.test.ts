@@ -15,6 +15,8 @@ describe("manual do sistema", () => {
     assert.equal(first("bloquear ip"), "bloquear-robo");
     assert.equal(first("ataque no formulário"), "bloquear-robo");
     assert.equal(first("captcha"), "bloquear-robo");
+    assert.equal(first("cliente suspeito"), "bloquear-robo");
+    assert.equal(first("arquivo em quarentena"), "bloquear-robo");
     assert.equal(first("gerar contrato"), "gerar-contrato");
     assert.equal(first("dar baixa"), "recebimento");
     assert.equal(first("cobrança automática"), "cobranca-automatica");
