@@ -25,6 +25,14 @@ export type PublicGuardResult =
   | { ok: false; silent: true }
   | { ok: false; silent: false; code: string; status: number; message: string };
 
+/**
+ * Networks that LOOK like servers but carry real people: iCloud Private
+ * Relay (Safari on iPhones with iCloud+) leaves through Cloudflare (13335)
+ * and Akamai's relay network (36183). They still count in the lead's score
+ * and still face Turnstile — only the hard refusal skips them.
+ */
+const PRIVATE_RELAY_ASNS = new Set([13335, 36183]);
+
 const TOO_MANY = "Muitas tentativas. Tente novamente mais tarde ou fale com a gente pelo WhatsApp.";
 
 /**
@@ -67,7 +75,7 @@ export async function guardPublicSubmit(
   }
 
   const network = ip ? container.leadSignals.lookupNetwork(ip) : null;
-  if (network?.kind === "DATACENTER") {
+  if (network?.kind === "DATACENTER" && !PRIVATE_RELAY_ASNS.has(network.asn ?? -1)) {
     return {
       ok: false,
       silent: false,
