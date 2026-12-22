@@ -49,6 +49,13 @@ const envSchema = z.object({
   // generate-vapid-keys`; o subject é um contato do remetente (mailto:/https:).
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
+  /**
+   * Cloudflare Turnstile (anti-robô dos formulários públicos). Sem as duas, o
+   * desafio fica desligado e o resto da proteção (limite, bloqueio, rede de
+   * servidor) segue valendo. A chave do site vai ao webapp pelo GET dos forms.
+   */
+  TURNSTILE_SITE_KEY: z.string().optional(),
+  TURNSTILE_SECRET_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().default("https://pistalivrelocacoes.com.br"),
   APP_URL: z.string().url().default("http://localhost:3000"),
   // The gestão SPA (the OAuth consent screen of the MCP lives there). Same

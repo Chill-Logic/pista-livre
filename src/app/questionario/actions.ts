@@ -4,27 +4,29 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { container } from "@/infra/container";
-import { hitRateLimit } from "@/lib/rate-limit";
+import { guardPublicSubmit } from "@/lib/public-guard";
 import { runAction, type ActionState } from "@/lib/action-result";
 import { readTouch, str } from "@/lib/public-form";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
 import type { RegistrationState } from "@/components/organisms/questionnaire-registration-form";
 
-/** Todo o fluxo é público: limita por IP antes de tocar o domínio. */
+/**
+ * Todo o fluxo é público: a mesma guarda da API (limite por IP, bloqueio,
+ * rede de servidor e, na entrada, o Turnstile — que estas páginas antigas não
+ * têm: elas redirecionam para o webapp, então aqui a entrada fica recusada
+ * quando o desafio está ligado).
+ */
 async function guardPublicRate(bucket: string): Promise<string | null> {
-  const h = await headers();
-  const ip =
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    h.get("x-real-ip") ||
-    "unknown";
-  const rl = hitRateLimit(`${bucket}:${ip}`, {
-    limit: 20,
-    windowMs: 60_000,
-    blockMs: 5 * 60_000,
+  const start = bucket.endsWith(":start");
+  const guard = await guardPublicSubmit(await headers(), {
+    bucket: start ? "public:start" : bucket,
+    kind: start ? "start" : "step",
+    human: start,
   });
-  return rl.allowed
-    ? null
-    : "Muitas tentativas. Tente novamente em alguns minutos.";
+  if (guard.ok) return null;
+  return guard.silent
+    ? "Este link não está mais válido. Fale com a gente pra receber um novo."
+    : guard.message;
 }
 
 /** Entrada anônima: quem chega pelo link de campanha se identifica aqui. */

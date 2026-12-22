@@ -2,8 +2,8 @@ import { z } from "zod";
 import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
-import { guardPublicRate, parseClientSignals, requestSignals } from "../../../public-dto";
-import { loadSession } from "../session";
+import { parseClientSignals, requestSignals, visitorIdOf } from "../../../public-dto";
+import { guardStep, loadSession } from "../session";
 
 export const OPTIONS = preflight;
 
@@ -23,10 +23,10 @@ const bodySchema = z.object({
  * the lead and the plans open.
  */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
-  guardPublicRate(req, "public:questionnaire:step");
+  const body = bodySchema.parse(await readJsonBody(req));
+  await guardStep(req, "public:questionnaire:step", visitorIdOf(body.signals));
   const { token } = await params;
   const session = await loadSession(token);
-  const body = bodySchema.parse(await readJsonBody(req));
   await container.questionnaire.saveQualification(token, {
     workApps: body.workApps.map((app) => app.trim()).filter(Boolean),
     appsExperience: body.appsExperience,

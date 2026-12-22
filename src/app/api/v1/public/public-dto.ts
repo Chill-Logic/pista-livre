@@ -2,6 +2,8 @@ import { z } from "zod";
 import { container } from "@/infra/container";
 import { ApiError } from "@/lib/api-v1";
 import { hitRateLimit } from "@/lib/rate-limit";
+import { clientIp } from "@/lib/client-ip";
+import { guardPublicSubmit } from "@/lib/public-guard";
 import { pickLatestMileage } from "@/lib/maintenance-view";
 import { planPriceLabel, planTermsLabel } from "@/lib/plan-view";
 import type { LeadTouch } from "@/core/crm/lead.entity";
@@ -11,18 +13,35 @@ import type { Plan } from "@/core/plans/plan.entity";
 
 /**
  * Public screens of the SPA (app.cliente: /quero-alugar and /questionario):
- * no Bearer, so every route is limited by IP before touching the domain. The
- * browser calls the API directly, so x-forwarded-for is the visitor's own IP.
+ * no Bearer, so every route is limited by IP before touching the domain (the
+ * IP Railway saw — see clientIp; the first X-Forwarded-For hop is forgeable).
  */
 export function guardPublicRate(req: Request, bucket: string, limit = 20): void {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
+  const ip = clientIp(req.headers) ?? "unknown";
   const rl = hitRateLimit(`${bucket}:${ip}`, { limit, windowMs: 60_000, blockMs: 5 * 60_000 });
   if (!rl.allowed) {
     throw new ApiError("RATE_LIMITED", 429, "Muitas tentativas. Tente novamente em alguns minutos.");
   }
+}
+
+/**
+ * The guard of every public SUBMIT (limits, block list, server/VPN networks,
+ * Turnstile — see guardPublicSubmit). Throws the refusal; returns `silent`
+ * when the visitor is blocked, so the route answers success and records nothing.
+ */
+export async function guardSubmit(
+  req: Request,
+  opts: Parameters<typeof guardPublicSubmit>[1],
+): Promise<{ silent: boolean }> {
+  const result = await guardPublicSubmit(req.headers, opts);
+  if (result.ok) return { silent: false };
+  if (result.silent) return { silent: true };
+  throw new ApiError(result.code, result.status, result.message);
+}
+
+/** The browser id (visitorId) inside the raw `signals` the forms send. */
+export function visitorIdOf(raw: unknown): string | null {
+  return parseClientSignals(raw)?.visitorId ?? null;
 }
 
 export const touchSchema = z
@@ -119,7 +138,7 @@ export function parseClientSignals(raw: unknown): ClientSignals | null {
 /** What the server itself sees of a public request (behind Railway's proxy). */
 export function requestSignals(headers: Headers): RequestSignals {
   return {
-    ip: headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || null,
+    ip: clientIp(headers),
     userAgent: headers.get("user-agent"),
     acceptLanguage: headers.get("accept-language"),
   };
@@ -135,6 +154,8 @@ export const startSchema = z.object({
   ref: z.string().max(60).nullish(),
   /** Honeypot: people never see it, bots fill it. */
   website: z.string().nullish(),
+  /** Cloudflare Turnstile token ("não sou robô"), when the challenge is on. */
+  turnstileToken: z.string().max(2048).nullish(),
   first: touchSchema,
   last: touchSchema,
   signals: z.unknown().optional(),

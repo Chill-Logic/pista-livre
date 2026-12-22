@@ -204,6 +204,7 @@ model QuestionnaireSession {
   step           QuestionnaireStep @default(QUALIFICATION)
   planId         String? // plano escolhido na etapa 2
   draft          String? // rascunho do cadastro — JSON cifrado (PII)
+  prefill        String? // o que a pessoa digitou ao abrir pelo formulário público — JSON cifrado; null = aberta pela equipe (mostra o lead)
   customerId     String? // cliente criado no fim (elo fino)
   submittedAt    DateTime?
   expiresAt      DateTime
@@ -310,6 +311,30 @@ model LeadSignal {
   @@index([deviceHash])
   @@index([ip])
   @@map("lead_signals")
+}
+
+// Bloqueio dos formulários públicos (quero alugar, questionário, pré-cadastro):
+// o IP ou a identificação do navegador (visitorId) de quem a equipe marcou como
+// robô/ataque. Bloqueado recebe a MESMA resposta de sucesso e nada é gravado.
+// A impressão digital do aparelho (deviceHash) fica de fora: dois celulares
+// iguais dão o mesmo hash e o bloqueio pegaria gente de verdade.
+model PublicBlock {
+  companyId       String?
+  id              String    @id @default(cuid())
+  kind            String // IP | VISITOR
+  value           String
+  reason          String?
+  sourceLeadId    String? // lead de onde a equipe bloqueou (elo fino, histórico)
+  createdByUserId String?
+  expiresAt       DateTime? // IP vence (rede muda de dono); navegador não
+  revokedAt       DateTime?
+  revokedByUserId String?
+  createdAt       DateTime  @default(now())
+
+  @@index([kind, value])
+  @@index([sourceLeadId])
+  @@index([companyId])
+  @@map("public_blocks")
 }
 
 // Trilha de atividades do SDR num lead (timeline até efetivar ou perder).

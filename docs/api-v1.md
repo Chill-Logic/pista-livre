@@ -752,6 +752,13 @@ staff (admin ou agente) lê e escreve. Sem "vencido": só o vencimento, quando s
   `technical { entryChannel{code,label}, events[{event,eventLabel,createdAt,ip,network{country,asn,org,kind},
   browser,userAgent,acceptLanguage,visitorId,deviceHash,device,behavior,visit,anonymized}], linked[{id,name,
   phone,status,isTest,createdAt,reasons[],qualityLevel}], networkSource }`.
+  Desde 1.98.0 `technical.block { active[{id, kind IP|VISITOR, kindLabel, value, reason, sourceLeadId, expiresAt,
+  createdAt}], keys, linkedLeads, linkedKeys }`: o que está bloqueado nos formulários públicos e o que "Bloquear"
+  bloquearia (as chaves deste lead; com os ligados, mais `linkedKeys` de `linkedLeads` leads do mesmo aparelho/IP).
+- `POST /crm/leads/:id/block {includeLinked?, reason?}` → `{created, detail}`: bloqueia o IP (90 dias) e o navegador
+  (`visitorId`) dos envios deste lead — e, com `includeLinked`, dos leads ligados por aparelho/IP (nunca por
+  telefone/e-mail). Os leads não mudam. `DELETE /crm/leads/:id/block` → detail (levanta os bloqueios ativos das
+  chaves dele, guardando quem). `GET /crm/public-blocks` → `{items[...]}` (todos os ativos).
 - `POST /crm/leads/discard {ids[] (até 200), reason: INVALID|DUPLICATE, note?}` → `{discarded, skipped}`: cada lead
   ABERTO vira LOST com o motivo (mesma trilha do "perdido"); ganho/perdido é pulado. Descartados saem de
   `byStatus`/`bySource` do funil, que ganhou `discarded`.
@@ -1210,11 +1217,20 @@ ou empresa (`documentType` CPF|CNPJ + `document`, cifrado). Cadastro só pela ge
 ### Telas públicas do cliente: quero alugar e questionário (2026-11-09)
 
 Sem Bearer, com CORS, honeypot e limite por IP (429 `RATE_LIMITED`). O SPA mostra em `app.cliente…/quero-alugar`,
+**Guarda dos envios (1.98.0, depois da sondagem de 2026-12-22)**: o IP é o do Railway (`X-Real-IP`, senão o ÚLTIMO
+salto do `X-Forwarded-For` — o primeiro é forjável). Abrir lead (`POST /public/questionnaire` e
+`POST /public/pre-registration`) aceita 3 por IP a cada 10 min e 8 por dia; as etapas, 15/10 min e 60/dia (429
+`RATE_LIMITED`). Rede de servidor/VPN (ASN de datacenter) → 403 `NETWORK_NOT_ALLOWED`. IP ou navegador bloqueado pela
+equipe → a MESMA resposta de sucesso do honeypot, sem gravar (nas etapas, 410 `QUESTIONNAIRE_UNAVAILABLE`). Com
+`TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY` no ambiente, os GETs dos formulários trazem `turnstileSiteKey` e a
+abertura exige `turnstileToken` (JSON; no pré-cadastro, campo do multipart) — inválido = 403 `HUMAN_CHECK_FAILED`;
+Cloudflare fora do ar deixa passar. Quem volta com o mesmo nome + telefone/e-mail continua o lead aberto, mas numa
+sessão NOVA que mostra (`firstName`, `defaults`) só o que digitou agora — nunca o cadastro do lead.
 `/questionario` e `/questionario/:token`; o Next redireciona (307) os endereços antigos e o `/l/<code>` aponta para
 lá (`SPA_CLIENTE_URL`). O link do questionário no CRM também.
 
-- `GET /public/lead-form` → `{companyName, models[{id, label}]}` (modelos em estoque, distintos).
-- `POST /public/questionnaire {name, phone, email?, desiredModelId?, desiredVehicle?, ref?, website?, first?, last?}`
+- `GET /public/lead-form` → `{companyName, models[{id, label}], turnstileSiteKey}` (modelos em estoque, distintos).
+- `POST /public/questionnaire {name, phone, email?, desiredModelId?, desiredVehicle?, ref?, website?, first?, last?, signals?, turnstileToken?}`
   → 201 `{token}` (abre o lead e a sessão; `website` preenchido = robô: 201 `{token: null}` sem gravar). `first`/`last`
   = atribuição `{utmSource, utmMedium, utmCampaign, utmTerm, utmContent, referrer, landing, touchAt}`.
 - `GET /public/questionnaire/:token` → `{step: QUALIFICATION|PLANS|REGISTRATION|DONE, firstName, options{workApps,

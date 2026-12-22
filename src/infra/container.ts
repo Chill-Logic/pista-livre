@@ -127,6 +127,8 @@ import { PrismaLeadRepository } from "./repositories/prisma-lead.repository";
 import { PrismaLeadSignalRepository } from "./repositories/prisma-lead-signal.repository";
 import { MmdbNetworkLookup } from "./geoip/mmdb-network-lookup";
 import { LeadSignalService } from "@/core/crm/lead-signal.service";
+import { PublicBlockService } from "@/core/crm/public-block.service";
+import { PrismaPublicBlockRepository } from "./repositories/prisma-public-block.repository";
 import { PrismaLeadActivityRepository } from "./repositories/prisma-lead-activity.repository";
 import { PrismaPlanRepository } from "./repositories/prisma-plan.repository";
 import { PrismaCatalogRepository } from "./repositories/prisma-catalog.repository";
@@ -232,6 +234,8 @@ export interface Container {
   crm: CrmService;
   /** Sinais dos formulários públicos + nota de qualidade do lead. */
   leadSignals: LeadSignalService;
+  /** Bloqueio de IP/navegador nos formulários públicos. */
+  publicBlocks: PublicBlockService;
   plans: PlanService;
   catalog: CatalogService;
   landing: LandingService;
@@ -574,6 +578,10 @@ function build(): Container {
     new PrismaLeadSignalRepository(prisma),
     new MmdbNetworkLookup(),
     () => prisma.customer.findMany({ select: { phone: true, email: true } }),
+  );
+  const publicBlocks = new PublicBlockService(
+    new PrismaPublicBlockRepository(prisma),
+    (leadIds) => leadSignals.list(leadIds),
   );
   const plans = new PlanService(new PrismaPlanRepository(prisma), companyRepo);
   const catalogRepo = new PrismaCatalogRepository(prisma);
@@ -919,6 +927,7 @@ function build(): Container {
     integrations: new IntegrationService(integrationRepo, companyRepo),
     crm,
     leadSignals,
+    publicBlocks,
     plans,
     catalog,
     landing: new LandingService(new PrismaLandingRepository(prisma), companyRepo),

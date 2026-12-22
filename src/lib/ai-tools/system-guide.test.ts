@@ -12,6 +12,9 @@ describe("manual do sistema", () => {
     assert.equal(first("lead suspeito"), "qualidade-do-lead");
     assert.equal(first("descartar como inválido"), "qualidade-do-lead");
     assert.equal(first("ficha técnica do lead"), "qualidade-do-lead");
+    assert.equal(first("bloquear ip"), "bloquear-robo");
+    assert.equal(first("ataque no formulário"), "bloquear-robo");
+    assert.equal(first("captcha"), "bloquear-robo");
     assert.equal(first("gerar contrato"), "gerar-contrato");
     assert.equal(first("dar baixa"), "recebimento");
     assert.equal(first("cobrança automática"), "cobranca-automatica");

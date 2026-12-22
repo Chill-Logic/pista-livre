@@ -41,6 +41,12 @@ export interface QuestionnaireDraft {
  * WhatsApp: opaca, com validade e retomável — o cliente responde em duas
  * sentadas e cai na etapa onde parou.
  */
+export interface QuestionnairePrefill {
+  name: string;
+  phone: string;
+  email: string | null;
+}
+
 export interface QuestionnaireSession {
   id: string;
   token: string;
@@ -50,10 +56,29 @@ export interface QuestionnaireSession {
   planId: string | null;
   customerId: string | null;
   draft: QuestionnaireDraft | null;
+  /**
+   * What the person typed when opening it through a PUBLIC form. The page shows
+   * THIS, never the lead's stored contact: whoever types someone's first name +
+   * phone must not get that person's full name and e-mail back. Null = opened
+   * by the team (link sent to the lead), which shows the lead.
+   */
+  prefill: QuestionnairePrefill | null;
   submittedAt: Date | null;
   expiresAt: Date;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/**
+ * The contact a PUBLIC page may show for this session: what the visitor typed
+ * (public form), or the lead's own (link the team sent). Never mix the two.
+ */
+export function publicContact(
+  session: QuestionnaireSession,
+  lead: { name: string; phone: string; email: string | null } | null,
+): QuestionnairePrefill {
+  if (session.prefill) return session.prefill;
+  return { name: lead?.name ?? "", phone: lead?.phone ?? "", email: lead?.email ?? null };
 }
 
 export function isSessionExpired(

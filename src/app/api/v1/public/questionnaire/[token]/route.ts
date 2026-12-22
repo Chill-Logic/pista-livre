@@ -4,6 +4,7 @@ import { apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
 import { APPS_EXPERIENCE_OPTIONS, INCOME_TYPE_OPTIONS, WORK_APP_OPTIONS } from "@/core/crm/lead.entity";
 import { DEFAULT_NATIONALITY, MARITAL_STATUSES } from "@/core/customers/customer.entity";
+import { publicContact } from "@/core/questionnaire/questionnaire.entity";
 import { availableFleet, guardPublicRate, planCard } from "../../public-dto";
 import { loadSession } from "./session";
 
@@ -23,7 +24,9 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
   const session = await loadSession(token);
 
   const lead = session.leadId ? await container.crm.getLead(session.leadId).catch(() => null) : null;
-  const firstName = lead?.name.split(" ")[0] ?? null;
+  // Only what THIS visitor typed (or the lead, on a link the team sent).
+  const contact = publicContact(session, lead);
+  const firstName = contact.name.split(" ")[0] || null;
   const chosen = session.planId ? await container.plans.findById(session.planId) : null;
 
   const [plans, fleet] =
@@ -48,7 +51,7 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
     plans: plans.map(planCard),
     fleet,
     plan: chosen ? planCard(chosen) : null,
-    defaults: { name: lead?.name ?? "", email: lead?.email ?? "", phone: lead?.phone ?? "" },
+    defaults: { name: contact.name, email: contact.email ?? "", phone: contact.phone },
     whatsappUrl: handoff?.url ?? null,
   });
 });

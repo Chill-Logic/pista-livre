@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { readJsonBody } from "@/lib/read-json-body";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
-import { guardPublicRate, parseClientSignals, requestSignals, startSchema, toTouch } from "../public-dto";
+import { guardSubmit, parseClientSignals, requestSignals, startSchema, toTouch, visitorIdOf } from "../public-dto";
 
 export const OPTIONS = preflight;
 
@@ -18,7 +18,15 @@ export const OPTIONS = preflight;
 export const POST = apiRoute(async (req) => {
   const body = startSchema.parse(await readJsonBody(req));
   if (body.website?.trim()) return NextResponse.json({ token: null }, { status: 201 });
-  guardPublicRate(req, "public:start", 6);
+  const { silent } = await guardSubmit(req, {
+    bucket: "public:start",
+    kind: "start",
+    visitorId: visitorIdOf(body.signals),
+    human: true,
+    turnstileToken: body.turnstileToken,
+  });
+  // Blocked by the team: the same answer as the honeypot, nothing created.
+  if (silent) return NextResponse.json({ token: null }, { status: 201 });
 
   const now = new Date();
   const last = toTouch(body.last);

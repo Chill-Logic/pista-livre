@@ -54,6 +54,15 @@ export class LeadSignalService {
     }
   }
 
+  /** Country/provider of an IP from the local base (null when unknown). */
+  lookupNetwork(ip: string) {
+    try {
+      return this.network.lookup(ip);
+    } catch {
+      return null;
+    }
+  }
+
   /** Signals of these leads (all when omitted), oldest first. */
   list(leadIds?: string[]): Promise<LeadSignal[]> {
     return this.signals.list(leadIds);

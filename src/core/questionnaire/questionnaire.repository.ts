@@ -1,5 +1,6 @@
 import type {
   QuestionnaireDraft,
+  QuestionnairePrefill,
   QuestionnaireSession,
   QuestionnaireStep,
 } from "./questionnaire.entity";
@@ -10,6 +11,8 @@ export interface CreateQuestionnaireSessionData {
   campaignLinkId: string | null;
   expiresAt: Date;
   companyId: string | null;
+  /** Cifrado no repositório (PII). Só nas sessões abertas pelo formulário público. */
+  prefill?: QuestionnairePrefill | null;
 }
 
 export interface UpdateQuestionnaireSessionData {

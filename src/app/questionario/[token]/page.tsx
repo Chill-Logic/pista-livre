@@ -18,7 +18,7 @@ import { pickLatestMileage } from "@/lib/maintenance-view";
 import { planPriceLabel, planTermsLabel } from "@/lib/plan-view";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
 import { Button } from "@/components/atoms/button";
-import type { QuestionnaireSession } from "@/core/questionnaire/questionnaire.entity";
+import { publicContact, type QuestionnaireSession } from "@/core/questionnaire/questionnaire.entity";
 import {
   choosePlanAction,
   saveQualificationAction,
@@ -79,7 +79,8 @@ export default async function QuestionnairePage({
   const lead = session.leadId
     ? await container.crm.getLead(session.leadId).catch(() => null)
     : null;
-  const firstName = lead?.name.split(" ")[0] ?? "Olá";
+  const contact = publicContact(session, lead);
+  const firstName = contact.name.split(" ")[0] || "Olá";
 
   if (session.step === "QUALIFICATION") {
     return (
@@ -178,9 +179,9 @@ export default async function QuestionnairePage({
               action={submitRegistrationAction}
               token={token}
               defaults={{
-                name: lead?.name ?? "",
-                email: lead?.email ?? "",
-                phone: lead?.phone ?? "",
+                name: contact.name,
+                email: contact.email ?? "",
+                phone: contact.phone,
               }}
             />
           </CardContent>

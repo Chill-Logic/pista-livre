@@ -111,7 +111,9 @@ export class QuestionnaireService {
   async createForLead(leadId: string): Promise<QuestionnaireSession> {
     const lead = await this.crm.getLead(leadId);
     const existing = await this.sessions.findLatestByLead(lead.id);
-    if (existing && !existing.submittedAt && !isSessionExpired(existing)) {
+    // A session opened by a public form shows what a visitor typed, not the
+    // lead — the team's link is always one of its own.
+    if (existing && !existing.prefill && !existing.submittedAt && !isSessionExpired(existing)) {
       return existing;
     }
     return this.sessions.create({
@@ -147,8 +149,18 @@ export class QuestionnaireService {
       }
     }
 
+    // What this visitor typed — the ONLY contact the public page will show.
+    const prefill = {
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      email: input.email?.trim() || null,
+    };
+
     // Same person filling the form again (closed the tab, lost the link):
-    // continue the open lead and its live session instead of a duplicate.
+    // continue the open lead instead of a duplicate — but in a NEW session that
+    // shows only what was typed now. Handing back the lead's live session (or
+    // its stored name/e-mail) let anyone who knew a first name + phone read
+    // that person's data (probed on 2026-12-22). The return stays in the trail.
     const isTest = campaignLinkId ? await this.crm.isTestCampaign(campaignLinkId) : false;
     const existing = await this.crm.findOpenLeadByContact({
       name: input.name,
@@ -167,13 +179,13 @@ export class QuestionnaireService {
         channel: input.channel ?? "site",
       });
       const live = await this.sessions.findLatestByLead(existing.id);
-      if (live && !live.submittedAt && !isSessionExpired(live)) return live;
       return this.sessions.create({
         token: this.newToken(),
         leadId: existing.id,
         campaignLinkId: campaignLinkId ?? live?.campaignLinkId ?? null,
         expiresAt: this.expiry(),
         companyId: await this.companyId(),
+        prefill,
       });
     }
 
@@ -194,6 +206,7 @@ export class QuestionnaireService {
       campaignLinkId,
       expiresAt: this.expiry(),
       companyId: await this.companyId(),
+      prefill,
     });
   }
 

@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
 import { ApiError, apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
-import { guardPublicRate, parseClientSignals, requestSignals } from "../../../public-dto";
-import { loadSession } from "../session";
+import { parseClientSignals, requestSignals, visitorIdOf } from "../../../public-dto";
+import { guardStep, loadSession } from "../session";
 
 export const OPTIONS = preflight;
 
@@ -24,13 +24,13 @@ const FIELDS = [
  * already saved.
  */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
-  guardPublicRate(req, "public:questionnaire:submit");
   const { token } = await params;
   const opened = await loadSession(token);
 
   const form = await req.formData().catch(() => {
     throw new ApiError("VALIDATION_ERROR", 422, "Envie o formulário do cadastro");
   });
+  await guardStep(req, "public:questionnaire:submit", visitorIdOf(form.get("signals")));
   const field = (key: string) => String(form.get(key) ?? "").trim();
   const input = Object.fromEntries(FIELDS.map((key) => [key, field(key)])) as Record<
     (typeof FIELDS)[number],

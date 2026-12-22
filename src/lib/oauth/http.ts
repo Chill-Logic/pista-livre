@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/client-ip";
 import { NextResponse } from "next/server";
 import { readJsonBody } from "@/lib/read-json-body";
 import { MCP_SCOPE } from "@/core/oauth/oauth.entity";
@@ -45,7 +46,7 @@ export function oauthErrorResponse(error: unknown): NextResponse {
 /** Who is calling, for the audit. */
 export function requestMeta(req: Request) {
   return {
-    ip: req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || null,
+    ip: clientIp(req.headers),
     userAgent: req.headers.get("user-agent"),
   };
 }

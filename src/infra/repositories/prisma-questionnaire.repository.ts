@@ -5,6 +5,7 @@ import type {
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import type {
   QuestionnaireDraft,
+  QuestionnairePrefill,
   QuestionnaireSession,
   QuestionnaireStep,
 } from "@/core/questionnaire/questionnaire.entity";
@@ -25,6 +26,15 @@ function decodeDraft(stored: string | null): QuestionnaireDraft | null {
   }
 }
 
+function decodePrefill(stored: string | null): QuestionnairePrefill | null {
+  if (!stored) return null;
+  try {
+    return JSON.parse(fieldCipher.decrypt(stored)) as QuestionnairePrefill;
+  } catch {
+    return null;
+  }
+}
+
 function toEntity(row: Row): QuestionnaireSession {
   return {
     id: row.id,
@@ -35,6 +45,7 @@ function toEntity(row: Row): QuestionnaireSession {
     planId: row.planId,
     customerId: row.customerId,
     draft: decodeDraft(row.draft),
+    prefill: decodePrefill(row.prefill),
     submittedAt: row.submittedAt,
     expiresAt: row.expiresAt,
     createdAt: row.createdAt,
@@ -50,7 +61,13 @@ export class PrismaQuestionnaireSessionRepository
   async create(
     data: CreateQuestionnaireSessionData,
   ): Promise<QuestionnaireSession> {
-    const row = await this.db.questionnaireSession.create({ data });
+    const { prefill, ...rest } = data;
+    const row = await this.db.questionnaireSession.create({
+      data: {
+        ...rest,
+        prefill: prefill ? fieldCipher.encrypt(JSON.stringify(prefill)) : null,
+      },
+    });
     return toEntity(row);
   }
 

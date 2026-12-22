@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { apiRoute, preflight } from "@/lib/api-v1";
+import { clientIp } from "@/lib/client-ip";
 import { guardPublicRate } from "../../../public-dto";
 import { toPublicPaymentDto } from "../public-pay-dto";
 
@@ -72,8 +73,7 @@ export const POST = apiRoute<{ params: Promise<{ token: string }> }>(async (req,
     }
     throw new ValidationError("Confira os dados do cartão", fields);
   }
-  const remoteIp =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "0.0.0.0";
+  const remoteIp = clientIp(req.headers) ?? "0.0.0.0";
   const view = await container.paymentLinks.payWithCard(token, { ...parsed.data, remoteIp });
   return NextResponse.json(await toPublicPaymentDto(view));
 });

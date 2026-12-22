@@ -6,7 +6,8 @@ import { container } from "@/infra/container";
 import { sniffAttachmentType } from "@/lib/ai-tools/attachments";
 import { ApiError, apiRoute, preflight } from "@/lib/api-v1";
 import { buildHandoffLink } from "@/lib/questionnaire-handoff";
-import { guardPublicRate, parseClientSignals, requestSignals, toTouch, touchSchema } from "../public-dto";
+import { turnstileSiteKey } from "@/lib/turnstile";
+import { guardPublicRate, guardSubmit, parseClientSignals, requestSignals, toTouch, touchSchema, visitorIdOf } from "../public-dto";
 
 export const OPTIONS = preflight;
 
@@ -25,7 +26,7 @@ const EXTENSION: Record<string, string> = {
 
 /**
  * GET /api/v1/public/pre-registration → {companyName, options{maritalStatus,
- * defaultNationality}}: what the /pre-cadastro form needs before sending.
+ * defaultNationality}, turnstileSiteKey}: what the /pre-cadastro form needs before sending.
  */
 export const GET = apiRoute(async (req) => {
   guardPublicRate(req, "public:pre-registration", 60);
@@ -33,6 +34,7 @@ export const GET = apiRoute(async (req) => {
   return NextResponse.json({
     companyName: company?.tradeName || "Pista Livre",
     options: { maritalStatus: MARITAL_STATUSES, defaultNationality: DEFAULT_NATIONALITY },
+    turnstileSiteKey: turnstileSiteKey(),
   });
 });
 
@@ -70,13 +72,21 @@ async function readFile(form: FormData, key: string, label: string): Promise<Upl
  * by CPF without overwriting), files the documents; the Asaas is not touched.
  */
 export const POST = apiRoute(async (req) => {
-  guardPublicRate(req, "public:pre-registration:submit", 5);
   const form = await req.formData().catch(() => {
     throw new ApiError("VALIDATION_ERROR", 422, "Envie o formulário do pré-cadastro");
   });
   const text = (key: string) => String(form.get(key) ?? "").trim();
   // Honeypot: a bot filled the hidden field. Same answer, nothing created.
   if (text("website")) return NextResponse.json({ whatsappUrl: null }, { status: 201 });
+  const { silent } = await guardSubmit(req, {
+    bucket: "public:start",
+    kind: "start",
+    visitorId: visitorIdOf(form.get("signals")),
+    human: true,
+    turnstileToken: text("turnstileToken") || null,
+  });
+  // Blocked by the team: the same answer as the honeypot, nothing created.
+  if (silent) return NextResponse.json({ whatsappUrl: null }, { status: 201 });
 
   const cnh = await readFile(form, "cnhFile", "CNH");
   const proofOfAddress = await readFile(form, "proofOfAddressFile", "Comprovante de residência");

@@ -5,6 +5,8 @@ import { env } from "@/infra/config/env";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { toLeadDetailDto } from "./lead-dto";
 import { technicalSheet } from "./lead-quality-dto";
+import { networkLinkedLeadIds, toPublicBlockDto } from "./lead-block";
+import { blockKeysOf } from "@/core/crm/public-block.service";
 
 /**
  * Every attempt of the same prospect: the root lead and all its reopenings
@@ -45,6 +47,11 @@ export async function leadDetail(id: string) {
     container.leadSignals.list(),
   ]);
   const quality = await container.leadSignals.assess(all, allSignals);
+  const ownSignals = allSignals.filter((s) => s.leadId === lead.id);
+  const linkedByNetwork = networkLinkedLeadIds(lead.id, allSignals);
+  const activeBlocks = await container.publicBlocks.activeFor(ownSignals);
+  const blockKeys = blockKeysOf(ownSignals);
+  const linkedBlockKeys = blockKeysOf(allSignals.filter((s) => linkedByNetwork.includes(s.leadId)));
   const [activityDocs, proposalDocs] = await Promise.all([
     Promise.all(
       activities.map((a) =>
@@ -63,13 +70,22 @@ export async function leadDetail(id: string) {
 
   return {
     ...toLeadDetailDto(lead, quality.get(lead.id)),
-    technical: technicalSheet(
-      lead,
-      allSignals.filter((s) => s.leadId === lead.id),
-      all,
-      allSignals,
-      quality,
-    ),
+    technical: {
+      ...technicalSheet(lead, ownSignals, all, allSignals, quality),
+      /**
+       * Block on the public forms: what is blocked now (matching this lead's
+       * IPs/browser ids) and what "Bloquear" would block — this lead's keys
+       * and, with the linked option, those of the leads tied by device/IP.
+       */
+      block: {
+        active: activeBlocks.map(toPublicBlockDto),
+        keys: blockKeys.length,
+        linkedLeads: linkedByNetwork.length,
+        linkedKeys: linkedBlockKeys.filter(
+          (k) => !blockKeys.some((o) => o.kind === k.kind && o.value === k.value),
+        ).length,
+      },
+    },
     interestedPlan: plan
       ? {
           id: plan.id,

@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { container } from "@/infra/container";
-import { hitRateLimit } from "@/lib/rate-limit";
+import { guardPublicSubmit } from "@/lib/public-guard";
 import { runAction } from "@/lib/action-result";
 import { readTouch, str } from "@/lib/public-form";
 import type { LeadCaptureState } from "@/components/organisms/lead-capture-form";
@@ -23,12 +23,11 @@ export async function createLeadPublicAction(
   if (str(formData, "website")) return { ok: true };
 
   const h = await headers();
-  const ip =
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
-  const rl = hitRateLimit(`lead:${ip}`, { limit: 6, windowMs: 60_000, blockMs: 5 * 60_000 });
-  if (!rl.allowed) {
-    return { error: "Muitas tentativas. Tente novamente em alguns minutos." };
-  }
+  // Legacy page (redirects to the SPA): same guard as the API; without a
+  // Turnstile token it is refused once the challenge is on.
+  const guard = await guardPublicSubmit(h, { bucket: "public:start", kind: "start", human: true });
+  if (!guard.ok) return guard.silent ? { ok: true } : { error: guard.message };
+  const ip = guard.ip ?? "unknown";
 
   let token: string | null = null;
   const result = await runAction(async () => {

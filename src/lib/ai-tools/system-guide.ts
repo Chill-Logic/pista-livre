@@ -603,6 +603,24 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "bloquear-robo",
+    area: "Comercial",
+    title: "Robôs e ataques no formulário: proteção e bloqueio",
+    keywords: [
+      "bloquear lead", "bloquear ip", "bloquear robô", "ataque", "ataque no formulário", "robô no site",
+      "desbloquear", "captcha", "recaptcha", "turnstile", "não sou robô", "vpn", "leads falsos em massa",
+      "formulário público", "spam no site",
+    ],
+    text: [
+      "Os formulários públicos (Quero alugar, questionário e pré-cadastro) têm quatro proteções: limite de envios por internet (3 a cada 10 minutos e 8 por dia), a verificação \"não sou robô\" da Cloudflare (quase sempre invisível), recusa de acesso por servidor ou VPN (a pessoa vê o aviso para desligar a VPN ou chamar no WhatsApp) e a lista de bloqueio da equipe.",
+      "Para bloquear: abra o lead suspeito no CRM, vá à Ficha técnica e clique em \"Bloquear quem enviou\". Dá para incluir os leads ligados pelo mesmo aparelho ou pela mesma internet (nunca os ligados só por telefone ou e-mail, que podem ser de uma pessoa real).",
+      "O bloqueio vale para a internet (IP, por 90 dias) e para o navegador. Quem está bloqueado vê a mensagem de sucesso de sempre, mas nada chega ao CRM, para o robô não perceber.",
+      "Os leads bloqueados NÃO são apagados nem descartados: ficam como histórico. Descartar como Inválido continua sendo uma ação à parte.",
+      "Para desbloquear: na mesma Ficha técnica, \"Desbloquear\". O bloqueio fica no histórico com quem desbloqueou.",
+      "Quem volta pelo formulário com o mesmo nome e telefone continua o lead que já existe, mas a página mostra só o que a pessoa digitou naquela hora, nunca o nome completo ou o e-mail guardados no cadastro.",
+    ].join("\n"),
+  },
+  {
     id: "parceiros",
     area: "Parceiros",
     title: "Parceiros (investidores e proprietários)",
