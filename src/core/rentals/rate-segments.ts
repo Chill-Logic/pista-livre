@@ -190,6 +190,8 @@ export interface RentCycle {
   period: RatePeriod;
   /** Cortado por uma troca de periodicidade ou de vencimento (cobra proporcional). */
   partial: boolean;
+  /** Cortado pelo fim do contrato (a data de fim da locação). */
+  endsContract: boolean;
   amount: number;
   days: CycleDay[];
 }
@@ -218,7 +220,12 @@ export function rentCycleAt(
   const period = seg.ratePeriod;
   const naturalEnd = addDays(periodEndExclusive(s, period), -1);
   const cut = period === "DAILY" ? null : nextPeriodChange(rental, s, period);
-  const end = cut && addDays(cut, -1) < naturalEnd ? addDays(cut, -1) : naturalEnd;
+  let end = cut && addDays(cut, -1) < naturalEnd ? addDays(cut, -1) : naturalEnd;
+  // O fim do contrato também corta: a última semana/mês sai proporcional aos
+  // dias até o fim, e vence no fim (pós-pago). Ciclo que começa depois do fim
+  // não é cortado aqui — quem anda pela série para antes (rentCyclesFrom).
+  const contractEnd = contractEndOf(rental);
+  if (contractEnd && contractEnd >= s && contractEnd < end) end = contractEnd;
   const length = Math.round((naturalEnd.getTime() - s.getTime()) / DAY_MS) + 1;
 
   const waived = new Set(rental.billingWaivedDays.map((w) => w.date));
@@ -258,12 +265,24 @@ export function rentCycleAt(
     nominalDue,
     period,
     partial: end < naturalEnd,
+    endsContract: contractEnd != null && end.getTime() === contractEnd.getTime(),
     amount,
     days,
   };
 }
 
-/** Ciclos consecutivos a partir de `start` (o próximo começa no dia seguinte ao fim). */
+/**
+ * O último dia do contrato (a data de fim da locação, dia de calendário), ou
+ * null quando ela é em aberto. Valor que a série de aluguel não ultrapassa.
+ */
+export function contractEndOf(rental: Pick<Rental, "endDate">): Date | null {
+  return rental.endDate ? utcDay(new Date(rental.endDate)) : null;
+}
+
+/**
+ * Ciclos consecutivos a partir de `start` (o próximo começa no dia seguinte ao
+ * fim). Para no fim do contrato: nenhum ciclo começa depois da data de fim.
+ */
 export function* rentCyclesFrom(
   rental: Rental,
   start: Date,
@@ -271,7 +290,9 @@ export function* rentCyclesFrom(
   maxSteps = 4000,
 ): Generator<RentCycle> {
   let s = utcDay(start);
+  const contractEnd = contractEndOf(rental);
   for (let i = 0; i < maxSteps; i += 1) {
+    if (contractEnd && s > contractEnd) return;
     const cycle = rentCycleAt(rental, s, timing);
     yield cycle;
     s = addDays(cycle.end, 1);
@@ -308,7 +329,18 @@ export function coverageEnd(
   const seg = segmentOn(rental, d);
   if (seg.ratePeriod === "DAILY") return d;
   const naturalEnd = addDays(periodEndExclusive(d, seg.ratePeriod), -1);
-  return last.amount >= seg.rate - 0.01 ? naturalEnd : rentCycleAt(rental, d, timing).end;
+  if (last.amount >= seg.rate - 0.01) return naturalEnd;
+  // Proporcional: cobriu os dias que o valor dela paga, do começo do ciclo —
+  // não o ciclo de HOJE, que pode ter mudado depois (o fim do contrato
+  // estendido descorta a última semana: ela segue cobrindo só até o fim velho).
+  const cycle = rentCycleAt(rental, d, timing);
+  if (cycle.amount <= last.amount + 0.01) return cycle.end;
+  let sum = 0;
+  for (const day of cycle.days) {
+    sum += day.accrual;
+    if (sum >= last.amount - 0.01) return day.date;
+  }
+  return cycle.end;
 }
 
 /** O primeiro dia ainda não cobrado, dada a última cobrança de aluguel. */

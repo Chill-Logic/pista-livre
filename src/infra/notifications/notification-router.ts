@@ -1,4 +1,5 @@
 import { isDueSoonDay } from "@/core/notifications/group-notices";
+import { CONTRACT_END_NOTICE_DAYS, contractEndNoticeKind } from "@/core/rentals/contract-end";
 import type { PrismaClient } from "@prisma/client";
 import { activeRentalsWithoutSignedContract } from "@/infra/rentals/unsigned-contracts";
 import type { NotificationService } from "@/core/notifications/notification.service";
@@ -580,6 +581,46 @@ export class NotificationRouter {
         body: `${p.rental?.customer?.name ?? "Cliente"}: ${money(Number(p.amount))}${p.rental?.code ? ` (${p.rental.code})` : ""}, vence ${calendar(p.dueDate)}.`,
         url: p.rentalId ? GESTAO.rental(p.rentalId) : GESTAO.finance,
         dedupKey: `due:${p.id}:${lead}`,
+      });
+    }
+    return delivered;
+  }
+
+  /**
+   * Contrato acabando: 7 dias antes do fim e no dia seguinte a ele (prazo
+   * vencido) — encerrar ou estender é da equipe; a cobrança para sozinha no fim.
+   */
+  async checkContractEnds(today: Date): Promise<number> {
+    const day = (n: number) => new Date(today.getTime() + n * 86_400_000);
+    const rows = await this.db.rental.findMany({
+      where: {
+        status: "ACTIVE",
+        endDate: { gte: day(-1), lte: day(CONTRACT_END_NOTICE_DAYS) },
+        customer: { isTest: false },
+      },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        endDate: true,
+        customer: { select: { name: true } },
+        vehicle: { select: { plate: true } },
+      },
+    });
+    let delivered = 0;
+    for (const r of rows) {
+      const kind = contractEndNoticeKind(r, today);
+      if (!kind || !r.endDate) continue;
+      const who = `${r.customer?.name ?? "Cliente"} · ${r.vehicle?.plate ?? "veículo"} (${r.code})`;
+      delivered += await this.notifications.notify({
+        type: "rental.ending",
+        title: kind === "ending" ? `Contrato acaba em ${CONTRACT_END_NOTICE_DAYS} dias` : "Contrato acabou: cobrança parada",
+        body:
+          kind === "ending"
+            ? `${who}: termina em ${calendar(r.endDate)}. Encerre a locação ou estenda a data de fim; a cobrança automática para no fim.`
+            : `${who}: terminou em ${calendar(r.endDate)} e segue ativa. Encerre a locação ou estenda a data de fim para voltar a cobrar.`,
+        url: GESTAO.rental(r.id),
+        dedupKey: `contract-end:${r.id}:${r.endDate.toISOString().slice(0, 10)}:${kind}`,
       });
     }
     return delivered;

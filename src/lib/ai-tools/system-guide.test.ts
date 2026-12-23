@@ -214,3 +214,12 @@ describe("manual: caixinha do parceiro", () => {
     assert.equal(first("quanto falta separar"), "caixinha-do-parceiro");
   });
 });
+
+describe("manual: fim do contrato", () => {
+  it("acha pelo jeito que a equipe pergunta", () => {
+    assert.equal(first("contrato acabou"), "fim-do-contrato");
+    assert.equal(first("prazo vencido"), "fim-do-contrato");
+    assert.equal(first("renovar contrato"), "fim-do-contrato");
+    assert.equal(first("cobrança parou"), "fim-do-contrato");
+  });
+});

@@ -1,6 +1,7 @@
 import type { Rental, WaivedDay } from "./rental.entity";
 import { billingStartOf } from "./rental.entity";
 import {
+  contractEndOf,
   coverageEnd,
   periodOn,
   rentCycleAt,
@@ -278,6 +279,12 @@ export function plannedRentCharges(input: {
   last: LastRentCharge | null;
   now: Date;
   max: number;
+  /**
+   * Renovação depois do fim: os ciclos entre o fim velho e hoje são devidos e
+   * saem mesmo vencidos (a cobrança parou porque o contrato tinha acabado, não
+   * porque o serviço ficou fora do ar).
+   */
+  catchUp?: boolean;
 }): { cycles: RentCycle[]; skippedPast: number } {
   const { rental, last, now, max } = input;
   const todayDate = today(now);
@@ -288,6 +295,9 @@ export function plannedRentCharges(input: {
   if (!last) {
     const due = nextRentDueDate(rental, now);
     if (!due) return { cycles: [], skippedPast: 0 };
+    // Contrato já acabado: nada a começar.
+    const contractEnd = contractEndOf(rental);
+    if (contractEnd && due > contractEnd) return { cycles: [], skippedPast: 0 };
     // Começa no vencimento: o pré-pago dá o vencimento nominal = `due` (e o
     // empurrado de domingo/feriado, fora da diária).
     const first = rentCycleAt(rental, due, "CYCLE_START");
@@ -300,7 +310,7 @@ export function plannedRentCharges(input: {
   const cycles: RentCycle[] = [];
   let skippedPast = 0;
   let behind: boolean | null = null;
-  let crossed = false;
+  let crossed = input.catchUp === true;
   let step = 0;
   for (const cycle of rentCyclesFrom(rental, start, timing)) {
     if (step++ >= MAX_SCHEDULE_STEPS || cycles.length >= max) break;

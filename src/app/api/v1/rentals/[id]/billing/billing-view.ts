@@ -4,12 +4,14 @@ import {
   isoDay,
   rateSegmentsOf,
   rentCyclesFrom,
+  contractEndOf,
 } from "@/core/rentals/rate-segments";
 import { reconcileRent } from "@/core/rentals/rent-reconciliation";
 import { nextRentDueDate, rentChargeIssueDate, rentLeadDays } from "@/core/rentals/rent-schedule";
 import { maxMonthDay } from "@/core/rentals/due-change";
 import { buildRentStatement } from "@/core/rentals/rent-statement";
 import { isRentVoid } from "@/core/rentals/rent-ledger";
+import { daysToContractEnd, isTermExpired } from "@/core/rentals/contract-end";
 import { todayCalendarInBrasilia, todayISOInBrasilia } from "@/core/shared/date";
 import { container } from "@/infra/container";
 
@@ -49,7 +51,8 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
     }
   } else {
     const due = nextRentDueDate(rental, new Date());
-    next = due ? { due, amount: rateOn(rental, due) } : null;
+    const end = contractEndOf(rental);
+    next = due && !(end && due > end) ? { due, amount: rateOn(rental, due) } : null;
   }
 
   const pending = rental.pendingFirstCharge;
@@ -115,6 +118,15 @@ export async function rentalBillingView(rentalId: string, period: BillingPeriod 
       /** Next charge: after the last rent charge, the cycle that follows; none yet, the suggested 1st one (editable). */
       nextDueDate: next ? isoDay(next.due) : null,
       nextAmount: next ? next.amount : null,
+      /**
+       * The contract end (yyyy-mm-dd, null = open): the automation bills up to
+       * it (the last week/month prorated) and stops. `termExpired` = it passed
+       * and the rental is still active (billing stopped until someone ends the
+       * rental or extends the date); `daysToEnd` counts down (null = open).
+       */
+      endsOn: rental.endDate ? isoDay(new Date(rental.endDate)) : null,
+      daysToEnd: daysToContractEnd(rental, today),
+      termExpired: isTermExpired(rental, today),
       /** How many days before the due date the job issues a rent charge (daily 0, weekly 3, monthly 10). */
       leadDays: rentLeadDays(rental.ratePeriod),
       /** 1st charge left for "near the due date": the job issues it on `issueOn`. */

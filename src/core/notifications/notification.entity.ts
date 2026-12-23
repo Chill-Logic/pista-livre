@@ -90,6 +90,12 @@ export const NOTIFICATION_TYPES: NotificationTypeInfo[] = [
     description: "Uma locação foi ativada, encerrada, cancelada ou mudou de etapa.",
   },
   {
+    type: "rental.ending",
+    group: "Operação",
+    title: "Contrato perto do fim",
+    description: "Faltam 7 dias para acabar o contrato de uma locação ativa, e no dia seguinte ao fim, se ninguém encerrou nem estendeu (a cobrança automática para no fim).",
+  },
+  {
     type: "vehicle.status",
     group: "Operação",
     title: "Veículo mudou de situação",

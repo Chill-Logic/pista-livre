@@ -266,6 +266,18 @@ export class RentalService {
     });
   }
 
+  /**
+   * Fim do contrato estendido depois de cortar uma cobrança: o ciclo novo
+   * começa no dia seguinte ao fim velho (`renewalRestartSegment`). Só
+   * acrescenta no fim da linha do tempo; se já houver trecho depois, nada.
+   */
+  async restartCycleAfterEnd(id: string, segment: RateSegment): Promise<Rental> {
+    return this.mutateSegments(id, (rental) => {
+      const segments = rateSegmentsOf(rental);
+      return segment.from > segments[segments.length - 1].from ? [...segments, segment] : null;
+    });
+  }
+
   /** Removes the leftover cycle cuts of an earlier enable (only called with no rent charge). */
   async clearStaleRestarts(id: string): Promise<Rental> {
     return this.mutateSegments(id, (rental) =>

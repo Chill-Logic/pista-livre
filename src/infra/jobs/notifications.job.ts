@@ -64,6 +64,12 @@ export async function runNotificationsJob(
   } catch (error) {
     console.warn(`[notifications] vence em breve: ${String((error as Error).message ?? error)}`);
   }
+  // Contract ending in 7 days / ended yesterday and still active.
+  try {
+    await container.notificationRouter.checkContractEnds(todayCalendarInBrasilia(now));
+  } catch (error) {
+    console.warn(`[notifications] fim de contrato: ${String((error as Error).message ?? error)}`);
+  }
   // Charges crossing 1, 3, 7 or 15 days late (deduplicated per charge and mark).
   try {
     const charges = await container.billing.listChargesToCollect();

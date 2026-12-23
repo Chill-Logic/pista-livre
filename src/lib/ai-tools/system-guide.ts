@@ -308,6 +308,19 @@ export const SYSTEM_GUIDE: GuideSection[] = [
     ].join("\n"),
   },
   {
+    id: "fim-do-contrato",
+    area: "Cobrança e financeiro",
+    title: "Fim do contrato: cobrança até a data de fim",
+    keywords: ["fim do contrato", "data de fim", "contrato acabou", "prazo vencido", "contrato vencido", "renovar contrato", "estender locação", "última semana", "cobrança parou", "parou de cobrar", "termina em", "contrato acabando"],
+    text: [
+      "Locação com data de fim: a cobrança automática cobra até ela e para. A última semana ou o último mês sai proporcional aos dias até o fim (ex.: semanal de R$ 350 que acaba no 4º dia da semana: R$ 200) e vence no dia do fim (domingo ou feriado vai para o próximo dia útil). Sem data de fim, nada muda.",
+      "O card \"Cobrança automática\" mostra \"Cobra até dd/mm/aaaa\". Sete dias antes do fim a equipe recebe o aviso \"Contrato acaba em 7 dias\" (sininho/push, em Configurações › Notificações › Contrato perto do fim).",
+      "Chegou o fim e a locação continua ativa: ela fica com o selo \"Prazo vencido\", a cobrança fica parada e, no dia seguinte, sai o aviso \"Contrato acabou: cobrança parada\". Decida: encerrar a locação (devolução) ou estender a data de fim.",
+      "Para estender (renovar), edite a locação e mude a data de fim (ou deixe em branco). Se o contrato já tinha acabado, as semanas/meses entre o fim antigo e hoje saem cobrados na hora, ao salvar, e a série segue do dia seguinte ao fim antigo. Se a última semana já tinha saído proporcional, \"Valores da locação\" ganha um trecho a partir do dia seguinte ao fim antigo: é o ciclo novo, para o extrato contar as mesmas semanas que a cobrança. Estendendo antes do fim, nada muda: a cobrança só não para.",
+      "Contrato novo para a renovação (aditivo ou contrato novo) é à parte: gere ou anexe e mande para assinatura como qualquer documento.",
+    ].join("\n"),
+  },
+  {
     id: "nova-cobranca",
     area: "Cobrança e financeiro",
     title: "Emitir cobrança (PIX ou cartão)",

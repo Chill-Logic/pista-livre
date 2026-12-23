@@ -202,6 +202,20 @@ export async function billAfterDueChange(
   return issueRentCycles(rental, cycles);
 }
 
+/**
+ * Logo depois de estender o fim de uma locação cujo contrato JÁ tinha acabado:
+ * a cobrança parou no fim velho, então os ciclos entre ele e hoje são devidos e
+ * saem na hora, mesmo vencidos (exceção ao "nada retroativo", como na troca de
+ * periodicidade). Daí em diante a série segue como sempre.
+ */
+export async function billAfterRenewal(rental: Rental, now = new Date()): Promise<number> {
+  if (rental.status !== "ACTIVE" || !rental.autoBillingEnabled || rental.pendingFirstCharge) return 0;
+  const last = await container.billing.latestRentCharge(rental.id);
+  if (!last) return 0;
+  const { cycles } = plannedRentCharges({ rental, last, now, max: MAX_CHARGES_PER_RENTAL, catchUp: true });
+  return issueRentCycles(rental, cycles);
+}
+
 /** Emite os ciclos de aluguel (dedup pela vigência); devolve quantos saíram. */
 async function issueRentCycles(rental: Rental, cycles: RentCycle[]): Promise<number> {
   let issued = 0;

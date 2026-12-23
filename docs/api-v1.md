@@ -115,7 +115,8 @@ recebe eventos; cai na expiração do token).
   cobrança (isso tem fluxo próprio, fora do v1 por ora).
 - `PUT /rentals/:id` (mesmo corpo sem status/source; SUBSTITUI — campo omitido vira vazio, ex.: tirar a caução)
   → locação. Valor/periodicidade novos viram um trecho **a partir de hoje** (o histórico não é reescrito); nada é
-  cobrado.
+  cobrado — salvo ao estender o fim de um contrato que JÁ acabou (1.99.0): com a automação ligada, os ciclos entre o
+  fim antigo e hoje saem na hora (falha do gateway vira aviso `billing.failed`, a edição fica salva).
 - `PATCH /rentals/:id/status` `{ status }` → locação. Transições do domínio: DRAFT/RESERVED/CONTRACT_PENDING/SIGNED
   → qualquer etapa seguinte, ACTIVE, CANCELLED ou WITHDRAWN; AWAITING_CAUTION → AWAITING_DELIVERY/ACTIVE/
   CANCELLED/WITHDRAWN; AWAITING_DELIVERY → ACTIVE/CANCELLED/WITHDRAWN; ACTIVE → RETURNED (encerrar) ou
@@ -172,6 +173,9 @@ recebe eventos; cai na expiração do token).
     reason, showInReport}], rentCredits[{id, date, amount, reason, showInReport}], reconcileFrom, receipts{items[{id,
     amount, receivedAt, notes, createdAt…}], credit}, reconciliation|null, paidThrough, debtPart, period }`. A
     conciliação é a mesma conta da gestão (`reconcileRent`), recortada pelo período opcional.
+    **Fim do contrato (1.99.0):** `autoBilling.endsOn` (yyyy-mm-dd|null), `daysToEnd` (null = em aberto; negativo =
+    já passou) e `termExpired` (ATIVA com o fim no passado: a cobrança parou). A série de aluguel termina na data de
+    fim — a última semana/mês sai proporcional e vence no fim — e `nextDueDate` fica null depois dela.
   - `PUT /rentals/:id/auto-billing` **IK** `{ enabled, channel? (asaas|manual), firstDueDate? }` → `{ billing,
     firstCharge: Cobrança|null, firstChargeError }`. Ligar só em ATIVA (409). Com `firstDueDate` a 1ª cobrança de
     aluguel sai na hora (dedup pelo dia; o job de hora em hora segue a série a partir dela) — sugestão em
