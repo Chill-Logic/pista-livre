@@ -112,11 +112,11 @@ function pickMonth(account: PartnerAccount, wanted: { year: number; month: numbe
   const months = account.months;
   if (!months.length) throw new NotFoundError("PartnerPayoutMonth", "none");
   if (!wanted) {
-    // Default: the oldest open month, else the last ended one, else the running one.
+    // Default: the oldest open month, else the running one (every ended month
+    // is settled: nothing to act on there), else the last one.
     const now = calendarPartsInBrasilia();
     return (
       months.find((m) => m.status === "OPEN" || m.status === "PARTIAL") ??
-      [...months].reverse().find((m) => m.status !== "RUNNING") ??
       months.find((m) => m.year === now.year && m.month === now.month) ??
       months[months.length - 1]
     );

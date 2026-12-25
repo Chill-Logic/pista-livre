@@ -11,7 +11,7 @@ type Ctx = { params: Promise<{ id: string }> };
  * GET /api/v1/partner-contracts/:id/statement?month=AAAA-MM → the month's
  * statement document {key, previous, next, document{header, status, vehicles
  * [lines], summary, payments, maintenances, notes}, receipts, summaryText}.
- * Without `month`: the oldest open month (else the last ended one). Closed
+ * Without `month`: the oldest open month (else the current one). Closed
  * months come frozen as they were paid.
  */
 export const GET = apiRoute<Ctx>(async (req, { params }) => {

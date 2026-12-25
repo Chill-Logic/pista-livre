@@ -1054,8 +1054,8 @@ Só SUGESTÃO (decisão do dono): nada é baixado sozinho.
     payout, runningPayout (só RUNNING: parcial até hoje), paid, missing, dueDate, overdue, closed, closedAt, paidDays,
     vehicles}] (mais novo primeiro), payments[{id, paidAt, amount, reference, referenceLabel, notes, allocations[],
     credit, closedMonths[], documents[]}]}`.
-  - `GET /partner-contracts/:id/statement?month=AAAA-MM` (sem `month`: o mês em aberto mais antigo, senão o último
-    terminado) → `{key, previous{key,label}|null, next|null, document, receipts[{paymentId, paidAt, documents[]}],
+  - `GET /partner-contracts/:id/statement?month=AAAA-MM` (sem `month`: o mês em aberto mais antigo, senão o mês
+    corrente) → `{key, previous{key,label}|null, next|null, document, receipts[{paymentId, paidAt, documents[]}],
     summaryText}`. `document` é o extrato pronto para desenhar (o MESMO do PDF; `lib/partner-statement/document.ts`):
     `{audience, company{name, document}, partner{name, document}, contract{code, typeLabel, ruleText}, month{year,
     month, label, periodLabel}, status{code, label, tone, detail}, closed{at}|null, draft, vehicles[{title, plate,
