@@ -93,6 +93,17 @@ describe("menu", () => {
     assert.equal(menuChoice("9"), null);
     assert.equal(menuChoice("3 reais"), null);
   });
+
+  it("sem reembolso (cliente cuida do óleo): não oferece e mantém os outros números", () => {
+    for (const text of [menuText("Thiago", false), withNumberedMenu("Oi!\n[MENU]", false)]) {
+      assert.doesNotMatch(text, /reembolso/i);
+      assert.match(text, /3\. Registrar troca de óleo\n4\. Pedir manutenção/);
+      assert.match(text, /6\. Falar com a equipe/);
+      assert.equal(isMenuMessage(text), true);
+    }
+    assert.equal(menuChoice("3", false), "Registrar troca de óleo");
+    assert.equal(menuChoice("6", false), "Falar com a equipe");
+  });
 });
 
 describe("pedido de pessoa, de qualquer jeito", () => {

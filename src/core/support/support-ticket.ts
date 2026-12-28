@@ -148,13 +148,28 @@ export const MENU_OPTIONS = [
   "Falar com a equipe",
 ] as const;
 
-const menuLines = () => MENU_OPTIONS.map((o, i) => `${i + 1}. ${o}`);
+/**
+ * The menu of a customer without refunds (he takes care of the oil, 28/12/2026):
+ * "Pedir reembolso" gives its place to the oil change, so every other number
+ * stays the same.
+ */
+const NO_REFUND_OPTIONS = [
+  MENU_OPTIONS[0],
+  MENU_OPTIONS[1],
+  "Registrar troca de óleo",
+  MENU_OPTIONS[3],
+  "Ver meus pedidos de manutenção",
+  MENU_OPTIONS[5],
+] as const;
+
+const optionsFor = (refunds: boolean): readonly string[] => (refunds ? MENU_OPTIONS : NO_REFUND_OPTIONS);
+const menuLines = (refunds: boolean) => optionsFor(refunds).map((o, i) => `${i + 1}. ${o}`);
 const MENU_FOOTER = "É só responder com o número ou me dizer o que precisa.";
 
 /** The fixed menu (no AI): greeting, vague request, or "menu". */
-export function menuText(firstName: string | null): string {
+export function menuText(firstName: string | null, refunds = true): string {
   const hello = firstName ? `Oi, ${firstName}! ` : "Oi! ";
-  return [`${hello}Sou o Livrinho, assistente da Pista Livre. Posso te ajudar com:`, ...menuLines(), "", MENU_FOOTER].join("\n");
+  return [`${hello}Sou o Livrinho, assistente da Pista Livre. Posso te ajudar com:`, ...menuLines(refunds), "", MENU_FOOTER].join("\n");
 }
 
 /** Where the AI wants the options shown: the system puts the numbered menu there. */
@@ -169,9 +184,9 @@ const LIST_LINE = /^\s*(?:[-*•·▪◦]|\d+[.)])\s+(.+)$/;
  * the AI's answer becomes the menu; a list the AI wrote with the options
  * itself (bullets, its own wording) is swapped for the numbered one.
  */
-export function withNumberedMenu(reply: string): string {
+export function withNumberedMenu(reply: string, refunds = true): string {
   if (reply.includes(MENU_MARKER)) {
-    const block = ["Posso te ajudar com:", ...menuLines(), "", MENU_FOOTER].join("\n");
+    const block = ["Posso te ajudar com:", ...menuLines(refunds), "", MENU_FOOTER].join("\n");
     return reply
       .replace(/\n*\s*\[MENU\]\s*\n*/, `\n\n${block}\n\n`)
       .replace(/\n{3,}/g, "\n\n")
@@ -187,7 +202,7 @@ export function withNumberedMenu(reply: string): string {
     // The customer's own items (a charge, a request) carry values and dates: never the menu.
     const plain = items.every((item) => !/\d/.test(item) && item.length <= 80);
     if (hits >= 4 && plain) {
-      lines.splice(start, end - start + 1, ...menuLines());
+      lines.splice(start, end - start + 1, ...menuLines(refunds));
       return lines.join("\n");
     }
     start = end;
@@ -275,10 +290,10 @@ export function closesConversation(text: string, opts: { afterAnythingElse: bool
 }
 
 /** "3" (right after the menu) → the option's words, which the AI then handles. */
-export function menuChoice(text: string): string | null {
+export function menuChoice(text: string, refunds = true): string | null {
   const m = /^\s*([1-9])\s*[.)-]?\s*$/.exec(text);
   if (!m) return null;
-  return MENU_OPTIONS[Number(m[1]) - 1] ?? null;
+  return optionsFor(refunds)[Number(m[1]) - 1] ?? null;
 }
 
 /** Is this bot message the menu? (so a bare "3" after it is a choice). */

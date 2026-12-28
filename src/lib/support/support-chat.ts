@@ -19,6 +19,7 @@ import { isRealCustomer } from "@/core/customers/counts-in-metrics";
 import { isDomainError } from "@/core/shared/errors";
 import { runAgent } from "@/infra/ai/agent/run-agent";
 import type { AgentHistoryItem } from "@/infra/ai/agent/agent";
+import { allowsReimbursement, isRentalClosed } from "@/core/rentals/rental.entity";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { loadAiAttachments, sniffAttachmentType } from "@/lib/ai-tools/attachments";
@@ -343,10 +344,10 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
   }
 
   // Pure greeting → the menu (the request itself goes straight to the AI).
-  if (!pending && files.ids.length === 0 && isGreeting(text)) return answer(ticket.id, menuText(firstName));
+  if (!pending && files.ids.length === 0 && isGreeting(text)) return answer(ticket.id, menuText(firstName, await hasRefunds(customer.id)));
 
   // "3" after the menu = that option, said in words.
-  const choice = !pending ? menuChoice(text) : null;
+  const choice = !pending && menuChoice(text) ? menuChoice(text, await hasRefunds(customer.id)) : null;
   // Option 6, or a person asked for in any words ("quero falar com um humano"):
   // the same thing, decided here — never left to the AI.
   const byMenu = choice === MENU_OPTIONS[MENU_OPTIONS.length - 1];
@@ -356,6 +357,15 @@ export async function handleCustomerChat(input: CustomerChatInput): Promise<Cust
     return answer(ticket.id, TEAM_REPLY);
   }
   return runCustomerAgent(ticket, customer, choice ?? text, files);
+}
+
+/**
+ * false = every open rental of his is without refunds ("cliente cuida do
+ * óleo"): the menu and the AI don't offer it (28/12/2026).
+ */
+async function hasRefunds(customerId: string): Promise<boolean> {
+  const open = (await container.rentals.listByCustomer(customerId)).filter((r) => !isRentalClosed(r.status));
+  return open.length === 0 || open.some(allowsReimbursement);
 }
 
 async function executePending(ticket: Ticket, customerId: string, pending: Pending): Promise<CustomerChatReply> {
@@ -427,6 +437,7 @@ async function runCustomerAgent(
   const ctx = await toolContext(ticket, customer.id);
   const fresh = await prisma.supportTicket.findUniqueOrThrow({ where: { id: ticket.id } });
   const pending = readPending(fresh);
+  const refunds = await hasRefunds(customer.id);
 
   // History = this ticket's messages (the newest, minus the one being answered).
   const rows = await prisma.supportMessage.findMany({
@@ -465,6 +476,9 @@ async function runCustomerAgent(
   const context = [
     `Hoje é ${todayLabel()} (horário de Brasília).`,
     `Cliente: ${customer.name}.`,
+    refunds
+      ? ""
+      : "Este cliente cuida do próprio óleo e NÃO tem reembolso liberado: não ofereça nem cite reembolso. Troca de óleo = registrar_troca_de_oleo. Se ELE pedir reembolso, diga que vai chamar a equipe e chame falar_com_a_equipe.",
     fresh.status === "WAITING_TEAM" ? "A equipe JÁ foi chamada neste atendimento e ainda não assumiu: não chame de novo; se ele perguntar, diga que já avisou e que alguém responde por aqui." : "",
     allFiles.length
       ? `ANEXOS DESTA CONVERSA (vão junto para você ver; o mais novo primeiro):\n${allFiles.map((f) => `• anexo_id ${f.id}: "${f.filename}"`).join("\n")}`
@@ -540,7 +554,7 @@ async function runCustomerAgent(
         }),
     });
     if (state.pending) await setPending(ticket.id, state.pending);
-    const reply = withNumberedMenu(result.reply.trim()) || (state.escalated ? TEAM_REPLY : FAILED_REPLY);
+    const reply = withNumberedMenu(result.reply.trim(), refunds) || (state.escalated ? TEAM_REPLY : FAILED_REPLY);
     // The team may have taken it while the AI thought: then the bot doesn't talk over them.
     const now = await prisma.supportTicket.findUnique({ where: { id: ticket.id }, select: { status: true } });
     if (now?.status === "HUMAN" || now?.status === "CLOSED") return SILENT;
