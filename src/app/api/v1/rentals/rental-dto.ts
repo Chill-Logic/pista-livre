@@ -1,4 +1,4 @@
-import type { Rental } from "@/core/rentals/rental.entity";
+import { allowsReimbursement, type Rental } from "@/core/rentals/rental.entity";
 
 /** Rental row of the SPA list (no CPF, no billing internals). */
 export function toRentalListDto(r: Rental) {
@@ -35,6 +35,8 @@ export function toRentalDetailDto(r: Rental) {
     autoBillingEnabled: r.autoBillingEnabled,
     cautionAutoBilling: r.cautionAutoBilling,
     maintenanceRule: r.maintenanceRule,
+    /** The customer may ask for a refund (always on COMPANY). */
+    allowsReimbursement: allowsReimbursement(r),
     rentBillingTiming: r.rentBillingTiming,
     billingSkipWeekdays: r.billingSkipWeekdays,
     caution: r.cautionType

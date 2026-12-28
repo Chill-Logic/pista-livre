@@ -461,6 +461,11 @@ recebe eventos; cai na expiração do token).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
 - **Livrinho/MCP** (1.74.0): `definir_regra_de_manutencao {locacao, regra: empresa|cliente_cuida_do_oleo}` (escrita com
   prévia e confirmação, ligada por padrão) chama o mesmo `setMaintenanceRule`.
+- **"Pode pedir reembolso" por locação** (1.100.0, 28/12/2026). `POST /rentals/:id/maintenance-rule {rule,
+  allowsReimbursement?}`: só pesa na `CUSTOMER_OIL` (nasce `false`; omitido = fica como está; `COMPANY` zera). O detalhe
+  da locação, `GET /me/rentals` e `sections` trazem `allowsReimbursement` (sempre `true` na `COMPANY`).
+  `POST /me/reimbursements` → 409 quando `false`. `sections.reimbursements` traz também os pedidos feitos antes de a
+  regra mudar (antes vinha `[]` na `CUSTOMER_OIL`). Livrinho/MCP: `definir_regra_de_manutencao {…, pode_pedir_reembolso?}`.
 - **Regra de manutenção + tipo do pedido** (1.73.0, 05/12/2026). Locação: `maintenanceRule` (`COMPANY` padrão |
   `CUSTOMER_OIL` = o cliente paga óleo e corretivas) no detalhe; `POST /rentals/:id/maintenance-rule {rule}` → a locação.
   `GET /rentals/:id/care-history` → `{ rule, ruleLabel, oilIntervalKm (1000), oil{ changes[{id, performedAt, mileage,

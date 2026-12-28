@@ -1,6 +1,6 @@
 import { NotFoundError } from "@/core/shared/errors";
 import type { Document } from "@/core/documents/document.entity";
-import type { Rental } from "@/core/rentals/rental.entity";
+import { allowsReimbursement, type Rental } from "@/core/rentals/rental.entity";
 import { container } from "@/infra/container";
 import type { ChargeRowView } from "@/lib/charge-view";
 import { toRentalListDto } from "@/app/api/v1/rentals/rental-dto";
@@ -32,8 +32,10 @@ export function toPortalRentalDto(r: Rental) {
     termination: r.termination ? { date: r.termination.date } : null,
     paymentMethod: r.paymentMethod,
     paymentWeekday: r.paymentWeekday,
-    /** CUSTOMER_OIL = no refunds on this rental (the home hides it from "Pedir reembolso"). */
+    /** CUSTOMER_OIL = he registers his oil changes (the home shows the banner). */
     maintenanceRule: r.maintenanceRule,
+    /** false = the home and the rental page have no "Pedir reembolso". */
+    allowsReimbursement: allowsReimbursement(r),
     caution: r.cautionType
       ? {
           type: r.cautionType,

@@ -80,6 +80,7 @@ function toEntity(row: RentalRow): Rental {
     autoBillingEnabled: row.autoBillingEnabled,
     cautionAutoBilling: row.cautionAutoBilling,
     maintenanceRule: row.maintenanceRule as MaintenanceRule,
+    reimbursementAllowed: row.reimbursementAllowed,
     rentBillingTiming: row.rentBillingTiming as RentBillingTiming,
     // O DB guarda ASAAS/MANUAL; o domínio fala a mesma língua do
     // `Payment.provider` ("asaas"/"manual"), que é o que o canal produz.
@@ -461,10 +462,10 @@ export class PrismaRentalRepository implements RentalRepository {
     return toEntity(row);
   }
 
-  async setMaintenanceRule(id: string, rule: MaintenanceRule): Promise<Rental> {
+  async setMaintenanceRule(id: string, rule: MaintenanceRule, reimbursementAllowed: boolean): Promise<Rental> {
     const row = await this.db.rental.update({
       where: { id },
-      data: { maintenanceRule: rule },
+      data: { maintenanceRule: rule, reimbursementAllowed },
       include: rentalInclude,
     });
     return toEntity(row);

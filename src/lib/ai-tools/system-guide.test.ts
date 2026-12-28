@@ -167,6 +167,8 @@ describe("manual: regra de manutenção", () => {
     assert.equal(first("registrar troca de óleo"), "regra-de-manutencao");
     assert.equal(first("histórico de cuidados"), "regra-de-manutencao");
     assert.equal(first("esconder reembolso do cliente"), "regra-de-manutencao");
+    assert.equal(first("pode pedir reembolso"), "regra-de-manutencao");
+    assert.equal(first("onde o cliente registra a troca de óleo"), "regra-de-manutencao");
     assert.equal(first("pedido corretivo"), "pedido-de-manutencao");
   });
 });

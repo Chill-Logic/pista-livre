@@ -27,6 +27,19 @@ export const MAINTENANCE_RULE_LABELS: Record<MaintenanceRule, string> = {
   CUSTOMER_OIL: "Cliente cuida do óleo",
 };
 
+/**
+ * May the customer ask for a refund on this rental? COMPANY: always (the
+ * contract promises it). CUSTOMER_OIL: only with "Pode pedir reembolso" on
+ * (28/12/2026) — for what the team authorized, never the oil. The ONE place
+ * that answers this (portal, WhatsApp and staff screens).
+ */
+export function allowsReimbursement(rental: Pick<Rental, "maintenanceRule" | "reimbursementAllowed">): boolean {
+  return rental.maintenanceRule !== "CUSTOMER_OIL" || rental.reimbursementAllowed;
+}
+
+export const NO_REIMBURSEMENT_MESSAGE =
+  "O reembolso não está liberado nesta locação. Se a equipe autorizou a despesa, fale com ela.";
+
 export const RENTALS_PAGE_SIZE = 12;
 
 export const RENTAL_STATUSES = [
@@ -122,6 +135,8 @@ export interface Rental {
   cautionAutoBilling: boolean;
   /** Who pays what in the upkeep (see MAINTENANCE_RULES). */
   maintenanceRule: MaintenanceRule;
+  /** Only weighs on CUSTOMER_OIL — read it through `allowsReimbursement`. */
+  reimbursementAllowed: boolean;
   /** Rent charge timing (prepaid/postpaid). Caução has its own rules. */
   rentBillingTiming: RentBillingTiming;
   /**

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { container } from "@/infra/container";
+import { allowsReimbursement, NO_REIMBURSEMENT_MESSAGE } from "@/core/rentals/rental.entity";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
@@ -87,9 +88,9 @@ export const POST = apiRoute(async (req) => {
   const maintenanceId = String(body.maintenanceId ?? "") || null;
   const walletMethodId = String(body.walletMethodId ?? "");
   const rental = await ownOpenRental(rentalId, customer.id);
-  if (rental.maintenanceRule === "CUSTOMER_OIL") {
-    // 05/12/2026: on this rule he pays the oil and corrective work — no refund.
-    throw new ConflictError("Nesta locação a manutenção é por sua conta, conforme o contrato: não há reembolso");
+  if (!allowsReimbursement(rental)) {
+    // CUSTOMER_OIL without "Pode pedir reembolso": he pays the upkeep.
+    throw new ConflictError(NO_REIMBURSEMENT_MESSAGE);
   }
 
   if (!walletMethodId) {

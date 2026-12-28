@@ -2,7 +2,7 @@ import { z } from "zod";
 import { assertCustomerMayUsePix } from "@/lib/wallet-access";
 import type { AiToolInputSchema } from "@/core/ai-tools/ai-tool.entity";
 import type { Rental } from "@/core/rentals/rental.entity";
-import { isRentalClosed } from "@/core/rentals/rental.entity";
+import { allowsReimbursement, isRentalClosed, NO_REIMBURSEMENT_MESSAGE } from "@/core/rentals/rental.entity";
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
@@ -157,6 +157,7 @@ const myRentals: CustomerReadTool = {
       inicio: day(r.startDate),
       fim: day(r.endDate),
       manutencao: MAINTENANCE_RULE_LABELS[r.maintenanceRule] ?? r.maintenanceRule,
+      pode_pedir_reembolso: allowsReimbursement(r),
     }));
   },
 };
@@ -356,8 +357,8 @@ const askReimbursement: CustomerWriteTool = {
   async prepare(input, ctx) {
     const q = parse(reimbursementInput, input);
     const rental = await pickRental(ctx.customerId, q.locacao, { open: true });
-    if (rental.maintenanceRule === "CUSTOMER_OIL") {
-      throw new ConflictError("Nesta locação a manutenção é por sua conta, conforme o contrato: não há reembolso.");
+    if (!allowsReimbursement(rental)) {
+      throw new ConflictError(NO_REIMBURSEMENT_MESSAGE);
     }
     const methods = (await container.wallet.listByCustomer(ctx.customerId)).filter(
       (m) => m.type === "PIX" && m.active && m.pixKey && m.pixKeyType,
@@ -392,6 +393,8 @@ const askReimbursement: CustomerWriteTool = {
   async execute(raw, ctx) {
     const p = raw as ReimbursementPayload;
     const rental = await pickRental(ctx.customerId, p.rentalId, { open: true });
+    // Turned off between the summary and his "sim": same answer as before it.
+    if (!allowsReimbursement(rental)) throw new ConflictError(NO_REIMBURSEMENT_MESSAGE);
     const method = await container.wallet.getOwned(p.walletMethodId, ctx.customerId);
     if (method.type !== "PIX" || !method.pixKey || !method.pixKeyType) throw new ValidationError("Chave pix inválida.");
     const photo = await ticketFile(ctx, p.photoId);

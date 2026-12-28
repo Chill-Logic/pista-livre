@@ -123,7 +123,7 @@ export interface RentalRepository {
   /** Records the vehicle handover (date, who, the exit inspection or none). */
   setHandover(id: string, data: RentalHandoverData): Promise<Rental>;
   setCautionAutoBilling(id: string, enabled: boolean): Promise<Rental>;
-  setMaintenanceRule(id: string, rule: MaintenanceRule): Promise<Rental>;
+  setMaintenanceRule(id: string, rule: MaintenanceRule, reimbursementAllowed: boolean): Promise<Rental>;
   /** Signed onwards (not over) with the caução on automatic. */
   listCautionAutoBilling(): Promise<Rental[]>;
   /** RETURNED + endDate + termination record + auto-billing off, in one write. */

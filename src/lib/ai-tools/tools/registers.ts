@@ -2,7 +2,7 @@ import { z } from "zod";
 import { customerPhoneWhere } from "@/infra/db/phone-search";
 import { additionalDriversView } from "@/lib/additional-drivers-view";
 import { careHistory } from "@/lib/rentals/care-history";
-import type { MaintenanceRule } from "@/core/rentals/rental.entity";
+import { allowsReimbursement, type MaintenanceRule } from "@/core/rentals/rental.entity";
 import { ValidationError } from "@/core/shared/errors";
 import { fieldCipher } from "@/infra/crypto/field-cipher";
 import { container } from "@/infra/container";
@@ -154,6 +154,7 @@ export const REGISTER_TOOLS: AiTool[] = [
             }
           : null,
         observacoes: r.notes,
+        cliente_pode_pedir_reembolso: allowsReimbursement(r),
         ...(await careHistoryForTool(r)),
         notas: notes.map((n) => ({
           titulo: n.title,

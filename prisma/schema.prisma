@@ -1045,6 +1045,9 @@ model Rental {
   // Regra de manutenção (05/12/2026): COMPANY = como sempre; CUSTOMER_OIL = o
   // cliente cuida do óleo (portal sem reembolso, com "Trocas de óleo").
   maintenanceRule       MaintenanceRule        @default(COMPANY)
+  // "Pode pedir reembolso" (28/12/2026): só pesa na CUSTOMER_OIL (peça que a
+  // equipe autorizou). Na COMPANY o cliente sempre pode pedir.
+  reimbursementAllowed  Boolean                @default(false)
   customer              Customer               @relation(fields: [customerId], references: [id])
   vehicle               Vehicle                @relation(fields: [vehicleId], references: [id])
   payments              Payment[]

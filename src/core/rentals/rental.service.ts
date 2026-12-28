@@ -607,13 +607,19 @@ export class RentalService {
     return updated;
   }
 
-  /** Who pays what in the upkeep (05/12/2026): COMPANY | CUSTOMER_OIL. */
-  async setMaintenanceRule(id: string, rule: MaintenanceRule): Promise<Rental> {
+  /**
+   * Who pays what in the upkeep (05/12/2026): COMPANY | CUSTOMER_OIL.
+   * `reimbursementAllowed` ("Pode pedir reembolso", 28/12/2026) only weighs on
+   * CUSTOMER_OIL: omitted = stays as it is; COMPANY clears it, so coming back
+   * to CUSTOMER_OIL starts with it off.
+   */
+  async setMaintenanceRule(id: string, rule: MaintenanceRule, reimbursementAllowed?: boolean): Promise<Rental> {
     if (!(MAINTENANCE_RULES as readonly string[]).includes(rule)) {
       throw new ValidationError("Regra de manutenção inválida", { rule: "Escolha uma das regras" });
     }
-    await this.getById(id);
-    return this.repo.setMaintenanceRule(id, rule);
+    const current = await this.getById(id);
+    const allowed = rule === "CUSTOMER_OIL" && (reimbursementAllowed ?? current.reimbursementAllowed);
+    return this.repo.setMaintenanceRule(id, rule, allowed);
   }
 
   /** Caução on automatic: the job emits the next parcels (needs a caução). */

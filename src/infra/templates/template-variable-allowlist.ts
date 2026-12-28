@@ -69,6 +69,7 @@ export const TEMPLATE_VARIABLE_ALLOWLIST: Record<VariableModel, readonly string[
     "source",
     "notes",
     "maintenanceRule",
+    "reimbursementAllowed",
   ],
   Company: [
     "document",
