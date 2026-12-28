@@ -29,6 +29,11 @@ export function filesOf(form: FormData, field: string): File[] {
     .filter((f): f is File => f instanceof File && f.size > 0);
 }
 
+/** A form file as `documents.attach` takes it. */
+export async function toUpload(file: File) {
+  return { filename: file.name, contentType: file.type, body: Buffer.from(await file.arrayBuffer()) };
+}
+
 /**
  * Same DICT throttle as the portal (15/min per customer): the lookup is free
  * but rate-limited at the provider, and unthrottled it enumerates keys.
