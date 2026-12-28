@@ -1,9 +1,12 @@
+import type { z } from "zod";
 import { NotFoundError, ValidationError } from "../shared/errors";
 import type { RentalRepository } from "../rentals/rental.repository";
 import {
   createMaintenanceSchema,
+  customerOilChangeSchema,
   updateMaintenanceSchema,
   type CreateMaintenanceInput,
+  type CustomerOilChangeInput,
   type UpdateMaintenanceInput,
 } from "./maintenance.dto";
 import type { Maintenance } from "./maintenance.entity";
@@ -20,7 +23,15 @@ export class MaintenanceService {
   ) {}
 
   async create(input: CreateMaintenanceInput): Promise<Maintenance> {
-    const data = createMaintenanceSchema.parse(input);
+    return this.save(createMaintenanceSchema.parse(input));
+  }
+
+  /** The customer's own oil change: same record, the km is optional. */
+  async createCustomerOilChange(input: CustomerOilChangeInput): Promise<Maintenance> {
+    return this.save(customerOilChangeSchema.parse(input));
+  }
+
+  private save(data: z.output<typeof customerOilChangeSchema>): Promise<Maintenance> {
     return this.repo.create({
       vehicleId: data.vehicleId,
       rentalId: data.rentalId,

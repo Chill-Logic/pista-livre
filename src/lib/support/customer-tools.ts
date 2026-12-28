@@ -113,16 +113,27 @@ async function proofFiles(ctx: CustomerToolContext, ids: { receiptId?: string; p
 
 type TicketFile = Awaited<ReturnType<typeof ticketFile>>;
 
+/** The same files on the oil change, where they are optional. */
+async function optionalProofFiles(ctx: CustomerToolContext, ids: { receiptId?: string | null; paymentProofId?: string | null }) {
+  return {
+    receipt: ids.receiptId ? await ticketFile(ctx, ids.receiptId) : null,
+    paymentProof: ids.paymentProofId ? await ticketFile(ctx, ids.paymentProofId) : null,
+  };
+}
+
 /** Files the proofs with the record (own bytes); throws when one can't be stored. */
 async function copyProofs(
   owner: { type: "MAINTENANCE" | "REIMBURSEMENT"; id: string },
-  files: { receipt: TicketFile; paymentProof: TicketFile },
+  files: { receipt: TicketFile | null; paymentProof: TicketFile | null },
   customerId: string,
 ) {
   const upload = async (d: TicketFile) => ({ filename: d.filename, contentType: d.contentType, body: await fileBytes(d) });
   await attachPurchaseProof(
     owner,
-    { receipts: [await upload(files.receipt)], paymentProofs: [await upload(files.paymentProof)] },
+    {
+      receipts: files.receipt ? [await upload(files.receipt)] : [],
+      paymentProofs: files.paymentProof ? [await upload(files.paymentProof)] : [],
+    },
     customerId,
   );
 }
@@ -554,19 +565,19 @@ const askMaintenance: CustomerWriteTool = {
 
 const oilInput = z.object({
   locacao: z.string().trim().max(40).optional(),
-  km: mileage,
-  foto_painel_anexo_id: fileId,
+  km: mileage.optional(),
+  foto_painel_anexo_id: fileId.optional(),
   data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "AAAA-MM-DD").optional(),
   nota_ou_recibo_anexo_id: fileId.optional(),
   comprovante_pagamento_anexo_id: fileId.optional(),
 });
 type OilPayload = {
   rentalId: string;
-  mileage: number;
+  mileage: number | null;
   performedAt: string;
-  photoId: string;
-  receiptId: string;
-  paymentProofId: string;
+  photoId: string | null;
+  receiptId: string | null;
+  paymentProofId: string | null;
 };
 
 const registerOil: CustomerWriteTool = {
@@ -574,7 +585,7 @@ const registerOil: CustomerWriteTool = {
   kind: "write",
   topic: "oleo",
   description:
-    "Registra a troca de óleo que o PRÓPRIO cliente fez (só em locação em que o óleo é por conta dele; nas outras, a troca é pedida à equipe com pedir_manutencao PREVENTIVE). Exige km do painel, a FOTO DO PAINEL, a NOTA FISCAL ou RECIBO e o COMPROVANTE DE PAGAMENTO (pix, cartão…), cada um com o seu anexo_id; se um só arquivo mostra a compra e o pagamento, use o mesmo nos dois. Faltou algum, peça. Data (AAAA-MM-DD, padrão hoje) opcional. Não grava: mostra o resumo e espera o sim.",
+    "Registra a troca de óleo que o PRÓPRIO cliente fez (só em locação em que o óleo é por conta dele; nas outras, a troca é pedida à equipe com pedir_manutencao PREVENTIVE). Nada é obrigatório: km do painel, FOTO DO PAINEL, nota fiscal ou recibo, comprovante de pagamento (anexo_id do que ele mandou) e data (AAAA-MM-DD, padrão hoje). Peça o km e a foto do painel UMA vez; se ele não tiver ou não quiser, registre assim mesmo. Não grava: mostra o resumo e espera o sim.",
   inputSchema: {
     type: "object",
     properties: {
@@ -585,7 +596,6 @@ const registerOil: CustomerWriteTool = {
       nota_ou_recibo_anexo_id: { type: "string", description: "Nota fiscal ou recibo da troca" },
       comprovante_pagamento_anexo_id: { type: "string", description: "Comprovante do pagamento (pix, cartão…)" },
     },
-    required: ["km", "foto_painel_anexo_id", "nota_ou_recibo_anexo_id", "comprovante_pagamento_anexo_id"],
   },
   async prepare(input, ctx) {
     const q = parse(oilInput, input);
@@ -598,23 +608,25 @@ const registerOil: CustomerWriteTool = {
     if (Number.isNaN(performedAt.getTime()) || performedAt.getTime() > today.getTime()) {
       throw new ValidationError("A data da troca precisa ser hoje ou antes.");
     }
-    const photo = await ticketFile(ctx, q.foto_painel_anexo_id);
-    if (!photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
-    const proofs = await proofFiles(ctx, { receiptId: q.nota_ou_recibo_anexo_id, paymentProofId: q.comprovante_pagamento_anexo_id });
+    const photo = q.foto_painel_anexo_id ? await ticketFile(ctx, q.foto_painel_anexo_id) : null;
+    if (photo && !photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
+    const proofs = await optionalProofFiles(ctx, { receiptId: q.nota_ou_recibo_anexo_id, paymentProofId: q.comprovante_pagamento_anexo_id });
     return {
       summary: [
         `Troca de óleo do ${vehicleLabel(rental)} em ${day(performedAt)}`,
-        `Km do painel: ${q.km.toLocaleString("pt-BR")} (com a foto do painel)`,
-        `Nota ou recibo: ${proofs.receipt.filename}`,
-        `Comprovante de pagamento: ${proofs.paymentProof.filename}`,
-      ].join("\n"),
+        `Km do painel: ${q.km ? q.km.toLocaleString("pt-BR") : "não informado"} (${photo ? "com" : "sem"} a foto do painel)`,
+        proofs.receipt ? `Nota ou recibo: ${proofs.receipt.filename}` : "",
+        proofs.paymentProof ? `Comprovante de pagamento: ${proofs.paymentProof.filename}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
       payload: {
         rentalId: rental.id,
-        mileage: q.km,
+        mileage: q.km ?? null,
         performedAt: performedAt.toISOString().slice(0, 10),
-        photoId: photo.id,
-        receiptId: proofs.receipt.id,
-        paymentProofId: proofs.paymentProof.id,
+        photoId: photo?.id ?? null,
+        receiptId: proofs.receipt?.id ?? null,
+        paymentProofId: proofs.paymentProof?.id ?? null,
       } satisfies OilPayload,
     };
   },
@@ -622,9 +634,9 @@ const registerOil: CustomerWriteTool = {
     const p = raw as OilPayload;
     const rental = await pickRental(ctx.customerId, p.rentalId, { open: true });
     if (rental.maintenanceRule !== "CUSTOMER_OIL") throw new ConflictError("Nesta locação a troca de óleo é feita pela equipe.");
-    const photo = await ticketFile(ctx, p.photoId);
-    const proofs = await proofFiles(ctx, p);
-    const maintenance = await container.maintenances.create({
+    const photo = p.photoId ? await ticketFile(ctx, p.photoId) : null;
+    const proofs = await optionalProofFiles(ctx, p);
+    const maintenance = await container.maintenances.createCustomerOilChange({
       vehicleId: rental.vehicle.id,
       rentalId: rental.id,
       type: "PREVENTIVE",
@@ -638,10 +650,10 @@ const registerOil: CustomerWriteTool = {
       paidBy: "CUSTOMER",
     });
     try {
-      await copyFile(photo, { ownerType: "MAINTENANCE", ownerId: maintenance.id, categorySlug: "painel-hodometro" }, ctx.customerId);
+      if (photo) await copyFile(photo, { ownerType: "MAINTENANCE", ownerId: maintenance.id, categorySlug: "painel-hodometro" }, ctx.customerId);
       await copyProofs({ type: "MAINTENANCE", id: maintenance.id }, proofs, ctx.customerId);
     } catch (error) {
-      // Without the photo and the proofs the oil change doesn't stand (the portal's rule).
+      // A file he sent could not be stored: undo it (the portal's rule).
       await container.maintenances.delete(maintenance.id).catch(() => undefined);
       throw error;
     }

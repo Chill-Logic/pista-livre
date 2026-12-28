@@ -2,8 +2,8 @@ import { container } from "@/infra/container";
 
 /**
  * What proves a purchase the customer paid (the team's request, 28/12/2026):
- * the invoice or receipt AND the payment proof, both required on the oil
- * change he registers and on the refund he asks — portal and WhatsApp alike.
+ * the invoice or receipt AND the payment proof — required on the refund he
+ * asks, optional on the oil change he registers; portal and WhatsApp alike.
  */
 export const MISSING_RECEIPT = "Envie a nota fiscal ou o recibo";
 export const MISSING_PAYMENT_PROOF = "Envie o comprovante de pagamento";

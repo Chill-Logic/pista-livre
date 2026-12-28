@@ -60,6 +60,16 @@ export const createMaintenanceSchema = z.object({
     .transform((v) => v ?? "COMPANY"),
 });
 
+/**
+ * The oil change the customer registers himself ("cliente cuida do óleo"): the
+ * km is optional (the team's call, 28/12/2026) — better a record without it
+ * than none. Every other maintenance keeps requiring it.
+ */
+export const customerOilChangeSchema = createMaintenanceSchema.extend({
+  mileage: createMaintenanceSchema.shape.mileage.nullable(),
+});
+export type CustomerOilChangeInput = z.input<typeof customerOilChangeSchema>;
+
 export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;
 
 // Editing never moves a maintenance to another vehicle or changes who

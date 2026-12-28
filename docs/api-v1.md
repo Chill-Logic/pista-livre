@@ -461,11 +461,11 @@ recebe eventos; cai na expiração do token).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
 - **Livrinho/MCP** (1.74.0): `definir_regra_de_manutencao {locacao, regra: empresa|cliente_cuida_do_oleo}` (escrita com
   prévia e confirmação, ligada por padrão) chama o mesmo `setMaintenanceRule`.
-- **Nota ou recibo + comprovante de pagamento obrigatórios** (1.101.0, 28/12/2026). `POST /me/rentals/:id/oil-changes` e
-  `POST /me/reimbursements` exigem `receipt` (nota fiscal ou recibo) e `paymentProof` (comprovante de pagamento), ambos
-  repetíveis, na mesma requisição → faltou: 422 `fields.receipt|paymentProof`. Com `maintenanceId` o `receipt` é
-  opcional (vale o da manutenção). Não gravou um deles = o registro é desfeito. WhatsApp: mesma regra. O campo `files`
-  de `oil-changes` deixou de ser lido.
+- **Nota ou recibo + comprovante de pagamento** (1.101.0/1.101.1, 28/12/2026). `POST /me/reimbursements` exige `receipt`
+  (nota fiscal ou recibo) e `paymentProof` (comprovante), repetíveis, na mesma requisição → faltou: 422
+  `fields.receipt|paymentProof`; com `maintenanceId` o `receipt` é opcional (vale o da manutenção). Em
+  `POST /me/rentals/:id/oil-changes` **nada é obrigatório** (nem `mileage` nem `odometerPhoto`) e o campo `files`
+  deixou de ser lido. Não gravou um arquivo enviado = o registro é desfeito. WhatsApp: mesma regra.
 - **"Pode pedir reembolso" por locação** (1.100.0, 28/12/2026). `POST /rentals/:id/maintenance-rule {rule,
   allowsReimbursement?}`: só pesa na `CUSTOMER_OIL` (nasce `false`; omitido = fica como está; `COMPANY` zera). O detalhe
   da locação, `GET /me/rentals` e `sections` trazem `allowsReimbursement` (sempre `true` na `COMPANY`).
