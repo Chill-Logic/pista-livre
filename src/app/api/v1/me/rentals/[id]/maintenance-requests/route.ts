@@ -4,9 +4,10 @@ import { container } from "@/infra/container";
 import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
-import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readKind, readMileage } from "@/lib/maintenance-requests/link";
+import { attachOdometerPhoto, attachPhotos, readKind, readMileage } from "@/lib/maintenance-requests/link";
+import { odometerPhotoError } from "@/lib/maintenances/odometer";
 import { ownRental } from "../../../me-dto";
-import { filesOf, ownOpenRental, readForm } from "../../../me-write";
+import { filesOf, ownOpenRental, readForm, toUpload } from "../../../me-write";
 
 export const OPTIONS = preflight;
 
@@ -51,8 +52,8 @@ export const GET = apiRoute<Ctx>(async (req, { params }) => {
  * POST /api/v1/me/rentals/:id/maintenance-requests — multipart: kind
  * (PREVENTIVE = revisão por km | CORRECTIVE = quebrou/deu problema; REQUIRED
  * since 05/12/2026), description
- * ("preciso trocar o óleo"), mileage (km do painel) and odometerPhoto
- * (REQUIRED, both), photos (repeatable, optional) → 201 {id}. The team is
+ * ("preciso trocar o óleo"), mileage? (km do painel), odometerPhoto?,
+ * photos? (repeatable) → 201 {id}. The team is
  * told (bell + push). Closed rental → 409.
  */
 export const POST = apiRoute<Ctx>(async (req, { params }) => {
@@ -66,8 +67,8 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
   const fields: Record<string, string> = {};
   if (!kind) fields.kind = "Escolha se é preventiva ou corretiva";
   if (!String(form.get("description") ?? "").trim()) fields.description = "Diga o que precisa ser feito";
-  if (!Number.isInteger(mileage) || mileage <= 0) fields.mileage = "Informe o km que está no painel";
-  const photoError = checkOdometerPhoto(photo);
+  if (mileage !== null && (mileage <= 0 || mileage > 9_999_999)) fields.mileage = "Confira o km do painel";
+  const photoError = odometerPhotoError(photo);
   if (photoError) fields.odometerPhoto = photoError;
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
 
@@ -80,11 +81,7 @@ export const POST = apiRoute<Ctx>(async (req, { params }) => {
     mileage,
     requestedByCustomerId: customer.id,
   });
-  await attachOdometerPhoto(
-    created,
-    { filename: photo!.name, contentType: photo!.type, body: Buffer.from(await photo!.arrayBuffer()) },
-    customer.id,
-  );
+  if (photo) await attachOdometerPhoto(created, await toUpload(photo), customer.id);
   await attachPhotos(created.id, filesOf(form, "photos"), customer.id);
   // Request and photos stored: the team is told now.
   await container.maintenanceRequests.submit(created.id);

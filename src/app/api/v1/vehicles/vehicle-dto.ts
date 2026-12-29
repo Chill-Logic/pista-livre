@@ -52,13 +52,13 @@ export async function reportedMileageByVehicle(
       select: { mileage: true, createdAt: true, rental: { select: { vehicleId: true } } },
     }),
     prisma.maintenanceRequest.findMany({
-      where: { status: "OPEN", vehicleId: { in: vehicleIds } },
+      where: { status: "OPEN", mileage: { not: null }, vehicleId: { in: vehicleIds } },
       select: { mileage: true, createdAt: true, vehicleId: true },
     }),
   ]);
   const readings = [
     ...reimbursements.map((r) => ({ vehicleId: r.rental!.vehicleId, mileage: r.mileage!, at: r.createdAt, source: "REIMBURSEMENT" as const })),
-    ...requests.map((r) => ({ vehicleId: r.vehicleId, mileage: r.mileage, at: r.createdAt, source: "MAINTENANCE_REQUEST" as const })),
+    ...requests.map((r) => ({ vehicleId: r.vehicleId, mileage: r.mileage!, at: r.createdAt, source: "MAINTENANCE_REQUEST" as const })),
   ];
   for (const r of readings) {
     const known = confirmed.get(r.vehicleId) ?? null;

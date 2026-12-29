@@ -6,7 +6,7 @@ import { allowsReimbursement, isRentalClosed, NO_REIMBURSEMENT_MESSAGE } from "@
 import type { PixKeyType } from "@/core/reimbursements/reimbursement.entity";
 import { todayCalendarInBrasilia } from "@/core/shared/date";
 import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
-import { attachPurchaseProof, purchaseProofErrors } from "@/lib/purchase-proof";
+import { attachPurchaseProof } from "@/lib/purchase-proof";
 import { container } from "@/infra/container";
 import { env } from "@/infra/config/env";
 import { prisma } from "@/infra/db/prisma";
@@ -104,17 +104,10 @@ async function ticketFile(ctx: CustomerToolContext, id: string) {
   return doc;
 }
 
-/** The required proofs of a purchase: which one is missing is said to the customer. */
-async function proofFiles(ctx: CustomerToolContext, ids: { receiptId?: string; paymentProofId?: string }) {
-  const errors = purchaseProofErrors({ receipts: ids.receiptId ? 1 : 0, paymentProofs: ids.paymentProofId ? 1 : 0 });
-  if (Object.keys(errors).length) throw new ValidationError(`${Object.values(errors).join(". ")}.`, errors);
-  return { receipt: await ticketFile(ctx, ids.receiptId!), paymentProof: await ticketFile(ctx, ids.paymentProofId!) };
-}
-
 type TicketFile = Awaited<ReturnType<typeof ticketFile>>;
 
-/** The same files on the oil change, where they are optional. */
-async function optionalProofFiles(ctx: CustomerToolContext, ids: { receiptId?: string | null; paymentProofId?: string | null }) {
+/** The proofs of a purchase, the ones he sent. */
+async function proofFiles(ctx: CustomerToolContext, ids: { receiptId?: string | null; paymentProofId?: string | null }) {
   return {
     receipt: ids.receiptId ? await ticketFile(ctx, ids.receiptId) : null,
     paymentProof: ids.paymentProofId ? await ticketFile(ctx, ids.paymentProofId) : null,
@@ -355,8 +348,8 @@ const reimbursementInput = z.object({
   locacao: z.string().trim().max(40).optional(),
   valor: z.coerce.number().positive("informe o valor").max(100_000),
   motivo: z.string().trim().min(3, "diga o que foi pago").max(500),
-  km: mileage,
-  foto_painel_anexo_id: fileId,
+  km: mileage.optional(),
+  foto_painel_anexo_id: fileId.optional(),
   nota_ou_recibo_anexo_id: fileId.optional(),
   comprovante_pagamento_anexo_id: fileId.optional(),
   outros_anexos_ids: z.array(fileId).max(5).optional(),
@@ -366,11 +359,11 @@ type ReimbursementPayload = {
   rentalId: string;
   amount: number;
   reason: string;
-  mileage: number;
+  mileage: number | null;
   walletMethodId: string;
-  photoId: string;
-  receiptId: string;
-  paymentProofId: string;
+  photoId: string | null;
+  receiptId: string | null;
+  paymentProofId: string | null;
   /** Any other file he sent for the request. */
   receiptIds: string[];
 };
@@ -380,7 +373,7 @@ const askReimbursement: CustomerWriteTool = {
   kind: "write",
   topic: "reembolso",
   description:
-    "Monta o pedido de reembolso de algo que o cliente pagou do bolso no veículo (o mesmo do portal). Exige: valor, motivo, km do painel e a FOTO DO PAINEL (anexo_id de uma foto que ele mandou nesta conversa), a NOTA FISCAL ou RECIBO e o COMPROVANTE DE PAGAMENTO (pix, cartão…), cada um com o seu anexo_id; se um só arquivo mostra a compra e o pagamento, use o mesmo nos dois. Não troque um pelo outro: faltou, peça. O dinheiro vai para a chave pix padrão da carteira (ou chave_pix_id). Não grava: mostra o resumo e espera o cliente dizer sim.",
+    "Monta o pedido de reembolso de algo que o cliente pagou do bolso no veículo (o mesmo do portal). Obrigatórios: valor e motivo. Opcionais: km do painel, FOTO DO PAINEL, NOTA FISCAL ou RECIBO e COMPROVANTE DE PAGAMENTO (pix, cartão…), cada um com o anexo_id do que ele mandou nesta conversa; se um só arquivo mostra a compra e o pagamento, use o mesmo nos dois. Peça os que faltam UMA vez, numa mensagem só; se ele não tiver ou não quiser, siga sem. O dinheiro vai para a chave pix padrão da carteira (ou chave_pix_id). Não grava: mostra o resumo e espera o cliente dizer sim.",
   inputSchema: {
     type: "object",
     properties: {
@@ -394,7 +387,7 @@ const askReimbursement: CustomerWriteTool = {
       outros_anexos_ids: { type: "array", items: { type: "string" }, description: "Outros arquivos do pedido (opcional)" },
       chave_pix_id: { type: "string", description: "id de minha_carteira (padrão: a chave padrão)" },
     },
-    required: ["valor", "motivo", "km", "foto_painel_anexo_id", "nota_ou_recibo_anexo_id", "comprovante_pagamento_anexo_id"],
+    required: ["valor", "motivo"],
   },
   async prepare(input, ctx) {
     const q = parse(reimbursementInput, input);
@@ -409,29 +402,29 @@ const askReimbursement: CustomerWriteTool = {
     if (!method) {
       throw new ConflictError("Você ainda não tem chave pix cadastrada. Me mande a chave (e o tipo: CPF, celular, e-mail…) que eu cadastro antes.");
     }
-    const photo = await ticketFile(ctx, q.foto_painel_anexo_id);
-    if (!photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
+    const photo = q.foto_painel_anexo_id ? await ticketFile(ctx, q.foto_painel_anexo_id) : null;
+    if (photo && !photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
     const proofs = await proofFiles(ctx, { receiptId: q.nota_ou_recibo_anexo_id, paymentProofId: q.comprovante_pagamento_anexo_id });
-    const used = new Set([photo.id, proofs.receipt.id, proofs.paymentProof.id]);
+    const used = new Set([photo?.id, proofs.receipt?.id, proofs.paymentProof?.id]);
     const others = await Promise.all((q.outros_anexos_ids ?? []).filter((id) => !used.has(id)).map((id) => ticketFile(ctx, id)));
     const payload: ReimbursementPayload = {
       rentalId: rental.id,
       amount: Math.round(q.valor * 100) / 100,
       reason: q.motivo,
-      mileage: q.km,
+      mileage: q.km ?? null,
       walletMethodId: method.id,
-      photoId: photo.id,
-      receiptId: proofs.receipt.id,
-      paymentProofId: proofs.paymentProof.id,
+      photoId: photo?.id ?? null,
+      receiptId: proofs.receipt?.id ?? null,
+      paymentProofId: proofs.paymentProof?.id ?? null,
       receiptIds: others.map((r) => r.id),
     };
     return {
       summary: [
         `Pedido de reembolso de ${brl(payload.amount)} (${rental.code}, ${rental.vehicle.plate})`,
         `Motivo: ${q.motivo}`,
-        `Km do painel: ${q.km.toLocaleString("pt-BR")} (com a foto do painel)`,
-        `Nota ou recibo: ${proofs.receipt.filename}`,
-        `Comprovante de pagamento: ${proofs.paymentProof.filename}`,
+        `Km do painel: ${q.km ? q.km.toLocaleString("pt-BR") : "não informado"} (${photo ? "com" : "sem"} a foto do painel)`,
+        `Nota ou recibo: ${proofs.receipt?.filename ?? "não enviado"}`,
+        `Comprovante de pagamento: ${proofs.paymentProof?.filename ?? "não enviado"}`,
         others.length ? `Mais ${others.length} arquivo(s)` : "",
         `Vai para a chave pix de ${method.ownerName ?? "você"}${method.bank ? ` (${method.bank})` : ""}`,
       ]
@@ -447,7 +440,7 @@ const askReimbursement: CustomerWriteTool = {
     if (!allowsReimbursement(rental)) throw new ConflictError(NO_REIMBURSEMENT_MESSAGE);
     const method = await container.wallet.getOwned(p.walletMethodId, ctx.customerId);
     if (method.type !== "PIX" || !method.pixKey || !method.pixKeyType) throw new ValidationError("Chave pix inválida.");
-    const photo = await ticketFile(ctx, p.photoId);
+    const photo = p.photoId ? await ticketFile(ctx, p.photoId) : null;
     const proofs = await proofFiles(ctx, p);
     const r = await container.reimbursements.request({
       customerId: ctx.customerId,
@@ -462,10 +455,10 @@ const askReimbursement: CustomerWriteTool = {
       pixKeyType: method.pixKeyType,
     });
     try {
-      await copyFile(photo, { ownerType: "REIMBURSEMENT", ownerId: r.id, categorySlug: "painel-hodometro" }, ctx.customerId);
+      if (photo) await copyFile(photo, { ownerType: "REIMBURSEMENT", ownerId: r.id, categorySlug: "painel-hodometro" }, ctx.customerId);
       await copyProofs({ type: "REIMBURSEMENT", id: r.id }, proofs, ctx.customerId);
     } catch (error) {
-      // Without the photo and the proofs the request doesn't stand (the portal's rule).
+      // A file he sent could not be stored: undo it (the portal's rule).
       await container.reimbursements.deleteRequest(r.id).catch(() => undefined);
       throw error;
     }
@@ -483,16 +476,16 @@ const maintenanceInput = z.object({
   locacao: z.string().trim().max(40).optional(),
   tipo: z.enum(["PREVENTIVE", "CORRECTIVE"], { message: "preventiva (revisão) ou corretiva (quebrou/deu problema)" }),
   descricao: z.string().trim().min(3, "diga o que precisa ser feito").max(1000),
-  km: mileage,
-  foto_painel_anexo_id: fileId,
+  km: mileage.optional(),
+  foto_painel_anexo_id: fileId.optional(),
   fotos_anexo_ids: z.array(fileId).max(10).optional(),
 });
 type MaintenancePayload = {
   rentalId: string;
   kind: "PREVENTIVE" | "CORRECTIVE";
   description: string;
-  mileage: number;
-  photoId: string;
+  mileage: number | null;
+  photoId: string | null;
   photoIds: string[];
 };
 
@@ -501,7 +494,7 @@ const askMaintenance: CustomerWriteTool = {
   kind: "write",
   topic: "manutencao",
   description:
-    "Monta o pedido de manutenção do veículo (o mesmo do portal): tipo PREVENTIVE (revisão por km, troca de óleo feita pela equipe) ou CORRECTIVE (quebrou, barulho, problema), o que precisa, km do painel e a FOTO DO PAINEL (anexo_id); outras fotos do problema são opcionais. Não grava: mostra o resumo e espera o sim.",
+    "Monta o pedido de manutenção do veículo (o mesmo do portal): tipo PREVENTIVE (revisão por km, troca de óleo feita pela equipe) ou CORRECTIVE (quebrou, barulho, problema), e o que precisa. Opcionais: km do painel, FOTO DO PAINEL (anexo_id) e fotos do problema: peça o km e a foto do painel UMA vez; se ele não mandar, siga sem. Não grava: mostra o resumo e espera o sim.",
   inputSchema: {
     type: "object",
     properties: {
@@ -512,27 +505,27 @@ const askMaintenance: CustomerWriteTool = {
       foto_painel_anexo_id: { type: "string" },
       fotos_anexo_ids: { type: "array", items: { type: "string" } },
     },
-    required: ["tipo", "descricao", "km", "foto_painel_anexo_id"],
+    required: ["tipo", "descricao"],
   },
   async prepare(input, ctx) {
     const q = parse(maintenanceInput, input);
     const rental = await pickRental(ctx.customerId, q.locacao, { open: true });
-    const photo = await ticketFile(ctx, q.foto_painel_anexo_id);
-    if (!photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
-    const photos = await Promise.all((q.fotos_anexo_ids ?? []).filter((id) => id !== photo.id).map((id) => ticketFile(ctx, id)));
+    const photo = q.foto_painel_anexo_id ? await ticketFile(ctx, q.foto_painel_anexo_id) : null;
+    if (photo && !photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
+    const photos = await Promise.all((q.fotos_anexo_ids ?? []).filter((id) => id !== photo?.id).map((id) => ticketFile(ctx, id)));
     const payload: MaintenancePayload = {
       rentalId: rental.id,
       kind: q.tipo,
       description: q.descricao,
-      mileage: q.km,
-      photoId: photo.id,
+      mileage: q.km ?? null,
+      photoId: photo?.id ?? null,
       photoIds: photos.map((p) => p.id),
     };
     return {
       summary: [
         `Pedido de manutenção ${q.tipo === "PREVENTIVE" ? "preventiva" : "corretiva"} do ${vehicleLabel(rental)}`,
         `O que precisa: ${q.descricao}`,
-        `Km do painel: ${q.km.toLocaleString("pt-BR")} (com a foto do painel)`,
+        `Km do painel: ${q.km ? q.km.toLocaleString("pt-BR") : "não informado"} (${photo ? "com" : "sem"} a foto do painel)`,
         photos.length ? `${photos.length} foto(s) do problema` : "",
       ]
         .filter(Boolean)
@@ -543,7 +536,7 @@ const askMaintenance: CustomerWriteTool = {
   async execute(raw, ctx) {
     const p = raw as MaintenancePayload;
     const rental = await pickRental(ctx.customerId, p.rentalId, { open: true });
-    const photo = await ticketFile(ctx, p.photoId);
+    const photo = p.photoId ? await ticketFile(ctx, p.photoId) : null;
     const created = await container.maintenanceRequests.create({
       vehicleId: rental.vehicle.id,
       rentalId: rental.id,
@@ -553,7 +546,7 @@ const askMaintenance: CustomerWriteTool = {
       mileage: p.mileage,
       requestedByCustomerId: ctx.customerId,
     });
-    await copyFile(photo, { ownerType: "MAINTENANCE_REQUEST", ownerId: created.id, categorySlug: "painel-hodometro" }, ctx.customerId);
+    if (photo) await copyFile(photo, { ownerType: "MAINTENANCE_REQUEST", ownerId: created.id, categorySlug: "painel-hodometro" }, ctx.customerId);
     for (const id of p.photoIds) {
       const doc = await ticketFile(ctx, id).catch(() => null);
       if (doc) await copyFile(doc, { ownerType: "MAINTENANCE_REQUEST", ownerId: created.id, categorySlug: "foto" }, ctx.customerId).catch(() => undefined);
@@ -610,7 +603,7 @@ const registerOil: CustomerWriteTool = {
     }
     const photo = q.foto_painel_anexo_id ? await ticketFile(ctx, q.foto_painel_anexo_id) : null;
     if (photo && !photo.contentType.startsWith("image/")) throw new ValidationError("A foto do painel precisa ser uma imagem.");
-    const proofs = await optionalProofFiles(ctx, { receiptId: q.nota_ou_recibo_anexo_id, paymentProofId: q.comprovante_pagamento_anexo_id });
+    const proofs = await proofFiles(ctx, { receiptId: q.nota_ou_recibo_anexo_id, paymentProofId: q.comprovante_pagamento_anexo_id });
     return {
       summary: [
         `Troca de óleo do ${vehicleLabel(rental)} em ${day(performedAt)}`,
@@ -635,7 +628,7 @@ const registerOil: CustomerWriteTool = {
     const rental = await pickRental(ctx.customerId, p.rentalId, { open: true });
     if (rental.maintenanceRule !== "CUSTOMER_OIL") throw new ConflictError("Nesta locação a troca de óleo é feita pela equipe.");
     const photo = p.photoId ? await ticketFile(ctx, p.photoId) : null;
-    const proofs = await optionalProofFiles(ctx, p);
+    const proofs = await proofFiles(ctx, p);
     const maintenance = await container.maintenances.create({
       vehicleId: rental.vehicle.id,
       rentalId: rental.id,

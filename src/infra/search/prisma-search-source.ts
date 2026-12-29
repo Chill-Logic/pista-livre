@@ -371,7 +371,7 @@ export class PrismaSearchSource implements SearchSource {
           ["Veículo", v && `${plateText(v.plate)} · ${vehicleName(v)}`],
           ["Cliente", who?.name],
           ["O que precisa", r.description],
-          ["Km do painel", r.mileage.toLocaleString("pt-BR")],
+          ["Km do painel", r.mileage != null ? r.mileage.toLocaleString("pt-BR") : null],
         ]),
       });
     }

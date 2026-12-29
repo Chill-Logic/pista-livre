@@ -4,9 +4,10 @@ import { NotFoundError, ValidationError } from "@/core/shared/errors";
 import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 import { apiRoute, matchesSearch, preflight, requireBearerStaff } from "@/lib/api-v1";
-import { attachOdometerPhoto, attachPhotos, checkOdometerPhoto, readKind, readMileage } from "@/lib/maintenance-requests/link";
+import { attachOdometerPhoto, attachPhotos, readKind, readMileage } from "@/lib/maintenance-requests/link";
+import { odometerPhotoError } from "@/lib/maintenances/odometer";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
-import { filesOf, readForm } from "@/app/api/v1/me/me-write";
+import { filesOf, readForm, toUpload } from "@/app/api/v1/me/me-write";
 import { requestDto, requestDtos } from "./request-dto";
 
 export const OPTIONS = preflight;
@@ -43,8 +44,8 @@ export const GET = apiRoute(async (req) => {
 /**
  * POST /api/v1/maintenance-requests — multipart: vehicleId, kind
  * (PREVENTIVE|CORRECTIVE, optional for the team), description,
- * services (repeatable, optional), mileage (km do painel) and odometerPhoto
- * (REQUIRED, both), photos (repeatable, optional). Registered by the staff
+ * services (repeatable, optional), mileage? (km do painel), odometerPhoto?,
+ * photos? (repeatable). Registered by the staff
  * behind the Bearer; tied to the vehicle's running rental, if any → 201 + the
  * request. If the photo can't be stored, the request is undone.
  */
@@ -56,9 +57,9 @@ export const POST = apiRoute(async (req) => {
   const mileage = readMileage(form.get("mileage"));
   const fields: Record<string, string> = {};
   if (!vehicleId) fields.vehicleId = "Escolha o veículo";
-  const photoError = checkOdometerPhoto(photo);
+  const photoError = odometerPhotoError(photo);
   if (photoError) fields.odometerPhoto = photoError;
-  if (!Number.isInteger(mileage) || mileage <= 0) fields.mileage = "Informe o km que está no painel";
+  if (mileage !== null && (mileage <= 0 || mileage > 9_999_999)) fields.mileage = "Confira o km do painel";
   if (!String(form.get("description") ?? "").trim()) fields.description = "Diga o que precisa ser feito";
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
   if (!(await prisma.vehicle.findUnique({ where: { id: vehicleId }, select: { id: true } }))) {
@@ -74,11 +75,7 @@ export const POST = apiRoute(async (req) => {
     mileage,
     requestedByUserId: staff.id,
   });
-  await attachOdometerPhoto(
-    created,
-    { filename: photo!.name, contentType: photo!.type, body: Buffer.from(await photo!.arrayBuffer()) },
-    null,
-  );
+  if (photo) await attachOdometerPhoto(created, await toUpload(photo), null);
   await attachPhotos(created.id, filesOf(form, "photos"), null);
   await container.maintenanceRequests.submit(created.id);
   return NextResponse.json(await requestDto(created.id), { status: 201 });

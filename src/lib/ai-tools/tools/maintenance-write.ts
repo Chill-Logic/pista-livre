@@ -302,7 +302,7 @@ export const MAINTENANCE_WRITE_TOOLS: AiTool[] = [
           "Quem pagou": MAINTENANCE_PAID_BY_LABELS[data.quem_pagou ?? "COMPANY"],
           Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
           "Resolve o pedido": request
-            ? `"${request.description}" de ${day(request.createdAt)} (copia o km ${request.mileage.toLocaleString("pt-BR")} se faltar e a foto do painel)`
+            ? `"${request.description}" de ${day(request.createdAt)} (copia os anexos${request.mileage != null ? ` e, se faltar, o km ${request.mileage.toLocaleString("pt-BR")}` : ""})`
             : null,
           "Atenção — parecidas já registradas": matches.length
             ? matches.map(({ m }) => `${day(m.performedAt)} · ${money(m.cost) != null ? brl(money(m.cost)!) : "sem valor"} · ${m.services.map((s) => MAINTENANCE_SERVICE_LABELS[s] ?? s).join(", ")} (id ${m.id})`).join(" | ")

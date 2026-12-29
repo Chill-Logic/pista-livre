@@ -97,7 +97,7 @@ export const POST = apiRoute(async (req) => {
   if (rentalId && !(await prisma.rental.findUnique({ where: { id: rentalId }, select: { id: true } }))) {
     fields.rentalId = "Locação não encontrada";
   }
-  const photoError = photo && odometerPhotoError(photo);
+  const photoError = odometerPhotoError(photo);
   if (photoError) fields.odometerPhoto = photoError;
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
   await openRequestFor(requestId, vehicleId);

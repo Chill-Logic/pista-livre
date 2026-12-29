@@ -5,7 +5,9 @@ import { toDocumentDto } from "@/app/api/v1/document-dto";
 import { ConflictError, NotFoundError, ValidationError } from "@/core/shared/errors";
 import { apiRoute, preflight, requireBearerCustomer } from "@/lib/api-v1";
 import { fileFrom } from "@/app/api/v1/documents/document-write";
-import { attachPurchaseProof, purchaseProofErrors } from "@/lib/purchase-proof";
+import { readMileage } from "@/lib/maintenance-requests/link";
+import { odometerPhotoError } from "@/lib/maintenances/odometer";
+import { attachPurchaseProof } from "@/lib/purchase-proof";
 import { filesOf, ownOpenRental, readForm, toUpload } from "../me-write";
 
 export const OPTIONS = preflight;
@@ -59,12 +61,10 @@ export const GET = apiRoute(async (req) => {
 
 /**
  * POST /api/v1/me/reimbursements — multipart: rentalId, walletMethodId, reason,
- * amount?, maintenanceId?, mileage (km do painel) and odometerPhoto (the photo
- * of the dashboard) — both REQUIRED since 30/11/2026 (older requests keep
- * mileage null), `receipt` (invoice or receipt; not needed with maintenanceId,
- * which has its own) and `paymentProof` — REQUIRED since 28/12/2026, repeatable
- * → 201 {id, status, amount}. The photo is filed under
- * "Painel/Hodômetro"; if it can't be stored, the request is undone. Same rules as the portal: the
+ * amount?, maintenanceId?, and, all optional since 29/12/2026: mileage (km do
+ * painel), odometerPhoto (filed under "Painel/Hodômetro"), `receipt` (invoice
+ * or receipt) and `paymentProof`, both repeatable → 201 {id, status, amount}.
+ * If a file sent can't be stored, the request is undone. Same rules as the portal: the
  * destination is re-derived from the customer's wallet (validated key, never a
  * typed one), and a maintenance-based refund is LOCKED to its cost (`amount`
  * ignored). One live request per maintenance (else 422). Closed rental → 409.
@@ -78,25 +78,15 @@ export const POST = apiRoute(async (req) => {
     [...form.entries()].filter(([, v]) => typeof v === "string"),
   ) as Record<string, unknown>;
   const photo = fileFrom(form.get("odometerPhoto"));
-  const mileageText = String(body.mileage ?? "").replace(/\D/g, "");
-  const mileage = mileageText ? Number(mileageText) : NaN;
+  const mileage = readMileage(body.mileage);
   const fields: Record<string, string> = {};
-  if (!Number.isInteger(mileage) || mileage <= 0 || mileage > 9_999_999) {
-    fields.mileage = "Informe o km que está no painel";
-  }
-  if (!photo) fields.odometerPhoto = "Envie a foto do painel (hodômetro)";
-  if (photo && !photo.type.startsWith("image/")) fields.odometerPhoto = "A foto do painel precisa ser uma imagem";
+  if (mileage !== null && (mileage <= 0 || mileage > 9_999_999)) fields.mileage = "Confira o km do painel";
+  const photoError = odometerPhotoError(photo);
+  if (photoError) fields.odometerPhoto = photoError;
   const rentalId = String(body.rentalId ?? "");
   const maintenanceId = String(body.maintenanceId ?? "") || null;
   const receipts = filesOf(form, "receipt");
   const paymentProofs = filesOf(form, "paymentProof");
-  Object.assign(
-    fields,
-    purchaseProofErrors(
-      { receipts: receipts.length, paymentProofs: paymentProofs.length },
-      { receiptOnRecord: Boolean(maintenanceId) },
-    ),
-  );
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
   const walletMethodId = String(body.walletMethodId ?? "");
   const rental = await ownOpenRental(rentalId, customer.id);
@@ -146,15 +136,15 @@ export const POST = apiRoute(async (req) => {
   const category =
     categories.find((c) => c.slug === "painel-hodometro") ?? categories.find((c) => c.slug === "foto");
   try {
-    await container.documents.attach({
-      ownerType: "REIMBURSEMENT",
-      ownerId: r.id,
-      categoryId: category?.id,
-      filename: photo!.name || "painel.jpg",
-      contentType: photo!.type,
-      body: Buffer.from(await photo!.arrayBuffer()),
-      uploadedByCustomerId: customer.id,
-    });
+    if (photo) {
+      await container.documents.attach({
+        ownerType: "REIMBURSEMENT",
+        ownerId: r.id,
+        categoryId: category?.id,
+        ...(await toUpload(photo)),
+        uploadedByCustomerId: customer.id,
+      });
+    }
     await attachPurchaseProof(
       { type: "REIMBURSEMENT", id: r.id },
       {
@@ -164,7 +154,7 @@ export const POST = apiRoute(async (req) => {
       customer.id,
     );
   } catch (error) {
-    // Without the dashboard photo and the proofs the request doesn't stand: undo it.
+    // A file he sent could not be stored: undo it, so he tries again whole.
     await container.reimbursements.deleteRequest(r.id).catch(() => undefined);
     throw error;
   }

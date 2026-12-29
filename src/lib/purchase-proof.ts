@@ -1,24 +1,10 @@
 import { container } from "@/infra/container";
 
 /**
- * What proves a purchase the customer paid (the team's request, 28/12/2026):
- * the invoice or receipt AND the payment proof — required on the refund he
- * asks, optional on the oil change he registers; portal and WhatsApp alike.
+ * What proves a purchase the customer paid: the invoice or receipt and the
+ * payment proof. Optional everywhere (29/12/2026), portal and WhatsApp alike;
+ * the team judges the refund with what came.
  */
-export const MISSING_RECEIPT = "Envie a nota fiscal ou o recibo";
-export const MISSING_PAYMENT_PROOF = "Envie o comprovante de pagamento";
-
-/** Field errors ({} = complete). `receiptOnRecord`: the maintenance already has it. */
-export function purchaseProofErrors(
-  sent: { receipts: number; paymentProofs: number },
-  opts: { receiptOnRecord?: boolean } = {},
-): Record<string, string> {
-  const errors: Record<string, string> = {};
-  if (sent.receipts === 0 && !opts.receiptOnRecord) errors.receipt = MISSING_RECEIPT;
-  if (sent.paymentProofs === 0) errors.paymentProof = MISSING_PAYMENT_PROOF;
-  return errors;
-}
-
 type ProofFile = { filename: string; contentType: string; body: Buffer };
 type ProofOwner = "MAINTENANCE" | "REIMBURSEMENT";
 

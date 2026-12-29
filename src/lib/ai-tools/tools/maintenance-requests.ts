@@ -54,7 +54,7 @@ const KIND_BY_WORD = { preventiva: "PREVENTIVE", corretiva: "CORRECTIVE" } as co
 const registerSchema = z.object({
   veiculo: z.string().trim().min(1).max(60),
   descricao: z.string().trim().min(3, "diga o que precisa ser feito").max(2000),
-  km: z.number().int().min(1, "informe o km do painel").max(MAX_MILEAGE),
+  km: z.number().int().min(1, "confira o km do painel").max(MAX_MILEAGE).optional(),
   tipo: z.enum(["preventiva", "corretiva"], { message: "diga se é preventiva ou corretiva" }),
   servicos: z.array(z.enum(MAINTENANCE_SERVICES)).max(9).optional(),
   anexos: fileList(REQUEST_FILE_KINDS),
@@ -145,7 +145,7 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
   {
     name: "registrar_pedido_manutencao",
     title: "Registrar pedido de manutenção",
-    description: `Registra um PEDIDO de manutenção — algo que o veículo precisa e ainda NÃO foi feito ("o cliente viu que precisa trocar a relação", "preciso trocar o óleo"). Campos: veiculo (placa ou id), tipo (preventiva = revisão por km que está chegando; corretiva = algo quebrou ou deu problema, ex.: bateu e quebrou o guidom — se não der para saber pela conversa, pergunte), descricao (o que precisa, nas palavras de quem pediu), km (o do painel) e anexos com a FOTO DO PAINEL (anexo_id + tipo painel-hodometro) — km e foto do painel são obrigatórios; sem a foto, peça para mandarem antes de propor. Fotos do problema vão como tipo foto; servicos é opcional (${MAINTENANCE_SERVICES.join(", ")}). A locação ativa do veículo (= o cliente) é ligada sozinha. Serviço JÁ FEITO não é pedido: use registrar_manutencao (com pedido_id, se ela resolve um pedido aberto). ${CONFIRM_NOTE}`,
+    description: `Registra um PEDIDO de manutenção — algo que o veículo precisa e ainda NÃO foi feito ("o cliente viu que precisa trocar a relação", "preciso trocar o óleo"). Campos: veiculo (placa ou id), tipo (preventiva = revisão por km que está chegando; corretiva = algo quebrou ou deu problema, ex.: bateu e quebrou o guidom — se não der para saber pela conversa, pergunte), descricao (o que precisa, nas palavras de quem pediu), km (o do painel) e anexos com a FOTO DO PAINEL (anexo_id + tipo painel-hodometro) — km e foto do painel são opcionais: se faltarem, proponha assim mesmo e diga que dá para mandar. Fotos do problema vão como tipo foto; servicos é opcional (${MAINTENANCE_SERVICES.join(", ")}). A locação ativa do veículo (= o cliente) é ligada sozinha. Serviço JÁ FEITO não é pedido: use registrar_manutencao (com pedido_id, se ela resolve um pedido aberto). ${CONFIRM_NOTE}`,
     kind: "write",
     defaultOn: true,
     channels: ["chat", "mcp"],
@@ -159,7 +159,7 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
         servicos: { type: "array", items: { type: "string", enum: [...MAINTENANCE_SERVICES] } },
         anexos: {
           type: "array",
-          description: "A foto do painel (painel-hodometro) é obrigatória",
+          description: "Opcional: foto do painel (painel-hodometro), fotos do problema",
           items: {
             type: "object",
             properties: { anexo_id: { type: "string" }, tipo: { type: "string", enum: [...REQUEST_FILE_KINDS] } },
@@ -167,17 +167,12 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
           },
         },
       },
-      required: ["veiculo", "tipo", "descricao", "km", "anexos"],
+      required: ["veiculo", "tipo", "descricao"],
     },
     async prepare(input) {
       const data = parse(registerSchema, input);
       const vehicle = await findVehicle(data.veiculo);
       const files = await checkFiles(data.anexos);
-      if (!files.some((f) => f.kind === "painel-hodometro")) {
-        throw new ValidationError(
-          "Falta a foto do painel (hodômetro): peça a foto e mande o anexo_id com tipo painel-hodometro.",
-        );
-      }
       const running = await prisma.rental.findFirst({
         where: { vehicleId: vehicle.id, status: "ACTIVE" },
         select: { code: true, customer: { select: { name: true } } },
@@ -186,20 +181,20 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
       const open = await container.maintenanceRequests.list({ status: "OPEN", vehicleId: vehicle.id });
       const services = data.servicos ?? [];
       return {
-        summary: `Registrar pedido de manutenção na ${vehicle.plate}: "${data.descricao}" (${data.km.toLocaleString("pt-BR")} km)`,
+        summary: `Registrar pedido de manutenção na ${vehicle.plate}: "${data.descricao}"${data.km ? ` (${data.km.toLocaleString("pt-BR")} km)` : ""}`,
         details: {
           Veículo: vehicleLabel(vehicle),
           Locação: running ? `${running.code} (${running.customer.name})` : "nenhuma ativa",
           Tipo: MAINTENANCE_REQUEST_KIND_LABELS[KIND_BY_WORD[data.tipo]],
           "O que precisa": data.descricao,
           Serviços: services.length ? services.map((s) => MAINTENANCE_SERVICE_LABELS[s] ?? s).join(", ") : null,
-          "Km do painel": data.km.toLocaleString("pt-BR"),
-          Anexos: files.map((f) => `${f.kind} (${f.filename})`).join(", "),
+          "Km do painel": data.km ? data.km.toLocaleString("pt-BR") : "não informado",
+          Anexos: files.length ? files.map((f) => `${f.kind} (${f.filename})`).join(", ") : null,
           "Atenção — já em aberto neste veículo": open.length
             ? open.map((r) => `${day(r.createdAt)}: "${r.description}" (id ${r.id})`).join(" | ")
             : null,
         },
-        payload: { vehicleId: vehicle.id, kind: KIND_BY_WORD[data.tipo], description: data.descricao, mileage: data.km, services, files },
+        payload: { vehicleId: vehicle.id, kind: KIND_BY_WORD[data.tipo], description: data.descricao, mileage: data.km ?? null, services, files },
       };
     },
     async execute(payload, ctx) {
@@ -207,7 +202,7 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
         vehicleId: string;
         kind?: "PREVENTIVE" | "CORRECTIVE";
         description: string;
-        mileage: number;
+        mileage: number | null;
         services: string[];
         files: { id: string; kind: string }[];
       };
@@ -277,7 +272,7 @@ export const MAINTENANCE_REQUEST_TOOLS: AiTool[] = [
         details: {
           Pedido: what,
           Manutenção: `${day(m.performedAt)} (id ${data.manutencao_id})`,
-          "Copia para a manutenção": `foto do painel${m.mileage == null ? ` e km ${request.mileage.toLocaleString("pt-BR")}` : ""}`,
+          "Copia para a manutenção": `os anexos do pedido${m.mileage == null && request.mileage != null ? ` e o km ${request.mileage.toLocaleString("pt-BR")}` : ""}`,
         },
         payload: data,
       };

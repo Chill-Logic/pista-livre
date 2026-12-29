@@ -28,8 +28,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
     throw new ConflictError("Nesta locação a troca de óleo é feita pela equipe");
   }
   const form = await readForm(req);
-  const typed = readMileage(form.get("mileage"));
-  const mileage = Number.isNaN(typed) ? null : typed;
+  const mileage = readMileage(form.get("mileage"));
   const photo = fileFrom(form.get("odometerPhoto"));
   const performedAtRaw = String(form.get("performedAt") ?? "").trim();
   const performedAt = performedAtRaw ? new Date(`${performedAtRaw.slice(0, 10)}T00:00:00Z`) : todayCalendarInBrasilia();
@@ -38,7 +37,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
   if (mileage !== null && (mileage <= 0 || mileage > 9_999_999)) {
     fields.mileage = "Confira o km do painel";
   }
-  const photoError = photo && odometerPhotoError(photo);
+  const photoError = odometerPhotoError(photo);
   if (photoError) fields.odometerPhoto = photoError;
   if (Number.isNaN(performedAt.getTime()) || performedAt.getTime() > todayCalendarInBrasilia().getTime()) {
     fields.performedAt = "Informe o dia da troca (hoje ou antes)";

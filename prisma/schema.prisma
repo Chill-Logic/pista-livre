@@ -3138,7 +3138,7 @@ model MaintenanceRequest {
   kind                  MaintenanceRequestKind? // preventiva | corretiva (null = antes de 05/12/2026)
   description           String
   services              String[] // mesmos códigos da manutenção (opcional)
-  mileage               Int // km do painel (obrigatório)
+  mileage               Int? // km do painel (opcional desde 29/12/2026)
   status                MaintenanceRequestStatus @default(OPEN)
   requestedByUserId     String? // equipe (tela ou Livrinho)
   requestedByCustomerId String? // cliente (portal)

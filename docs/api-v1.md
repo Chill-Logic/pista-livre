@@ -449,7 +449,7 @@ recebe eventos; cai na expiração do token).
   cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
 - `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,
   documents[]`
-- **Km e foto do painel opcionais para a equipe (1.101.2)**: em `POST /maintenances` e `PUT`, `mileage` pode faltar ou ser `null` (se vier, ≥ 1). Para mandar a foto: multipart com os campos em JSON no campo `data` + `odometerPhoto` (imagem). Com `maintenanceRequestId`, o km e a foto do pedido são copiados. Aprovar reembolso com `mode: NEW` usa o km do pedido, se houver. O portal `POST /me/rentals/:id/maintenances` segue exigindo `mileage` + `odometerPhoto` (salvo com `maintenanceRequestId`).
+- **Km e foto do painel opcionais em tudo (1.101.2)**: em `POST /maintenances` e `PUT`, `mileage` pode faltar ou ser `null` (se vier, ≥ 1). Para mandar a foto: multipart com os campos em JSON no campo `data` + `odometerPhoto` (imagem). Com `maintenanceRequestId`, o km e a foto do pedido são copiados. Aprovar reembolso com `mode: NEW` usa o km do pedido, se houver. O mesmo no portal (`POST /me/rentals/:id/maintenances`: `files` também é opcional) e nos pedidos de manutenção, em que `mileage` pode vir `null` nas leituras.
 - `POST /maintenances` `{ vehicleId, rentalId?, type (PREVENTIVE|CORRECTIVE|REVISION|OTHER), performedAt (yyyy-mm-dd,
   retroativo ok), services? [CODE], serviceDetails? {CODE: especificação}, mileage?, cost?, provider?, description? }`
   → 201 + detalhe (formato do GET /:id). Registrada em nome do staff do Bearer. Veículo/locação inexistente → 422
@@ -461,11 +461,10 @@ recebe eventos; cai na expiração do token).
 - `GET /maintenances/providers` → `{ items: string[] }` — oficinas já usadas (sugestão do combobox criável).
 - **Livrinho/MCP** (1.74.0): `definir_regra_de_manutencao {locacao, regra: empresa|cliente_cuida_do_oleo}` (escrita com
   prévia e confirmação, ligada por padrão) chama o mesmo `setMaintenanceRule`.
-- **Nota ou recibo + comprovante de pagamento** (1.101.0/1.101.1, 28/12/2026). `POST /me/reimbursements` exige `receipt`
-  (nota fiscal ou recibo) e `paymentProof` (comprovante), repetíveis, na mesma requisição → faltou: 422
-  `fields.receipt|paymentProof`; com `maintenanceId` o `receipt` é opcional (vale o da manutenção). Em
-  `POST /me/rentals/:id/oil-changes` **nada é obrigatório** (nem `mileage` nem `odometerPhoto`) e o campo `files`
-  deixou de ser lido. Não gravou um arquivo enviado = o registro é desfeito. WhatsApp: mesma regra.
+- **Nota ou recibo + comprovante de pagamento** (1.101.x). `POST /me/reimbursements` e `POST /me/rentals/:id/oil-changes`
+  aceitam `receipt` (nota fiscal ou recibo) e `paymentProof` (comprovante), repetíveis. **Nada disso é obrigatório**
+  desde 29/12/2026 (nem `mileage` nem `odometerPhoto`). Arquivo enviado que não gravou = o registro é desfeito.
+  WhatsApp: mesma regra.
 - **"Pode pedir reembolso" por locação** (1.100.0, 28/12/2026). `POST /rentals/:id/maintenance-rule {rule,
   allowsReimbursement?}`: só pesa na `CUSTOMER_OIL` (nasce `false`; omitido = fica como está; `COMPANY` zera). O detalhe
   da locação, `GET /me/rentals` e `sections` trazem `allowsReimbursement` (sempre `true` na `COMPANY`).
@@ -484,7 +483,7 @@ recebe eventos; cai na expiração do token).
   multipart `mileage, odometerPhoto, performedAt?, files*` → 201 `{id}` (manutenção PREVENTIVE/FLUIDS do cliente, custo
   null; 409 na regra COMPANY). `toPortalRentalDto` traz `maintenanceRule`.
 - **Pedidos de manutenção** (1.68.0) — o que alguém viu que o veículo precisa e ainda não foi feito. Km do painel e foto
-  do hodômetro obrigatórios. `GET /maintenance-requests?status=OPEN|DONE|DISMISSED&vehicleId=&rentalId=&customerId=&q=`
+  do hodômetro opcionais desde 1.101.2. `GET /maintenance-requests?status=OPEN|DONE|DISMISSED&vehicleId=&rentalId=&customerId=&q=`
   → `{ items[{ id, status, origin (CUSTOMER|STAFF|ASSISTANT), description, services, mileage, createdAt,
   vehicle{id,plate,label}, rental{id,code}|null, customer{id,name}|null, requestedByName, resolvedByName, resolvedAt,
   resolutionNote, maintenance{id,performedAt,cost}|null, customerDebt{id,amount}|null, documents[] }], openCount }`

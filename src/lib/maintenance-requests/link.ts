@@ -8,8 +8,8 @@ import { container } from "@/infra/container";
 import { prisma } from "@/infra/db/prisma";
 
 /**
- * Files the dashboard photo of a NEW request. Without it the request doesn't
- * stand (the km and the photo are required): if storing fails, it is undone.
+ * Files the dashboard photo of a NEW request. If storing fails the request is
+ * undone, so the person tries again whole.
  */
 export async function attachOdometerPhoto(
   request: MaintenanceRequest,
@@ -34,17 +34,10 @@ export async function attachOdometerPhoto(
   }
 }
 
-/** The photo must be an image: checked before anything is saved. */
-export function checkOdometerPhoto(photo: { type: string } | null | undefined): string | null {
-  if (!photo) return "Envie a foto do painel (hodômetro)";
-  if (!photo.type.startsWith("image/")) return "A foto do painel precisa ser uma imagem";
-  return null;
-}
-
-/** Reads the km typed as "12.345" / "12345 km". */
-export function readMileage(value: unknown): number {
+/** Reads the km typed as "12.345" / "12345 km" (null = left blank). */
+export function readMileage(value: unknown): number | null {
   const digits = String(value ?? "").replace(/\D/g, "");
-  return digits ? Number(digits) : NaN;
+  return digits ? Number(digits) : null;
 }
 
 /** `kind` from a form/body: PREVENTIVE | CORRECTIVE, or null (absent/invalid). */

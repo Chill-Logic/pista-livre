@@ -21,7 +21,7 @@ export type MaintenanceRequestStatus = (typeof MAINTENANCE_REQUEST_STATUSES)[num
  * Someone saw the vehicle needs a service ("preciso trocar o óleo", "o cliente
  * viu que precisa trocar a relação"). Not a performed maintenance yet: it is
  * closed when it becomes one (new or existing), a customer debt, or is
- * dismissed. The dashboard km and its photo are required.
+ * dismissed. The dashboard km and its photo are optional (29/12/2026).
  */
 export interface MaintenanceRequest {
   id: string;
@@ -33,7 +33,7 @@ export interface MaintenanceRequest {
   kind: MaintenanceRequestKind | null;
   description: string;
   services: string[];
-  mileage: number;
+  mileage: number | null;
   status: MaintenanceRequestStatus;
   requestedByUserId: string | null;
   requestedByCustomerId: string | null;

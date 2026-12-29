@@ -22,7 +22,7 @@ export interface CreateMaintenanceRequestInput {
   kind?: MaintenanceRequestKind | null;
   description: string;
   services?: string[];
-  mileage: number;
+  mileage?: number | null;
   requestedByUserId?: string | null;
   requestedByCustomerId?: string | null;
 }
@@ -45,8 +45,9 @@ export class MaintenanceRequestService {
     const description = input.description?.trim() ?? "";
     if (!description) fields.description = "Diga o que precisa ser feito";
     if (description.length > 2000) fields.description = "Descrição longa demais";
-    if (!Number.isInteger(input.mileage) || input.mileage <= 0 || input.mileage > MAX_MILEAGE) {
-      fields.mileage = "Informe o km que está no painel";
+    const mileage = input.mileage ?? null;
+    if (mileage !== null && (!Number.isInteger(mileage) || mileage <= 0 || mileage > MAX_MILEAGE)) {
+      fields.mileage = "Confira o km do painel";
     }
     const services = [...new Set(input.services ?? [])];
     if (services.some((s) => !(MAINTENANCE_SERVICES as readonly string[]).includes(s))) {
@@ -75,7 +76,7 @@ export class MaintenanceRequestService {
       kind,
       description,
       services,
-      mileage: input.mileage,
+      mileage,
       requestedByUserId: input.requestedByUserId ?? null,
       requestedByCustomerId: input.requestedByCustomerId ?? null,
     });

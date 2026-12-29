@@ -1,18 +1,15 @@
 import { container } from "@/infra/container";
 
 /**
- * The dashboard photo of a maintenance. The staff may register without it (and
- * without the km) since 29/12/2026; the customer still sends both when he
- * registers something he paid for (it leads to a refund).
+ * The dashboard photo of a maintenance. The km and the photo are
+ * optional everywhere since 29/12/2026 (the owner's call: "não vai ser
+ * obrigatório nunca"); what comes must be valid.
  */
 export const ODOMETER_SLUG = "painel-hodometro";
 
-const MISSING_ODOMETER_PHOTO = "Envie a foto do painel (hodômetro)";
-
-/** The uploaded photo must be an image (null = it is fine). */
+/** A photo that came must be an image (null = it is fine). */
 export function odometerPhotoError(photo: { type: string } | null | undefined): string | null {
-  if (!photo) return MISSING_ODOMETER_PHOTO;
-  if (!photo.type.startsWith("image/")) return "A foto do painel precisa ser uma imagem";
+  if (photo && !photo.type.startsWith("image/")) return "A foto do painel precisa ser uma imagem";
   return null;
 }
 

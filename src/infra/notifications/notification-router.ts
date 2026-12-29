@@ -382,7 +382,7 @@ export class NotificationRouter {
     await this.notifications.notify({
       type: "maintenance.requested",
       title: r.origin === "CUSTOMER" ? "Cliente pediu manutenção" : "Pedido de manutenção",
-      body: `${who}: "${text}" — ${where} · ${r.mileage.toLocaleString("pt-BR")} km`,
+      body: `${who}: "${text}" — ${where}${r.mileage != null ? ` · ${r.mileage.toLocaleString("pt-BR")} km` : ""}`,
       url: `${GESTAO.vehicle(r.vehicleId)}?pedido=${r.id}`,
       dedupKey: `maintenance-request:${r.id}`,
       exceptUserIds: r.requestedByUserId ? [r.requestedByUserId] : [],

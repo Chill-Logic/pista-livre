@@ -46,8 +46,9 @@ function setup(opts: { running?: { id: string; customerId: string } | null } = {
 const base = { vehicleId: "v1", origin: "STAFF" as const, description: "Trocar a relação", mileage: 12_345 };
 
 describe("pedido de manutenção", () => {
-  it("exige o km do painel e o que precisa ser feito", async () => {
+  it("exige o que precisa ser feito; o km é opcional, mas não inválido", async () => {
     const { service } = setup();
+    assert.equal((await service.create({ ...base, mileage: null })).mileage, null);
     await assert.rejects(service.create({ ...base, mileage: 0 }), /Dados inválidos/);
     await assert.rejects(service.create({ ...base, description: "  " }), /Dados inválidos/);
     await assert.rejects(service.create({ ...base, services: ["XPTO"] }), /Dados inválidos/);

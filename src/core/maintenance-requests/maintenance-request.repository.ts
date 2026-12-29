@@ -14,7 +14,7 @@ export interface CreateMaintenanceRequestData {
   kind: MaintenanceRequestKind | null;
   description: string;
   services: string[];
-  mileage: number;
+  mileage: number | null;
   requestedByUserId: string | null;
   requestedByCustomerId: string | null;
 }
