@@ -1,36 +1,26 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createMaintenanceSchema, customerOilChangeSchema, updateMaintenanceSchema } from "./maintenance.dto";
+import { createMaintenanceSchema, updateMaintenanceSchema } from "./maintenance.dto";
 
 const base = { vehicleId: "v1", type: "CORRECTIVE", performedAt: "2026-12-01", services: ["PARTS"] };
 
-describe("manutenção: km do painel obrigatório (01/12/2026)", () => {
-  it("recusa sem km, com km zero ou nulo", () => {
-    assert.equal(createMaintenanceSchema.safeParse(base).success, false);
-    assert.equal(createMaintenanceSchema.safeParse({ ...base, mileage: 0 }).success, false);
-    assert.equal(createMaintenanceSchema.safeParse({ ...base, mileage: null }).success, false);
+describe("manutenção: km do painel opcional (29/12/2026)", () => {
+  it("aceita sem km, nulo ou ausente", () => {
+    assert.equal(createMaintenanceSchema.parse(base).mileage, null);
+    assert.equal(createMaintenanceSchema.parse({ ...base, mileage: null }).mileage, null);
   });
   it("aceita o km (também como texto, do formulário)", () => {
     assert.equal(createMaintenanceSchema.parse({ ...base, mileage: 15300 }).mileage, 15300);
     assert.equal(createMaintenanceSchema.parse({ ...base, mileage: "15300" }).mileage, 15300);
   });
-  it("editar também pede o km", () => {
+  it("recusa um km inválido", () => {
+    for (const mileage of [0, -5, 10_000_000, "abc"]) {
+      assert.equal(createMaintenanceSchema.safeParse({ ...base, mileage }).success, false);
+    }
+  });
+  it("editar também não exige o km", () => {
     const { vehicleId: _v, ...edit } = base;
-    assert.equal(updateMaintenanceSchema.safeParse(edit).success, false);
-    assert.equal(updateMaintenanceSchema.safeParse({ ...edit, mileage: 9000 }).success, true);
-  });
-  it("a mensagem diz o que falta", () => {
-    const result = createMaintenanceSchema.safeParse(base);
-    assert.equal(result.success, false);
-    if (!result.success) assert.match(result.error.issues[0].message, /km do painel/);
-  });
-});
-
-describe("troca de óleo do próprio cliente", () => {
-  it("aceita sem km, mas não um km inválido", () => {
-    const oil = { vehicleId: "v", type: "PREVENTIVE", performedAt: "2026-12-28", services: ["FLUIDS"] };
-    assert.equal(customerOilChangeSchema.parse({ ...oil, mileage: null }).mileage, null);
-    assert.equal(customerOilChangeSchema.parse({ ...oil, mileage: 15300 }).mileage, 15300);
-    assert.equal(customerOilChangeSchema.safeParse({ ...oil, mileage: 0 }).success, false);
+    assert.equal(updateMaintenanceSchema.parse(edit).mileage, null);
+    assert.equal(updateMaintenanceSchema.parse({ ...edit, mileage: 9000 }).mileage, 9000);
   });
 });

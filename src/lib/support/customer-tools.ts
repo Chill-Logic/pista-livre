@@ -636,7 +636,7 @@ const registerOil: CustomerWriteTool = {
     if (rental.maintenanceRule !== "CUSTOMER_OIL") throw new ConflictError("Nesta locação a troca de óleo é feita pela equipe.");
     const photo = p.photoId ? await ticketFile(ctx, p.photoId) : null;
     const proofs = await optionalProofFiles(ctx, p);
-    const maintenance = await container.maintenances.createCustomerOilChange({
+    const maintenance = await container.maintenances.create({
       vehicleId: rental.vehicle.id,
       rentalId: rental.id,
       type: "PREVENTIVE",

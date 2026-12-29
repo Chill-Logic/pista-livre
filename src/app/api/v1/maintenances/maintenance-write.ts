@@ -24,10 +24,6 @@ export function readMaintenanceBody(body: Record<string, unknown>) {
         )
       : {};
   const mileage = optNumber(typeof body.mileage === "string" ? body.mileage.replace(/\D/g, "") : body.mileage);
-  if (mileage == null) {
-    const message = "Informe o km do painel";
-    throw new ValidationError(message, { mileage: message });
-  }
   return {
     type: body.type,
     performedAt: new Date(performedAt),

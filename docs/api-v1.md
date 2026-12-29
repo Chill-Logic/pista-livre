@@ -449,7 +449,7 @@ recebe eventos; cai na expiração do token).
   cost, mileage, provider, registeredBy: "STAFF"|"CUSTOMER", vehicle{id,plate,label}, rental{id,code}|null }`
 - `GET /maintenances/:id` → + `description, registeredBy, performedByName, rental{id,code,customer{id,name}}|null,
   documents[]`
-- **Km e foto do painel obrigatórios em toda manutenção nova (1.70.0)**: `POST /maintenances` pede `mileage` e a foto — multipart com os campos em JSON no campo `data` + `odometerPhoto` (imagem), ou JSON com `maintenanceRequestId` (vale a foto do pedido); `PUT` também pede `mileage`. Portal `POST /me/rentals/:id/maintenances` pede `mileage` + `odometerPhoto` (salvo com `maintenanceRequestId`). Aprovar reembolso com `mode: NEW` usa o km/foto do pedido de reembolso (sem foto → 422: anexe ao pedido).
+- **Km e foto do painel opcionais para a equipe (1.101.2)**: em `POST /maintenances` e `PUT`, `mileage` pode faltar ou ser `null` (se vier, ≥ 1). Para mandar a foto: multipart com os campos em JSON no campo `data` + `odometerPhoto` (imagem). Com `maintenanceRequestId`, o km e a foto do pedido são copiados. Aprovar reembolso com `mode: NEW` usa o km do pedido, se houver. O portal `POST /me/rentals/:id/maintenances` segue exigindo `mileage` + `odometerPhoto` (salvo com `maintenanceRequestId`).
 - `POST /maintenances` `{ vehicleId, rentalId?, type (PREVENTIVE|CORRECTIVE|REVISION|OTHER), performedAt (yyyy-mm-dd,
   retroativo ok), services? [CODE], serviceDetails? {CODE: especificação}, mileage?, cost?, provider?, description? }`
   → 201 + detalhe (formato do GET /:id). Registrada em nome do staff do Bearer. Veículo/locação inexistente → 422

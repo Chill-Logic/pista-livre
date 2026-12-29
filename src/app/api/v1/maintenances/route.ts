@@ -62,11 +62,11 @@ export const GET = apiRoute(async (req) => {
 /**
  * POST /api/v1/maintenances {vehicleId, rentalId?, type, performedAt
  * (yyyy-mm-dd, retroactive ok), services[], serviceDetails? {CODE: spec},
- * mileage (REQUIRED), cost?, provider?, description?} → 201 + detail.
- * Registered as the staff behind the Bearer. The dashboard photo is REQUIRED
- * (since 01/12/2026): send multipart with the fields as JSON in `data` and the
- * image in `odometerPhoto` — or JSON with `maintenanceRequestId` (the request
- * it resolves already has the photo, copied in). Other attachments: POST
+ * mileage?, cost?, provider?, description?} → 201 + detail. Registered as the
+ * staff behind the Bearer. The km and the dashboard photo are optional (since
+ * 29/12/2026). To send the photo: multipart with the fields as JSON in `data`
+ * and the image in `odometerPhoto`. With `maintenanceRequestId`, the km and the
+ * photo of the request it resolves are copied in. Other attachments: POST
  * /documents (ownerType=MAINTENANCE).
  */
 export const POST = apiRoute(async (req) => {
@@ -97,8 +97,7 @@ export const POST = apiRoute(async (req) => {
   if (rentalId && !(await prisma.rental.findUnique({ where: { id: rentalId }, select: { id: true } }))) {
     fields.rentalId = "Locação não encontrada";
   }
-  // The request's own photo counts (it is copied into the maintenance).
-  const photoError = requestId && !photo ? null : odometerPhotoError(photo);
+  const photoError = photo && odometerPhotoError(photo);
   if (photoError) fields.odometerPhoto = photoError;
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
   await openRequestFor(requestId, vehicleId);

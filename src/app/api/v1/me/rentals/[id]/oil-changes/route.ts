@@ -47,7 +47,7 @@ export const POST = apiRoute<{ params: Promise<{ id: string }> }>(async (req, { 
   const paymentProofs = filesOf(form, "paymentProof");
   if (Object.keys(fields).length) throw new ValidationError("Dados inválidos", fields);
 
-  const maintenance = await container.maintenances.createCustomerOilChange({
+  const maintenance = await container.maintenances.create({
     vehicleId: rental.vehicle.id,
     rentalId: id,
     type: "PREVENTIVE",

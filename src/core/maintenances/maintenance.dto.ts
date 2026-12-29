@@ -27,13 +27,16 @@ export const createMaintenanceSchema = z.object({
     .nullable()
     .optional()
     .transform((v) => v ?? null),
-  // Required since 01/12/2026 (owner's call), with the dashboard photo (checked
-  // at the edges: files are polymorphic). Old records keep null until edited.
+  // Optional since 29/12/2026 (the team's call; it was required from 01/12):
+  // better a record without the km than none. A km that comes must be valid.
   mileage: z.coerce
-    .number({ invalid_type_error: "Informe o km do painel", required_error: "Informe o km do painel" })
+    .number({ invalid_type_error: "Quilometragem inválida" })
     .int("Quilometragem inválida")
-    .min(1, "Informe o km do painel")
-    .max(9_999_999, "Quilometragem inválida"),
+    .min(1, "Confira o km do painel")
+    .max(9_999_999, "Quilometragem inválida")
+    .nullable()
+    .optional()
+    .transform((v) => v ?? null),
   cost: z
     .number()
     .min(0, "Valor inválido")
@@ -59,16 +62,6 @@ export const createMaintenanceSchema = z.object({
     .optional()
     .transform((v) => v ?? "COMPANY"),
 });
-
-/**
- * The oil change the customer registers himself ("cliente cuida do óleo"): the
- * km is optional (the team's call, 28/12/2026) — better a record without it
- * than none. Every other maintenance keeps requiring it.
- */
-export const customerOilChangeSchema = createMaintenanceSchema.extend({
-  mileage: createMaintenanceSchema.shape.mileage.nullable(),
-});
-export type CustomerOilChangeInput = z.input<typeof customerOilChangeSchema>;
 
 export type CreateMaintenanceInput = z.input<typeof createMaintenanceSchema>;
 
